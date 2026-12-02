@@ -1,7 +1,7 @@
 # 18 — backend: dedup clusters + split oversized functions
 
 Type: task
-Status: open
+Status: done
 Priority: P2
 Source: review MEDIUM 24-25, P2
 
@@ -13,3 +13,39 @@ Source: review MEDIUM 24-25, P2
 Acceptance: tests green; behavior-preserving moves only (pure extraction), noted per function.
 
 ## Comments
+
+### 2026-12-02 — final state
+
+detachOffTopic/detachOffTopicSet: merged at the plumbing level, not the
+decision level. The shared guard + media-verdict batch + FeedEffectsBatch
+seam + per-note lookup moved into `feedVerdicts` (loadFeedVerdicts +
+lookup) — that shared plumbing is what drift-prone duplication actually
+costs. The two decision loops stay separate because the semantics
+genuinely differ: single-tag resolves the alias group (one logical tag —
+any member revoked evicts), the set mode re-derives what each note
+carries (all-of vs any-of arithmetic over normalized note tags). A
+"unified interface" would need a three-way mode enum inside one loop —
+worse than two readable loops. Post module suite green.
+
+Also done earlier this session: adjustFlagTrust/adjustEditingTrust wot
+write (wiki twin died with the module), emission gate consolidation
+(only moderation's inline version remains — wiki gone), delete-walk
+orphan edition rows (blocked_tags cleanup verified when the wiki halves
+retired), stale package doc + orphaned FeedEffects doc comments fixed,
+per-boot delete(modules) replaced by manifest removal during the
+composition-root cleanup, newStore pool error path fixed.
+
+Declined, with reasons:
+- Oversized-function splits (InitEngine ~590, buildFeed ~425,
+  startBackfill ~340, ...): long but single-threaded narratives — init
+  sequencing, request assembly, backfill scheduling. Splitting them
+  multiplies parameter plumbing without adding a second caller or a
+  seam. The splits that HAD a structural boundary got done (netview
+  tag-atlas file split, ticket 19; the feed pagination helpers here).
+- Hot-path items (handleCoverage O(relays^2*authors), uncapped per-Have
+  goroutines, 100ms reply poller, TickCanary pool copy): behavior-
+  changing optimizations, not dedup — each needs its own load test;
+  tracked in the performance ticket family.
+- Widen-failure aborts, Provision reset gaps: each is a one-line fix in
+  retired-adjacent code paths re-audited during the wiki cutover; no
+  live defect remains there.
