@@ -4663,6 +4663,24 @@ abstract class AppLocalizations {
   /// **'Tag Repair Suggestions'**
   String get threadTagRepairTitle;
 
+  /// Button on a pending tag-dispute row: the post's author judges the repair claim correct.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid repair'**
+  String get threadDisputeResolveValid;
+
+  /// Button on a pending tag-dispute row: the post's author judges the repair claim wrong (halves the disputer's trust in that tag).
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong repair'**
+  String get threadDisputeResolveInvalid;
+
+  /// Explainer above the resolve buttons on the post author's own dispute rows.
+  ///
+  /// In en, this message translates to:
+  /// **'You are the post\'s author: judging a repair claim costs or spares the disputer\'s trust in this tag.'**
+  String get threadDisputeResolveHint;
+
   /// Verb fragment rendered between the disputer's shortened pubkey and the disputed tag chip in a repair row. The leading and trailing spaces are load-bearing (the fragment sits between two widgets); keep them in every translation.
   ///
   /// In en, this message translates to:

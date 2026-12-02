@@ -3816,6 +3816,18 @@
   "@threadTagRepairTitle": {
     "description": "Header above the list of tag-dispute suggestions under a post."
   },
+  "threadDisputeResolveValid": "Valid repair",
+  "@threadDisputeResolveValid": {
+    "description": "Button on a pending tag-dispute row: the post's author judges the repair claim correct."
+  },
+  "threadDisputeResolveInvalid": "Wrong repair",
+  "@threadDisputeResolveInvalid": {
+    "description": "Button on a pending tag-dispute row: the post's author judges the repair claim wrong (halves the disputer's trust in that tag)."
+  },
+  "threadDisputeResolveHint": "You are the post's author: judging a repair claim costs or spares the disputer's trust in this tag.",
+  "@threadDisputeResolveHint": {
+    "description": "Explainer above the resolve buttons on the post author's own dispute rows."
+  },
   "threadDisputesWord": " disputes ",
   "@threadDisputesWord": {
     "description": "Verb fragment rendered between the disputer's shortened pubkey and the disputed tag chip in a repair row. The leading and trailing spaces are load-bearing (the fragment sits between two widgets); keep them in every translation."

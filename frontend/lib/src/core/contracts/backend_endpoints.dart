@@ -167,6 +167,7 @@ abstract final class BackendEndpoints {
   static const String ratingFollowedAgreements = 'followedAgreements';
   static const String ratingDispute = 'dispute';
   static const String ratingDisputesFor = 'disputesFor';
+  static const String ratingResolveDispute = 'resolveDispute';
   static const String ratingHistory = 'history';
 
   // trust-surfacing ticket 01: the per-tag author-trust reads. The
@@ -616,6 +617,7 @@ abstract final class BackendEndpoints {
       ratingFollowedAgreements,
       ratingDispute,
       ratingDisputesFor,
+      ratingResolveDispute,
       ratingHistory,
       ratingDeclareAlias,
       ratingAliasOverview,
