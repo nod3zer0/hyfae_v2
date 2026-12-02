@@ -73,7 +73,7 @@ void main() {
   ) async {
     await pumpLocalizedApp(
       tester,
-      const RelayMapScreen(),
+      const RelayMapView(),
       responses: <String, Map<String, Object?>>{'relay.map': _mapFixture()},
     );
     await tester.pumpAndSettle();
@@ -94,7 +94,7 @@ void main() {
   testWidgets('tag chip filters the relay set', (WidgetTester tester) async {
     await pumpLocalizedApp(
       tester,
-      const RelayMapScreen(),
+      const RelayMapView(),
       responses: <String, Map<String, Object?>>{'relay.map': _mapFixture()},
     );
     await tester.pumpAndSettle();
@@ -122,7 +122,7 @@ void main() {
   ) async {
     await pumpLocalizedApp(
       tester,
-      const RelayMapScreen(),
+      const RelayMapView(),
       responses: <String, Map<String, Object?>>{'relay.map': _mapFixture()},
     );
     await tester.pumpAndSettle();
@@ -159,7 +159,7 @@ void main() {
   ) async {
     await pumpLocalizedApp(
       tester,
-      const RelayMapScreen(),
+      const RelayMapView(),
       responses: <String, Map<String, Object?>>{
         'relay.map': <String, Object?>{
           'self': <String, Object?>{},
@@ -197,7 +197,7 @@ void main() {
   ) async {
     await pumpLocalizedApp(
       tester,
-      const RelayMapScreen(),
+      const RelayMapView(),
       responses: <String, Map<String, Object?>>{
         'relay.map': <String, Object?>{
           'self': <String, Object?>{},
@@ -254,7 +254,7 @@ void main() {
   ) async {
     await pumpLocalizedApp(
       tester,
-      const RelayMapScreen(),
+      const RelayMapView(),
       responses: <String, Map<String, Object?>>{
         'relay.map': _mapFixture(),
         'post.tagCounts': <String, Object?>{

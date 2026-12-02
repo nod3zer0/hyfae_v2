@@ -158,31 +158,6 @@ class _RelayMapBodyState extends ConsumerState<RelayMapView> {
   }
 }
 
-/// The standalone relay-map screen (settings entry): a thin Scaffold
-/// around [RelayMapView].
-class RelayMapScreen extends ConsumerWidget {
-  const RelayMapScreen({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.relayMapTitle),
-        actions: <Widget>[
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: l10n.relayMapRefresh,
-            onPressed: () => ref.read(relayMapProvider.notifier).refresh(),
-          ),
-        ],
-      ),
-      body: const RelayMapView(),
-    );
-  }
-}
-
-
 /// The graph canvas: this node's own position fixed left, relays on a
 /// deterministic ring (sorted by ID — the same fixture always paints the
 /// same picture, so the screenshot artifact is reviewable run over run).

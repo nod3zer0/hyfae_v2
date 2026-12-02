@@ -135,9 +135,6 @@ final storageCategoriesProvider = FutureProvider<List<CategoryUsage>>(
 final storageMediaProvider = FutureProvider<StoredMediaPage>(
   (ref) => ref.watch(storageServiceProvider).media(),
 );
-final storageProtectedProvider = FutureProvider<List<ProtectedStorageRow>>(
-  (ref) => ref.watch(storageServiceProvider).protectedInventory(),
-);
 final mediaStatsProvider = FutureProvider<MediaStats>(
   (ref) => ref.watch(storageServiceProvider).mediaStats(),
 );
@@ -175,7 +172,6 @@ void invalidateStorage(dynamic ref) {
     ..invalidate(storageTagsProvider)
     ..invalidate(storageCategoriesProvider)
     ..invalidate(storageMediaProvider)
-    ..invalidate(storageProtectedProvider)
     ..invalidate(mediaStatsProvider);
 }
 
