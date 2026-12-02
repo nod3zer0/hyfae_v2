@@ -701,23 +701,6 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 	}
 
 	summary := fmt.Sprintf("%s.%s", action.Module, action.Op)
-	if err == nil && action.Module == "wiki" && (action.Op == "publish" || action.Op == "fork") {
-		// The fact-check flow's chain link: a later turn's
-		// post.attachContext needs exactly this revision id, and the
-		// model has no other surface that carries it. A fork's
-		// revision serves the same chain — attachable like any of the
-		// persona's own articles.
-		var r struct {
-			Revision struct {
-				ID   string `json:"id"`
-				DTag string `json:"dTag"`
-			} `json:"revision"`
-		}
-		if json.Unmarshal(ev.Response, &r) == nil && r.Revision.ID != "" {
-			summary = fmt.Sprintf("wiki.%s (your article %q, revision %s — attach it with post.attachContext)",
-				action.Op, r.Revision.DTag, r.Revision.ID)
-		}
-	}
 	if err != nil {
 		summary += " (failed: " + err.Error() + ")"
 	}
