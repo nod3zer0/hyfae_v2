@@ -132,7 +132,12 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
 
   void _onEvent(EngineEvent event) {
     if (event.module != BackendEndpoints.postModule) return;
-    if (event.operation != BackendEndpoints.postFeedGet) return;
+    if (event.operation != BackendEndpoints.postFeedGet) {
+      // Other post-module events (the All feed's own-post
+      // create/repost refetch) ride the hook.
+      onOtherEvent(event);
+      return;
+    }
     if (event.type == 'error') {
       // The engine can answer a feed read with an error result carrying
       // the same requestId: the send succeeded, so no catch runs. Held
@@ -148,6 +153,10 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
     if (event.requestId == null || event.requestId != _latestRequestId) {
       return;
     }
+    // An in-flight event can be delivered in the same window the
+    // autoDispose family disposes this instance — guard the state write
+    // the same way the fetch paths do.
+    if (!ref.mounted) return;
     final List<dynamic> rawPosts = event.payload['posts'] as List? ?? [];
     final List<Post> parsed = rawPosts
         .map((raw) =>
@@ -158,6 +167,10 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
     final List<Post> merged = appending
         ? <Post>[
             ...state.posts,
+            // Dedupe by id, keeping the held order: the page boundary's
+            // tie-breaking is deterministic, but an ingest that landed
+            // between the two reads can hand a held post back inside
+            // the new page.
             ...parsed.where(
               (Post p) => !state.posts.any((Post held) => held.id == p.id),
             ),
@@ -173,4 +186,8 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
     feedPageCache[cacheKey] = state;
     afterResult(parsed);
   }
+
+  /// Other post-module events (the All feed's own-post create/repost
+  /// refetch). No-op by default.
+  void onOtherEvent(EngineEvent event) {}
 }

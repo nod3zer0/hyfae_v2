@@ -10,7 +10,9 @@ import '../../shared/models/profile.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/profile_service.dart';
+import 'feed_controller_base.dart';
 import 'feed_page_size.dart';
 import 'hidden_feed_summary.dart';
 
@@ -87,94 +89,40 @@ final feedProvider =
 /// the wire answers "what is new".
 final Map<String, FeedState> feedPageCache = <String, FeedState>{};
 
-class FeedController extends Notifier<FeedState> {
-  StreamSubscription<EngineEvent>? _subscription;
-  // The request id comes from EngineHelper's app-wide counter: per-controller
-  // counters collided (two post.feed requests with equal ids in flight were
-  // consumed by both controllers — deterministic on feed-screen entry).
-  // See the delegate below and the counter's own doc.
-
-  /// The id of the newest feed request this controller issued: results
-  /// for older (or foreign — the tag feeds share module+operation)
-  /// requests must not overwrite this feed's state.
-  int? _latestRequestId;
-
-  /// Viewport-computed page size (spec Q13), pushed in by the feed
-  /// screen once it can measure the viewport. Falls back to
-  /// defaultFeedPageSize until then — build() runs before any widget
-  /// has laid out, so the first request necessarily uses the default
-  /// and the screen's setter supersedes it for every refresh after.
-  int _pageSize = defaultFeedPageSize;
+class FeedController extends FeedControllerBase {
+  @override
+  String get cacheKey => 'all';
 
   @override
-  FeedState build() {
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
-    // Cache-first: the last read's page renders immediately, and the
-    // refresh appends whatever the wire adds — the feed never blanks
-    // behind an in-flight read (the live report's directive).
-    final FeedState held = feedPageCache['all'] ??=
-        const FeedState();
-    unawaited(_requestInitialFeed());
-    return held.copyWith(loading: held.posts.isEmpty);
-  }
-
-  /// Records the viewport-computed page size and refreshes when it
-  /// grew (a small default asked for less than the viewport can show;
-  /// a bigger page fills the screen in one request instead of leaving
-  /// it half-empty until the next refresh).
-  void setPageSize(int size) {
-    if (size <= _pageSize) {
-      _pageSize = size;
-      return;
-    }
-    _pageSize = size;
-    unawaited(refreshFeed());
-  }
+  Map<String, Object?> buildPayload({
+    Map<String, Object?>? before,
+    required int limit,
+    bool isInitial = false,
+  }) =>
+      const <String, Object?>{};
 
   /// Re-runs the feed query — called after an action changes a post's
   /// on-screen aggregate (e.g. rating it through the compass), so the
   /// badges re-render from fresh data instead of the stale copy.
-  Future<void> refreshFeed() => _requestInitialFeed();
+  Future<void> refreshFeed() => refresh();
 
-  /// Set while a load-more read is in flight: its result appends to
-  /// the held page instead of replacing it (the tag feed's own
-  /// load-more contract).
-  bool _appending = false;
-
-  Future<void> _requestInitialFeed({Map<String, Object?>? before}) async {
-    final int requestId = _nextRequestId();
-    _latestRequestId = requestId;
-    try {
-      await ref
-          .read(engineProvider)
-          .send(
-            EngineRequest(
-              requestId: requestId,
-              module: BackendEndpoints.postModule,
-              operation: BackendEndpoints.postFeedGet,
-              type: EngineOperationType.query,
-              payload: <String, Object?>{
-                // Viewport-computed page (spec Q13): the screen pushes
-                // feedPageSizeOf(context) in as soon as it can measure;
-                // the backend ceiling clamps the top.
-                'limit': _pageSize,
-                // The older-page cursor (the wire's nextCursor): the
-                // load-more read's lower bound.
-                if (before != null) 'before': before,
-              },
-            ),
-          );
-    } catch (e) {
-      // Keep local fallback data, named rather than silent. The held
-      // page stays on screen: a failed read never blanks the feed.
-      // _appending must clear too: a load-more whose send threw left the
-      // flag set, and the next head refresh then MERGED instead of
-      // replacing (the append poison the sibling controllers copied).
-      debugPrint('feed refresh failed: $e');
-      _appending = false;
-      state = state.copyWith(loading: false);
+  /// Other post-module events: the optimistic local post from
+  /// [createPost] was built from the create response, which reflects
+  /// only what we uploaded. A repost lands the same way. Re-fetching
+  /// the feed replaces them with the stored, engagement-complete
+  /// posts instead of trying to patch fields we don't have here.
+  @override
+  void onOtherEvent(EngineEvent event) {
+    if (event.type != 'result') return;
+    if (event.operation == BackendEndpoints.postCreate ||
+        event.operation == BackendEndpoints.postRepost) {
+      unawaited(refresh());
     }
+  }
+
+  @override
+  void afterResult(List<Post> parsed) {
+    unawaited(_backfillProfiles(parsed));
   }
 
   /// Deletes one of the user's own posts (post-lifecycle ticket 02):
@@ -187,8 +135,8 @@ class FeedController extends Notifier<FeedState> {
   Future<bool> deletePost(String postId) async {
     try {
       // EngineHelper owns the subscription lifecycle: a hand-rolled
-      // firstWhere().timeout() leaves its predicate listener attached to the
-      // broadcast stream forever when a response never arrives.
+      // firstWhere().timeout() leaves its predicate listener attached
+      // to the broadcast stream forever when a response never arrives.
       final EngineEvent event = await ref.read(engineProvider).request(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postDelete,
@@ -209,7 +157,7 @@ class FeedController extends Notifier<FeedState> {
             .where((Post p) => p.id != postId)
             .toList(growable: false),
       );
-      _requestInitialFeed();
+      unawaited(refresh());
       return true;
     } on TimeoutException {
       return false;
@@ -294,95 +242,6 @@ class FeedController extends Notifier<FeedState> {
     }
   }
 
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'post') {
-      return;
-    }
-
-    if (event.operation == BackendEndpoints.postCreate &&
-        event.type == 'result') {
-      // The optimistic local post above was built from the create response,
-      // which reflects only what we uploaded. Re-fetching the feed (like the
-      // repost handler below) replaces it with the stored, engagement-complete
-      // post instead of trying to patch fields we don't have here.
-      _requestInitialFeed();
-    }
-
-    if (event.operation == BackendEndpoints.postRepost &&
-        event.type == 'result') {
-      _requestInitialFeed();
-    }
-
-    if (event.operation == BackendEndpoints.postFeedGet &&
-        event.type == 'error') {
-      // The engine can answer a feed read with an error result carrying
-      // the same requestId. Without this branch the reader spun forever:
-      // the send itself succeeded (no catch ran) and only 'result' events
-      // cleared loading. A failed read never blanks the feed — the held
-      // posts stay, the spinner goes.
-      if (event.requestId == null || event.requestId != _latestRequestId) {
-        return;
-      }
-      _appending = false;
-      state = state.copyWith(loading: false);
-    }
-
-    if (event.operation == BackendEndpoints.postFeedGet &&
-        event.type == 'result') {
-      // Stale guard: the tag feeds issue post.feed queries under the
-      // same module+operation (with a tag payload), and those results
-      // are not this feed's — without matching our own requestId the
-      // All feed would consume tag-feed responses and vice versa, and
-      // a superseded in-flight result could overwrite a fresh one.
-      if (event.requestId == null || event.requestId != _latestRequestId) {
-        return;
-      }
-      final Object? posts = event.payload['posts'];
-      final List<Post> parsed =
-          (posts as List?)
-              ?.whereType<Map>()
-              .map(
-                (Map item) =>
-                    PostSerializer.fromJson(item.cast<String, Object?>()),
-              )
-              .toList(growable: false) ??
-          <Post>[];
-      final bool appending = _appending;
-      _appending = false;
-      final List<Post> merged = appending
-          ? <Post>[
-              ...state.posts,
-              ...parsed.where(
-                (Post p) => !state.posts.any((Post held) => held.id == p.id),
-              ),
-            ]
-          : parsed;
-      state = state.copyWith(
-        loading: false,
-        posts: merged,
-        hidden: HiddenFeedSummary.fromJson(event.payload['hidden']),
-        pageHasMore: event.payload['hasMore'] as bool? ?? false,
-        pageCursor: event.payload['nextCursor'] as Map<String, Object?>?,
-      );
-      feedPageCache['all'] = state;
-      unawaited(_backfillProfiles(parsed));
-    }
-  }
-
-  /// The scroll-to-bottom read (the pagination dead-end's fix, the tag
-  /// feed's own contract): asks for the next held page past the wire's
-  /// cursor and appends it. A feed without a cursor contract does
-  /// nothing — the scroll gesture then falls through to the network
-  /// ask it always was.
-  Future<void> loadMore() async {
-    if (state.loading || !state.pageHasMore) return;
-    final Map<String, Object?>? cursor = state.pageCursor;
-    if (cursor == null) return;
-    state = state.copyWith(loading: true);
-    _appending = true;
-    await _requestInitialFeed(before: cursor);
-  }
-
   /// kind-0-profiles ticket 03: an author whose nickname came back as
   /// the npub fallback (no ingested kind-0) is worth one network ask.
   /// Best-effort and off the critical path (the backend's boot-time
@@ -426,8 +285,6 @@ class FeedController extends Notifier<FeedState> {
     // Re-read so whatever kind-0s the fetch ingested render now, not on
     // the next restart. The re-read's own backfill finds the same
     // pubkeys in _profileAsked and stops.
-    await _requestInitialFeed();
+    await refresh();
   }
-
-  int _nextRequestId() => EngineHelper.nextRequestId();
 }
