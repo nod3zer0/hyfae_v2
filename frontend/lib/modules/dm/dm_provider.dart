@@ -86,7 +86,6 @@ final dmConversationsProvider =
 /// `dm.message.received` when a gift wrap lands, and this controller
 /// refreshes the conversation list when one arrives — plus on app
 /// resume, covering anything the missed-while-backgrounded window.
-/// Same shape as FriendshipController's, deliberately.
 class DmConversationsController extends Notifier<DmConversationsState> {
   StreamSubscription<EngineEvent>? _subscription;
   int _refreshGeneration = 0;

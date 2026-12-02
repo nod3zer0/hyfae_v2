@@ -221,7 +221,6 @@ abstract final class BackendEndpoints {
   // aliasesFor remains the raw-declaration compatibility read; management
   // uses aliasOverview so foreign declarations never imply acceptance.
   static const String ratingDeclareAlias = 'declareAlias';
-  static const String ratingAliasesFor = 'aliasesFor';
   static const String ratingAliasOverview = 'aliasOverview';
   static const String ratingAliasPreview = 'aliasPreview';
   static const String ratingAcceptAliases = 'acceptAliases';
@@ -674,7 +673,6 @@ abstract final class BackendEndpoints {
       ratingDisputesFor,
       ratingHistory,
       ratingDeclareAlias,
-      ratingAliasesFor,
       ratingAliasOverview,
       ratingAliasPreview,
       ratingAcceptAliases,

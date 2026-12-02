@@ -8,8 +8,11 @@ import 'package:frontend/src/core/contracts/backend_contracts.dart';
 ///   .so/.dylib/.dll through dart:ffi.
 /// - [WasmHyfaeEngine] (wasm_hyfae_engine.dart, web only): the Go wasm
 ///   module in its Worker through the hyfaeWorkerBridge glue.
-/// - [MockHyfaeEngine] (mock_hyfae_engine.dart, tests only — never a
-///   demo, ticket 35).
+/// - [MockHyfaeEngine] (mock_hyfae_engine.dart): the scripted in-process
+///   engine — the test double AND the degraded-mode fallback the bootstrap
+///   ships when the real engine fails to load (bootstrap.dart's
+///   loud-banner path; removing it white-screens that path). Its header
+///   names the demo it seeds (ticket 35).
 ///
 /// Which implementation a build gets is decided once, in
 /// engine_factory_stub.dart's conditional import; nothing else in the

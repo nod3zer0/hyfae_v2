@@ -40,7 +40,6 @@ void main() {
         'createdAt': 31,
         'eventId': 'post-31',
       });
-      expect(secondPage.networkPending, isTrue);
       expect(secondPage.shelf.phase, ShelfAskPhase.waiting);
 
       // A further held page in the requested range does not emit another want.

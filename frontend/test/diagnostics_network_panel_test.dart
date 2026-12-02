@@ -408,7 +408,6 @@ Map<String, Object?> _emptyParticipation() => <String, Object?>{
           'week': _emptyWindow(),
           'month': _emptyWindow(),
           'classification': '',
-          'relayHelpBonus': 0.0,
         },
         'peers': <Object?>[],
       };
@@ -433,7 +432,6 @@ Map<String, Object?> _populatedParticipation() {
       'week': window(40, 20),
       'month': window(90, 45),
       'classification': 'seed',
-      'relayHelpBonus': 0.1,
     },
     'peers': <Object?>[
       <String, Object?>{
@@ -442,7 +440,6 @@ Map<String, Object?> _populatedParticipation() {
         'week': window(5, 30),
         'month': window(12, 80),
         'classification': 'leech',
-        'relayHelpBonus': 0.05,
       },
     ],
   };

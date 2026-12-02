@@ -33,7 +33,6 @@ void main() {
         'week': _window(40, 20),
         'month': _window(90, 45),
         'classification': 'seed',
-        'relayHelpBonus': 0.1,
       },
       'peers': <Object?>[
         <String, Object?>{
@@ -42,7 +41,6 @@ void main() {
           'week': _window(5, 30),
           'month': _window(12, 80),
           'classification': 'leech',
-          'relayHelpBonus': 0.05,
         },
         <String, Object?>{
           'pubkey': 'bbb',
@@ -50,7 +48,6 @@ void main() {
           'week': _window(20, 20),
           'month': _window(50, 50),
           'classification': 'balanced',
-          'relayHelpBonus': 0.0,
         },
       ],
     });
@@ -77,7 +74,6 @@ void main() {
         'week': _window(0, 0),
         'month': _window(0, 0),
         'classification': '',
-        'relayHelpBonus': 0.0,
       },
       'peers': <Object?>[],
     });
@@ -102,7 +98,6 @@ void main() {
           'week': _window(2, 0),
           'month': _window(3, 0),
           'classification': 'seed',
-          'relayHelpBonus': 0.0,
         },
       ],
     });

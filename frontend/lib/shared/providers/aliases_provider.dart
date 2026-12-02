@@ -454,41 +454,6 @@ Future<void> setLiteralAliasTrust(
   );
 }
 
-/// Legacy raw declaration read retained for existing consumers.
-class AliasEntry {
-  const AliasEntry({
-    required this.otherTag,
-    required this.declarerPubkey,
-    required this.createdAt,
-  });
-
-  final String otherTag;
-  final String declarerPubkey;
-  final DateTime createdAt;
-
-  static AliasEntry fromJson(Map<String, Object?> json) => AliasEntry(
-    otherTag: _string(json, 'otherTag'),
-    declarerPubkey: _string(json, 'declarerPubkey'),
-    createdAt: _seconds(json['createdAt']),
-  );
-}
-
-final aliasesForProvider = FutureProvider.autoDispose
-    .family<List<AliasEntry>, String>((ref, tag) async {
-      final Map<String, Object?> payload = await EngineHelper.sendQuery(
-        engine: ref.watch(engineProvider),
-        module: BackendEndpoints.ratingModule,
-        operation: BackendEndpoints.ratingAliasesFor,
-        payload: <String, Object?>{'tag': tag},
-      );
-      final Object? rows = payload['aliases'];
-      if (rows is! List) return const <AliasEntry>[];
-      return rows
-          .whereType<Map>()
-          .map((Map row) => AliasEntry.fromJson(row.cast<String, Object?>()))
-          .toList(growable: false);
-    });
-
 class AliasMutationReceipt {
   const AliasMutationReceipt({required this.published});
 

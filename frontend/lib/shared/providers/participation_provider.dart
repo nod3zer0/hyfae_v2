@@ -9,19 +9,10 @@ import "../engine_provider.dart";
 /// One direction's raw counters for one participation window
 /// (relays-as-trackers ticket 05).
 class ParticipationSide {
-  const ParticipationSide({
-    required this.items,
-    required this.bytes,
-    required this.requests,
-    required this.answered,
-    required this.declined,
-  });
+  const ParticipationSide({required this.items, required this.bytes});
 
   final int items;
   final int bytes;
-  final int requests;
-  final int answered;
-  final int declined;
 }
 
 /// One window: both directions' counters and the two ratios.
@@ -49,7 +40,6 @@ class ParticipationPeer {
     required this.week,
     required this.month,
     required this.classification,
-    required this.relayHelpBonus,
   });
 
   final String pubkey;
@@ -61,7 +51,6 @@ class ParticipationPeer {
   final String classification;
   /// The coordination plane's share of the blended score, capped at a
   /// quarter.
-  final double relayHelpBonus;
 }
 
 /// The participation ledger's whole readout: the local node's own totals
@@ -98,13 +87,7 @@ ParticipationSnapshot parseParticipationPayload(Map<String, Object?> payload) {
 
 ParticipationSide _parseSide(Object? side) {
   final Map<dynamic, dynamic> m = side as Map<dynamic, dynamic>? ?? const {};
-  return ParticipationSide(
-    items: _int(m['items']),
-    bytes: _int(m['bytes']),
-    requests: _int(m['requests']),
-    answered: _int(m['answered']),
-    declined: _int(m['declined']),
-  );
+  return ParticipationSide(items: _int(m['items']), bytes: _int(m['bytes']));
 }
 
 ParticipationWindow _parseWindow(Object? window) {
@@ -125,7 +108,6 @@ ParticipationPeer _parsePeer(Object? peer) {
     week: _parseWindow(m['week']),
     month: _parseWindow(m['month']),
     classification: m['classification'] as String? ?? '',
-    relayHelpBonus: _double(m['relayHelpBonus']),
   );
 }
 

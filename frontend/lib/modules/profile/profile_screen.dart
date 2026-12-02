@@ -313,7 +313,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           identityState: identityState,
           authorPubkey: authorPubkey,
           viewingOther: authorPubkey != null,
-          ref: ref,
         ),
 
         // ── Tab 2: Corrections ────────────────────────────────
@@ -323,7 +322,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         _ReputationTab(
           authorPubkey: authorPubkey,
           viewingOther: authorPubkey != null,
-          ref: ref,
           onTagSelected: () => _tabController.animateTo(0),
         ),
         if (authorPubkey != null)
@@ -560,14 +558,12 @@ class _PostsTab extends ConsumerWidget {
     required this.identityState,
     this.authorPubkey,
     this.viewingOther = false,
-    required this.ref,
   });
 
   final List<String> follows;
   final AsyncValue<Map<String, dynamic>?> identityState;
   final String? authorPubkey;
   final bool viewingOther;
-  final WidgetRef ref;
 
   @override
   Widget build(BuildContext context, WidgetRef watchRef) {
@@ -1385,13 +1381,11 @@ class _ReputationTab extends ConsumerStatefulWidget {
   const _ReputationTab({
     this.authorPubkey,
     this.viewingOther = false,
-    required this.ref,
     this.onTagSelected,
   });
 
   final String? authorPubkey;
   final bool viewingOther;
-  final WidgetRef ref;
 
   /// Jump to the Posts tab (the expertise chip's tap target): the
   /// selection narrows a list that lives on another tab, so the tap

@@ -1,7 +1,7 @@
 # 14 — frontend: delete verified dead code + fix MockHyfaeEngine doc
 
 Type: task
-Status: open
+Status: resolved
 Priority: P1
 Source: review P1 frontend, M17, LOW 29
 
@@ -18,3 +18,16 @@ Acceptance: `flutter analyze` clean; test suite green after deletions.
 
 ### 2026-12-02 — part 1 landed
 wiki_home_screen, RelayMapScreen (+ test repoint), storageProtectedProvider deleted. Remaining: aliases API batch, participation/dead-surface batch, MockHyfaeEngine doc.
+
+## Answer (2026-12-02)
+Deleted (each grep-verified zero readers before removal):
+- wiki_home_screen.dart (393 lines, orphan; tab removed at app.dart).
+- RelayMapScreen dead scaffold; the two test files repointed to the live RelayMapView (wrapped in a Scaffold — the deleted screen was their Material ancestor).
+- storageProtectedProvider (the service method protectedInventory and its test stay — only the never-watched Riverpod cache goes).
+- The aliases read chain: AliasEntry + aliasesForProvider + the ratingAliasesFor constant + moduleOps entry + tag_alias_sheet's stale invalidate line (zero consumers; the backend aliasesFor op stays registered — its wire-or-delete call is ticket 17's).
+- Participation dead surface: ParticipationPeer.relayHelpBonus and ParticipationSide's requests/answered/declined (no renderer; the test fixtures' payload keys cleaned).
+- TwitterFeedState.networkPending (writers everywhere, zero production readers — one test assertion dropped with it).
+- _TagRail's never-used pinnedTags/tagCounts params (the class doc's own "not by any rail label" admission).
+- Empty modules/friendship/ dir + the stale FriendshipController comment.
+- MockHyfaeEngine's doc trap fixed: the header now says it is BOTH the test double and the degraded-mode fallback bootstrap ships (the old "tests only" was the cleanup trap).
+Verification: dart analyze lib/ + test/ clean; relay_map 8/8, participation 4/4, load_more_shelf 2/2, friend_split 4/4 green.
