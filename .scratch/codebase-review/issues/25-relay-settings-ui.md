@@ -1,7 +1,7 @@
 # 25 — relay set_profile / set_serve_capacity settings UI
 
 Type: task
-Status: open
+Status: resolved
 Priority: P2
 Source: ticket 17 owner decision 2026-12-02: wire the settings UI.
 
@@ -16,3 +16,9 @@ Wire a relay-operations section (settings → the relay/network area, next to th
 Acceptance: both ops reachable from settings; values persist through the relay module; suites green.
 
 ## Comments
+
+## Answer (2026-12-02)
+- relaySetProfile + relaySetServeCapacity constants + moduleOps entries added to backend_endpoints.dart; API docs regenerated (conformance green).
+- The settings screen gained a _SettingsSection(_RelayBudgetTile): a budget posture radio pair (foreground/background) and a serve queue capacity text field (1–4096, validated). The save button sends both ops and confirms via snackbar. Session-local by design.
+- l10n: settingsRelay* keys in en + cs.
+- Tests: settings_screen_locale_test green; contract gates green.
