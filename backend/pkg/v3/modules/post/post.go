@@ -2649,6 +2649,47 @@ func (p *Post) listAuthorFeedNotes(ctx context.Context, authors map[string]struc
 	return observed, nil
 }
 
+
+// capAndCursor caps the held page to the request's limit and derives the
+// next-page cursor from the last surviving row. Shared by every non-composed
+// feed path: the author, tag, multi-tag, and object slices all end the same
+// way, and a drift between them would mean one slice reports hasMore or a
+// cursor boundary another doesn't.
+func capAndCursor(notes []network.Note, limit int) ([]network.Note, bool, *FeedCursor) {
+	hasMore := len(notes) > feedLimit(limit)
+	notes = capFeed(notes, limit)
+	var nextCursor *FeedCursor
+	if hasMore && len(notes) > 0 {
+		last := notes[len(notes)-1]
+		nextCursor = &FeedCursor{CreatedAt: last.Timestamp.Unix(), EventID: last.ID}
+	}
+	return notes, hasMore, nextCursor
+}
+
+// cutBeforeCursor filters notes to those strictly older than the cursor —
+// the (timestamp, event-ID) tuple that forms the exclusive lower boundary
+// of the held page. Shared by every feed path that paginates with a
+// FeedCursor: the author, tag, multi-tag, and object slices all make the
+// same cut, and a drift between them would mean one slice skips or
+// duplicates rows another doesn't.
+func cutBeforeCursor(notes []network.Note, before *FeedCursor) []network.Note {
+	if before == nil {
+		return notes
+	}
+	if before.EventID == "" {
+		return notes // an empty-ID cursor is validated by the caller
+	}
+	boundary := time.Unix(before.CreatedAt, 0)
+	older := make([]network.Note, 0, len(notes))
+	for _, note := range notes {
+		if note.Timestamp.Before(boundary) ||
+			(note.Timestamp.Equal(boundary) && note.ID < before.EventID) {
+			older = append(older, note)
+		}
+	}
+	return older
+}
+
 func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {
 	// The author-filtered path: posts by the requested author set, tag
 	// still applied when present (the intersection case). Notes carries
@@ -2722,20 +2763,10 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		}
 		notes, blurred, verdictHidden := p.detachOffTopic(ctx, notes, tag)
 		hidden.addVerdicts(verdictHidden)
-		if req.Before != nil {
-			if req.Before.EventID == "" {
-				return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
-			}
-			boundary := time.Unix(req.Before.CreatedAt, 0)
-			older := make([]network.Note, 0, len(notes))
-			for _, note := range notes {
-				if note.Timestamp.Before(boundary) ||
-					(note.Timestamp.Equal(boundary) && note.ID < req.Before.EventID) {
-					older = append(older, note)
-				}
-			}
-			notes = older
+		if req.Before != nil && req.Before.EventID == "" {
+			return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
 		}
+		notes = cutBeforeCursor(notes, req.Before)
 		// The composed (Rank) path on the author feeds too (user report:
 		// "Rank by trust disabled in most feeds"): the same trust-tilted
 		// composition the tag feeds run, over the author-matched set.
@@ -2772,13 +2803,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// before a campaign wall of fresh accounts fills the page.
 		notes = spreadByCampaign(notes)
 		notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
-		hasMore := len(notes) > feedLimit(req.Limit)
-		notes = capFeed(notes, req.Limit)
-		var nextCursor *FeedCursor
-		if hasMore && len(notes) > 0 {
-			last := notes[len(notes)-1]
-			nextCursor = &FeedCursor{CreatedAt: last.Timestamp.Unix(), EventID: last.ID}
-		}
+		notes, hasMore, nextCursor := capAndCursor(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
 			return FeedResponse{}, err
@@ -2844,8 +2869,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// is honestly local, like the census behind it.
 		notes = p.orderFeed(ctx, notes)
 		notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
-		hasMore := len(notes) > feedLimit(req.Limit)
-		notes = capFeed(notes, req.Limit)
+		notes, hasMore, nextCursor := capAndCursor(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
 			return FeedResponse{}, err
@@ -2853,11 +2877,6 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		markBlurred(engaged, blurred)
 		stampRead(engaged, readSet)
 		stampResurfaced(engaged, resurfaced)
-		var nextCursor *FeedCursor
-		if hasMore && len(notes) > 0 {
-			last := notes[len(notes)-1]
-			nextCursor = &FeedCursor{CreatedAt: last.Timestamp.Unix(), EventID: last.ID}
-		}
 		return FeedResponse{
 			Posts: engaged, ConsultedRelays: []string{}, Hidden: hidden.response(),
 			HasMore: hasMore, NextCursor: nextCursor,
@@ -2899,20 +2918,10 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// evidence, the page's last row is the next read's boundary.
 		// The home timeline scrolls deeper than its first page the
 		// same way its tag slices do.
-		if req.Before != nil {
-			if req.Before.EventID == "" {
-				return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
-			}
-			boundary := time.Unix(req.Before.CreatedAt, 0)
-			older := make([]network.Note, 0, len(notes))
-			for _, note := range notes {
-				if note.Timestamp.Before(boundary) ||
-					(note.Timestamp.Equal(boundary) && note.ID < req.Before.EventID) {
-					older = append(older, note)
-				}
-			}
-			notes = older
+		if req.Before != nil && req.Before.EventID == "" {
+			return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
 		}
+		notes = cutBeforeCursor(notes, req.Before)
 		notes = p.orderFeed(ctx, notes)
 		// The anti-astroturf spread (the anti-abuse ticket): the home
 		// timeline's All feed yields a slot to a distinct voice before
@@ -2920,8 +2929,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// spread the tag feeds' builder runs.
 		notes = spreadByCampaign(notes)
 		notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
-		hasMore := len(notes) > feedLimit(req.Limit)
-		notes = capFeed(notes, req.Limit)
+		notes, hasMore, nextCursor := capAndCursor(notes, req.Limit)
 		engaged, err := p.attachEngagement(ctx, notes)
 		if err != nil {
 			return FeedResponse{}, err
@@ -2929,11 +2937,6 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		markBlurred(engaged, blurred)
 		stampRead(engaged, readSet)
 		stampResurfaced(engaged, resurfaced)
-		var nextCursor *FeedCursor
-		if hasMore && len(notes) > 0 {
-			last := notes[len(notes)-1]
-			nextCursor = &FeedCursor{CreatedAt: last.Timestamp.Unix(), EventID: last.ID}
-		}
 		return FeedResponse{
 			Posts: engaged, ConsultedRelays: []string{}, Hidden: hidden.response(),
 			HasMore: hasMore, NextCursor: nextCursor,
@@ -3031,20 +3034,10 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// fetched set. The tag read is unbounded by shape, so the cut is
 	// client-side here the way it is there; the page bound itself stays
 	// capFeed's.
-	if req.Before != nil {
-		if req.Before.EventID == "" {
-			return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
-		}
-		boundary := time.Unix(req.Before.CreatedAt, 0)
-		older := make([]network.Note, 0, len(notes))
-		for _, note := range notes {
-			if note.Timestamp.Before(boundary) ||
-				(note.Timestamp.Equal(boundary) && note.ID < req.Before.EventID) {
-				older = append(older, note)
-			}
-		}
-		notes = older
+	if req.Before != nil && req.Before.EventID == "" {
+		return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
 	}
+	notes = cutBeforeCursor(notes, req.Before)
 	// The off-topic detach (wayfinder ticket 02): an applied-tier
 	// off-topic/<tag> label removes the post from this tag's feed at
 	// read time — the post keeps existing, keeps its stored tags, stays
@@ -3099,8 +3092,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// (Rank) path above returns without them — pagination through a
 	// composed pool is its own design, and a client that sees no
 	// hasMore falls back to the network ask it always did.
-	hasMore := len(notes) > feedLimit(req.Limit)
-	notes = capFeed(notes, req.Limit)
+	notes, hasMore, nextCursor := capAndCursor(notes, req.Limit)
 	engaged, err := p.attachEngagement(ctx, notes)
 	if err != nil {
 		return FeedResponse{}, err
@@ -3110,11 +3102,6 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	stampResurfaced(engaged, resurfaced)
 	if consulted == nil {
 		consulted = []string{} // wire shape: always a JSON array
-	}
-	var nextCursor *FeedCursor
-	if hasMore && len(notes) > 0 {
-		last := notes[len(notes)-1]
-		nextCursor = &FeedCursor{CreatedAt: last.Timestamp.Unix(), EventID: last.ID}
 	}
 	return FeedResponse{
 		Posts: engaged, ConsultedRelays: consulted, Hidden: hidden.response(),
