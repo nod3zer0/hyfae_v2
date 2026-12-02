@@ -918,17 +918,23 @@ class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
             ),
           ),
         ),
-        RadioListTile<String>(
-          title: Text(l10n.settingsRelayProfileForeground),
-          value: 'foreground',
+        // RadioGroup (the 3.32 API) owns the group value and the
+        // change callback; the tiles carry only their own value.
+        RadioGroup<String>(
           groupValue: _profile,
           onChanged: (v) => setState(() => _profile = v ?? 'foreground'),
-        ),
-        RadioListTile<String>(
-          title: Text(l10n.settingsRelayProfileBackground),
-          value: 'background',
-          groupValue: _profile,
-          onChanged: (v) => setState(() => _profile = v ?? 'foreground'),
+          child: Column(
+            children: [
+              RadioListTile<String>(
+                title: Text(l10n.settingsRelayProfileForeground),
+                value: 'foreground',
+              ),
+              RadioListTile<String>(
+                title: Text(l10n.settingsRelayProfileBackground),
+                value: 'background',
+              ),
+            ],
+          ),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
