@@ -65,6 +65,7 @@ class PostScreen extends ConsumerStatefulWidget {
 }
 
 class _PostScreenState extends ConsumerState<PostScreen> {
+  ProviderSubscription<Map<String, BackfillQueryStatus>>? _backfillStatusSub;
   final TextEditingController _replyController = TextEditingController();
   final FocusNode _replyFocusNode = FocusNode();
   final PersonMentionsController _personMentions = PersonMentionsController();
@@ -98,7 +99,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   @override
   void initState() {
     super.initState();
-    ref.listenManual<Map<String, BackfillQueryStatus>>(
+    _backfillStatusSub = ref.listenManual<Map<String, BackfillQueryStatus>>(
       backfillStatusProvider,
       (_, next) => _observeRequestStatus(next),
     );
@@ -583,6 +584,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
 
   @override
   void dispose() {
+    _backfillStatusSub?.close();
     _replyController.dispose();
     _replyFocusNode.dispose();
     _personMentions.dispose();

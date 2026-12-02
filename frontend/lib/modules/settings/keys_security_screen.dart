@@ -125,7 +125,7 @@ class _KeysSecurityScreenState extends ConsumerState<KeysSecurityScreen> {
       if (mounted) {
         setState(() => _exportPath = f.path);
       }
-      Clipboard.setData(ClipboardData(text: ncryptsec));
+      await Clipboard.setData(ClipboardData(text: ncryptsec));
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

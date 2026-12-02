@@ -218,6 +218,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   void _removeTab(int index) {
     if (index == 0 || _tabs.length <= 1 || index == _activeTab) return;
     setState(() {
+      _tabs[index].controller.dispose();
       _tabs.removeAt(index);
       if (_activeTab >= _tabs.length) {
         _activeTab = _tabs.length - 1;

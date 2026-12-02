@@ -185,6 +185,7 @@ class _HomeSlice extends _FeedSlice {
 }
 
 class _FeedScreenState extends ConsumerState<FeedScreen> {
+  ProviderSubscription<Map<String, BackfillQueryStatus>>? _backfillStatusSub;
   final ScrollController _scrollController = ScrollController();
   Timer? _scrollDebounce;
   String? _activeBackfillQueryId;
@@ -221,7 +222,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     // The ask's arrival is the feed's refresh signal: a completed
     // tag-range want re-reads the tag slice in place, instead of the
     // reader having to leave and come back (feed-integrity ticket 06).
-    ref.listenManual<Map<String, BackfillQueryStatus>>(backfillStatusProvider, (
+    _backfillStatusSub = ref.listenManual<Map<String, BackfillQueryStatus>>(backfillStatusProvider, (
       Map<String, BackfillQueryStatus>? _,
       Map<String, BackfillQueryStatus> next,
     ) {
@@ -297,6 +298,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   @override
   void dispose() {
+    _backfillStatusSub?.close();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _scrollDebounce?.cancel();
