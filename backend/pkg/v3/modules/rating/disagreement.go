@@ -123,7 +123,7 @@ func fusedFriendStatements(speakers []FriendAgreement, stats map[string]map[stri
 		if sorted[i].Trust != sorted[j].Trust {
 			return sorted[i].Trust > sorted[j].Trust
 		}
-		return sorted[i].FriendPubkey < sorted[j].FriendPubkey
+		return sorted[i].FollowedPubkey < sorted[j].FollowedPubkey
 	})
 
 	fused := wot.Evidence{}
@@ -131,12 +131,12 @@ func fusedFriendStatements(speakers []FriendAgreement, stats map[string]map[stri
 	for _, s := range sorted {
 		weight := 1.0
 		for _, other := range counted {
-			if w := pairWeight(stats[s.FriendPubkey], other); w < weight {
+			if w := pairWeight(stats[s.FollowedPubkey], other); w < weight {
 				weight = w
 			}
 		}
 		fused = fused.Add(wot.FromLean((1+s.Agreement)/2, s.Trust*weight))
-		counted = append(counted, s.FriendPubkey)
+		counted = append(counted, s.FollowedPubkey)
 	}
 	return fused
 }
@@ -180,7 +180,7 @@ func friendSplitState(b, d, u float64) string {
 func usualDissentersApproving(speakers []FriendAgreement, selfStats map[string]repository.CoRatingStat, selfAgreement float64, selfRated bool) []string {
 	var out []string
 	for _, s := range speakers {
-		st, ok := selfStats[s.FriendPubkey]
+		st, ok := selfStats[s.FollowedPubkey]
 		if !ok || st.CoRated < disCoRatingFloor {
 			continue
 		}
@@ -188,7 +188,7 @@ func usualDissentersApproving(speakers []FriendAgreement, selfStats map[string]r
 			continue
 		}
 		if selfRated && s.Agreement*selfAgreement > 0 {
-			out = append(out, s.FriendPubkey)
+			out = append(out, s.FollowedPubkey)
 		}
 	}
 	return out

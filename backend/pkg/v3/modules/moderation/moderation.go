@@ -88,29 +88,11 @@ func init() {
 	module.Register(&Moderation{})
 }
 
-// KindLabel is NIP-32's label kind — shared, like all NIP-32 usage,
-// with any other label consumer, disambiguated by the L namespace tag.
-// Deliberately reused rather than a custom kind (ADR 0011's
-// reuse-by-default): a flag is a label, and standard clients can render
-// it as one. Alias of labels.Kind now that the construction lives there.
-const KindLabel = labels.Kind
-
 // KindVote is the flag-vote kind (wayfinder ticket 02): a published
 // agree/disagree verdict on one flagger's label, the distributed
 // collaborative-scoring half of the vote tally. It moved to 8825 when shared
 // tag aliasing claimed 8805 for declaration-specific signed withdrawals.
 const KindVote = 8825
-
-// The three namespaces a flag carries (the mechanism-level severity,
-// ADR 0022 as amended): a warning, a neutral note, or a positive
-// signal. Exactly these three — the namespace is a closed set, unlike
-// the values under it. Aliases of the labels package's constants, kept
-// so existing call sites and tests read moderation.Namespace*.
-const (
-	NamespaceUGC          = labels.NamespaceUGC
-	NamespaceAnnotation   = labels.NamespaceAnnotation
-	NamespaceAppreciation = labels.NamespaceAppreciation
-)
 
 func validNamespace(ns string) bool {
 	return labels.ValidNamespace(ns)
@@ -2423,13 +2405,13 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 			Name: "moderation-labels",
 			Filter: func(module.Context) nostr.Filter {
 				return nostr.Filter{
-					Kinds: []int{KindLabel},
+					Kinds: []int{labels.Kind},
 					// NIP-32's uppercase L is the namespace. Lowercase l
 					// carries the open-vocabulary value, not its namespace,
 					// so constraining it here would silently discard new
 					// legitimate values. DeliverEvent applies this same
 					// filter locally after the relay has applied it on the wire.
-					Tags: nostr.TagMap{"L": {NamespaceUGC, NamespaceAnnotation, NamespaceAppreciation}},
+					Tags: nostr.TagMap{"L": {labels.NamespaceUGC, labels.NamespaceAnnotation, labels.NamespaceAppreciation}},
 				}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {

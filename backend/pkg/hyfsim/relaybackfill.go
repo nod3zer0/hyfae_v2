@@ -317,7 +317,7 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 		return nil, fmt.Errorf("hyfsim: persona %s: start backfill: %w", self[:8], err)
 	}
 
-	ful := network.NewFulfiller(stack.conn, source, selfContact, nil, 0)
+	ful := network.NewFulfiller(stack.conn, source, selfContact)
 	ful.Signer = signer
 	ful.SetParticipationSink(recordParticipation)
 	if err := ful.Start(); err != nil {

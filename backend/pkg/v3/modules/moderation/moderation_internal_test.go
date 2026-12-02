@@ -10,6 +10,7 @@ import (
 
 	"github.com/nbd-wtf/go-nostr"
 
+	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 )
 
@@ -19,15 +20,15 @@ func TestModerationLabelSubscriptionScopesRelayFilterByNamespace(t *testing.T) {
 		t.Fatalf("subscriptions = %+v, want moderation-labels first", subs)
 	}
 	filter := subs[0].Filter(module.Context{})
-	want := []string{NamespaceUGC, NamespaceAnnotation, NamespaceAppreciation}
+	want := []string{labels.NamespaceUGC, labels.NamespaceAnnotation, labels.NamespaceAppreciation}
 	if got := filter.Tags["L"]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("wire #L values = %v, want %v", got, want)
 	}
 
 	label := func(namespace string) *nostr.Event {
-		return &nostr.Event{Kind: KindLabel, Tags: nostr.Tags{{"L", namespace}, {"l", "spam", namespace}}}
+		return &nostr.Event{Kind: labels.Kind, Tags: nostr.Tags{{"L", namespace}, {"l", "spam", namespace}}}
 	}
-	if !filter.Matches(label(NamespaceUGC)) {
+	if !filter.Matches(label(labels.NamespaceUGC)) {
 		t.Fatal("hyfae's own namespace must match the relay filter")
 	}
 	if filter.Matches(label("foreign-app")) {

@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
@@ -116,7 +117,7 @@ func (m *Moderation) handleMediaTagSuggestions(ctx context.Context, req MediaTag
 	strongest := map[string]MediaTagSuggestion{}
 	for _, hash := range byPost[note.ID] {
 		for key, row := range m.tallyMediaLabelsWith(excl, engine, graph, byHash[hash], postTags) {
-			if key[0] != NamespaceAnnotation || !strings.HasPrefix(key[1], suggestTagPrefix) || !appliesTally(row) {
+			if key[0] != labels.NamespaceAnnotation || !strings.HasPrefix(key[1], suggestTagPrefix) || !appliesTally(row) {
 				continue
 			}
 			tag := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(key[1], suggestTagPrefix)))

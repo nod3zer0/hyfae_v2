@@ -1854,7 +1854,7 @@ _None._
 |---|---|
 | `disputes` | `[]repository.TagDispute` |
 
-### rating.friendAgreements
+### rating.followedAgreements
 
 **Request**
 
@@ -1869,7 +1869,7 @@ _None._
 | `agreements` | `[]rating.FriendAgreement` |
 | `split` | `rating.FriendSplit` |
 
-### rating.friendTrustOf
+### rating.followedTrustOf
 
 **Request**
 

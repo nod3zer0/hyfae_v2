@@ -87,7 +87,7 @@ func TestModeration_FlagPersonWireShape(t *testing.T) {
 		Pubkey: subject.pubkey(), Namespace: "annotation", Value: "nsfw", Reason: "r",
 	}, &moderation.FlagPersonResponse{})
 
-	events := net.OfKind(moderation.KindLabel)
+	events := net.OfKind(labels.Kind)
 	if len(events) != 1 {
 		t.Fatalf("kind:1985 events = %d, want 1", len(events))
 	}

@@ -2407,18 +2407,6 @@ type engineConfigSpec struct {
 	// relay subscriptions or ordinary sync, which the gate was never part of: a
 	// fresh client still bootstraps from relays either way.
 	TrustGating *trustGatingSpec `json:"trustGating"`
-	// Mnemonic is the browser tier's LEGACY plaintext key, and this build
-	// refuses it. It used to carry the identity into the engine — the worker
-	// pre-loaded it from IndexedDB because InitEngine is synchronous and cannot
-	// await a storage read itself. Since user-testing ticket 05 the phrase is
-	// sealed (pkg/sealedkey) and what arrives here instead is SealedKey below.
-	// The field stays, and is still read, for exactly one purpose: a host that
-	// sends it is running older web assets against a newer engine, and naming
-	// that key in a refusal is better than the alternative — generating a fresh
-	// identity and orphaning the account whose posts are already on relays.
-	// Native builds ignore it; their legacy key was a file, which
-	// fileKeyStore.Legacy finds by name.
-	Mnemonic string `json:"mnemonic"`
 	// Password is the passphrase that opens (or creates) this device's sealed
 	// key — user-testing ticket 05. It travels through the config because
 	// InitEngine is synchronous: the tiers that would have to ask a human for
@@ -2887,7 +2875,7 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// them (ticket 08).
 	b.SetCoordRecorder(netState)
 
-	ful := network.NewFulfiller(netConn, source, self, nil, 0)
+	ful := network.NewFulfiller(netConn, source, self)
 	// Answers (Have, FulfillmentMarker, FetchReject) are nostr events too —
 	// unsigned, the relay refuses them and the requester never hears back.
 	ful.Signer = signer

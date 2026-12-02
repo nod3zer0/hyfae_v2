@@ -14,7 +14,7 @@ import (
 // moved, and a want the gate refused is a relay-plane declined row. The
 // score never counts a decline — the row exists for the service ratio.
 func TestFulfiller_ParticipationRowsFollowTheServing(t *testing.T) {
-	f, _, _ := fulfillerSetup(t, nil, 0)
+	f, _, _ := fulfillerSetup(t)
 	var rows []ParticipationRecord
 	f.SetParticipationSink(func(rec ParticipationRecord) { rows = append(rows, rec) })
 
@@ -29,7 +29,7 @@ func TestFulfiller_ParticipationRowsFollowTheServing(t *testing.T) {
 	// A distrusted requester's want: the want plane answers at every
 	// tier now (the no-cap decision) — the relay-plane row records the
 	// answered have, and the tier's rank lives in the serve queue.
-	f2, _, _ := fulfillerSetup(t, oracle{"requester": 0.1}, 0.5)
+	f2, _, _ := fulfillerSetup(t)
 	var rows2 []ParticipationRecord
 	f2.SetParticipationSink(func(rec ParticipationRecord) { rows2 = append(rows2, rec) })
 	require.True(t, f2.OnDiscovery(discoveryRequest()))

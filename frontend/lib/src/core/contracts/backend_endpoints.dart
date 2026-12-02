@@ -195,19 +195,19 @@ abstract final class BackendEndpoints {
 
   static const String ratingRate = 'rate';
   static const String ratingGet = 'get';
-  static const String ratingFriendAgreements = 'friendAgreements';
+  static const String ratingFollowedAgreements = 'followedAgreements';
   static const String ratingDispute = 'dispute';
   static const String ratingDisputesFor = 'disputesFor';
   static const String ratingHistory = 'history';
 
   // trust-surfacing ticket 01: the per-tag author-trust reads. The
   // batched trust lookup behind the profile radar and the post card's
-  // tag-chip expertise numbers; friendTrustOf is the compatibility-named
-  // own-profile radar (how admitted public peers report trusting self).
+  // tag-chip expertise numbers; followedTrustOf is the own-profile radar
+  // (how followed public peers report trusting self).
   static const String ratingTrustForPerson = 'trustForPerson';
   static const String ratingTrust = 'trust';
   static const String ratingSetTrust = 'setTrust';
-  static const String ratingFriendTrustOf = 'friendTrustOf';
+  static const String ratingFollowedTrustOf = 'followedTrustOf';
   static const String ratingSelfVector = 'selfVector';
 
   // The trust-breakdown sheet's read (rating.trustBreakdown): the
@@ -669,7 +669,7 @@ abstract final class BackendEndpoints {
     ratingModule: [
       ratingRate,
       ratingGet,
-      ratingFriendAgreements,
+      ratingFollowedAgreements,
       ratingDispute,
       ratingDisputesFor,
       ratingHistory,
@@ -688,7 +688,7 @@ abstract final class BackendEndpoints {
       ratingTrust,
       ratingSetTrust,
       ratingSelfVector,
-      ratingFriendTrustOf,
+      ratingFollowedTrustOf,
       ratingTrustBreakdown,
     ],
     followModule: [followList, followAdd, followRemove],

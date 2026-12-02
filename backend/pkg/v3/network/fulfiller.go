@@ -50,17 +50,6 @@ type Fulfiller struct {
 	// are never re-signed (verbatim contract).
 	Signer SignerOfEvents
 
-	// trust gates whom we serve, protecting our own upload: a requester below
-	// minTrust is ignored. nil ⇒ serve everyone (correctness never needs trust —
-	// delivered notes are verbatim and self-verifying).
-	//
-	// This is the legacy half of the gate. A host that installs a ServePolicy
-	// below never reaches it: the numeric seam cannot tell "never heard of you"
-	// from "you behave badly", because both arrive as a float (ticket 05's
-	// problem statement), and it has no room for the welcome allowance.
-	trust    TrustOracle
-	minTrust float64
-
 	// serve is the serving policy (relays-as-trackers ticket 05): the one author
 	// of "what may I say to this pubkey", asked once per request at each of the
 	// two rungs — locations at OnDiscovery, bytes at OnFetch. nil keeps the
@@ -225,17 +214,14 @@ type handleState struct {
 }
 
 // NewFulfiller creates a responder that serves matching notes from store over
-// conn, authoring its coordination events and deliveries as self. trust/minTrust
-// gate whom it will serve (pass a nil oracle to serve everyone) — the legacy
-// form of the gate; a host that wants the three-verdict form calls SetServing
-// with a ServePolicy instead, and that policy then owns the answer entirely.
-func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Contact, trust TrustOracle, minTrust float64) *Fulfiller {
+// conn, authoring its coordination events and deliveries as self. Serving
+// policy: a host that wants the three-verdict form calls SetServing with a
+// ServePolicy; without one the no-policy posture answers (see ask).
+func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Contact) *Fulfiller {
 	return &Fulfiller{
 		conn:             conn,
 		store:            store,
 		self:             self,
-		trust:            trust,
-		minTrust:         minTrust,
 		JitterMax:        5 * time.Second,
 		MaxFulfillers:    BudgetDirectDeliveriesPerFetch,
 		MaxHandlers:      64,
@@ -939,39 +925,23 @@ func (f *Fulfiller) RecordReject(note Note) {
 	f.mu.Unlock()
 }
 
-// serves reports whether the requester clears the legacy trust gate. Only ask
-// calls it: the policy, when one is installed, has already answered.
-func (f *Fulfiller) serves(requester string) bool {
-	if f.trust == nil {
-		return true
-	}
-	return f.trust.Trust(requester) >= f.minTrust
-}
-
 // ask is the serving question for one request, at one rung.
 //
 // With a policy installed it is the policy's answer, unchanged — including its
 // Reason, which is what reaches the snapshot, so the panel says what the gate
 // decided rather than a label this file invented for it.
 //
-// With none installed the legacy numeric threshold answers, dressed as a
-// Decision so that both postures travel one path: a yes becomes trusted with an
-// uncapped content allowance and locations open (legacyServing describes the
-// no-policy posture),
-// because the pre-ticket node had no byte cap for anybody and never gated a
-// hint — turning its yes into a capped, silent yes would be a behaviour change
-// hidden inside a refactor. A no becomes
-// distrusted — the honest reading of
-// "below the line this node draws", and the rung that emits nothing. Both keep
-// ReasonTrustGate, which is the string this seam has emitted since before
-// serve_policy.go existed: a node that has not migrated is then visible as the
-// reason, and a node that has stops emitting it.
+// With none installed the no-policy posture answers (legacyServing describes
+// it): the pre-ticket node had no byte cap for anybody and never gated a
+// hint, so its yes is an uncapped, locations-open yes — turning it into a
+// capped, silent yes would be a behaviour change hidden inside a refactor.
+// (The old numeric trust gate that used to share this seam is deleted: no
+// caller ever installed its oracle — both constructors passed nil, 0 — and
+// the float could not tell "never heard of you" from "you behave badly"
+// anyway.)
 func (f *Fulfiller) ask(requester string, what RequestClass) Decision {
 	if f.serve != nil {
 		return f.serve.Decide(requester, what)
-	}
-	if !f.serves(requester) {
-		return Decision{Verdict: VerdictDistrusted, Reason: ReasonTrustGate}
 	}
 	return legacyServing(what)
 }

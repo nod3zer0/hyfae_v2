@@ -624,7 +624,7 @@ func (r *Rendezvous) refreshTrustedFriends(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	r.view.SetTrustedFriends(pubkeys)
+	r.view.SetFollowed(pubkeys)
 }
 
 // scheduleRelayListPublish is RelayListChanged's and the leg's own signal:

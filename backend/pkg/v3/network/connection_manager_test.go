@@ -428,7 +428,7 @@ func TestPublish_TrustedFriendRelayIsASecondFallbackSource(t *testing.T) {
 	view.SetRelayList("friend1", []Relay{
 		{ID: "friend-relay", Addresses: []Address{{TransportWSS, "wss://friend.test"}}, Type: RelayOutbox},
 	})
-	view.SetTrustedFriends([]string{"friend1"})
+	view.SetFollowed([]string{"friend1"})
 
 	friendConn := &fakeConn{}
 	// Every bootstrap seed also fails here, so the ONLY way this publish

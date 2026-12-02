@@ -242,7 +242,7 @@ func TestSnapshot_RecordsWhatTheFulfillerDecided(t *testing.T) {
 		return social.Contact{Node: social.Node{Pubkey: pk}}
 	}
 	state := NewNetState(nil, nil)
-	f := NewFulfiller(nil, nil, contact("aa"), oracle{stranger: 0.1, friend: 0.9}, 0.5)
+	f := NewFulfiller(nil, nil, contact("aa"))
 	f.SetCoordRecorder(state)
 
 	// Below the trust line: received, and declined with the reason the code
@@ -268,7 +268,7 @@ func TestSnapshot_RecordsWhatTheFulfillerDecided(t *testing.T) {
 	// Unwired is the same code path with no recorder installed: the same
 	// answers, no counting, no panic — the reason the field defaults to
 	// (*NetState)(nil) instead of a nil interface.
-	quiet := NewFulfiller(nil, nil, contact("aa"), oracle{stranger: 0.1}, 0.5)
+	quiet := NewFulfiller(nil, nil, contact("aa"))
 	assert.False(t, quiet.OnDiscovery(WantList{Handle: "h3", Query: "alice"}.ToNote(contact(stranger))),
 		"still false: no name index installed is the decline now")
 }

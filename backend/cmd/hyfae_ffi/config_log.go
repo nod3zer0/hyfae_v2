@@ -34,7 +34,6 @@ func redactedConfigJSON(configStr string) string {
 	if err := json.Unmarshal([]byte(configStr), &config); err != nil {
 		return "<unparseable>"
 	}
-	config.Mnemonic = ""
 	config.Password = ""
 	config.Restore = ""
 	config.SealedKey = ""

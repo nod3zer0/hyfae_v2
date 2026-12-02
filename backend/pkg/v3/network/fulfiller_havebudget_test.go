@@ -33,7 +33,7 @@ func authorWant(handle string, authors ...string) Note {
 // serveSetup is fulfillerSetup with a live NetState wired as the recorder.
 func serveSetup(t *testing.T) (*Fulfiller, *recordingDialer, *NetState) {
 	t.Helper()
-	f, dialer, view := fulfillerSetup(t, nil, 0)
+	f, dialer, view := fulfillerSetup(t)
 	state := NewNetState(view, nil)
 	f.SetCoordRecorder(state)
 	return f, dialer, state

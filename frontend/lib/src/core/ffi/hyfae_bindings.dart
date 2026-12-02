@@ -23,8 +23,6 @@ typedef _HySetEventCallbackDart =
     int Function(Pointer<NativeFunction<_HyEventCallbackNative>>);
 
 // ── poll (kept for compatibility / debugging only) ────────────────────────────
-typedef _HyPollEventJsonNative = Pointer<Utf8> Function();
-typedef _HyPollEventJsonDart = Pointer<Utf8> Function();
 
 // ── last init failure ─────────────────────────────────────────────────────────
 typedef _HyLastErrorJsonNative = Pointer<Utf8> Function();
@@ -69,10 +67,6 @@ class HyfaeBindings implements EngineBindingSurface {
           .lookupFunction<_HySetEventCallbackNative, _HySetEventCallbackDart>(
             'hy_set_event_callback',
           ),
-      _hyPollEventJson = library
-          .lookupFunction<_HyPollEventJsonNative, _HyPollEventJsonDart>(
-            'hy_poll_event_json',
-          ),
       _hyFreeString = library
           .lookupFunction<_HyFreeStringNative, _HyFreeStringDart>(
             'hy_free_string',
@@ -87,7 +81,6 @@ class HyfaeBindings implements EngineBindingSurface {
   final _HyInitDart _hyInit;
   final _HySendJsonDart _hySendJson;
   final _HySetEventCallbackDart _hySetEventCallback;
-  final _HyPollEventJsonDart _hyPollEventJson;
   final _HyFreeStringDart _hyFreeString;
   final _HyShutdownDart _hyShutdown;
 
@@ -247,17 +240,6 @@ class HyfaeBindings implements EngineBindingSurface {
     }
   }
 
-  /// Legacy poll — kept for debugging and fallback in tests.
-  /// Do not use in production; prefer [setEventCallback].
-  String? pollEventJson() {
-    final Pointer<Utf8> ptr = _hyPollEventJson();
-    if (ptr == nullptr) return null;
-    try {
-      return ptr.toDartString();
-    } finally {
-      _hyFreeString(ptr);
-    }
-  }
 
   // ── Resource Management ─────────────────────────────────────────────────────
 

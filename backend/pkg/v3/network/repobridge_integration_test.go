@@ -74,7 +74,7 @@ func TestFulfiller_ServesAWikiRevisionByIDFromARepositoryBackedSource(t *testing
 	noteStore := network.NewNoteStore(8)
 	src := network.NewMultiSource(noteStore, repobridge.New(store))
 	self := social.Contact{Node: social.NewNode("self", "")}
-	f := network.NewFulfiller(mgr, src, self, nil, 0)
+	f := network.NewFulfiller(mgr, src, self)
 	f.JitterMax = 0
 
 	req := network.FetchRequest{IDs: []string{"r1"}, Transports: []network.Transport{network.TransportWSS}}.

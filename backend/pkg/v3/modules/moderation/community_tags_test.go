@@ -7,6 +7,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 )
@@ -59,7 +60,7 @@ func TestModeration_CommunityTagsTrustProvenanceAndBatch(t *testing.T) {
 		PostID: tagged.Note.ID, Tag: "ignored",
 	}, nil)
 
-	wire := net.OfKind(moderation.KindLabel)
+	wire := net.OfKind(labels.Kind)
 	var found bool
 	for _, event := range wire {
 		if event.PubKey != bob.pubkey() {

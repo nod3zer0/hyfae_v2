@@ -198,7 +198,7 @@ func newNode(t *testing.T, hub *memNet, pubkey string, participants []string) *e
 
 	store := NewNoteStore(64)
 
-	ful := NewFulfiller(conn, store, contact(pubkey), nil, 0)
+	ful := NewFulfiller(conn, store, contact(pubkey))
 	ful.JitterMax = 0 // deterministic: no decorrelation wait in tests
 
 	// Answers come back to where the responder saw the request (SeenOn): the

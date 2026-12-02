@@ -114,13 +114,13 @@ class FriendTrustView {
   final int peers;
 }
 
-/// The own-profile radar's data (rating.friendTrustOf): how admitted
+/// The own-profile radar's data (rating.followedTrustOf): how followed
 /// public peers trust *self* per tag. Empty means no peer has shared
 /// admitted trust containing self (the honest empty state).
 final friendTrustProvider = FutureProvider.autoDispose<List<FriendTrustView>>((
   ref,
 ) async {
-  final rows = await RatingService.friendTrustOf(
+  final rows = await RatingService.followedTrustOf(
     engine: ref.watch(engineProvider),
   );
   return <FriendTrustView>[

@@ -13,7 +13,7 @@ import (
 
 // fulfillerSetup wires a ConnectionManager over a recordingDialer with a store
 // holding one reply to note "E", and a Fulfiller with zero jitter for determinism.
-func fulfillerSetup(t *testing.T, trust TrustOracle, minTrust float64) (*Fulfiller, *recordingDialer, *NetworkView) {
+func fulfillerSetup(t *testing.T) (*Fulfiller, *recordingDialer, *NetworkView) {
 	t.Helper()
 	view := NewNetworkView()
 	// A WSS-only node: only WSS is dialable, so a fetch asking for another transport
@@ -36,7 +36,7 @@ func fulfillerSetup(t *testing.T, trust TrustOracle, minTrust float64) (*Fulfill
 		ReplyTo: &NoteRef{ID: "E"},
 	})
 
-	f := NewFulfiller(mgr, store, contact("self"), trust, minTrust)
+	f := NewFulfiller(mgr, store, contact("self"))
 	f.JitterMax = 0
 	return f, dialer, view
 }
@@ -74,7 +74,7 @@ func contentNotes(notes []Note) []Note {
 }
 
 func TestFulfiller_DiscoveryAnnouncesHeldIDs(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f, dialer, _ := fulfillerSetup(t)
 
 	require.True(t, f.OnDiscovery(discoveryRequest()))
 
@@ -89,7 +89,7 @@ func TestFulfiller_DiscoveryAnnouncesHeldIDs(t *testing.T) {
 }
 
 func TestFulfiller_DiscoveryDeltaSuppressesAnnouncedIDs(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f, dialer, _ := fulfillerSetup(t)
 
 	// A peer already announced n1 for request R: we have nothing new to add.
 	f.RecordHave(Have{Request: "R", IDs: []string{"n1"}}.ToNote(contact("peer-a")))
@@ -102,14 +102,14 @@ func TestFulfiller_DiscoveryTrustGate(t *testing.T) {
 	// The want plane answers a low-trust requester too (the owner's
 	// no-cap decision): the low trust ranks them last in the serve
 	// queue and meters their bytes, it does not silence the have.
-	f, dialer, _ := fulfillerSetup(t, oracle{"requester": 0.1}, 0.5)
+	f, dialer, _ := fulfillerSetup(t)
 
 	assert.True(t, f.OnDiscovery(discoveryRequest()), "the have crosses at every trust tier")
 	assert.NotEmpty(t, dialer.published("req-relay"))
 }
 
 func TestFulfiller_FetchDeliversVerbatimAndMarks(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f, dialer, _ := fulfillerSetup(t)
 
 	require.True(t, f.OnFetch(fetchRequest(nil)))
 
@@ -131,7 +131,7 @@ func TestFulfiller_FetchDeliversVerbatimAndMarks(t *testing.T) {
 }
 
 func TestFulfiller_FetchRejectsWhenTransportUnusable(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f, dialer, _ := fulfillerSetup(t)
 
 	// The requester only accepts direct-peer, which we cannot dial (only WSS usable).
 	require.False(t, f.OnFetch(fetchRequest([]Transport{TransportP2P})))
@@ -152,7 +152,7 @@ func TestFulfiller_FetchRejectsWhenTransportUnusable(t *testing.T) {
 }
 
 func TestFulfiller_FetchAbortsWhenCapReached(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f, dialer, _ := fulfillerSetup(t)
 	// The two markers' senders are proven (this node served them before),
 	// which is what admits their markers to the cap arithmetic
 	// (relays-as-trackers ticket 07).
@@ -168,7 +168,7 @@ func TestFulfiller_FetchAbortsWhenCapReached(t *testing.T) {
 }
 
 func TestFulfiller_FetchDistinctMarkersOnly(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f, dialer, _ := fulfillerSetup(t)
 	f.noteServedRequester("peer-a")
 
 	// The same peer's marker seen twice counts once, so the cap is not tripped.
@@ -180,14 +180,14 @@ func TestFulfiller_FetchDistinctMarkersOnly(t *testing.T) {
 }
 
 func TestFulfiller_FetchTrustGate(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t, oracle{"requester": 0.1}, 0.5)
+	f, dialer, _ := fulfillerSetup(t)
 
 	assert.False(t, f.OnFetch(fetchRequest(nil)), "low-trust requester is not served")
 	assert.Empty(t, dialer.published("req-relay"))
 }
 
 func TestFulfiller_FetchDedupesRepeatedHandle(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f, dialer, _ := fulfillerSetup(t)
 
 	require.True(t, f.OnFetch(fetchRequest(nil)))
 	assert.False(t, f.OnFetch(fetchRequest(nil)), "the same fetch is answered once")
@@ -202,7 +202,7 @@ func TestFulfiller_FetchDedupesRepeatedHandle(t *testing.T) {
 // then ages out on AnswerTTL, because a gap the requester is still naming
 // after that long really did lose its answer.
 func TestFulfiller_FetchDedupesReAskedContent(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f, dialer, _ := fulfillerSetup(t)
 
 	ask := func(handle, id string) Note {
 		req := FetchRequest{Handle: handle, IDs: []string{"n1"}}.ToNote(contact("requester"))
@@ -238,7 +238,7 @@ func TestFulfiller_FetchDedupesReAskedContent(t *testing.T) {
 // FetchReject negotiation the protocol promises, not a duplicate — while
 // the identical rejected ask must not negotiate a second time every sweep.
 func TestFulfiller_FetchDedupesTransportReAsk(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f, dialer, _ := fulfillerSetup(t)
 
 	ask := func(handle string, transports []Transport) Note {
 		req := FetchRequest{Handle: handle, IDs: []string{"n1"}, Transports: transports}.ToNote(contact("requester"))
@@ -267,7 +267,7 @@ func TestFulfiller_FetchDedupesTransportReAsk(t *testing.T) {
 // TestFulfiller_AnsweredMemoryPrunes: the served-ask memory is housekept by
 // the same Loop prune as the per-handle state, on its own (longer) TTL.
 func TestFulfiller_AnsweredMemoryPrunes(t *testing.T) {
-	f, _, _ := fulfillerSetup(t, nil, 0)
+	f, _, _ := fulfillerSetup(t)
 
 	require.True(t, f.OnFetch(fetchRequest(nil)))
 	require.Len(t, f.answered, 1)
@@ -278,7 +278,7 @@ func TestFulfiller_AnsweredMemoryPrunes(t *testing.T) {
 }
 
 func TestFulfiller_FetchDeliversToSeenOnNotInbox(t *testing.T) {
-	f, dialer, view := fulfillerSetup(t, nil, 0)
+	f, dialer, view := fulfillerSetup(t)
 	// Even with a requester-advertised inbox relay, delivery ignores it: a
 	// requester-named destination is the reflection hole this design removes.
 	inboxRelay(view, "requester", "inbox-relay", "wss://inbox")
@@ -289,7 +289,7 @@ func TestFulfiller_FetchDeliversToSeenOnNotInbox(t *testing.T) {
 }
 
 func TestFulfiller_BoundedConcurrency(t *testing.T) {
-	f, _, _ := fulfillerSetup(t, nil, 0)
+	f, _, _ := fulfillerSetup(t)
 	f.MaxHandlers = 2
 
 	// Block every handler inside the jitter wait so we can observe how many run at
@@ -322,7 +322,7 @@ func TestFulfiller_BoundedConcurrency(t *testing.T) {
 }
 
 func TestFulfiller_FetchIgnoresUnheldIDs(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f, dialer, _ := fulfillerSetup(t)
 
 	// A fetch for an id we do not hold: nothing to offer.
 	req := FetchRequest{IDs: []string{"missing"}}.ToNote(contact("requester"))
@@ -352,7 +352,7 @@ func TestFulfiller_ServesViaSubscriberIngest(t *testing.T) {
 	store := NewNoteStore(8)
 	store.Put(Note{ID: "n1", Kind: 1, Author: contact("author"), Raw: []byte("signed-n1"), ReplyTo: &NoteRef{ID: "E"}})
 
-	f := NewFulfiller(mgr, store, contact("self"), nil, 0)
+	f := NewFulfiller(mgr, store, contact("self"))
 	f.JitterMax = 0
 
 	sub := NewSubscriber(mgr)
@@ -386,7 +386,7 @@ func TestFulfiller_ServesViaSubscriberIngest(t *testing.T) {
 // returns are announced as the Have answer, so the originator can
 // fetch the kind-0 events verbatim through the normal handshake.
 func TestFulfiller_NameSearchAnswersThroughTheHook(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f, dialer, _ := fulfillerSetup(t)
 
 	// The hook simulates the repository's node search resolving to
 	// two kind-0 event ids.
@@ -415,7 +415,7 @@ func TestFulfiller_NameSearchAnswersThroughTheHook(t *testing.T) {
 // to the note matcher (a snapshot match would answer note ids whose
 // content merely contains the query -- wrong answer shape).
 func TestFulfiller_NameSearchUnwiredIsIgnored(t *testing.T) {
-	f, _, _ := fulfillerSetup(t, nil, 0)
+	f, _, _ := fulfillerSetup(t)
 
 	req := WantList{Query: "alice", Kinds: []int{0}}.ToNote(contact("requester"))
 	req.ID = "R"
@@ -437,7 +437,7 @@ func TestFulfiller_ContentSearchAnswersSelectedLocalIndex(t *testing.T) {
 		{name: "wiki revision", kind: KindWikiRevision, id: "wiki-hit"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f, dialer, _ := fulfillerSetup(t, nil, 0)
+			f, dialer, _ := fulfillerSetup(t)
 			f.store.(*NoteStore).Put(Note{ID: tc.id, Kind: tc.kind, Author: contact("author"), Raw: []byte("signed-" + tc.id)})
 			calls := 0
 			f.SetContentSearcher(func(query string, kind int, limit int) []string {
@@ -480,7 +480,7 @@ func TestFulfiller_ContentSearchAnswersSelectedLocalIndex(t *testing.T) {
 }
 
 func TestFulfiller_ContentSearchRejectsUnsupportedOrMixedKinds(t *testing.T) {
-	f, dialer, _ := fulfillerSetup(t, nil, 0)
+	f, dialer, _ := fulfillerSetup(t)
 	f.SetContentSearcher(func(string, int, int) []string {
 		t.Fatal("unsupported query reached the content searcher")
 		return nil
@@ -502,7 +502,7 @@ func TestFulfiller_ContentSearchRejectsUnsupportedOrMixedKinds(t *testing.T) {
 // served ids. A rejected or capped fetch must not record — serving that
 // never happened.
 func TestFulfiller_ServeRecorderFiresOnDelivery(t *testing.T) {
-	f, _, _ := fulfillerSetup(t, nil, 0)
+	f, _, _ := fulfillerSetup(t)
 
 	var gotRequester string
 	var gotIDs []string
@@ -519,7 +519,7 @@ func TestFulfiller_ServeRecorderFiresOnDelivery(t *testing.T) {
 // (transport unusable) never reaches the ledger — unprompted or failed
 // volume is not evidence of usefulness.
 func TestFulfiller_ServeRecorderSilentOnRejection(t *testing.T) {
-	f, _, _ := fulfillerSetup(t, nil, 0)
+	f, _, _ := fulfillerSetup(t)
 
 	fired := false
 	f.SetServeRecorder(func(string, []string) { fired = true })
@@ -553,7 +553,7 @@ func TestFulfiller_ServeRecorderGatedOnDelivery(t *testing.T) {
 	store := NewNoteStore(8)
 	store.Put(Note{ID: "n1", Kind: 1, Author: contact("author"), Content: "the reply", Raw: []byte("signed-n1"), ReplyTo: &NoteRef{ID: "E"}})
 
-	f := NewFulfiller(mgr, store, contact("self"), nil, 0)
+	f := NewFulfiller(mgr, store, contact("self"))
 	f.JitterMax = 0
 
 	fired := false
@@ -569,7 +569,7 @@ func TestFulfiller_ServeRecorderGatedOnDelivery(t *testing.T) {
 // source. Fires the same OnFetch code the delivery test exercises,
 // but with markerCount already at the cap.
 func TestFulfiller_ServeRecorderSilentWhenCapped(t *testing.T) {
-	f, _, _ := fulfillerSetup(t, nil, 0)
+	f, _, _ := fulfillerSetup(t)
 
 	fired := false
 	f.SetServeRecorder(func(string, []string) { fired = true })
@@ -637,7 +637,7 @@ func TestFulfiller_WantPlaneHasNoHourlyCap(t *testing.T) {
 	dialer := &recordingDialer{transport: TransportWSS}
 	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
 	mgr.RegisterDialer(dialer)
-	f := NewFulfiller(mgr, store, contact("self"), nil, 0)
+	f := NewFulfiller(mgr, store, contact("self"))
 	f.JitterMax = 0
 	f.SetServing(NewTrustGated(trustInputs()), nil) // nobody is trusted
 	state := NewNetState(view, nil)
@@ -665,7 +665,7 @@ func TestFulfiller_WantArrivalDedupeCountsOneRequest(t *testing.T) {
 	dialer := &recordingDialer{transport: TransportWSS}
 	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
 	mgr.RegisterDialer(dialer)
-	f := NewFulfiller(mgr, store, contact("self"), nil, 0)
+	f := NewFulfiller(mgr, store, contact("self"))
 	f.JitterMax = 0
 	f.SetServing(NewTrustGated(trustInputs()), nil) // nobody is trusted
 	state := NewNetState(view, nil)
@@ -700,7 +700,7 @@ func TestFulfiller_ContentSearchHasNoHourlyCap(t *testing.T) {
 	dialer := &recordingDialer{transport: TransportWSS}
 	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
 	mgr.RegisterDialer(dialer)
-	f := NewFulfiller(mgr, store, contact("self"), nil, 0)
+	f := NewFulfiller(mgr, store, contact("self"))
 	f.JitterMax = 0
 	f.SetServing(NewTrustGated(trustInputs()), nil) // nobody is trusted
 	f.SetContentSearcher(func(query string, kind int, limit int) []string {
@@ -736,7 +736,7 @@ func TestFulfiller_DiscoveryEmissionBudgetNeverCapsTrustedSender(t *testing.T) {
 		store.Put(Note{ID: fmt.Sprintf("tn%d", i), Author: contact("author")})
 	}
 
-	f := NewFulfiller(mgr, store, contact("self"), nil, 0)
+	f := NewFulfiller(mgr, store, contact("self"))
 	f.JitterMax = 0
 	f.SetServing(NewTrustGated(trustInputs("trusted-peer")), nil)
 
@@ -769,7 +769,7 @@ func TestFulfiller_DiscoveryMultipleFulfillersAnswerOneWant(t *testing.T) {
 		dialer := &recordingDialer{transport: TransportWSS}
 		mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
 		mgr.RegisterDialer(dialer)
-		f := NewFulfiller(mgr, store, contact("self"), nil, 0)
+		f := NewFulfiller(mgr, store, contact("self"))
 		f.JitterMax = 0
 		return f, dialer
 	}

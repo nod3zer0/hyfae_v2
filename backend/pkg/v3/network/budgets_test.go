@@ -44,7 +44,7 @@ func TestFulfiller_MaxFulfillersReadsTheDeliveryBudget(t *testing.T) {
 	view := network.NewNetworkView()
 	mgr := network.NewConnectionManager(network.NewRendezvous(view, "self", nil), view)
 	f := network.NewFulfiller(mgr, network.NewNoteStore(1),
-		social.Contact{Node: social.NewNode("self", "")}, nil, 0)
+		social.Contact{Node: social.NewNode("self", "")})
 	if f.MaxFulfillers != network.BudgetDirectDeliveriesPerFetch {
 		t.Fatalf("NewFulfiller MaxFulfillers = %d, want the budget %d — "+
 			"the delivery cap is the ratchet's number, never a constructor literal",

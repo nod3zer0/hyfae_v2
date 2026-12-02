@@ -434,7 +434,7 @@ func TestEndorsement_StaleReplayDoesNotOverwriteNewerDerivedRow(t *testing.T) {
 // tie-break the LAST-DELIVERED event won regardless of which actually
 // happened last. The events' own ids break the tie lexicographically:
 // whichever order the two same-second events arrive in, the final
-// derived row is the same — observed through friendAgreements, which
+// derived row is the same — observed through followedAgreements, which
 // reads the friend's stored row at full precision.
 func TestEndorsement_SameSecondTieIsArrivalOrderIndependent(t *testing.T) {
 	// One scenario, two observers: the signed events (and therefore
@@ -471,14 +471,14 @@ func TestEndorsement_SameSecondTieIsArrivalOrderIndependent(t *testing.T) {
 	signedEndorsement(t, carol, rp)
 
 	agreementFor := func(t *testing.T, bob *user, friend string) float64 {
-		var resp rating.FriendAgreementsResponse
-		bob.handle(t, "rating", "friendAgreements", rating.FriendAgreementsRequest{PostID: created.Note.ID}, &resp)
+		var resp rating.FollowedAgreementsResponse
+		bob.handle(t, "rating", "followedAgreements", rating.FollowedAgreementsRequest{PostID: created.Note.ID}, &resp)
 		for _, a := range resp.Agreements {
-			if a.FriendPubkey == friend {
+			if a.FollowedPubkey == friend {
 				return a.Agreement
 			}
 		}
-		t.Fatalf("no friendAgreements row for %s", friend)
+		t.Fatalf("no followedAgreements row for %s", friend)
 		return 0
 	}
 

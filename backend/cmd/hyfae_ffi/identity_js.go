@@ -21,20 +21,6 @@ import (
 // than through a global any script on the page could read.
 const sealedKeyGlobal = "hyfaeNewSealedKey"
 
-// legacyIdentityLocation names the browser tier's pre-ticket-05 key: the
-// mnemonic the worker used to load out of IndexedDB and hand to init in the
-// clear. The string names the database, object store and key rather than a
-// path, because that is what a browser user (or a bug report) can act on, and it
-// is the same triple web/hyfae_bridge.js opens.
-//
-// A stale hyfae_bridge.js against this build still sends config.mnemonic, and
-// that is the case worth designing for: the account is refused with this name in
-// the message, not replaced by a fresh key. Silent re-generation is the failure
-// this whole file exists to avoid, and the web assets and the wasm binary are
-// built and shipped separately, so "the JS is older than the Go" is a real state
-// this app can be in.
-const legacyIdentityLocation = `the browser identity store (IndexedDB "hyfae-identity", key "mnemonic")`
-
 // browserKeyStore is the js twin of fileKeyStore: slots arrive in the init
 // config and envelopes leave through a global, because InitEngine is
 // synchronous and a worker blocked inside a Go call cannot await its own
@@ -50,7 +36,6 @@ type browserKeyStore struct {
 	preloaded string
 	// legacy names the plaintext key the host can see, and nothing more: this
 	// build never uses its contents.
-	legacy string
 }
 
 // newBrowserKeyStore builds the store over whatever the host sent. The host's
@@ -63,7 +48,7 @@ type browserKeyStore struct {
 // that read back — one slot, named by the selector it also sent — which the
 // policy's chooseSlot opens unasked. The bridge is always rebuilt with the
 // wasm it hosts, so this is a courtesy to a stale pairing, not the contract.
-func newBrowserKeyStore(slots []Slot, preloaded, legacy string) keyStore {
+func newBrowserKeyStore(slots []Slot, preloaded string) keyStore {
 	normalized := make([]Slot, 0, len(slots))
 	for _, slot := range slots {
 		if slot.Pubkey8 == "" {
@@ -77,7 +62,7 @@ func newBrowserKeyStore(slots []Slot, preloaded, legacy string) keyStore {
 		// chooseSlot never has to name it to open it.
 		normalized = []Slot{{Mode: SlotModeLocal}}
 	}
-	return &browserKeyStore{slots: normalized, preloaded: preloaded, legacy: legacy}
+	return &browserKeyStore{slots: normalized, preloaded: preloaded}
 }
 
 // Load cannot fail here: the read already happened, host-side, and a failed
@@ -115,7 +100,7 @@ func (s *browserKeyStore) Persist(slot Slot, blob string) error {
 
 func (s *browserKeyStore) Slots() ([]Slot, error) { return s.slots, nil }
 
-func (s *browserKeyStore) Legacy() string { return s.legacy }
+func (s *browserKeyStore) Legacy() string { return "" }
 
 // stagedAccount is the answer hy_prepare_account already resolved, consumed by
 // the hy_init that follows it in the same worker (multi-account ticket 03).
@@ -191,10 +176,6 @@ func accountFor(config engineConfigSpec) (accountAnswer, error) {
 		return accountAnswer{Identity: &identity.Identity{Signer: signer}}, nil
 	}
 
-	legacy := ""
-	if config.Mnemonic != "" {
-		legacy = legacyIdentityLocation
-	}
 	return resolveAccount(accountRequest{
 		Password:          config.Password,
 		CreateAccount:     config.CreateAccount,
@@ -203,7 +184,7 @@ func accountFor(config engineConfigSpec) (accountAnswer, error) {
 		NcryptsecPassword: config.NcryptsecPassword,
 		SealedKey:         config.SealedKey,
 		TargetPubkey:      config.AccountPubkey,
-	}, newBrowserKeyStore(config.Slots, config.SealedKey, legacy))
+	}, newBrowserKeyStore(config.Slots, config.SealedKey))
 }
 
 // installSealedKey is the js twin of a passphrase change's last step, and it

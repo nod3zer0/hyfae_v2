@@ -16,12 +16,12 @@ import (
 )
 
 // agreementsOn is the op call every badge test shares.
-func agreementsOn(t *testing.T, u *user, postID string) rating.FriendAgreementsResponse {
+func agreementsOn(t *testing.T, u *user, postID string) rating.FollowedAgreementsResponse {
 	t.Helper()
-	var got rating.FriendAgreementsResponse
-	u.handle(t, "rating", "friendAgreements", rating.FriendAgreementsRequest{PostID: postID}, &got)
+	var got rating.FollowedAgreementsResponse
+	u.handle(t, "rating", "followedAgreements", rating.FollowedAgreementsRequest{PostID: postID}, &got)
 	if got.Split == nil {
-		t.Fatalf("friendAgreements(%s): no split badge at all", postID)
+		t.Fatalf("followedAgreements(%s): no split badge at all", postID)
 	}
 	return got
 }

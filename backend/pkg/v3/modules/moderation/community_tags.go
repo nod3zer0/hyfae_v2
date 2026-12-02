@@ -8,6 +8,8 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
+
+	labelspkg "nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 )
 
 const communityTagPrefix = "tag/"
@@ -32,7 +34,7 @@ func (m *Moderation) handleTagPost(ctx context.Context, req TagPostRequest) (Fla
 	}
 	return m.handleFlag(ctx, FlagRequest{
 		PostID:    req.PostID,
-		Namespace: NamespaceAnnotation,
+		Namespace: labelspkg.NamespaceAnnotation,
 		Value:     communityTagPrefix + tag,
 		Reason:    req.Reason,
 	})
@@ -70,7 +72,7 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 	excl := m.loadFlaggerExclusions(ctx)
 	byPost := make(map[string][]repository.PostLabel)
 	for _, row := range rows {
-		if row.Namespace == NamespaceAnnotation && strings.HasPrefix(row.Value, communityTagPrefix) {
+		if row.Namespace == labelspkg.NamespaceAnnotation && strings.HasPrefix(row.Value, communityTagPrefix) {
 			byPost[row.PostID] = append(byPost[row.PostID], row)
 		}
 	}
@@ -88,10 +90,10 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 			if tag == "" {
 				continue
 			}
-			key := [2]string{NamespaceAnnotation, communityTagPrefix + tag}
+			key := [2]string{labelspkg.NamespaceAnnotation, communityTagPrefix + tag}
 			row := tallies[key]
 			if row == nil {
-				row = &tallyRow{applied: AppliedLabel{Namespace: NamespaceAnnotation, Value: communityTagPrefix + tag}}
+				row = &tallyRow{applied: AppliedLabel{Namespace: labelspkg.NamespaceAnnotation, Value: communityTagPrefix + tag}}
 				tallies[key] = row
 			}
 			contribution := m.labelEvidenceFor(excl, engine, graph, label, author, postTags)
@@ -185,7 +187,7 @@ func (m *Moderation) HeldNotesWithAnnotationTags(ctx context.Context, tags []str
 			continue
 		}
 		rows, err := m.notes.ListPostLabelsByNamespaceValue(
-			ctx, NamespaceAnnotation, communityTagPrefix+tag,
+			ctx, labelspkg.NamespaceAnnotation, communityTagPrefix+tag,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("moderation: annotation-tag lookup %q: %w", tag, err)

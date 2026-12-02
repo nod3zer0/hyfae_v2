@@ -934,24 +934,24 @@ func TestRating_FriendAgreementsShowsRealValuesOrderedByTrustNeverBlended(t *tes
 	self.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: alice.pubkey(), Score: 0.3}, nil)
 	self.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "golang", Person: bob.pubkey(), Score: 0.9}, nil)
 
-	var got rating.FriendAgreementsResponse
-	self.handle(t, "rating", "friendAgreements", rating.FriendAgreementsRequest{PostID: created.Note.ID}, &got)
+	var got rating.FollowedAgreementsResponse
+	self.handle(t, "rating", "followedAgreements", rating.FollowedAgreementsRequest{PostID: created.Note.ID}, &got)
 	if len(got.Agreements) != 0 {
-		t.Fatalf("friendAgreements before befriending anyone = %+v, want empty (neither alice nor bob is self's friend)", got.Agreements)
+		t.Fatalf("followedAgreements before befriending anyone = %+v, want empty (neither alice nor bob is self's friend)", got.Agreements)
 	}
 
 	if err := self.store.Follows().ReplaceAll(context.Background(), self.pubkey(),
 		[]string{alice.pubkey(), bob.pubkey()}, 1); err != nil {
 		t.Fatalf("seed follows: %v", err)
 	}
-	self.handle(t, "rating", "friendAgreements", rating.FriendAgreementsRequest{PostID: created.Note.ID}, &got)
+	self.handle(t, "rating", "followedAgreements", rating.FollowedAgreementsRequest{PostID: created.Note.ID}, &got)
 	if len(got.Agreements) != 2 {
-		t.Fatalf("friendAgreements = %+v, want exactly 2 (alice and bob)", got.Agreements)
+		t.Fatalf("followedAgreements = %+v, want exactly 2 (alice and bob)", got.Agreements)
 	}
-	if got.Agreements[0].FriendPubkey != bob.pubkey() || got.Agreements[0].Agreement != -1 {
+	if got.Agreements[0].FollowedPubkey != bob.pubkey() || got.Agreements[0].Agreement != -1 {
 		t.Fatalf("most-trusted entry = %+v, want bob's real agreement=-1 first", got.Agreements[0])
 	}
-	if got.Agreements[1].FriendPubkey != alice.pubkey() || got.Agreements[1].Agreement != 1 {
+	if got.Agreements[1].FollowedPubkey != alice.pubkey() || got.Agreements[1].Agreement != 1 {
 		t.Fatalf("second entry = %+v, want alice's real agreement=1", got.Agreements[1])
 	}
 }
@@ -1300,7 +1300,7 @@ func TestRating_TrustBreakdownDecomposesTheFusedScore(t *testing.T) {
 	// rating landed as {R:0.8, W:0} (no decay — same instant), and
 	// the discount the engine folded between them.
 	row := tag.Peers[0]
-	if row.Pubkey != alice.pubkey() || row.Friend {
+	if row.Pubkey != alice.pubkey() || row.Followed {
 		t.Fatalf("peer row = %+v, want alice's pubkey with no followed relationship", row)
 	}
 	trustEv := wot.FromLean(0.8, wot.OverrideMass)
@@ -1409,12 +1409,12 @@ func TestRating_FriendTrustOfAggregatesPeerReports(t *testing.T) {
 		t.Fatalf("self SavePeerCells(f2): %v", err)
 	}
 
-	var resp rating.FriendTrustOfResponse
-	self.handle(t, "rating", "friendTrustOf", struct{}{}, &resp)
+	var resp rating.FollowedTrustOfResponse
+	self.handle(t, "rating", "followedTrustOf", struct{}{}, &resp)
 	want := (0.8 + 0.9) / 2
 	if len(resp.Tags) != 1 || resp.Tags[0].Tag != "mycology" ||
 		math.Abs(resp.Tags[0].Score-want) > 1e-9 || resp.Tags[0].Peers != 2 {
-		t.Fatalf("friendTrustOf = %+v, want one axis mycology:%v over 2 peers", resp.Tags, want)
+		t.Fatalf("followedTrustOf = %+v, want one axis mycology:%v over 2 peers", resp.Tags, want)
 	}
 }
 

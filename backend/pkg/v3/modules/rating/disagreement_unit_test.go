@@ -36,8 +36,8 @@ func TestDis_IndependenceWeightIsTheNormalizedConflictRate(t *testing.T) {
 // T = 7/10 (the 0.8-lean override at mass 4), clone weight 2/11.
 func TestFusedFriendStatements_DependenceDiscountPendsTheGoldenValues(t *testing.T) {
 	speakers := []FriendAgreement{
-		{FriendPubkey: "anchor", Agreement: 1, Trust: 0.7},
-		{FriendPubkey: "other", Agreement: 1, Trust: 0.7},
+		{FollowedPubkey: "anchor", Agreement: 1, Trust: 0.7},
+		{FollowedPubkey: "other", Agreement: 1, Trust: 0.7},
 	}
 	// anchor comes first (equal trust, pubkey order); other is its clone:
 	// 9 co-ratings, 0 conflicts -> mass 7/10 + (7/10)(2/11) = 91/110.
@@ -62,8 +62,8 @@ func TestFusedFriendStatements_DependenceDiscountPendsTheGoldenValues(t *testing
 
 	// A balanced disagreement is ratio-1: split, not consensus.
 	opposed := []FriendAgreement{
-		{FriendPubkey: "anchor", Agreement: 1, Trust: 0.7},
-		{FriendPubkey: "other", Agreement: -1, Trust: 0.7},
+		{FollowedPubkey: "anchor", Agreement: 1, Trust: 0.7},
+		{FollowedPubkey: "other", Agreement: -1, Trust: 0.7},
 	}
 	b, d, u = fusedFriendStatements(opposed, nil).Opinion()
 	if !approxEqUnit(b, 7.0/34.0) || !approxEqUnit(d, 7.0/34.0) || !approxEqUnit(u, 10.0/17.0) {
@@ -103,9 +103,9 @@ func TestFriendSplitStateSeparatesConflictFromSilence(t *testing.T) {
 // more — the fusion above never sees self's stats.
 func TestUsualDissentersApproving_IsDisplayFlavorOnly(t *testing.T) {
 	speakers := []FriendAgreement{
-		{FriendPubkey: "dissenter", Agreement: 1},
-		{FriendPubkey: "opposer", Agreement: -1},
-		{FriendPubkey: "thin-history", Agreement: 1},
+		{FollowedPubkey: "dissenter", Agreement: 1},
+		{FollowedPubkey: "opposer", Agreement: -1},
+		{FollowedPubkey: "thin-history", Agreement: 1},
 	}
 	selfStats := map[string]repository.CoRatingStat{
 		"dissenter":    {Partner: "dissenter", CoRated: 9, Conflicts: 7},    // rate 8/11 >= 1/2

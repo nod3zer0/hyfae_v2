@@ -216,16 +216,9 @@ func TestAccountFor_IgnoresKeyMaterialInTheConfigOnNative(t *testing.T) {
 	if reason := AccountReason(err); reason != ReasonNoAccount {
 		t.Fatalf("reason = %q, want %q (the config is not this tier's storage)", reason, ReasonNoAccount)
 	}
-
-	// Same for a phrase in the mnemonic field, including on the create path:
-	// create means "generate", never "adopt whatever the host was holding".
-	answer, err := accountFor(engineConfigSpec{DataDir: dir, CreateAccount: true, Password: testPassphrase, Mnemonic: fixtureMnemonic})
-	if err != nil {
-		t.Fatalf("create: %v", err)
-	}
-	if answer.Identity.Signer.Pubkey() == fixturePubkey {
-		t.Fatal("a native create adopted the config's mnemonic — the second source of truth this file exists to prevent")
-	}
+	// (The config's Mnemonic half of this test rode the browser tier's
+	// legacy-plaintext shim, deleted with the no-compat directive: the
+	// field no longer exists to be ignored.)
 }
 
 // TestAccountFor_AKeyFileThatWillNotReadIsAStorageFailure keeps a filesystem

@@ -632,12 +632,11 @@ func (v *NetworkView) OutboxRelays(pubkey string) []Relay {
 	return v.relaysOfType(pubkey, RelayOutbox)
 }
 
-// SetTrustedFriends installs the current followed pubkeys (ticket 18),
-// replacing whatever was there before. The method keeps its historical name
-// for API stability. modules/rendezvous calls this on Provision and on its
-// periodic reconcile tick, so an unfollowed author ages out within one
-// reconcile cadence.
-func (v *NetworkView) SetTrustedFriends(pubkeys []string) {
+// SetFollowed installs the current followed pubkeys (ticket 18),
+// replacing whatever was there before. modules/rendezvous calls this on
+// Provision and on its periodic reconcile tick, so an unfollowed author
+// ages out within one reconcile cadence.
+func (v *NetworkView) SetFollowed(pubkeys []string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.trustedFriends = make(map[string]struct{}, len(pubkeys))

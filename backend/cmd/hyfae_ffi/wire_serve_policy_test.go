@@ -110,7 +110,7 @@ func newServeFixture(t *testing.T, wotStore wot.WoTStore, follows *social.Follow
 		ReplyTo: &network.NoteRef{ID: "E"},
 	})
 
-	f := network.NewFulfiller(mgr, store, serveContact("self"), nil, 0)
+	f := network.NewFulfiller(mgr, store, serveContact("self"))
 	f.JitterMax = 0
 	state := network.NewNetState(view, nil)
 	f.SetCoordRecorder(state)

@@ -38,7 +38,7 @@ func TestModeration_DeclareCompromisedAlarm(t *testing.T) {
 		t.Fatalf("alarm = %+v, want signed by the key it is about", resp.Label)
 	}
 
-	events := net.OfKind(moderation.KindLabel)
+	events := net.OfKind(labels.Kind)
 	if len(events) != 1 {
 		t.Fatalf("kind:1985 events = %d, want 1", len(events))
 	}

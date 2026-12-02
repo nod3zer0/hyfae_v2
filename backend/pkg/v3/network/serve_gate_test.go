@@ -419,7 +419,7 @@ func TestServeGate_SweepCannotOutrunTheWindow(t *testing.T) {
 // snapshot assertions already read "trust-gate", and a node that has migrated is
 // supposed to be visible as the absence of it.
 func TestServeGate_NoPolicyKeepsTheLegacyReason(t *testing.T) {
-	below, _, view := fulfillerSetup(t, oracle{"requester": 0.1}, 0.5)
+	below, _, view := fulfillerSetup(t)
 	state := NewNetState(view, nil)
 	below.SetCoordRecorder(state)
 

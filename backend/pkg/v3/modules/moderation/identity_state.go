@@ -145,7 +145,7 @@ func (m *Moderation) handleDeclareCompromised(ctx context.Context, req DeclareCo
 	// person label's, and the ingest route that stores one stores this one.
 	resp, err := m.handleFlagPerson(ctx, FlagPersonRequest{
 		Pubkey:    m.self,
-		Namespace: NamespaceAnnotation,
+		Namespace: labels.NamespaceAnnotation,
 		Value:     ValueKeyCompromised,
 		Reason:    req.Reason,
 	})
@@ -208,7 +208,7 @@ func (m *Moderation) handleAttestMigration(ctx context.Context, req AttestMigrat
 // never-a-removal contract as flagPerson, and the same successful-but-
 // unpublished answer when the store kept it and the relay did not.
 func (m *Moderation) publishPersonLabel(ctx context.Context, targetPubkey, value, reason, logLine string) (MigrationResponse, error) {
-	evt := labels.BuildForProfile(m.self, targetPubkey, NamespaceAnnotation, value, reason, m.now())
+	evt := labels.BuildForProfile(m.self, targetPubkey, labels.NamespaceAnnotation, value, reason, m.now())
 	if err := m.identity.Sign(&evt); err != nil {
 		return MigrationResponse{}, fmt.Errorf("moderation: sign: %w", err)
 	}
@@ -309,7 +309,7 @@ func (m *Moderation) handleIdentityStatus(ctx context.Context, req IdentityStatu
 	// The claims this key signed about itself (target == Pubkey).
 	claimed := map[string]string{} // old pubkey -> the claim's signer
 	for _, l := range rows {
-		if l.Namespace != NamespaceAnnotation {
+		if l.Namespace != labels.NamespaceAnnotation {
 			continue
 		}
 		if old, ok := strings.CutPrefix(l.Value, migrationFromPrefix); ok {
@@ -345,7 +345,7 @@ func (m *Moderation) handleIdentityStatus(ctx context.Context, req IdentityStatu
 	sort.Slice(successors, func(i, j int) bool { return successors[i].SubjectPubkey < successors[j].SubjectPubkey })
 	seen := map[string]bool{}
 	for _, l := range successors {
-		if l.Namespace != NamespaceAnnotation || l.SubjectPubkey == pubkey || seen[l.SubjectPubkey] {
+		if l.Namespace != labels.NamespaceAnnotation || l.SubjectPubkey == pubkey || seen[l.SubjectPubkey] {
 			continue
 		}
 		seen[l.SubjectPubkey] = true
@@ -400,7 +400,7 @@ func (m *Moderation) migrationState(ctx context.Context, trustEngine *wot.WoTEng
 	}
 	want := attestsValue(oldPubkey)
 	for _, l := range rows {
-		if l.Namespace != NamespaceAnnotation || l.Value != want {
+		if l.Namespace != labels.NamespaceAnnotation || l.Value != want {
 			continue
 		}
 		signer := l.LabelerPubkey
@@ -489,7 +489,7 @@ func (m *Moderation) FeedAuthorsHidden(ctx context.Context, pubkeys []string) ma
 	// compromisedIn applies per-key, reshaped for a whole page of keys.
 	raised := map[string]bool{}
 	for _, l := range alarms {
-		if l.LabelerPubkey == l.SubjectPubkey && l.Namespace == NamespaceAnnotation {
+		if l.LabelerPubkey == l.SubjectPubkey && l.Namespace == labels.NamespaceAnnotation {
 			raised[l.SubjectPubkey] = true
 		}
 	}
@@ -515,7 +515,7 @@ func (m *Moderation) FeedAuthorsHidden(ctx context.Context, pubkeys []string) ma
 // quarantine anybody.
 func compromisedIn(pubkey string, rows []repository.PersonLabel) bool {
 	for _, l := range rows {
-		if l.LabelerPubkey == pubkey && l.Value == ValueKeyCompromised && l.Namespace == NamespaceAnnotation {
+		if l.LabelerPubkey == pubkey && l.Value == ValueKeyCompromised && l.Namespace == labels.NamespaceAnnotation {
 			return true
 		}
 	}

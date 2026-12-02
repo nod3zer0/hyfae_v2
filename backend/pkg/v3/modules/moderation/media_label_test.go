@@ -37,7 +37,7 @@ func TestModeration_FlagMediaOpAndWireContract(t *testing.T) {
 	if !response.Published || response.Label.SHA256 != testMediaHash {
 		t.Fatalf("flagMedia response = %+v, want published normalized hash", response)
 	}
-	events := net.OfKind(moderation.KindLabel)
+	events := net.OfKind(labels.Kind)
 	if len(events) != 1 {
 		t.Fatalf("kind:1985 events = %d, want 1", len(events))
 	}

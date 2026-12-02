@@ -110,9 +110,7 @@ class TrustBreakdownPeer {
   factory TrustBreakdownPeer.fromJson(Map<String, Object?> json) {
     return TrustBreakdownPeer(
       pubkey: json['pubkey']?.toString() ?? '',
-      // Legacy wire spelling; since friendship retirement this bit reports
-      // whether the local viewer follows the peer.
-      followed: json['friend'] == true,
+      followed: json['followed'] == true,
       trustP: (json['trustP'] as num?)?.toDouble() ?? 0,
       trustU: (json['trustU'] as num?)?.toDouble() ?? 0,
       reportedR: (json['reportedR'] as num?)?.toDouble() ?? 0,
@@ -263,7 +261,7 @@ class RatingService {
     final Map<String, Object?> payload = await EngineHelper.sendQuery(
       engine: engine,
       module: BackendEndpoints.ratingModule,
-      operation: BackendEndpoints.ratingFriendAgreements,
+      operation: BackendEndpoints.ratingFollowedAgreements,
       payload: <String, Object?>{'postId': postId},
     );
     final Object? split = payload['split'];
@@ -322,13 +320,13 @@ class RatingService {
   /// One radar axis of the own profile (rating.friendTrustOf,
   /// trust-surfacing ticket 01): a tag and how public peers whose
   /// trust shares this node admitted report trusting self.
-  static Future<List<({String tag, double score, int peers})>> friendTrustOf({
+  static Future<List<({String tag, double score, int peers})>> followedTrustOf({
     required HyfaeEngine engine,
   }) async {
     final Map<String, Object?> payload = await EngineHelper.sendQuery(
       engine: engine,
       module: BackendEndpoints.ratingModule,
-      operation: BackendEndpoints.ratingFriendTrustOf,
+      operation: BackendEndpoints.ratingFollowedTrustOf,
       payload: const <String, Object?>{},
     );
     final Object? raw = payload['tags'];

@@ -43,7 +43,7 @@ void main() {
   }) {
     return MockHyfaeEngine(
       responses: <String, Map<String, Object?>>{
-        'rating.friendAgreements': <String, Object?>{
+        'rating.followedAgreements': <String, Object?>{
           'agreements': <Object?>[],
           'split': <String, Object?>{
             'state': state,
@@ -127,7 +127,7 @@ void main() {
   ) async {
     final MockHyfaeEngine engine = MockHyfaeEngine(
       responses: <String, Map<String, Object?>>{
-        'rating.friendAgreements': <String, Object?>{'agreements': <Object?>[]},
+        'rating.followedAgreements': <String, Object?>{'agreements': <Object?>[]},
       },
     );
     await tester.pumpWidget(harness(engine));

@@ -73,12 +73,6 @@ func hy_set_event_callback(cb C.EventCallback) C.int {
 	return 0
 }
 
-//export hy_poll_event_json
-func hy_poll_event_json() *C.char {
-	// Deprecated, keeping just for ABI compat
-	return nil
-}
-
 //export hy_free_string
 func hy_free_string(ptr *C.char) {
 	if ptr != nil {

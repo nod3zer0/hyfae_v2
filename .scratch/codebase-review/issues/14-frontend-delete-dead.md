@@ -15,3 +15,6 @@ Source: review P1 frontend, M17, LOW 29
 Acceptance: `flutter analyze` clean; test suite green after deletions.
 
 ## Comments
+
+### 2026-12-02 — part 1 landed
+wiki_home_screen, RelayMapScreen (+ test repoint), storageProtectedProvider deleted. Remaining: aliases API batch, participation/dead-surface batch, MockHyfaeEngine doc.

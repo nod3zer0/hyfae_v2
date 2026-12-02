@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
@@ -22,9 +23,9 @@ func TestVoteRowEvidenceEqualsLabelContribution(t *testing.T) {
 	excl := flaggerExclusions(nil)
 	graph := map[string]int{"carol": 1, "dave": 2}
 
-	label := repository.PostLabel{PostID: "p", LabelerPubkey: "carol", Namespace: NamespaceUGC, Value: "spam"}
+	label := repository.PostLabel{PostID: "p", LabelerPubkey: "carol", Namespace: labels.NamespaceUGC, Value: "spam"}
 	flagEv := m.labelEvidenceFor(excl, engine, graph, label, "", nil).ev
-	vote := repository.FlagVote{PostID: "p", LabelerPubkey: "bob", Namespace: NamespaceUGC, Value: "spam", VoterPubkey: "carol", Agree: true}
+	vote := repository.FlagVote{PostID: "p", LabelerPubkey: "bob", Namespace: labels.NamespaceUGC, Value: "spam", VoterPubkey: "carol", Agree: true}
 	agreeEv := m.voteRowEvidence(excl, engine, graph, vote, nil).ev
 	if flagEv != agreeEv {
 		t.Fatalf("agree vote evidence %+v != flag evidence %+v — vote must equal flag at the same trust", agreeEv, flagEv)
@@ -60,7 +61,7 @@ func TestStaleAssertionEvidenceDecays(t *testing.T) {
 	graph := map[string]int{"carol": 1}
 
 	fresh := repository.PostLabel{
-		PostID: "p", LabelerPubkey: "carol", Namespace: NamespaceUGC,
+		PostID: "p", LabelerPubkey: "carol", Namespace: labels.NamespaceUGC,
 		Value: "spam", CreatedAt: fixed.Unix(),
 	}
 	stale := fresh
@@ -95,7 +96,7 @@ func TestStaleAssertionEvidenceDecays(t *testing.T) {
 	// Vote ≡ flag aged: a 400-day-old agree vote decays exactly like the
 	// flag it would have been.
 	vote := repository.FlagVote{
-		PostID: "p", LabelerPubkey: "bob", Namespace: NamespaceUGC,
+		PostID: "p", LabelerPubkey: "bob", Namespace: labels.NamespaceUGC,
 		Value: "spam", VoterPubkey: "carol", Agree: true,
 		CreatedAt: stale.CreatedAt,
 	}

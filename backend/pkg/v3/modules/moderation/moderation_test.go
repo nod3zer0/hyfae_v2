@@ -19,6 +19,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/wiki"
@@ -132,7 +133,7 @@ func TestModeration_FlagPublishesKind1985(t *testing.T) {
 		t.Fatalf("flag = %+v, want published", flagged)
 	}
 
-	events := net.OfKind(moderation.KindLabel)
+	events := net.OfKind(labels.Kind)
 	if len(events) != 1 {
 		t.Fatalf("kind:1985 events on the wire = %d, want 1", len(events))
 	}

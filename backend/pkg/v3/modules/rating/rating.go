@@ -832,7 +832,7 @@ type TrustBreakdownRequest struct {
 // muted them out of the pot.
 type TrustBreakdownPeer struct {
 	Pubkey      string  `json:"pubkey"`
-	Friend      bool    `json:"friend"`
+	Followed    bool    `json:"followed"`
 	TrustP      float64 `json:"trustP"`
 	TrustU      float64 `json:"trustU"`
 	ReportedR   float64 `json:"reportedR"`
@@ -864,12 +864,12 @@ type TrustBreakdownResponse struct {
 	Tags map[string]TrustBreakdownTag `json:"tags"`
 }
 
-// FriendTrustOfResponse is how publicly received peers whose trust shares
+// FollowedTrustOfResponse is how publicly received peers whose trust shares
 // MergePeerCells' gatekeeping honored report trusting self, per tag. The legacy
 // operation name is unchanged, but no relationship gate remains. Tags come
 // from the data (PeerTagsFor): every tag at least one admitted peer
 // reported self under. Empty means no peer has done so, not a flat zero.
-type FriendTrustOfResponse struct {
+type FollowedTrustOfResponse struct {
 	Tags []FriendTrustTag `json:"tags"`
 }
 
@@ -908,20 +908,20 @@ type ResolveDisputeResponse struct {
 	Dispute repository.TagDispute `json:"dispute"`
 }
 
-// FriendAgreementsRequest asks how authors this node follows stated
+// FollowedAgreementsRequest asks how authors this node follows stated
 // agreement on a specific post. The operation name is retained on the wire.
-type FriendAgreementsRequest struct {
+type FollowedAgreementsRequest struct {
 	PostID string `json:"postId"`
 }
 
 // FriendAgreement is one followed author's real, individually attributed
 // agreement on a post — never blended with anyone else's into a single
-// number (ADR 0009). FriendPubkey is a legacy field name for that author.
-// Trust in the author orders the list; it is not derived agreement.
+// number (ADR 0009). Trust in the author orders the list; it is not
+// derived agreement.
 type FriendAgreement struct {
-	FriendPubkey string  `json:"friendPubkey"`
-	Agreement    float64 `json:"agreement"`
-	Trust        float64 `json:"trust"`
+	FollowedPubkey string  `json:"followedPubkey"`
+	Agreement      float64 `json:"agreement"`
+	Trust          float64 `json:"trust"`
 }
 
 // FriendSplit is the per-post badge state beside the agreements list
@@ -948,11 +948,11 @@ type FriendSplit struct {
 	DissentersApproving []string `json:"dissentersApproving,omitempty"`
 }
 
-// FriendAgreementsResponse lists every followed author who rated the post,
+// FollowedAgreementsResponse lists every followed author who rated the post,
 // most-trusted first. Split is the fused badge state beside the list —
 // new computation beside it, not inside it (ADR 0009 holds for the
 // list exactly as before).
-type FriendAgreementsResponse struct {
+type FollowedAgreementsResponse struct {
 	Agreements []FriendAgreement `json:"agreements"`
 	Split      *FriendSplit      `json:"split,omitempty"`
 }
@@ -996,7 +996,7 @@ func (r *Rating) Operations() []module.Operation {
 		module.Op("selfVector", r.handleSelfVector),
 		module.Op("dispute", r.handleDispute),
 		module.Op("resolveDispute", r.handleResolveDispute),
-		module.Op("friendAgreements", r.handleFriendAgreements),
+		module.Op("followedAgreements", r.handleFollowedAgreements),
 		module.Op("disputesFor", r.handleDisputesForPost),
 		module.Op("declareAlias", r.handleDeclareAlias),
 		module.Op("aliasesFor", r.handleAliasesFor),
@@ -1023,7 +1023,7 @@ func (r *Rating) Operations() []module.Operation {
 		module.Op("get", r.handleGet),
 		module.Op("trustForPerson", r.handleTrustForPerson),
 		module.Op("trustBreakdown", r.handleTrustBreakdown),
-		module.Op("friendTrustOf", r.handleFriendTrustOf),
+		module.Op("followedTrustOf", r.handleFollowedTrustOf),
 	}
 }
 
@@ -1063,7 +1063,7 @@ func (r *Rating) handleGet(ctx context.Context, req GetRequest) (GetResponse, er
 	return GetResponse{Rated: true, Agreement: rt.Agreement, Quality: rt.Quality, Source: rt.Source}, nil
 }
 
-// handleFriendAgreements shows each direct friend's own, real, stated
+// handleFollowedAgreements shows each direct friend's own, real, stated
 // agreement on a post — ADR 0009: agreement is never derived or estimated
 // for anyone, only ever shown as the real value the person themselves
 // broadcast, ordered (never blended) by how much this node trusts them.
@@ -1078,15 +1078,15 @@ func (r *Rating) handleGet(ctx context.Context, req GetRequest) (GetResponse, er
 // speak; the list stays untouched so a future reader cannot "improve"
 // the badge into a blend without touching the surface this comment
 // guarantees.
-func (r *Rating) handleFriendAgreements(ctx context.Context, req FriendAgreementsRequest) (FriendAgreementsResponse, error) {
+func (r *Rating) handleFollowedAgreements(ctx context.Context, req FollowedAgreementsRequest) (FollowedAgreementsResponse, error) {
 	st := r.snapshot()
 	post, err := st.notes.Get(ctx, req.PostID)
 	if err != nil {
-		return FriendAgreementsResponse{}, fmt.Errorf("rating: look up post %q: %w", req.PostID, err)
+		return FollowedAgreementsResponse{}, fmt.Errorf("rating: look up post %q: %w", req.PostID, err)
 	}
 	followed, err := st.follows.List(ctx, st.self)
 	if err != nil {
-		return FriendAgreementsResponse{}, fmt.Errorf("rating: list followed authors: %w", err)
+		return FollowedAgreementsResponse{}, fmt.Errorf("rating: list followed authors: %w", err)
 	}
 
 	var out []FriendAgreement
@@ -1096,7 +1096,7 @@ func (r *Rating) handleFriendAgreements(ctx context.Context, req FriendAgreement
 			continue // this followed author has not rated the post
 		}
 		out = append(out, FriendAgreement{
-			FriendPubkey: pubkey,
+			FollowedPubkey: pubkey,
 			Agreement:    rt.Agreement,
 			Trust:        averageTrust(st.engine, post.Tags, pubkey),
 		})
@@ -1105,7 +1105,7 @@ func (r *Rating) handleFriendAgreements(ctx context.Context, req FriendAgreement
 		if out[i].Trust != out[j].Trust {
 			return out[i].Trust > out[j].Trust
 		}
-		return out[i].FriendPubkey < out[j].FriendPubkey
+		return out[i].FollowedPubkey < out[j].FollowedPubkey
 	})
 
 	// The legs table read: every speaker's pair stats with every other
@@ -1113,15 +1113,15 @@ func (r *Rating) handleFriendAgreements(ctx context.Context, req FriendAgreement
 	// speakers (the flavor leg — never a weight).
 	speakerStats := make(map[string]map[string]repository.CoRatingStat, len(out))
 	for _, s := range out {
-		stats, err := st.ratings.CoRatedStats(ctx, s.FriendPubkey)
+		stats, err := st.ratings.CoRatedStats(ctx, s.FollowedPubkey)
 		if err != nil {
-			return FriendAgreementsResponse{}, fmt.Errorf("rating: co-rated stats of %q: %w", s.FriendPubkey, err)
+			return FollowedAgreementsResponse{}, fmt.Errorf("rating: co-rated stats of %q: %w", s.FollowedPubkey, err)
 		}
 		byPartner := make(map[string]repository.CoRatingStat, len(stats))
 		for _, row := range stats {
 			byPartner[row.Partner] = row
 		}
-		speakerStats[s.FriendPubkey] = byPartner
+		speakerStats[s.FollowedPubkey] = byPartner
 	}
 
 	fused := fusedFriendStatements(out, speakerStats)
@@ -1131,7 +1131,7 @@ func (r *Rating) handleFriendAgreements(ctx context.Context, req FriendAgreement
 	if selfRating, err := st.ratings.Get(ctx, req.PostID, st.self); err == nil {
 		selfStats, err := st.ratings.CoRatedStats(ctx, st.self)
 		if err != nil {
-			return FriendAgreementsResponse{}, fmt.Errorf("rating: co-rated stats of self: %w", err)
+			return FollowedAgreementsResponse{}, fmt.Errorf("rating: co-rated stats of self: %w", err)
 		}
 		byPartner := make(map[string]repository.CoRatingStat, len(selfStats))
 		for _, row := range selfStats {
@@ -1139,7 +1139,7 @@ func (r *Rating) handleFriendAgreements(ctx context.Context, req FriendAgreement
 		}
 		split.DissentersApproving = usualDissentersApproving(out, byPartner, selfRating.Agreement, true)
 	}
-	return FriendAgreementsResponse{Agreements: out, Split: split}, nil
+	return FollowedAgreementsResponse{Agreements: out, Split: split}, nil
 }
 
 // handleDisputesForPost lists one post's tag-repair disputes, most
@@ -1394,7 +1394,7 @@ func (r *Rating) handleTrustBreakdown(ctx context.Context, req TrustBreakdownReq
 			_, followed := followedSet[p.SenderID]
 			peers = append(peers, TrustBreakdownPeer{
 				Pubkey:      p.SenderID,
-				Friend:      followed,
+				Followed:    followed,
 				TrustP:      p.TrustP,
 				TrustU:      p.TrustU,
 				ReportedR:   p.Reported.R,
@@ -1427,14 +1427,14 @@ func (r *Rating) handleTrustBreakdown(ctx context.Context, req TrustBreakdownReq
 // matrix is the full record of what was ingested, and the cold-path shape
 // means direct-trust changes (or a test seeding rows after Provision)
 // reflect on the very next read.
-func (r *Rating) handleFriendTrustOf(ctx context.Context, req struct{}) (FriendTrustOfResponse, error) {
+func (r *Rating) handleFollowedTrustOf(ctx context.Context, req struct{}) (FollowedTrustOfResponse, error) {
 	st := r.snapshot()
 	if st.wotStore == nil {
-		return FriendTrustOfResponse{}, nil
+		return FollowedTrustOfResponse{}, nil
 	}
 	engine, err := wot.Rehydrate(ctx, st.wotStore)
 	if err != nil {
-		return FriendTrustOfResponse{}, fmt.Errorf("rating: rehydrate trust graph: %w", err)
+		return FollowedTrustOfResponse{}, fmt.Errorf("rating: rehydrate trust graph: %w", err)
 	}
 	tags := engine.PeerTagsFor(st.self)
 	out := make([]FriendTrustTag, 0, len(tags))
@@ -1445,7 +1445,7 @@ func (r *Rating) handleFriendTrustOf(ctx context.Context, req struct{}) (FriendT
 		}
 		out = append(out, FriendTrustTag{Tag: tag, Score: score, Peers: peers})
 	}
-	return FriendTrustOfResponse{Tags: out}, nil
+	return FollowedTrustOfResponse{Tags: out}, nil
 }
 
 // handleSelfVector answers with the viewer's own trust settings, read
