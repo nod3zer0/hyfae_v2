@@ -2713,6 +2713,18 @@ abstract class AppLocalizations {
   /// **'Build {stamp}'**
   String settingsBuildStamp(String stamp);
 
+  /// Title of the auto topic-signal toggle on the Settings screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto relay signals'**
+  String get settingsAutoSignalsTitle;
+
+  /// Subtitle of the auto topic-signal toggle: what it publishes and its two gates (daily cadence, own-tags-only).
+  ///
+  /// In en, this message translates to:
+  /// **'Publish your top relays for tags you post in, automatically — at most one refresh a day per tag, and only for tags you have posted under yourself.'**
+  String get settingsAutoSignalsSubtitle;
+
   /// Title of the moderation kill-switch toggle on the Settings screen.
   ///
   /// In en, this message translates to:

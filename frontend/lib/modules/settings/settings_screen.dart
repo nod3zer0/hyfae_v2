@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../l10n/generated/app_localizations.dart';
@@ -41,6 +42,7 @@ class SettingsScreen extends StatelessWidget {
           const _FlaggerRosterTile(),
           const _HiddenContentLogTile(),
           _ModerationEffectsTile(),
+          const _AutoSignalsTile(),
           _EffectPrefsTile(),
           _CwBlurTile(),
           // Ticket 01 localized only this section, to prove the machinery
@@ -750,6 +752,94 @@ class _ModerationEffectsTileState
       title: Text(l10n.settingsLabelEffectsTitle),
       subtitle: Text(l10n.settingsLabelEffectsSubtitle),
       value: _enabled ?? true,
+      onChanged: _writing ? null : _write,
+    );
+  }
+}
+
+/// The auto topic-signal opt-in (network-pooling ticket 03): a
+/// SharedPreferences-backed switch that arms the topic module's
+/// auto-signal worker and re-arms it on every boot. The engine's worker
+/// publishes per-tag top-relay editions for tags this node has itself
+/// posted under — the interest gate is structural, not a preference.
+class _AutoSignalsTile extends ConsumerStatefulWidget {
+  const _AutoSignalsTile();
+
+  @override
+  ConsumerState<_AutoSignalsTile> createState() => _AutoSignalsTileState();
+}
+
+class _AutoSignalsTileState extends ConsumerState<_AutoSignalsTile> {
+  static const String _prefKey = 'autoSignalsEnabled';
+  bool? _enabled;
+  bool _writing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final bool stored = prefs.getBool(_prefKey) ?? false;
+    if (mounted) setState(() => _enabled = stored);
+    if (stored) {
+      // Re-arm on every boot: the topic module's worker state is
+      // per-cycle, so a restart resets it to off unless the op says
+      // otherwise.
+      await _send(true);
+    }
+  }
+
+  Future<void> _write(bool value) async {
+    if (_writing) return;
+    setState(() => _writing = true);
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefKey, value);
+    final bool sent = await _send(value);
+    if (mounted) {
+      setState(() {
+        _enabled = value;
+        _writing = false;
+      });
+    }
+    if (!sent && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context).commonRetry)),
+      );
+    }
+  }
+
+  /// Sends the topic.autoSignals op; returns whether the engine accepted
+  /// it. A send failure does not roll the preference back — the next boot
+  /// re-arms — but the snackbar names the miss.
+  Future<bool> _send(bool value) async {
+    try {
+      await EngineHelper.sendCommand(
+        engine: ref.read(engineProvider),
+        module: BackendEndpoints.topicModule,
+        operation: BackendEndpoints.topicAutoSignals,
+        payload: <String, Object?>{'enabled': value},
+      );
+      return true;
+    } catch (e) {
+      debugPrint('settings: autoSignals write failed: $e');
+      return false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return SwitchListTile(
+      secondary: const Icon(
+        Icons.cell_tower_outlined,
+        color: HyfaeColors.accent,
+      ),
+      title: Text(l10n.settingsAutoSignalsTitle),
+      subtitle: Text(l10n.settingsAutoSignalsSubtitle),
+      value: _enabled ?? false,
       onChanged: _writing ? null : _write,
     );
   }

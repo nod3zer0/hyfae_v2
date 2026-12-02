@@ -1704,6 +1704,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get settingsAutoSignalsTitle => 'Auto relay signals';
+
+  @override
+  String get settingsAutoSignalsSubtitle =>
+      'Publish your top relays for tags you post in, automatically — at most one refresh a day per tag, and only for tags you have posted under yourself.';
+
+  @override
   String get settingsLabelEffectsTitle => 'Label effects';
 
   @override

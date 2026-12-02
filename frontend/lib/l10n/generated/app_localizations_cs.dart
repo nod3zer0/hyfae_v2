@@ -1754,6 +1754,13 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String get settingsAutoSignalsTitle => 'Automatické relay signály';
+
+  @override
+  String get settingsAutoSignalsSubtitle =>
+      'Zveřejňujte své top relays pro tagy, do kterých přispíváte, automaticky — nejvýše jedno obnovení denně na tag, a jen pro tagy, do kterých jste sami přispěli.';
+
+  @override
   String get settingsLabelEffectsTitle => 'Vliv označení';
 
   @override

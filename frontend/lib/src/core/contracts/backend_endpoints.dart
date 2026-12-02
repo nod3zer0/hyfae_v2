@@ -499,6 +499,11 @@ abstract final class BackendEndpoints {
   /// coordinate, so it replaces rather than appends).
   static const String topicRetract = 'retract';
 
+  // The auto topic-signal opt-in (network-pooling ticket 03): the
+  // background worker that re-publishes per-tag top-relay editions at
+  // most once a day, only for tags this node has itself posted under.
+  static const String topicAutoSignals = 'autoSignals';
+
   // (The old engine's core.tag.create / core.config.* ops are retired —
   // ticket 29: tags are flat and global with no server-side registry, and
   // settings like pinned tags live in device-local storage instead.)
@@ -675,7 +680,7 @@ rendezvousNoticeCoverage,
     profileModule: [profileGet, profileSet, profileFetch],
     searchModule: [searchQuery],
     previewModule: [previewGet],
-    topicModule: [topicSignal, topicCandidates, topicRetract],
+    topicModule: [topicSignal, topicCandidates, topicRetract, topicAutoSignals],
     dmModule: [dmSend, dmHistory, dmConversations],
     notificationModule: [
       notificationList,

@@ -531,6 +531,8 @@
       }
     }
   },
+  "settingsAutoSignalsTitle": "Automatické relay signály",
+  "settingsAutoSignalsSubtitle": "Zveřejňujte své top relays pro tagy, do kterých přispíváte, automaticky — nejvýše jedno obnovení denně na tag, a jen pro tagy, do kterých jste sami přispěli.",
   "settingsLabelEffectsTitle": "Vliv označení",
   "settingsLabelEffectsSubtitle": "Důvěryhodná označení mohou obsah rozmazat, skrýt nebo odpojit. Vypnuto: jen odznaky",
   "cachedMediaTitle": "Média v mezipaměti",

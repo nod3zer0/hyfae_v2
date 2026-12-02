@@ -2195,6 +2195,14 @@
   "@settingsVersionTitle": {
     "description": "Title of the row showing the app version. Hyfae is the app's proper name, not translated."
   },
+  "settingsAutoSignalsTitle": "Auto relay signals",
+  "@settingsAutoSignalsTitle": {
+    "description": "Title of the auto topic-signal toggle on the Settings screen."
+  },
+  "settingsAutoSignalsSubtitle": "Publish your top relays for tags you post in, automatically — at most one refresh a day per tag, and only for tags you have posted under yourself.",
+  "@settingsAutoSignalsSubtitle": {
+    "description": "Subtitle of the auto topic-signal toggle: what it publishes and its two gates (daily cadence, own-tags-only)."
+  },
   "settingsLabelEffectsTitle": "Label effects",
   "@settingsLabelEffectsTitle": {
     "description": "Title of the moderation kill-switch toggle on the Settings screen."
