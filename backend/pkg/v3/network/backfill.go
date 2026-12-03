@@ -1323,7 +1323,6 @@ func (b *Backfill) fetchLiteral(filter Filter) int {
 	if err != nil {
 		return 0
 	}
-	log.Printf("negmeas: fetchLiteral query returned %d notes\n", len(notes))
 	stored := 0
 	for _, n := range notes {
 		if b.store.Has(n.ID) {
@@ -1333,7 +1332,6 @@ func (b *Backfill) fetchLiteral(filter Filter) int {
 		b.recordRelayServing(n)
 		stored++
 	}
-	log.Printf("negmeas: fetchLiteral stored %d of %d\n", stored, len(notes))
 	return stored
 }
 

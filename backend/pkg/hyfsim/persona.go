@@ -86,6 +86,17 @@ func (p *Persona) Engine() *engine.Engine { return p.eng }
 // snapshots) and the seeded state the driver writes before turn one.
 func (p *Persona) Store() *sqlstore.SQLStore { return p.store }
 
+// NetState exposes the persona's coordination snapshot source — the
+// diagnostics read the scenarios' per-plane health assertions use
+// (subscription-liveness ticket 06's measurement model). Nil under
+// --no-backfill.
+func (p *Persona) NetState() *network.NetState {
+	if p.catchup == nil {
+		return nil
+	}
+	return p.catchup.netState
+}
+
 // Follows exposes the follow graph handle for seed-time edge writes —
 // the same graph the relayhost sibling handed the modules.
 func (p *Persona) Follows() *social.FollowGraph { return p.follows }
@@ -188,6 +199,18 @@ func (p *Persona) seedOutbox(target *Persona) {
 	// The live coverage pass, not the five-minute tick: a followed
 	// author's relay should join this node's connection pool now.
 	p.stack.convergence.Kick()
+}
+
+// seedOutboxByID is seedOutbox for an arbitrary pubkey — the scale
+// gate's static population (signed identities without engines) whose
+// NIP-65 rows the follower's view must learn for the posts leg and the
+// maintenance queries to plan their hubs.
+func (p *Persona) seedOutboxByID(pubkey string, home network.Relay) {
+	if p.stack == nil || home.ID == "" {
+		return
+	}
+	p.stack.view.SetRelayList(pubkey,
+		[]network.Relay{withRelayType(home, network.RelayOutbox), withRelayType(home, network.RelayInbox)})
 }
 
 // strongestTag returns the persona's strongest interest tag: the modal

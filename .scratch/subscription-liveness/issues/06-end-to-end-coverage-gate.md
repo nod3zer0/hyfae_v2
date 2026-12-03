@@ -288,3 +288,72 @@ The app's pump dedup remains bounded-and-wholesale-wiped at 4096, so a
 deleted note's replay CAN slip back in after a wipe — but within the
 window the seam now makes delete-then-refetch work, which is the
 contract the sim scenario proved.
+
+## World-scale gate: instrument landed, first measured runs (2026-12-03)
+
+`pkg/hyfsim/world_scale_test.go` — `TestWorldScaleMaintenanceRoster`
+(skipped in `-short`): 1,000 static followed authors (signed identities
+without engines, one post + NIP-65 list each, planted through co-homed
+planters on hubs 4-7) + 100 pinned tags (one non-followed ghost author's
+post per tag on hub 0) + 100 watched roots (the observer's own posts,
+watched via subscription.set) + one peer-held reply on a watched root.
+Measured through net.state's per-plane health rows + store content +
+dials/goroutines telemetry (the census in the run log is the leak's
+regression gate).
+
+**Real defects the gate drove out (fixed this change):**
+
+1. **The dead-socket leak (subscription_liveness.go).** The first full
+   run died at ~39,000 goroutines: ~9.7k leaked go-nostr relay objects
+   (read+ping loop pairs, one pair per dropped reconnect). `evictConn`
+   deliberately removes the pool entry WITHOUT closing ("other legs may
+   still read it"), and nobody else ever closes a conn whose stream
+   ended at socket level — the restand loop redials and the old socket's
+   loops park forever. Fix: both eviction sites in `streamFromRelay`
+   close the conn when `Healthy()` convicts it (a dead socket has no
+   live reader to protect); healthy evictions keep the shared-socket
+   posture. After the fix the measurement window's goroutine count is
+   FLAT (~800-37k depending on seeding shape — see below).
+2. **The tagless-plant shape (the gate's own helper).** `SignNote`
+   serializes ExtraTags verbatim and never touches the plain `Tags`
+   slice (the post module builds the t tags in production); a
+   Tags-only planted note signs a tagless event the hub stores
+   unindexed and the tags REQ can never match — the first run's
+   tags=0-forever. The plant helper now puts the topic tag in
+   ExtraTags.
+3. **`Persona.NetState()` accessor** — the per-plane health read the
+   gate (and every future scenario) needs; nil under --no-backfill.
+
+**Findings the gate exposed that remain OPEN (ticketed, not fixed here):**
+
+4. **The tags plane has no maintenance turn.** The tags REQ is a
+   standing replay at stand time; material planted after the REQ stood
+   is never re-fetched (measured: 88/100 with late plants, 64/100 when
+   the plants raced the subscription, 100/100 when planted before). The
+   spec's tags row ("direct bounded replay on each selected relay", 1
+   hour per tag) has no implementing leg yet — the plane's own
+   per-tag refresh sweep is the missing piece.
+5. **The maintenance-query wedge at roster scale.** With the seeding
+   storm removed, coverage climbs 24 → 989/1000 and plateaus: the last
+   ~13 authors' direct maintenance queries return **0 notes with nil
+   error from a hub that demonstrably holds the planted post** (the
+   in-gate diagnosis runs the exact QueryRole shape and proves the
+   hub-side EOSE-empty answer). The same 0-note shape blocked the
+   earlier runs at 803-847. Repro: the gate itself; a focused hub-level
+   repro of "REQ for author X on hub H returns empty while H holds
+   X's kind-1" is the next chase.
+6. **The `follow.add`-per-op seeding shape does not scale to an import.**
+   1,003 sequential adds = 1,003 full-list kind-3 editions + listener
+   storms + ~35k goroutines of churn before any measurement (the first
+   three runs' dead weight). The gate seeds the roster as a bulk import
+   (graph commits, ONE edition, one add to trigger the module's
+   commit/publish/hooks over the seeded graph) — the restore shape. A
+   real bulk-import entry point in the follow module (one commit, one
+   edition) is the production-side follow-up this exposes.
+
+**Measured state (run 8, the current instrument):** held 989/1000
+authors, tags 100/100, ledger scopes ≥100 roots all published with
+handles, the peer-held reply recovered through the durable watch at
+roster scale, goroutines flat ~800, dials 84→110 across the whole
+window (pool hits ~35k/s→smooth). The gate's remaining gap to green is
+finding 5's last ~1% (13 authors) plus the still-open plane work above.

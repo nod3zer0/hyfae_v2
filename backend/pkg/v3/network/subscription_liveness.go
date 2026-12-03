@@ -187,6 +187,18 @@ func (c *ConnectionManager) streamFromRelay(ep Endpoint, filter Filter, leg subL
 		c.view.RecordDial(ep, subStreamEnd)
 		current.release()
 		c.evictConn(ep.Relay.ID, current.conn)
+		// The dead socket's own close: the eviction only removes the pool
+		// entry ("other legs may still read it" — the sharing posture),
+		// but a conn whose stream just ended on a socket-level death has
+		// no live reader to protect and no future holder — its go-nostr
+		// read/ping loop pair parks forever, one pair per dropped
+		// reconnect, which at subscription-roster scale was ~10k leaked
+		// goroutines (the world-scale gate's dump). Healthy evictions
+		// (the restand-refused case below) keep the shared-socket
+		// posture: close only what the health check convicts.
+		if !current.conn.Healthy() {
+			go current.conn.Close()
+		}
 
 		ladder := c.SubscriptionRetryBackoff
 		if len(ladder) == 0 {
@@ -212,10 +224,15 @@ func (c *ConnectionManager) streamFromRelay(ep Endpoint, filter Filter, leg subL
 		notes, cancel, err := conn.Subscribe(f)
 		if err != nil {
 			c.view.RecordDial(ep, err)
-			// Evict but do not close: this connection may be the one the
-			// subscription's other legs are still reading, and a failed REQ on it
-			// is not evidence the socket is dead.
+			// Evict but do not close on the HEALTHY case: the connection
+			// may be the one the subscription's other legs are still
+			// reading, and a failed REQ on it is not evidence the socket
+			// is dead. A dead one has no such reader — its read/ping
+			// loop pair leaks exactly like the stream-end case above.
 			c.evictConn(ep.Relay.ID, conn)
+			if !conn.Healthy() {
+				go conn.Close()
+			}
 			if mediaSignalDebug(filter) {
 				log.Printf("network: media signaling restand failed relay=%s err=%v\n",
 					ep.Relay.ID, err)
