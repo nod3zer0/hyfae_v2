@@ -9,8 +9,11 @@ import (
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticeforward"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticetrust"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -231,6 +234,10 @@ type simCatchup struct {
 	// netState is the per-persona coordination snapshot (ticket 08), built
 	// here because this is where the two components that report to it stand.
 	netState *network.NetState
+	// healer is the relay-robustness stack's probe half (main-functions
+	// ticket 06): latency probes plus the canary, whose wiped verdict
+	// fires the redeliverer the persona closure holds.
+	healer *network.Healer
 }
 
 // standSimCatchup mirrors startBackfill's composition for one relay-mode
@@ -257,7 +264,7 @@ type simCatchup struct {
 // the fulfiller and backfill count into the same accounting, and it is
 // the struct appendNetState exports, so a run reads one number set for
 // the whole persona.
-func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Store, self string, signer network.SignerOfEvents, cfg *Config, state *network.NetState, noticeforwardMod *noticeforward.Module, noticeTrustMod *noticetrust.NoticeTrust) (*simCatchup, error) {
+func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Store, self string, signer network.SignerOfEvents, cfg *Config, state *network.NetState, noticeforwardMod *noticeforward.Module, noticeTrustMod *noticetrust.NoticeTrust, followMod *follow.Follow, profileMod *profile.Profile, rendezvousMod *rendezvous.Rendezvous) (*simCatchup, error) {
 	source := network.NewMultiSource(repobridge.New(store), ingest.cache)
 	selfContact := social.Contact{Node: social.NewNode(self, "")}
 
@@ -437,12 +444,57 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 		ful.SetParticipationSink(sink)
 	}
 
-	return &simCatchup{backfill: b, fulfiller: ful, sub: sub, netState: state}, nil
+	// The relay-robustness stack (main-functions ticket 06, the FFI
+	// root's startRelayRobustness): the healer's tick probes every
+	// pooled relay for latency and runs the canary — the newest own
+	// note per relay plus the per-kind identity targets (profile 0,
+	// follow list 3, relay list 10002) — and a wiped verdict fires the
+	// redeliverer, which re-seeds the relay with this node's own
+	// recent content and a freshly signed state bundle. Without this
+	// stack the sim cannot answer the reconciliation-continuity
+	// question: a wiped relay is exactly the state the canary exists
+	// to notice and the redeliverer exists to repair.
+	redeliverer := network.NewRedeliverer(stack.conn, source, self, func() []network.Note {
+		var revisions []network.Note
+		if evt, ok := profileMod.CurrentMetadata(); ok {
+			revisions = append(revisions, network.NoteFromEvent(evt))
+		}
+		if evt, ok := followMod.CurrentEdition(); ok {
+			revisions = append(revisions, network.NoteFromEvent(evt))
+		}
+		if note, err := rendezvousMod.CurrentWatermark(context.Background()); err == nil {
+			revisions = append(revisions, note)
+		}
+		if note, ok := rendezvousMod.CurrentRelayList(context.Background()); ok {
+			revisions = append(revisions, note)
+		}
+		return revisions
+	})
+	healer := network.NewHealer(stack.conn, selfContact, stack.queue)
+	healer.Signer = signer
+	// The wipe scenario's probe needs the canary's verdict inside a
+	// sub-minute run; the shrink helper compresses HealerTick with the
+	// family (the sim shrinks the var, Start reads it once).
+	if err := healer.Start(); err != nil {
+		_ = sub.Stop()
+		_ = ful.Stop()
+		_ = b.Stop()
+		return nil, fmt.Errorf("hyfsim: persona %s: start healer: %w", self[:8], err)
+	}
+	healer.SetWipedCallback(func(relayID string) {
+		stack.convergence.Kick()
+		if err := redeliverer.Redeliver(relayID); err != nil {
+			fmt.Fprintf(os.Stderr, "hyfsim: persona %s re-seed of wiped relay %s failed: %v\n", self[:8], relayID, err)
+		}
+	})
+
+	return &simCatchup{backfill: b, fulfiller: ful, sub: sub, netState: state, healer: healer}, nil
 }
 
 // stop tears the machinery down in start-reverse order: no new requests
 // fed, no new answers offered, no new sweeps — then the sweep loop itself.
 func (c *simCatchup) stop() {
+	_ = c.healer.Stop()
 	_ = c.sub.Stop()
 	_ = c.fulfiller.Stop()
 	_ = c.backfill.Stop()

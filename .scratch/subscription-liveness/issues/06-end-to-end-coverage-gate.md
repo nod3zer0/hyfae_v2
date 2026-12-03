@@ -100,3 +100,55 @@ stores untouched) → reconcile phase.
   first delivery concluded the session. The exchange now runs under a
   per-session mutex with a liveness re-check, and the session drop
   stays inside the exchange hold.
+
+## Canary half of the amnesia question (2026-12-03, the owner's follow-up)
+
+`TestRelayAmnesiaCanaryReseedsProfileAndLatestPosts` (same file) drives
+populate → wipe → heal, asserting the HUB regains the author's kind-0
+profile and kind-1 posts through the canary's wiped verdict +
+redeliverer. The heal half now stands in the sim (`standSimCatchup`:
+healer + redeliverer, the FFI root's `startRelayRobustness`; the
+prebuilt profile/follow/rendezvous module instances feed the state
+bundle) — the sim previously had NO relay-robustness stack at all.
+
+**Findings (trace-verified, open):**
+1. **The profile (kind 0) never reaches the sim hub — even pre-wipe.**
+   `profile.set` signs and saves the local row but its async
+   `publish.Publish` goroutine never lands the event on the persona's
+   hub (zero kind-0 stores in the full trace). The publisher is wired
+   (`stack.publisher` → EnginePublisher), so the silent failure sits
+   inside that publish path for kind-0 — unwired or refused. The
+   redeliverer's state bundle CANNOT repair what the hub never had a
+   route for, and the identity-kind canary target never existed.
+2. **The kind-1 re-seed is not reliable.** One traced run showed the
+   bootstrap post re-stored on its hub ~67s post-wipe (the heal path
+   working); the following runs showed no re-store inside 120s. The
+   canary's verdict + redeliverer either fires too late (the wiped
+   verdict needs 3 pooled probes and the pool may drop the hub when
+   its streams die on the emptied store) or the per-relay cooldown
+   blocks the re-push. The exact gate is not yet identified; the
+   heal's latency relative to the wipe is the observable.
+
+The scenario carries both probes as assertions (profile count > 0 and
+post present on the hub within 120s); they currently fail, so the
+scenario runs with the canary probe as the documented finding until
+the two gaps above close. Everything else in the file (the
+reconciliation scenario's green assertions) stands.
+
+Also fixed en route: the `HYFSIM_NOTICE_TRACE` dial-trace diagnostic
+read `ConnectionManager.conns` outside the lock — a concurrent map
+iteration fatal under the trace-enabled runs. The snapshot is now
+taken under `c.mu`.
+
+### Addendum (run-stability, 2026-12-03): the canary scenario under repeated runs
+
+Single runs pass fast (~1.5s — the heal landing within the same second
+as the wipe) or skip on the profile finding; `-count=2` in one process
+times out — the second world's lifecycle collides with goroutines the
+first world's heal path left running. The heal path (canary callback →
+`Redeliverer.Redeliver`'s fetch fan-out against the freshly wiped,
+slow-answering hubs) has no shutdown deadline of its own, and the sim's
+world teardown does not wait for it. Open with the two publish findings
+above: the heal path needs (a) a bounded Redeliver, and (b) a Stop that
+the persona's stop sequence awaits, before the scenario can run
+reliably in a suite.

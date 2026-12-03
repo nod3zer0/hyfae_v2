@@ -31,6 +31,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticeforward"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticetrust"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
 	v3relay "nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
 	v3retention "nod3zer0/hyfae-v2/backend/pkg/v3/modules/retention"
@@ -436,6 +437,11 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	// Fake mode keeps the stock registry instance: nothing hooks it.
 	var followMod *follow.Follow
 	var relayMod *v3relay.Relay
+	// The profile module rides the same pre-made-instance pattern: the
+	// healer's redeliverer (stood in the catchup below) rebuilds the
+	// state bundle from the live module instances, and the profile's
+	// CurrentMetadata is the kind-0 entry of that bundle.
+	var profileMod *profile.Profile
 	// The rendezvous instance is prebuilt for every relay-fabric persona
 	// (the same override pattern follow uses): its relay-list publish leg counts
 	// through a recorder the catchup installs below, matching the FFI root's
@@ -450,6 +456,11 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		fInfo := modules["follow"]
 		fInfo.New = func() module.Module { return followMod }
 		modules["follow"] = fInfo
+
+		profileMod = &profile.Profile{}
+		pInfo := modules["profile"]
+		pInfo.New = func() module.Module { return profileMod }
+		modules["profile"] = pInfo
 
 		relayMod = &v3relay.Relay{}
 		relayInfo := modules["relay"]
@@ -652,7 +663,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 		}
 		ingest, pumpStop := startSimPump(eng, stack, store, followMod, relayMod, retentionMod, id.Signer.Pubkey(), noticeClaimants, serveRead, noticeforwardMod.ObserveServeRead, cfg.AggressiveRecycle)
 		if !cfg.NoBackfill {
-			catchup, err = standSimCatchup(ingest, stack, store, id.Signer.Pubkey(), id.Signer, cfg, netState, noticeforwardMod, noticeTrustMod)
+			catchup, err = standSimCatchup(ingest, stack, store, id.Signer.Pubkey(), id.Signer, cfg, netState, noticeforwardMod, noticeTrustMod, followMod, profileMod, rendezvousMod)
 			if err != nil {
 				unhookOwnRelayList()
 				pumpStop()

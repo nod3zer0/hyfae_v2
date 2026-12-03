@@ -1506,10 +1506,16 @@ func (c *ConnectionManager) dialTopology(ep Endpoint, allowTopology bool) (Conn,
 	dialStats.dials.Add(1)
 	recordDialSite()
 	if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+		// Snapshot under the lock: this diagnostic read races the pool's
+		// writers (a concurrent dial or disconnect), and Go's runtime
+		// fatally aborts a concurrent map iteration — the sim's
+		// trace-enabled wipe runs tripped exactly that.
+		c.mu.Lock()
 		keys := make([]string, 0, len(c.conns))
 		for k := range c.conns {
 			keys = append(keys, k)
 		}
+		c.mu.Unlock()
 		sort.Strings(keys)
 		log.Printf("dial-trace: MISS manager=%p want=%s pooled=%v", c, ep.Relay.ID, keys)
 	}

@@ -100,6 +100,14 @@ type Healer struct {
 	loopDone chan struct{} // closed by Loop on exit; Stop waits on it
 }
 
+// HealerTick is the healer's probe cadence: latency probes, the
+// canary's re-requests, and the tick's other legs all ride it.
+// Production runs the historical one minute — three CanaryMissThreshold
+// misses read as ~3 minutes of a relay not carrying the probed content.
+// A var (the WatermarkCadence rule) so a sim whose whole run lives
+// under a minute can shrink the cadence with the rest of the family.
+var HealerTick = time.Minute
+
 // NewHealer creates a Healer that tends conn's connection pool. self is the local
 // identity used to author emitted coordination events, and queue is the outbound
 // path for them; pass a zero Contact / nil queue to only observe (no emission).
@@ -121,7 +129,7 @@ func NewHealer(conn *ConnectionManager, self social.Contact, queue *DeliveryQueu
 // Start launches Loop in the background.
 func (h *Healer) Start() error {
 	if h.tick == nil {
-		h.ticker = time.NewTicker(time.Minute)
+		h.ticker = time.NewTicker(HealerTick)
 		h.tick = h.ticker.C
 	}
 	go h.Loop()

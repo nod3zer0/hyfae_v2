@@ -77,6 +77,7 @@ func shrinkForwardingCadences(t *testing.T) {
 	coordReplan := network.CoordinationReplanCadence
 	followWindow := network.FollowReconcileWindow
 	answerTTL := network.ReconciliationAnswerTTL
+	healerTick := network.HealerTick
 	// The fulfiller's served-answer suppression (AnswerTTL, production
 	// 5 minutes) compresses with the family: its contract is "exceed the
 	// requester's sweep period" — the sweep here is 200ms, so 2s keeps
@@ -131,6 +132,11 @@ func shrinkForwardingCadences(t *testing.T) {
 	// per-freshness-window ratio the production values carry against
 	// the production windows.
 	network.ReconciliationAnswerTTL = 5 * time.Second
+	// The healer's tick compresses with the family: the canary's
+	// wiped verdict (three consecutive misses at this cadence) must
+	// land inside the wipe scenario's run — the production 1-minute
+	// tick needs 3+ minutes to convict.
+	network.HealerTick = 2 * time.Second
 	// The delivery queue's emission meter lifts with the fabric: the
 	// sim's local relays and in-process ingests have none of the
 	// production path's latency the meter exists to respect, and the
@@ -161,6 +167,7 @@ func shrinkForwardingCadences(t *testing.T) {
 		rendezvous.RelayListReconcileCadence = relayReconcile
 		network.FollowReconcileWindow = followWindow
 		network.ReconciliationAnswerTTL = answerTTL
+		network.HealerTick = healerTick
 		network.BudgetAnswerSuppression = answerSuppression
 	})
 }
