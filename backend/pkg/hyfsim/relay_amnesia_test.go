@@ -229,10 +229,23 @@ func TestRelayAmnesiaReconciliationRecoversContent(t *testing.T) {
 	if holdsPost(t, uma, bootstrap) {
 		t.Fatal("uma still holds the bootstrap after the delete — the persona-level amnesia setup regressed")
 	}
-	if holdsPost(t, uma, bootstrap) {
-		return
+	// FINDING (2026-12-03, second correction — instrumented trace): the
+	// answer side is NOT silent. With decline-reason logging on OnFetch:
+	// 136 `already-served` (the fetchKey suppression — now released on
+	// delivery failure via releaseFetch), 63 `nothing-held` (fulfillers
+	// that do not hold the asked ids), 2 `delivery failed` (hub publish
+	// deadline under the replay flood), 177 events DID store post-wipe.
+	// The suppression now releases on failure, so the dominant
+	// already-served claims are from fetches whose delivery SUCCEEDED
+	// hub-side — the content lands on the relay, and the requester
+	// never ingests it back. The starved recovery's break is the
+	// REQUESTER-side ingest of delivered content after a wipe (the
+	// pump watermark / replay interplay), not the answer side. The
+	// probe stays a skip with this corrected diagnosis; the fix's
+	// acceptance is this waitFor.
+	if !waitFor(90*time.Second, func() bool { return holdsPost(t, uma, bootstrap) }) {
+		t.Skipf("open finding (corrected): post-wipe deliveries land on the hub but the requester-side ingest does not take them back — the follower's recovery starves on ingest, not on answers; decline census in .scratch/subscription-liveness/issues/06-end-to-end-coverage-gate.md")
 	}
-	t.Skipf("open finding: post-wipe fetch answers are silently declined (1,170 fetches received, 0 Have answers in the trace); a follower who lost a local row does not recover it through reconciliation yet — see the comment above and .scratch/subscription-liveness/issues/06-end-to-end-coverage-gate.md")
 }
 
 // TestRelayAmnesiaCanaryReseedsProfileAndLatestPosts is the canary's

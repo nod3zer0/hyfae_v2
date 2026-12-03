@@ -718,16 +718,19 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	dec := f.ask(fr.From, AskContent)
 	if dec.Verdict == VerdictDistrusted {
 		f.coord.RecordDeclined(dec.Reason)
+		log.Printf("coord: fetch declined reason=%s from=%s handle=%s", dec.Reason, shortID(fr.From), shortID(handle))
 		return false
 	}
 
 	held := f.heldNotes(fr.IDs)
 	if len(held) == 0 {
 		f.coord.RecordDeclined("nothing-held")
+		log.Printf("coord: fetch declined reason=nothing-held from=%s handle=%s ids=%d", shortID(fr.From), shortID(handle), len(fr.IDs))
 		return false // nothing we can offer
 	}
 	if !f.claim(handle) {
 		f.coord.RecordDeclined("handle-already-claimed")
+		log.Printf("coord: fetch declined reason=handle-already-claimed from=%s handle=%s", shortID(fr.From), shortID(handle))
 		return false // already answered this handle
 	}
 	if !f.claimFetch(fetchKey(fr)) {
@@ -737,6 +740,7 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		// cannot see. Already served; the publish stays one. (Ticket 03,
 		// finding RL-S 7.)
 		f.coord.RecordDeclined("already-served")
+		log.Printf("coord: fetch declined reason=already-served from=%s handle=%s", shortID(fr.From), shortID(handle))
 		return false
 	}
 
@@ -815,6 +819,14 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		log.Printf("coord: fetch delivery failed from=%s handle=%s ids=%d targets=%v last=%v\n",
 			shortID(fr.From), fr.Handle, len(send), targets, err)
 		f.refund(fr.From, booked)
+		// The fetchKey claim releases too: it exists to collapse
+		// re-asks while a fill is OUTSTANDING, and a delivery that
+		// produced nothing is not a fill — suppressing the next ask
+		// for the same ids would leave the gap closed by nobody
+		// until the TTL expired (the relay-amnesia scenario's finding:
+		// post-wipe re-asks all read "already-served" while every
+		// delivery failed, and the follower's recovery starved).
+		f.releaseFetch(fetchKey(fr))
 		f.coord.RecordDeclined("delivery-failed")
 		return false
 	}
@@ -1184,6 +1196,18 @@ func (f *Fulfiller) claimFetch(key string) bool {
 		delete(f.answered, oldest) // a queue entry already expired from the map: no-op
 	}
 	return true
+}
+
+// releaseFetch drops one fetchKey claim whose delivery produced
+// nothing — the suppression exists to collapse re-asks while a fill is
+// outstanding, and a failed delivery is not a fill. Without this, the
+// first post-failure re-ask reads "already-served" for the whole TTL
+// while the gap it names stays open (the relay-amnesia scenario's
+// starved follower recovery).
+func (f *Fulfiller) releaseFetch(key string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.answered, key)
 }
 
 // wantKey is a discovery want's content identity for the answer budget: the

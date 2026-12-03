@@ -190,3 +190,36 @@ deadlock's earlier symptom reading, and the passing hub-level
 assertion covers the profile's presence post-wipe. The post-wipe
 fetch-answer silence (the follower-recovery probe's skip) remains the
 one open finding.
+
+### Corrected diagnosis (2026-12-03, decline census): the follower-recovery gap is requester-side ingest
+
+OnFetch's decline reasons are now logged (the silent-decline chase's
+instrumentation, kept — four `coord: fetch declined reason=...` lines at
+the gate chain's declines). The instrumented amnesia run's census:
+
+- **136 `already-served`** — the fetchKey suppression. `releaseFetch`
+  (new, this pass) releases the claim on the delivery-failed path, so
+  the surviving claims are from fetches whose delivery SUCCEEDED
+  hub-side.
+- **63 `nothing-held`** — fulfillers that do not hold the asked ids
+  (the claimant selection asks non-holders too).
+- **2 `delivery failed`** — hub publish deadline under the post-wipe
+  replay flood.
+- **177 events stored post-wipe** — the hubs themselves work.
+
+Corrected conclusion: the answer side is NOT silently dead. Deliveries
+land on the hub (the content reaches the relay), and the starved
+follower's recovery breaks on the **requester-side ingest** of
+delivered content after a wipe — the pump watermark / replay
+interplay on the requester's own hub. The follower-recovery probe
+stays a skip with this corrected diagnosis; its `waitFor` is the
+fix's acceptance gate.
+
+En route, two real fixes landed:
+- `Fulfiller.releaseFetch(key)` — the fetchKey suppression claim
+  releases on the delivery-failed path. The suppression exists to
+  collapse re-asks while a fill is OUTSTANDING; a delivery that
+  produced nothing is not a fill, and suppressing the next ask left
+  the gap closed by nobody until the TTL expired.
+- The decline-reason logging on OnFetch's four declines (kept: a
+  decline that never logs is invisible to every future chase).
