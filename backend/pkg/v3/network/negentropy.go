@@ -1,6 +1,7 @@
 package network
 
 import (
+	"sync"
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
@@ -113,6 +114,14 @@ type pendingReconciliation struct {
 	claimant string // first responder — the lock; once set, only its frames count
 	neg      *negentropy.Negentropy
 	timer    *time.Timer
+	// exchangeMu serializes the library's Reconcile calls: the response
+	// broker's fan-in can deliver the same coordination frame twice
+	// (several legs see it), the first delivery concludes and drops the
+	// session (closing the library's channels), and the second's
+	// Reconcile on the closed session panics inside go-nostr. Holding
+	// exchangeMu across Reconcile and re-checking session liveness
+	// under b.mu afterwards closes the race.
+	exchangeMu sync.Mutex
 	// outcome records the session's per-author verdict for the batch
 	// summary (subscription-liveness ticket 09). Written by the session's
 	// own paths under b.mu; read through FollowReconciliationVerdicts.
@@ -293,6 +302,21 @@ func (b *Backfill) RecordReconciliationFrame(note Note) {
 	}
 	b.mu.Unlock()
 
+	// One exchange at a time: the broker's fan-in can deliver the same
+	// frame twice (several legs see it), the first delivery concludes
+	// and drops the session (closing the library's channels), and a
+	// second Reconcile on the closed session panics inside go-nostr.
+	// The exchange holds the session's own mutex, and the liveness
+	// re-check below drops a delivery that raced a concluded session.
+	p.exchangeMu.Lock()
+	b.mu.Lock()
+	if _, still := b.reconciliations[f.Handle]; !still {
+		b.mu.Unlock()
+		p.exchangeMu.Unlock()
+		return // a duplicate racing the session's own conclusion
+	}
+	b.mu.Unlock()
+
 	output, err := p.neg.Reconcile(f.Frame)
 	if err != nil {
 		b.mu.Lock()
@@ -301,11 +325,14 @@ func (b *Backfill) RecordReconciliationFrame(note Note) {
 		b.mu.Unlock()
 		b.recordReconciliationVerdict(p.author, p.claimant, ReconciliationFailed)
 		b.dropReconciliation(f.Handle)
+		p.exchangeMu.Unlock()
 		return
 	}
 	if output == "" {
 		// Done: the library closed Haves/HaveNots — drain the ids we lack
-		// and hand them to the ordinary fetch path.
+		// and hand them to the ordinary fetch path. The drop stays under
+		// exchangeMu: a duplicate delivery must find the session gone at
+		// its own liveness check, never Reconcile on closed channels.
 		ids := make([]string, 0, 16)
 		for id := range p.neg.HaveNots {
 			ids = append(ids, id)
@@ -320,6 +347,7 @@ func (b *Backfill) RecordReconciliationFrame(note Note) {
 		b.mu.Unlock()
 		b.recordReconciliationVerdict(p.author, p.claimant, verdict)
 		b.dropReconciliation(f.Handle)
+		p.exchangeMu.Unlock()
 		if len(ids) == 0 {
 			return
 		}
@@ -334,7 +362,11 @@ func (b *Backfill) RecordReconciliationFrame(note Note) {
 		b.sweepNow()
 		return
 	}
+	// The intermediate round releases the exchange before its own
+	// emission: the next frame's delivery re-enters through the same
+	// serialized path.
 	b.emitFrame(ReconciliationFrame{Handle: f.Handle, Author: f.Author, Frame: output}, p.claimant)
+	p.exchangeMu.Unlock()
 }
 
 func (b *Backfill) dropReconciliation(handle string) {

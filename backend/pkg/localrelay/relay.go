@@ -89,6 +89,33 @@ func (lr *LocalRelay) Count(ctx context.Context, filter nostr.Filter) (int64, er
 	return lr.store.CountEvents(ctx, filter)
 }
 
+// Wipe deletes every event the relay's store holds — the relay-amnesia
+// fault's write half (the reconciliation-continuity scenario): the
+// relay survives as a process and its sockets stay up, but its stored
+// history is gone. Serialized under the same diagnostic lock as Count,
+// so a wipe never races a save's binary search.
+func (lr *LocalRelay) Wipe() (int, error) {
+	if unlock := lr.diagnosticLock(); unlock != nil {
+		defer unlock()
+	} else {
+		return 0, fmt.Errorf("localrelay: store busy, diagnostic read skipped")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	all, err := lr.store.QueryEvents(ctx, nostr.Filter{})
+	if err != nil {
+		return 0, fmt.Errorf("localrelay: query for wipe: %w", err)
+	}
+	deleted := 0
+	for evt := range all {
+		if err := lr.store.DeleteEvent(ctx, evt); err != nil {
+			return deleted, fmt.Errorf("localrelay: delete during wipe: %w", err)
+		}
+		deleted++
+	}
+	return deleted, nil
+}
+
 func Start(addr string) (*LocalRelay, error) {
 	rl := khatru.NewRelay()
 	rl.Info.Name = "hyfae-testbench"

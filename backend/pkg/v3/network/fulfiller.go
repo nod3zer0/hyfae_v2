@@ -226,7 +226,7 @@ func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Cont
 		MaxFulfillers:    BudgetDirectDeliveriesPerFetch,
 		MaxHandlers:      64,
 		ServeTTL:         30 * time.Second,
-		AnswerTTL:        5 * time.Minute,
+		AnswerTTL:        BudgetAnswerSuppression,
 		servedRequesters: make(map[string]struct{}),
 		intake:           NewIntakeLimiter(BudgetIntakePerSenderMinute, 1024),
 		haveDedup:        newConsumerDedup(1024),

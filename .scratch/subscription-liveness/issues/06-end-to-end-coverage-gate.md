@@ -49,3 +49,54 @@ tests beside each plane ticket are green.
 - **Integrated thread scenario** (`thread_watch_test.go`) plus the routing and SQL-filter fixes it
   drove are ticket 03's answer; the 1,000-follow + 100-tag + 100-watch world-scale gate remains the
   open remainder of this ticket (it needs the sim-scale run this session did not attempt).
+
+## Relay-amnesia scenario (2026-12-03, the owner's reconciliation-continuity ask)
+
+`pkg/hyfsim/relay_amnesia_test.go` — `TestRelayAmnesiaReconciliationRecoversContent`:
+populate (claims closed, bootstrap post held by the subscribers, a durable
+thread watch whose want is ledgered, a peer-held reply recovered by the
+watcher) → `World.WipeRelays()` (new: `localrelay.LocalRelay.Wipe` +
+`relayFabric.Wipe`; every hub's stored history deleted, sockets up, user
+stores untouched) → reconcile phase.
+
+**What the wipe did NOT break (asserted green, 3× stable):**
+- The live tail: a post published after the amnesia reaches both
+  subscribers.
+- The notice-subscription want ledger: the renegotiation rotated the
+  watch scope's dead handle to a fresh one — which required two fixes
+  the scenario drove:
+  - `noticeSubjectOfWant` now reports `WatchScopeThread` (the durable
+    watch's want never renegotiated at all — the ledger kept the dead
+    handle outstanding forever against empty relays).
+  - The watch scope rotates on SILENCE (`wantAnswered` ledger), not on
+    window age: rotating a live watch every window churns it into
+    one-window editions (the post-fix trace showed retract+republish
+    every 20s with zero Haves landing — worse than the dead handle).
+- The follow-roster batch ran bounded passes (1–3 peers, ≤4 frames)
+  across the run.
+
+**What the wipe DID break (trace-verified, open finding):**
+- Post-wipe fetch answering is silently dead: 1,170
+  `coord: fetch received`, ZERO `coord: have` answers in the trace. The
+  fulfiller declines every fetch without any decline log
+  (`RecordDeclined` doesn't log, so the gate chain's reason is unseen).
+  The pre-wipe world answered fetches through the same path, so the
+  wipe changes the answer side. Suspects: the serve gate's AskContent
+  verdict against a peer whose relay-visible profile vanished with the
+  wipe, or an answer-ledger entry that outlived the content it was
+  spent on. Observable: a follower who lost a local row does NOT
+  recover it through reconciliation after a total wipe. The scenario
+  carries this probe as a `t.Skip` with the evidence; flipping it back
+  to a `waitFor` is the regression gate for the fix.
+- Three sim-compression gaps the scenario drove into the family
+  (`shrinkForwardingCadences`): `FollowReconcileWindow`,
+  `ReconciliationAnswerTTL`, and the new `BudgetAnswerSuppression`
+  (the fulfiller's served-answer window, now a var — its "exceed the
+  requester's sweep" contract must shrink with the sweep).
+- A real race the scenario's churn exposed and fixed:
+  `RecordReconciliationFrame` could panic inside go-nostr
+  (`close of closed channel` in `Negentropy.Reconcile`) when the
+  response broker's fan-in delivered the same frame twice and the
+  first delivery concluded the session. The exchange now runs under a
+  per-session mutex with a liveness re-check, and the session drop
+  stays inside the exchange hold.

@@ -274,6 +274,26 @@ func (b *Backfill) renegotiateNoticeWants(ctx context.Context, ledger Subscripti
 		if !ok {
 			continue
 		}
+		// The durable content watch rotates on SILENCE, not on window
+		// age alone: a watch has no forwarder/ack coverage, so the
+		// edition's proof of life is a Have answering it
+		// (wantAnswered, the same ledger prunePending reads). A watch
+		// whose want ever heard an answer is alive — the relays hold
+		// it, the peers answer it — and rotating it every window would
+		// churn a live subscription into ~one-window-long editions
+		// (the relay-amnesia scenario's post-fix trace: retract +
+		// republish every 20s, zero Haves ever landing). A watch that
+		// NEVER heard a Have — day zero, or the wipe erasing the
+		// edition and every copy of it — is the case the rotation
+		// exists for.
+		if w.Kind == WatchScopeThread {
+			b.mu.Lock()
+			_, answered := b.wantAnswered[w.Handle]
+			b.mu.Unlock()
+			if answered {
+				continue
+			}
+		}
 		if fresh := b.freshNoticeClaimants(subject, now); len(fresh) >= NoticeDesignatedForwarders {
 			continue // covered: the designated set is full, nothing to renegotiate
 		}
@@ -314,6 +334,14 @@ func noticeSubjectOfWant(w SubscriptionWant) (NoticeSubject, bool) {
 	case NoticeScopeTag:
 		return NoticeSubject{Type: ClaimSubjectTag, ID: w.Value}, true
 	case NoticeScopeThread:
+		return NoticeSubject{Type: ClaimSubjectThread, ID: w.Value}, true
+	// The durable content watch has no forwarder/ack coverage — its
+	// renegotiation keys on the window age alone (the relay-amnesia
+	// scenario's finding: a wipe erases the want editions and every
+	// ack with them, and a want whose handle the relays can no longer
+	// answer must republish or the watch stays deaf forever). The
+	// scope is reported so the renegotiation loop rotates it on age.
+	case WatchScopeThread:
 		return NoticeSubject{Type: ClaimSubjectThread, ID: w.Value}, true
 	default:
 		return NoticeSubject{}, false

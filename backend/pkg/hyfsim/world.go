@@ -820,6 +820,22 @@ func (w *World) Personas() []*Persona {
 	return out
 }
 
+// WipeRelays deletes every event the relay fabric's hubs hold — the
+// relay-amnesia fault (the reconciliation-continuity scenario): the
+// hubs survive as processes with their sockets up, but their stored
+// history is gone. Returns the number of events deleted across all
+// hubs; nil fabric (the FakeNetwork wire) errors, there is nothing to
+// wipe.
+func (w *World) WipeRelays() (int, error) {
+	w.mu.Lock()
+	f := w.fabric
+	w.mu.Unlock()
+	if f == nil {
+		return 0, fmt.Errorf("hyfsim: no relay fabric on this wire")
+	}
+	return f.Wipe()
+}
+
 // Persona looks up one persona by name.
 func (w *World) Persona(name string) *Persona {
 	w.mu.Lock()

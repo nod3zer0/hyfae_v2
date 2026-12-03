@@ -553,6 +553,17 @@ var (
 	// replies bounded even when a follow is brand new.
 	AuthorFreshnessAskWindow = 7 * 24 * time.Hour
 
+	// BudgetAnswerSuppression is the fulfiller's served-answer window:
+	// how long a served fetch request's content identity suppresses
+	// re-serving. Its contract is "exceed the requester's sweep period"
+	// (the app's backfill sweeps at 2 minutes; 5 minutes carries the
+	// margin), so a sim whose sweep runs at 200ms shrinks it with the
+	// family — the relay-amnesia scenario's flake: unshrunk, a pre-wipe
+	// answer suppressed every post-wipe re-ask for the rest of the run.
+	// A var (the WatermarkCadence rule); NewFulfiller reads it at
+	// construction, so a shrink must land before the fulfillers stand.
+	BudgetAnswerSuppression = 5 * time.Minute
+
 	// FollowReconcileWindow is how often the follow-roster
 	// reconciliation batch runs (subscription-liveness ticket 09): one
 	// pass per window, matching the per-author maintenance budget the

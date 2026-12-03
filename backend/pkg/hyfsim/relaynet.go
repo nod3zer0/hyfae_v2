@@ -78,6 +78,26 @@ func (f *relayFabric) homeFor(cfg *Config, name string, idx int) network.Relay {
 	return f.relays[idx%len(f.relays)]
 }
 
+// Wipe deletes every event the fabric's hubs hold — the relay-amnesia
+// fault (the reconciliation-continuity scenario): the relays survive
+// as processes and their sockets stay up, but their stored history is
+// gone, so every discovery read, replay, and cold-start catch-up runs
+// against empty stores until the users repopulate them.
+func (f *relayFabric) Wipe() (int, error) {
+	total := 0
+	for i, lr := range f.live {
+		n, err := lr.Wipe()
+		if err != nil {
+			return total, fmt.Errorf("hyfsim: wipe hub %d: %w", i, err)
+		}
+		total += n
+		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+			fmt.Fprintf(os.Stderr, "hyfsim-wipe: hub=%d deleted=%d\n", i, n)
+		}
+	}
+	return total, nil
+}
+
 // Close stops every hub. Idempotent — World.Shutdown and the
 // boot-failure path both call it.
 func (f *relayFabric) Close() {

@@ -75,6 +75,17 @@ func shrinkForwardingCadences(t *testing.T) {
 	relayReconcile := rendezvous.RelayListReconcileCadence
 	retryLadder := append([]time.Duration(nil), network.RetryBackoffLadder()...)
 	coordReplan := network.CoordinationReplanCadence
+	followWindow := network.FollowReconcileWindow
+	answerTTL := network.ReconciliationAnswerTTL
+	// The fulfiller's served-answer suppression (AnswerTTL, production
+	// 5 minutes) compresses with the family: its contract is "exceed the
+	// requester's sweep period" — the sweep here is 200ms, so 2s keeps
+	// the same exceeds-the-sweep guarantee the production 5-minute
+	// carries against the 2-minute sweep. Unshrunk, a pre-wipe answer
+	// suppresses every post-wipe re-ask for the rest of the run — the
+	// wipe scenario's recovery flake.
+	answerSuppression := network.BudgetAnswerSuppression
+	network.BudgetAnswerSuppression = 2 * time.Second
 	rendezvous.PresencePublishCadence = time.Second
 	network.PresenceFreshnessWindow = 20 * time.Second
 	network.RenegotiationWindow = 20 * time.Second
@@ -105,6 +116,21 @@ func shrinkForwardingCadences(t *testing.T) {
 	// name one hub where five exist.
 	rendezvous.RelayListPublishDebounce = time.Second
 	rendezvous.RelayListReconcileCadence = 5 * time.Second
+	// The follow-roster batch's window compresses with the family: the
+	// production one-hour pass would never fire inside a study run, and
+	// the wipe scenario's reconciliation phase lives on it. 2s keeps
+	// the pass ~30x inside a 60s run — the batch is bounded (8 child
+	// frames), so the compression cannot flood the plane.
+	network.FollowReconcileWindow = 2 * time.Second
+	// The reconciliation answer window and its verdict TTL compress
+	// with it: the production 5-minute answer wait (and the 10-minute
+	// verdict lifetime it derives) outlives a whole study run, so a
+	// fresh verdict earned BEFORE a fault would keep suppressing the
+	// batch after the fault erased the evidence the verdict stood on —
+	// the wipe scenario's flake. 5s/10s keeps the same evidence age
+	// per-freshness-window ratio the production values carry against
+	// the production windows.
+	network.ReconciliationAnswerTTL = 5 * time.Second
 	// The delivery queue's emission meter lifts with the fabric: the
 	// sim's local relays and in-process ingests have none of the
 	// production path's latency the meter exists to respect, and the
@@ -133,6 +159,9 @@ func shrinkForwardingCadences(t *testing.T) {
 		network.CoordinationReplanCadence = coordReplan
 		rendezvous.RelayListPublishDebounce = relayDebounce
 		rendezvous.RelayListReconcileCadence = relayReconcile
+		network.FollowReconcileWindow = followWindow
+		network.ReconciliationAnswerTTL = answerTTL
+		network.BudgetAnswerSuppression = answerSuppression
 	})
 }
 
