@@ -429,3 +429,39 @@ seed 1,000 rows, replay a mixed kind-10002 stream through the
 subscriber, assert every row still names its own hub. Finding 6 (the
 follow-import shape) and finding 4 (the per-tag maintenance turn)
 stand as recorded.
+
+### Finding 5 final trace census (run 11, the complete picture)
+
+The full trace census settles what is proven and what stays open:
+
+**Proven:**
+- Static posts live on hubs 4-7 (250 each); hubs 1-3 hold ZERO kind-1.
+- Every kind-1 author query that reached a holding hub matched. Hub
+  filter-matching is clean.
+- The 12-13 missing authors' maintenance queries arrived at hubs 1-3
+  (proven by paired ENTER lines: e.g. author 4bea871a queried hub1+hub3
+  at 20:54:45 with since>0 — matched=0 — and hub4 at 20:56:45 with
+  since=0 — matched=1). The rows pointed at the wrong hubs during the
+  window and were corrected by run's end (diagnosis-time row = hub4).
+- The observer's own 12 author-self zero-matches on hub0 are CORRECT:
+  hub0 holds none of the observer's own kind-1 content (its 300 kind-1s
+  are the pump-delivered statics), so an author=self query matches
+  nothing. Not a defect.
+- `TestWSSDialer_QuerySyncUnderLoadDoesNotDropStoredEvents`: the
+  QuerySync EOSE-dispatch drop hypothesis did NOT reproduce under
+  parked-goroutine, concurrent-load, and GOMAXPROCS(1) stress — the
+  client query path is clean at every shape tested.
+
+**Open, narrowed to one question:**
+- Which mid-run writer replaced the static authors' relay rows with
+  peer hubs (hubs 1-3)? The candidate set is the kind-10002 replay
+  ingest or a SetRelayList race. The unit test to write: seed 1,000
+  rows, replay a mixed kind-10002 stream, assert every row still names
+  its own hub. (The hub-side "storing event" log undercounts vs the
+  slicestore's storeTotal — a separate instrumentation note, not
+  load-bearing for this finding.)
+
+**Also ticketed from the trace:**
+- The empty-kinds author-scoped queries (13,606 single-author +
+  5,639 authorless across the run) are the dominant query volume —
+  a waste finding to attribute separately.
