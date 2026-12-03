@@ -2468,6 +2468,23 @@ func (m *Moderation) DetachedTags(ctx context.Context, postID string) map[string
 // unbounded rows on one post. The WoT weighting itself is still applied
 // on read (handlePostLabels), never on ingest — the emission gate bounds
 // how much a stranger can store, not what a trusted viewer sees.
+// recordSenderFirstSeen records the sender's first-seen observation
+// (moderation-standing ticket 01, ADR 0055 section 1). The row is keyed
+// by pubkey and merged monotonically in SQL, so calling it on every
+// arrival is safe; failure to record never blocks the ingest itself
+// (the structural axis must not gate presence). Retractions
+// (moderation-retractions) record nothing: a deletion is not an
+// observation of new presence, and ticket 01's inertness rule says the
+// row never rewinds.
+func (m *Moderation) recordSenderFirstSeen(ctx module.Context, evt *nostr.Event) {
+	if ctx.Store == nil {
+		return
+	}
+	if err := ctx.Store.FirstSeen().RecordObservation(ctx, evt.PubKey, int64(evt.Kind), time.Now()); err != nil {
+		ctx.Log.Error("moderation: record first-seen", "sender", evt.PubKey, "error", err)
+	}
+}
+
 func (m *Moderation) Subscriptions() []module.Subscription {
 	return []module.Subscription{
 		{
@@ -2484,6 +2501,7 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				m.recordSenderFirstSeen(ctx, evt)
 				if m.emission != nil && m.wotStore != nil {
 					engine, err := wot.Rehydrate(ctx, m.wotStore)
 					if err != nil {
@@ -2597,6 +2615,7 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				if evt.PubKey == m.self {
 					return nil
 				}
+				m.recordSenderFirstSeen(ctx, evt)
 				if m.emission != nil && m.wotStore != nil {
 					voteEngine, err := wot.Rehydrate(ctx, m.wotStore)
 					if err != nil {

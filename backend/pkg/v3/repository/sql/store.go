@@ -60,6 +60,7 @@ type SQLStore struct {
 	requestHistory *sqlRequestHistoryRepo
 	p2p            *sqlP2PRepo
 	tagActivity    *sqlTagActivityRepo
+	firstSeen      *sqlFirstSeenRepo
 	pools          *sqlFeedPoolRepo
 	asks           *sqlFeedAskRepo
 }
@@ -568,6 +569,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.requestHistory = &sqlRequestHistoryRepo{q: q}
 	s.p2p = &sqlP2PRepo{q: q}
 	s.tagActivity = &sqlTagActivityRepo{q: q}
+	s.firstSeen = &sqlFirstSeenRepo{q: q}
 	s.pools = &sqlFeedPoolRepo{pool: pool, q: q}
 	s.asks = &sqlFeedAskRepo{pool: pool}
 	s.notes.pools = s.pools
@@ -615,6 +617,7 @@ func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 	// scope that reached for TagActivity() got a nil interface and any
 	// call nil-derefed. Same wiring as newStore, tx-scoped queries.
 	s.tagActivity = &sqlTagActivityRepo{q: q}
+	s.firstSeen = &sqlFirstSeenRepo{q: q}
 	return s
 }
 
@@ -694,6 +697,7 @@ func (s *SQLStore) P2P() repository.P2PRepository { return s.p2p }
 // TagActivity returns the durable topic-activity atlas
 // (network-resilience ticket 02).
 func (s *SQLStore) TagActivity() repository.TagActivityRepository { return s.tagActivity }
+func (s *SQLStore) FirstSeen() repository.FirstSeenRepository      { return s.firstSeen }
 func (s *SQLStore) FeedPools() repository.FeedPoolRepository      { return s.pools }
 func (s *SQLStore) FeedAsks() repository.FeedAskRepository        { return s.asks }
 

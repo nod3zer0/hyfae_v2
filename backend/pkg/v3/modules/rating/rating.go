@@ -1753,6 +1753,7 @@ func (r *Rating) ingestTrustShare(ctx module.Context, evt *nostr.Event) error {
 	if evt.Kind != KindTrustShare {
 		return nil
 	}
+	r.recordSenderFirstSeen(ctx, evt)
 	st := r.snapshot()
 	if evt.PubKey == st.self {
 		return nil // own evidence is already in selfVector, never peer testimony
@@ -2116,6 +2117,7 @@ func (r *Rating) ingestRating(ctx module.Context, evt *nostr.Event) error {
 	if len(postTag) < 2 || len(authorTag) < 2 {
 		return nil // malformed, nothing to record
 	}
+	r.recordSenderFirstSeen(ctx, evt)
 	st := r.snapshot()
 	if st.emission != nil {
 		score, _, known := st.engine.GetOpinion("", evt.PubKey)
@@ -2195,11 +2197,27 @@ func ratingTag(evt *nostr.Event) string {
 	return ""
 }
 
+// recordSenderFirstSeen records the sender's first-seen observation
+// (moderation-standing ticket 01, ADR 0055 section 1). The row is keyed
+// by pubkey and merged monotonically in SQL, so calling it on every
+// arrival is safe; failure to record never blocks the ingest itself
+// (the structural axis must not gate presence). Never called for the
+// node's own emissions — own events are skipped on ingestion.
+func (r *Rating) recordSenderFirstSeen(ctx module.Context, evt *nostr.Event) {
+	if ctx.Store == nil {
+		return
+	}
+	if err := ctx.Store.FirstSeen().RecordObservation(ctx, evt.PubKey, int64(evt.Kind), time.Now()); err != nil {
+		ctx.Log.Error("rating: record first-seen", "sender", evt.PubKey, "error", err)
+	}
+}
+
 func (r *Rating) ingestDispute(ctx module.Context, evt *nostr.Event) error {
 	postTag, tagTag := evt.Tags.Find("e"), evt.Tags.Find("t")
 	if len(postTag) < 2 || len(tagTag) < 2 {
 		return nil // malformed, nothing to record
 	}
+	r.recordSenderFirstSeen(ctx, evt)
 	st := r.snapshot()
 	if st.emission != nil {
 		score, _, known := st.engine.GetOpinion("", evt.PubKey)

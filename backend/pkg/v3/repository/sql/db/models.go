@@ -72,6 +72,45 @@ type DmMessage struct {
 	CreatedAt int64
 }
 
+type FeedAsk struct {
+	ID            string
+	Kind          string
+	ReferenceID   string
+	AskedAt       int64
+	SubjectPubkey string
+	LabelerPubkey string
+	Namespace     string
+	Value         string
+	Reason        string
+	Tag           string
+	TagA          string
+	TagB          string
+}
+
+type FeedPoolPost struct {
+	NoteID           string
+	CreatedAt        int64
+	Rated            int64
+	CrowdQuality     float64
+	ProjectedQuality float64
+	Lean             float64
+	OwnRated         int64
+	OwnAgreement     float64
+	Trust            float64
+	InGraph          int64
+	Followed         int64
+	Unknown          int64
+	PostingRateDay   float64
+	CampaignKey      string
+}
+
+type FirstSeenNode struct {
+	Pubkey    string
+	FirstSeen int64
+	LastSeen  int64
+	Kinds     string
+}
+
 type FlagVote struct {
 	PostID        string
 	LabelerPubkey string
@@ -247,15 +286,6 @@ type P2pIdentity struct {
 	CreatedAt     int64
 }
 
-type P2pLedger struct {
-	PeerID         string
-	BytesSent      int64
-	BytesReceived  int64
-	BlocksSent     int64
-	BlocksReceived int64
-	LastExchange   int64
-}
-
 type P2pPeer struct {
 	PeerID      string
 	NostrPub    string
@@ -418,6 +448,14 @@ type RequestHistory struct {
 	SatisfiedAt int64
 }
 
+type RequestResponseLease struct {
+	Handle     string
+	RelayID    string
+	Kind       int64
+	Content    string
+	AcceptedAt int64
+}
+
 type RetentionActiveInterest struct {
 	Scope        string
 	Kind         string
@@ -435,6 +473,12 @@ type RetentionDiagnostic struct {
 	Reason    string
 	Detail    string
 	CreatedAt int64
+}
+
+type RetentionSubscriptionWant struct {
+	Scope     string
+	Handle    string
+	UpdatedAt int64
 }
 
 type RetractedLabel struct {

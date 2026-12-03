@@ -272,6 +272,15 @@ func (m *DM) Subscriptions() []module.Subscription {
 // it. The sender is rumor.PubKey — restored from the signed seal layer
 // by GiftUnwrap, never taken from application-layer content.
 func handleIncoming(ctx module.Context, rumor nostr.Event) error {
+	// First-seen record (moderation-standing ticket 01, ADR 0055
+	// section 1): the DM unwrap is the sender-observation line for the
+	// dm plane; the row is merged monotonically, so a repeat delivery
+	// is safe. A recording failure never blocks the message itself.
+	if ctx.Store != nil {
+		if err := ctx.Store.FirstSeen().RecordObservation(ctx, rumor.PubKey, int64(rumor.Kind), time.Now()); err != nil {
+			ctx.Log.Error("dm: record first-seen", "sender", rumor.PubKey, "error", err)
+		}
+	}
 	dms := ctx.Store.DMs()
 	rec := repository.DM{
 		ID:        rumor.ID,

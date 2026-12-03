@@ -2332,6 +2332,20 @@ type TagActivityRepository interface {
 	PruneTagActivity(ctx context.Context, olderThan int64) error
 }
 
+// FirstSeenRepository is the per-pubkey first-observation record
+// (moderation-standing ticket 01, ADR 0055 section 1): earliest and
+// latest observation plus the observed kind set, written only by ingest
+// paths with monotonic merge semantics and never by opinion paths.
+type FirstSeenRepository interface {
+	// RecordObservation records one observation of pubkey for kind,
+	// merged monotonically into any existing row.
+	RecordObservation(ctx context.Context, pubkey string, kind int64, at time.Time) error
+	// StructuralFacts returns the row's facts: first seen, last seen,
+	// and the count of distinct observed kinds. ErrNotFound when the
+	// pubkey was never observed.
+	StructuralFacts(ctx context.Context, pubkey string) (firstSeen, lastSeen time.Time, kindCount int, err error)
+}
+
 // RequestHistoryStore is an optional capability of Store. It is deliberately
 // not added to Store itself: lightweight module fakes must not grow a history
 // implementation they never use. The production composition root discovers it
@@ -2577,6 +2591,11 @@ type Store interface {
 	// people-discovery follow-up, which peers — each tag is observed
 	// on, so a restart does not forget where a topic lives.
 	TagActivity() TagActivityRepository
+	// FirstSeen returns the per-pubkey first-observation record
+	// (moderation-standing ticket 01, ADR 0055 section 1): the local
+	// structural facts the WoT engine's structure axis derives from,
+	// written only by ingest paths with monotonic merge semantics.
+	FirstSeen() FirstSeenRepository
 	// WithTx runs fn inside a single atomic transaction.
 	// The Store passed to fn shares the same transaction scope.
 	// fn returning a non-nil error causes a rollback; nil commits.

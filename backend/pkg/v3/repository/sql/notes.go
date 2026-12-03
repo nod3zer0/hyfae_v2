@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -185,6 +186,28 @@ func (r *sqlNoteRepo) saveUngated(ctx context.Context, note network.Note) error 
 			if err := q.AddNoteURL(ctx, db.AddNoteURLParams{NoteID: note.ID, Url: link}); err != nil {
 				return err
 			}
+		}
+		// First-seen record (moderation-standing ticket 01, ADR 0055
+		// section 1): every content arrival path converges here — relay
+		// subscription, fetch, backfill, and local publishes all Save —
+		// so this is the chosen central seam for content kinds. The
+		// non-content kinds record at their module handlers instead
+		// (rating ingest, moderation ingest, dm unwrap); there is no
+		// single dispatch seam that sees every arrival (Engine's
+		// DeliverEvent lacks store access), and the monotonic upsert
+		// makes duplicate or missed writes safe either way. Observation
+		// time is the local receive clock, never the event's claimed
+		// timestamp: the row records when THIS node first observed the
+		// pubkey, and a wire-claimable stamp would let a backdated event
+		// fake tenure. Delete/reingest never touches the row (keyed by
+		// pubkey, only ever upserted).
+		if err := q.RecordFirstSeen(ctx, db.RecordFirstSeenParams{
+			Pubkey:    note.Author.Node.Pubkey,
+			FirstSeen: time.Now().UTC().Unix(),
+			LastSeen:  time.Now().UTC().Unix(),
+			Kinds:     strconv.FormatInt(int64(note.Kind), 10),
+		}); err != nil {
+			return err
 		}
 		return nil
 	})
@@ -1037,6 +1060,28 @@ func (r *sqlNoteRepo) SaveDiscoveryNote(ctx context.Context, note network.Note) 
 			if err := q.AddNoteURL(ctx, db.AddNoteURLParams{NoteID: note.ID, Url: link}); err != nil {
 				return err
 			}
+		}
+		// First-seen record (moderation-standing ticket 01, ADR 0055
+		// section 1): every content arrival path converges here — relay
+		// subscription, fetch, backfill, and local publishes all Save —
+		// so this is the chosen central seam for content kinds. The
+		// non-content kinds record at their module handlers instead
+		// (rating ingest, moderation ingest, dm unwrap); there is no
+		// single dispatch seam that sees every arrival (Engine's
+		// DeliverEvent lacks store access), and the monotonic upsert
+		// makes duplicate or missed writes safe either way. Observation
+		// time is the local receive clock, never the event's claimed
+		// timestamp: the row records when THIS node first observed the
+		// pubkey, and a wire-claimable stamp would let a backdated event
+		// fake tenure. Delete/reingest never touches the row (keyed by
+		// pubkey, only ever upserted).
+		if err := q.RecordFirstSeen(ctx, db.RecordFirstSeenParams{
+			Pubkey:    note.Author.Node.Pubkey,
+			FirstSeen: time.Now().UTC().Unix(),
+			LastSeen:  time.Now().UTC().Unix(),
+			Kinds:     strconv.FormatInt(int64(note.Kind), 10),
+		}); err != nil {
+			return err
 		}
 		return nil
 	})

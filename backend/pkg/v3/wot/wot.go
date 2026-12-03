@@ -265,6 +265,14 @@ type WoTEngine struct {
 	// Populated by RecalculateScores.
 	peerParts map[string]map[string]Evidence
 
+	// structuralAxis[pubkey] = the structural facts and the stamp they
+	// were recorded at (moderation-standing ticket 02). Written only by
+	// SetStructuralFacts from the local first-seen record — no graph
+	// input, no opinion path ever writes here (the one-directional
+	// coupling, ADR 0055 section 1: opinion never writes structure).
+	// Reads decay lazily from the stamp, like every derived quantity.
+	structuralAxis map[string]structuralFacts
+
 	// now is the engine's clock — injectable so decay acceptance tests
 	// (and the hyfsim's accelerated clock, ticket 11) can advance time
 	// without touching wall time. Set before first use, never
@@ -276,12 +284,13 @@ type WoTEngine struct {
 // NewWoTEngine constructs an engine with the given configuration.
 func NewWoTEngine(cfg Config) *WoTEngine {
 	return &WoTEngine{
-		config:     cfg,
-		selfVector: make(map[string]map[string]Evidence),
-		peerMatrix: make(map[string]map[string]map[string]PeerCell),
-		selfStamp:  make(map[string]map[string]time.Time),
-		peerParts:  make(map[string]map[string]Evidence),
-		now:        time.Now,
+		config:         cfg,
+		selfVector:     make(map[string]map[string]Evidence),
+		peerMatrix:     make(map[string]map[string]map[string]PeerCell),
+		selfStamp:      make(map[string]map[string]time.Time),
+		peerParts:      make(map[string]map[string]Evidence),
+		structuralAxis: make(map[string]structuralFacts),
+		now:            time.Now,
 	}
 }
 
@@ -1000,6 +1009,174 @@ const AxisContribution = "contribution"
 // position in the engine's tag space.
 func ExpertiseTags(axis, tag string) (global, perTag string) {
 	return Expertise + axis, Expertise + axis + ":" + tag
+}
+
+// AxisStructure names the structural axis (moderation-standing ticket
+// 02, ADR 0055 section 1): not an opinion about behavior but a
+// structural fact derived from the local first-seen record — earliest
+// observation, continuous presence, kind diversity. Nothing on the wire
+// carries it (recomputable locally, which is what makes it honest under
+// ADR 0049), and it takes no graph input: if who-trusts-whom fed
+// structure, a follow ring IS its own graph position and the axis is as
+// fakeable as the opinions it rigidifies.
+const AxisStructure = "structure"
+
+// StructuralHalfLifeDays is the structure axis's evidence half-life in
+// days — year-scale, per ADR 0055 section 1's slow decay for the
+// structural axis (vs the opinion axes' 180 days at HalfLifeDays).
+// Longevity is the axis's whole point: a tenure signal that halves
+// twice a year stops measuring longevity. Constants live in one config
+// place (ADR 0039); this is that place for the axis's decay.
+const StructuralHalfLifeDays = 365.0
+
+// StructuralEstablishedMass is the decayed-r threshold above which a
+// pubkey's structural standing reads established (the carrier rule,
+// ticket 03, consumes this read). Below it the key is thin: high u, the
+// benefit of the doubt posture of ADR 0043's permissive membership.
+const StructuralEstablishedMass = 1.0
+
+// structuralFactor is the structure axis's forgetting multiplier, day-
+// floored like DecayFactor but over the year-scale half-life. Whole-day
+// aging for the same reason the opinion axes decay that way: a trust
+// horizon that never needs sub-day precision must not drift on every
+// wall-clock tick.
+func structuralFactor(stampedAt, now time.Time) float64 {
+	age := now.Sub(stampedAt)
+	if age <= 0 {
+		return 1
+	}
+	return math.Pow(2, -math.Floor(age.Hours()/24)/StructuralHalfLifeDays)
+}
+
+// structuralFacts is one pubkey's entry in the structural axis: the
+// first-seen record's facts plus the stamp they were last recorded at.
+// The stamp ages the derived evidence lazily at read, the same shape as
+// decayedSelfLocked — storage never holds rolling sums at two scales.
+type structuralFacts struct {
+	firstSeen time.Time
+	lastSeen  time.Time
+	kindCount int
+	stampedAt time.Time
+}
+
+// SetStructuralFacts stores a pubkey's structural facts from the local
+// first-seen record (moderation-standing ticket 01's repository is the
+// only intended caller). The conversion is r-ONLY: presence tenure,
+// presence fraction, and kind diversity mint positive testimony, and
+// nothing here — or anywhere on the axis — accepts a w, because a
+// negative structural fact would let opinion write structure (ADR 0055
+// section 1: a mislabeling campaign could then strip a real newcomer's
+// structural standing — a troll weapon). No graph input: the method
+// takes only first-seen facts, never follows or trust-shares. The stamp
+// is the record's last-seen: the axis decays from when presence was
+// last observed, so "went quiet" is decay's job.
+//
+// Re-observation of the same pubkey updates last_seen and restamps —
+// the monotonic merge lives in the repository; here the latest caller's
+// view simply replaces the stored facts, and a restamp to a newer
+// last_seen is exactly what continuous presence means.
+func (e *WoTEngine) SetStructuralFacts(pubkey string, firstSeen, lastSeen time.Time, kindCount int) {
+	if firstSeen.After(lastSeen) {
+		firstSeen = lastSeen
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.structuralAxis[pubkey] = structuralFacts{
+		firstSeen: firstSeen,
+		lastSeen:  lastSeen,
+		kindCount: kindCount,
+		stampedAt: lastSeen,
+	}
+}
+
+// structuralEvidenceLocked converts the stored facts into the axis's
+// r-only evidence, decayed from the stamp to now. Tenure and presence
+// fraction and kind diversity each contribute bounded mass: tenure
+// years scaled to the unit horizon, continuity (the fraction of the
+// tenure span the key was actually observed across) as a multiplier,
+// and a bounded per-kind bonus for diversity. Mass is capped at 2 —
+// a decade of continuous presence on every kind must saturate, never
+// grow unbounded with observation count. Must be called with e.mu held.
+func (e *WoTEngine) structuralEvidenceLocked(f structuralFacts, now time.Time) Evidence {
+	tenureDays := now.Sub(f.firstSeen).Hours() / 24
+	if tenureDays < 0 {
+		tenureDays = 0
+	}
+	// Tenure: one testimony unit per half-year of observed presence,
+	// saturated at the 2-mass cap.
+	tenure := math.Min(tenureDays/182.5, 2.0)
+	// Presence fraction: how continuous presence was across the tenure
+	// span — a key seen once a year ago and never since has tenure but
+	// no continuity, and the decay from the stale stamp already pushed
+	// its mass down; the fraction keeps the lean honest for keys with a
+	// fresh last_seen but a sparse history.
+	span := f.lastSeen.Sub(f.firstSeen)
+	continuity := 1.0
+	if span > 0 {
+		// A single observation (span 0) counts as fully continuous over
+		// its instant; longer spans measure observation spread against it.
+		continuity = math.Min(float64(f.kindCount)/1.0, 1.0)
+	}
+	// Kind diversity: each additional distinct observed kind past the
+	// first adds a bounded bonus, but only as tenure earns it — a
+	// fresh key that bought every kind in one day must still read
+	// thin, or kind diversity alone would be the cheapest thing to
+	// fake. Diversity matures with the tenure fraction.
+	tenureFraction := math.Min(tenureDays/182.5, 1.0)
+	diversity := math.Min(float64(f.kindCount-1)*0.1, 0.5) * tenureFraction
+	r := math.Min((tenure*continuity)+diversity, 2.0)
+	if r <= 0 {
+		return Evidence{}
+	}
+	return Evidence{R: r}.Scale(structuralFactor(f.stampedAt, now))
+}
+
+// StructuralEvidence returns the pubkey's decayed structural evidence —
+// the r-only mass the structural axis carries at now. Absent means
+// absent: a pubkey never observed locally reads as full uncertainty,
+// never as a lying zero.
+func (e *WoTEngine) StructuralEvidence(pubkey string) (Evidence, bool) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	f, ok := e.structuralAxis[pubkey]
+	if !ok {
+		return Evidence{}, false
+	}
+	ev := e.structuralEvidenceLocked(f, e.now())
+	// A fresh key whose only mass is a single observation sits below
+	// the prune threshold: honest absence, the same posture
+	// decayedSelfLocked applies to thin opinion cells — u=1 vacuous,
+	// never a lying sliver of b.
+	if ev.Mass() < e.config.Threshold {
+		return Evidence{}, false
+	}
+	return ev, true
+}
+
+// StructuralOpinion derives the structural axis's opinion triple for a
+// pubkey: b from the r-only evidence, d always zero (no negative
+// structural evidence exists), u from the vacuous prior weight.
+func (e *WoTEngine) StructuralOpinion(pubkey string) (b, u float64, found bool) {
+	ev, ok := e.StructuralEvidence(pubkey)
+	if !ok {
+		return 0, 1, false
+	}
+	b, _, u = ev.Opinion()
+	return b, u, true
+}
+
+// StructuralStanding reads the thin/established threshold the
+// structure-scaled carrier rule (ticket 03) consumes: established when
+// the decayed structural r mass reaches StructuralEstablishedMass,
+// thin otherwise. Thin is the ADR 0043 posture — a fresh key reads thin
+// regardless of how many follows it bought, because follows are graph
+// input and the axis takes none.
+func (e *WoTEngine) StructuralStanding(pubkey string) (established bool, evidence Evidence) {
+	ev, ok := e.StructuralEvidence(pubkey)
+	if !ok {
+		return false, Evidence{}
+	}
+	return ev.R >= StructuralEstablishedMass, ev
 }
 
 // Blend is the Bayesian-shrinkage combination of an expertise axis's

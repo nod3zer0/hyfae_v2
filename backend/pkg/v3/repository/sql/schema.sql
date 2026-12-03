@@ -1368,3 +1368,16 @@ CREATE TABLE IF NOT EXISTS url_previews (
     fetched_at   INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS idx_url_previews_fetched ON url_previews(fetched_at);
+
+-- First-seen record (moderation-standing ticket 01, ADR 0055 section 1):
+-- one row per observed pubkey, the local structural facts the structure
+-- axis derives from. Monotonic merge on every accepted ingest: first_seen
+-- keeps the earliest observation, last_seen advances, the kind set unions.
+-- Opinion paths never write here and note deletions never touch it (it is
+-- keyed by pubkey) -- the row is recomputable fact, never opinion.
+CREATE TABLE IF NOT EXISTS first_seen_nodes (
+    pubkey     TEXT PRIMARY KEY,
+    first_seen INTEGER NOT NULL, -- earliest observation, unix seconds
+    last_seen  INTEGER NOT NULL, -- latest observation, unix seconds
+    kinds      TEXT NOT NULL    -- sorted comma-joined unique observed kinds
+);
