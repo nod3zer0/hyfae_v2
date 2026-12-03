@@ -2593,6 +2593,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationsPersonMentionsYou => 'person mentions you';
 
   @override
+  String get notificationsSubscriptionPost => 'new post from a subscription';
+
+  @override
   String get notificationsWikiMergeRequest => 'wiki merge request';
 
   @override
@@ -2765,9 +2768,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get feedDiscoverPeopleBody =>
       'Browse posts from the wider network to find people worth following.';
-
-  @override
-  String get feedRailAll => 'All';
 
   @override
   String get feedRailFriends => 'Friends';

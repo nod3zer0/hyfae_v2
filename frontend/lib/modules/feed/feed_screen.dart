@@ -118,10 +118,6 @@ sealed class _FeedSlice {
   const _FeedSlice();
 }
 
-class _AllSlice extends _FeedSlice {
-  const _AllSlice();
-}
-
 class _FriendsSlice extends _FeedSlice {
   const _FriendsSlice();
 }
@@ -269,7 +265,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     // Every slice's provider gets the same push — whichever slice is
     // showing re-requests at the new size.
     final int pageSize = feedPageSizeOf(context);
-    ref.read(feedProvider.notifier).setPageSize(pageSize);
     ref.read(friendsFeedProvider.notifier).setPageSize(pageSize);
     final List<String> homeTags = ref
         .read(tagAggregatesProvider.notifier)
@@ -414,15 +409,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     // pages are exhausted (the pagination dead-end's other half — the
     // feed used to end at its first wire page even with a hundred
     // held posts).
-    // Each union slice reads its own provider's cursor contract: the
-    // All feed is one provider, Home's merged union is the home
-    // family's (its per-branch cursor design is still open — until it
-    // lands Home declines quietly instead of asking the network), the
-    // aggregate is the multi-tag family over its tag set.
-    if (_slice is _AllSlice) {
-      unawaited(ref.read(feedProvider.notifier).loadMore());
-      return;
-    }
+    // Each union slice reads its own provider's cursor contract: Home's
+    // merged union is the home family's, the aggregate is the multi-tag
+    // family over its tag set. (The All slice is removed — materialized-
+    // pools spec, owner decision 2026-12-02.)
+
     if (_slice is _HomeSlice) {
       final List<String> homeTags = ref
           .read(tagAggregatesProvider.notifier)
@@ -495,8 +486,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     WidgetRef ref,
   ) async {
     switch (_slice) {
-      case _AllSlice():
-        await ref.read(feedProvider.notifier).refreshFeed();
       case _HomeSlice():
         await ref
             .read(
@@ -563,10 +552,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final List<String> subscribed = ref
         .read(tagAggregatesProvider.notifier)
         .subscribedUnion(pinnedTags);
-    final bool showingAll = _slice is _AllSlice || _slice is _HomeSlice;
+    final bool showingAll = _slice is _HomeSlice;
     switch (_slice) {
-      case _AllSlice():
-        feedState = ref.watch(feedProvider);
       case _HomeSlice():
         feedState = ref.watch(
           homeFeedProvider(
@@ -656,7 +643,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     // The interleave is recomputed per build over the fetched page,
     // deterministic like everything the builder feeds.
     final List<FeedEntry> feedItems =
-        (_slice is _HomeSlice || _slice is _AllSlice) && rankedPosts.isNotEmpty
+        _slice is _HomeSlice && rankedPosts.isNotEmpty
         ? _interleaveTailoring(rankedPosts, subscribed.toSet())
         : <FeedEntry>[for (final Post post in rankedPosts) FeedPostEntry(post)];
 
@@ -681,8 +668,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   // The object slice is honestly local: invalidating
                   // re-reads the store, never a network ask.
                   ref.invalidate(objectFeedProvider(target));
-                case _AllSlice():
-                  ref.read(feedProvider.notifier).refreshFeed();
                 case _HomeSlice():
                   ref.invalidate(
                     homeFeedProvider(
@@ -807,10 +792,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 _slice = const _HomeSlice();
                 _activeBackfillQueryId = null;
               }),
-              onAll: () => setState(() {
-                _slice = const _AllSlice();
-                _activeBackfillQueryId = null;
-              }),
               onFriends: () => setState(() {
                 _slice = const _FriendsSlice();
                 _activeBackfillQueryId = null;
@@ -844,13 +825,26 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   ref.read(backfillStatusProvider.notifier).clear(
                         _activeBackfillQueryId!,
                       );
-                  _slice is _TagSlice
-                      ? ref.invalidate(
-                          tagFeedProvider(
-                            (_slice as _TagSlice).tag,
-                          ),
-                        )
-                      : ref.invalidate(feedProvider);
+                  if (_slice is _TagSlice) {
+                    ref.invalidate(
+                      tagFeedProvider(
+                        (_slice as _TagSlice).tag,
+                      ),
+                    );
+                  } else if (_slice is _HomeSlice) {
+                    ref.invalidate(
+                      homeFeedProvider(
+                        HomeFeedKey(
+                          ref
+                              .read(tagAggregatesProvider.notifier)
+                              .subscribedUnion(ref.read(pinnedTagsProvider)),
+                          _homeObjects(ref),
+                        ),
+                      ),
+                    );
+                  } else if (_slice is _FriendsSlice) {
+                    ref.invalidate(friendsFeedProvider);
+                  }
                   if (_scrollController.hasClients &&
                       _scrollController.offset > 0) {
                     _scrollController.animateTo(
@@ -969,8 +963,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     // with no subscriptions IS All, so it shows All's
                     // own door too; the Friends and tag slices already
                     // say what to do in their own empty copy.
-                    if (_slice is _AllSlice ||
-                        (_slice is _HomeSlice && subscribed.isEmpty))
+                    if (_slice is _HomeSlice && subscribed.isEmpty)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(
                           HyfaeTokens.space4,
@@ -1013,9 +1006,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                             if (!mounted) return;
                             setState(() => _localVerdicts.remove(post.id));
                             if (undone) {
-                              ref
-                                  .read(feedProvider.notifier)
-                                  .refreshFeed();
+                              ref.invalidate(
+                                homeFeedProvider(
+                                  HomeFeedKey(
+                                    ref
+                                        .read(tagAggregatesProvider.notifier)
+                                        .subscribedUnion(
+                                          ref.read(pinnedTagsProvider),
+                                        ),
+                                    _homeObjects(ref),
+                                  ),
+                                ),
+                              );
                             } else {
                               messenger.showSnackBar(
                                 SnackBar(
@@ -1169,8 +1171,21 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                             (_slice as _TagSlice).tag,
                           ),
                         );
-                      } else {
-                        ref.invalidate(feedProvider);
+                      } else if (_slice is _HomeSlice) {
+                        ref.invalidate(
+                          homeFeedProvider(
+                            HomeFeedKey(
+                              ref
+                                  .read(tagAggregatesProvider.notifier)
+                                  .subscribedUnion(
+                                    ref.read(pinnedTagsProvider),
+                                  ),
+                              _homeObjects(ref),
+                            ),
+                          ),
+                        );
+                      } else if (_slice is _FriendsSlice) {
+                        ref.invalidate(friendsFeedProvider);
                       }
                     } else {
                       messenger.showSnackBar(
@@ -1387,10 +1402,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   String _emptyMessage(AppLocalizations l10n) {
     switch (_slice) {
-      case _AllSlice():
-        return l10n.feedEmptyAll;
-      // Home preserves the established All-feed cold-start wording
-      // when no tags are subscribed; subscribed tags name Home.
+      // Home preserves the established cold-start wording when no
+      // tags are subscribed; subscribed tags name Home.
       case _HomeSlice():
         final List<String> homeSubscribed = ref
             .read(tagAggregatesProvider.notifier)
@@ -1499,9 +1512,23 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           ref.read(blockedTagsProvider.notifier).blockTag(tag);
           ref.invalidate(tagCountsProvider);
           // The purge only removes the held rows on the backend; the
-          // already-loaded page keeps them until this re-query (live
+          // already-loaded pages keep them until their next query (live
           // report: blocked-tag posts stayed visible for the session).
-          unawaited(ref.read(feedProvider.notifier).refreshFeed());
+          // Home is the surviving union surface.
+          unawaited(
+            ref
+                .read(
+                  homeFeedProvider(
+                    HomeFeedKey(
+                      ref
+                          .read(tagAggregatesProvider.notifier)
+                          .subscribedUnion(ref.read(pinnedTagsProvider)),
+                      _homeObjects(ref),
+                    ),
+                  ).notifier,
+                )
+                .refresh(),
+          );
           if (mounted) Navigator.of(context).pop();
         },
         onUnblock: (tag) {
@@ -1984,7 +2011,6 @@ class _TagRail extends StatelessWidget {
     required this.homeActive,
     required this.aggregateActive,
     required this.onHome,
-    required this.onAll,
     required this.onFriends,
     required this.onDiscovery,
     required this.onTag,
@@ -1999,7 +2025,6 @@ class _TagRail extends StatelessWidget {
   final bool homeActive;
   final bool aggregateActive;
   final VoidCallback onHome;
-  final VoidCallback onAll;
   final VoidCallback onFriends;
   final VoidCallback onDiscovery;
   final ValueChanged<String> onTag;
@@ -2009,13 +2034,6 @@ class _TagRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final bool allActive =
-        !friendsActive &&
-        !discoveryActive &&
-        !homeActive &&
-        !aggregateActive &&
-        activeTag == null;
-
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: HyfaeTokens.space2,
@@ -2065,8 +2083,6 @@ class _TagRail extends StatelessWidget {
               active: homeActive,
               onTap: onHome,
             ),
-            const SizedBox(width: HyfaeTokens.space2),
-            _railChip(label: l10n.feedRailAll, active: allActive, onTap: onAll),
             const SizedBox(width: HyfaeTokens.space2),
             _railChip(
               label: l10n.feedRailFriends,

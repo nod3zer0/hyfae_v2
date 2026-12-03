@@ -10,6 +10,7 @@ import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import 'feed_page_size.dart';
+import 'feed_profile_backfill.dart';
 import 'feed_provider.dart';
 import 'hidden_feed_summary.dart';
 
@@ -47,9 +48,26 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
   /// Default false; the tag slices and home override to true.
   bool get keepAlive => false;
 
-  /// Post-write bookkeeping (the All feed's profile backfill).
-  /// No-op by default.
-  void afterResult(List<Post> parsed) {}
+  /// Post-write bookkeeping after the state update. The default runs
+  /// the kind-0 profile backfill; controllers with extra needs call
+  /// super.afterResult(parsed) plus their own work.
+  void afterResult(List<Post> parsed) {
+    backfillProfiles(parsed);
+  }
+
+  /// The kind-0 profile backfill every feed controller inherits
+  /// (kind-0-profiles ticket 03): an npub-fallback author costs one
+  /// network ask per session, and the re-read fires through this
+  /// controller's own refresh so the ingested name renders now.
+  final Set<String> _profileAsked = <String>{};
+
+  void backfillProfiles(List<Post> parsed) {
+    unawaited(
+      backfillFeedProfiles(ref, parsed, _profileAsked, () async {
+        await refresh();
+      }),
+    );
+  }
 
   /// Extra dispose work (the tag controller's filter debounce).
   void onControllerDispose() {}

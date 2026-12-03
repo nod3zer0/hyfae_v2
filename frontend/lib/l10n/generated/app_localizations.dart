@@ -4177,6 +4177,12 @@ abstract class AppLocalizations {
   /// **'person mentions you'**
   String get notificationsPersonMentionsYou;
 
+  /// Notification row title for a subscription notice (a person/tag/thread this node follows posted something new). The referenced post is already held locally - the row opens it.
+  ///
+  /// In en, this message translates to:
+  /// **'new post from a subscription'**
+  String get notificationsSubscriptionPost;
+
   /// Notification row title for a received wiki merge request (someone proposes merging their fork into your article).
   ///
   /// In en, this message translates to:
@@ -4422,12 +4428,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Browse posts from the wider network to find people worth following.'**
   String get feedDiscoverPeopleBody;
-
-  /// Label of the All chip in the feed's tag rail.
-  ///
-  /// In en, this message translates to:
-  /// **'All'**
-  String get feedRailAll;
 
   /// Label of the Friends chip in the feed's tag rail.
   ///

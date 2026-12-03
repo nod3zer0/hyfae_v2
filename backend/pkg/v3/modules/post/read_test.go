@@ -72,9 +72,11 @@ func TestPost_MarkReadDropsFromEveryFeedBranch(t *testing.T) {
 	// Every branch asks for a page the two unread posts can fill, so
 	// the fallback rule has no excuse to re-admit the read one.
 	//
-	// The "All" branch.
-	allIDs, _ := readFeedIDs(t, alice, post.FeedRequest{Limit: 2})
-	assertAbsent("All", allIDs)
+	// The tag branch without IncludeRead is the unscoped branch's
+	// replacement read (the All surface is removed; the same
+	// viewer-property assertion rides the scoped feed).
+	allIDs, _ := readFeedIDs(t, alice, post.FeedRequest{Tag: "readtest", Limit: 2})
+	assertAbsent("scoped", allIDs)
 
 	// The tag branch.
 	tagIDs, _ := readFeedIDs(t, alice, post.FeedRequest{Tag: "readtest", Limit: 2})
@@ -178,7 +180,7 @@ func TestPost_MarkReadIsIdempotent(t *testing.T) {
 	if got := reportRead(t, alice, "read-one"); got.Marked != 0 {
 		t.Fatalf("re-report = %d, want 0 (impression already recorded)", got.Marked)
 	}
-	got, _ := readFeedIDs(t, alice, post.FeedRequest{Limit: 1})
+	got, _ := readFeedIDs(t, alice, post.FeedRequest{Tag: "readtest", Limit: 1})
 	if len(got) != 1 {
 		t.Fatalf("feed after re-report = %d posts, want the same single unread", len(got))
 	}
@@ -196,7 +198,7 @@ func TestPost_MarkReadEmptyListIsANoOp(t *testing.T) {
 	if got := reportRead(t, alice); got.Marked != 0 {
 		t.Fatalf("empty report = %d, want 0", got.Marked)
 	}
-	got, _ := readFeedIDs(t, alice, post.FeedRequest{})
+	got, _ := readFeedIDs(t, alice, post.FeedRequest{Tag: "readtest"})
 	if len(got) != 1 {
 		t.Fatalf("feed after empty report = %d posts, want the post still unread", len(got))
 	}
@@ -212,8 +214,8 @@ func TestPost_FeedDeliveryNeverMarksRead(t *testing.T) {
 	bob := newUser(t, net)
 	seedPost(t, alice, "read-one", bob.pubkey(), timeNow(), "readtest")
 
-	first, _ := readFeedIDs(t, alice, post.FeedRequest{})
-	second, _ := readFeedIDs(t, alice, post.FeedRequest{})
+	first, _ := readFeedIDs(t, alice, post.FeedRequest{Tag: "readtest"})
+	second, _ := readFeedIDs(t, alice, post.FeedRequest{Tag: "readtest"})
 	if len(first) == 0 || len(second) == 0 {
 		t.Fatal("feed served nothing")
 	}

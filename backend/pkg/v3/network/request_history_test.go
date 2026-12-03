@@ -139,6 +139,35 @@ func TestBackfill_RequestHistorySweepCompletesWithoutIsPendingPoll(t *testing.T)
 	assert.Empty(t, b.pendingIDs)
 }
 
+func TestBackfill_PendingCarriesSubscriptionWantLedger(t *testing.T) {
+	var published []Note
+	ledger := newFakeSubscriptionLedger()
+	ledger.desired = []SubscriptionWant{{Scope: "person-notice:alice", Kind: NoticeScopePerson, Value: "alice"}}
+	b := newSubscriptionBackfill(t, &published, ledger)
+	defer func() { _ = b.Stop() }()
+
+	// Before the reconcile the scope is desired but unpublished: the
+	// readout shows the pending state (empty handle).
+	pending := b.Pending()
+	require.Len(t, pending.SubscriptionWants, 1)
+	assert.Equal(t, "person-notice:alice", pending.SubscriptionWants[0].Scope)
+	assert.Empty(t, pending.SubscriptionWants[0].Handle, "unpublished = the visible pending state")
+
+	// After the reconcile the handle is recorded: the readout shows the
+	// outstanding edition and its publish age.
+	b.RefreshSubscriptionWants()
+	pending = b.Pending()
+	require.Len(t, pending.SubscriptionWants, 1)
+	assert.NotEmpty(t, pending.SubscriptionWants[0].Handle, "published = the outstanding edition's handle")
+	assert.Positive(t, pending.SubscriptionWants[0].UpdatedAt, "the publish age is the renegotiation anchor")
+
+	// A Backfill with no ledger wired keeps the rows empty, not nil-panicked.
+	bare := NewBackfill(NewConnectionManager(NewRendezvous(NewNetworkView(), "self", nil), NewNetworkView()),
+		NewNoteStore(8), NewNoteStore(8), contact("self"), NewDeliveryQueueFunc(func(Note) error { return nil }))
+	defer func() { _ = bare.Stop() }()
+	assert.Empty(t, bare.Pending().SubscriptionWants)
+}
+
 func TestBackfill_RequestHistoryProfileRequiresNewContent(t *testing.T) {
 	newProfileBackfill := func(notes []Note) (*Backfill, *fakeRequestHistory) {
 		view := NewNetworkView()

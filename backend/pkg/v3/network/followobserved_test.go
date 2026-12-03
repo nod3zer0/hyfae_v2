@@ -1,6 +1,7 @@
 package network
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -17,8 +18,8 @@ func TestFollowObserved_TrackedSetBoundsRecording(t *testing.T) {
 	v.TrackFollows([]string{"carol", "dave"})
 
 	ts := clock.now().Add(-time.Hour)
-	v.RecordFollowObserved("carol", ts)
-	v.RecordFollowObserved("stranger", ts.Add(time.Minute)) // untracked: ignored
+	v.RecordFollowObserved("carol", ts, 1)
+	v.RecordFollowObserved("stranger", ts.Add(time.Minute), 1) // untracked: ignored
 
 	stamp, ok := v.FollowObserved("carol")
 	require.True(t, ok)
@@ -43,8 +44,8 @@ func TestFollowObserved_OutOfOrderDeliveryDoesNotRegress(t *testing.T) {
 
 	newer := clock.now()
 	older := newer.Add(-2 * time.Hour)
-	v.RecordFollowObserved("carol", newer)
-	v.RecordFollowObserved("carol", older) // a backfill arriving late
+	v.RecordFollowObserved("carol", newer, 1)
+	v.RecordFollowObserved("carol", older, 1) // a backfill arriving late
 
 	stamp, _ := v.FollowObserved("carol")
 	assert.Equal(t, newer, stamp.Latest, "the stamp tracks the newest observation, not arrival order")
@@ -54,8 +55,8 @@ func TestFollowObserved_CompareDetectsGaps(t *testing.T) {
 	v, clock := newDecayView()
 	v.TrackFollows([]string{"carol", "dave"})
 	mine := clock.now()
-	v.RecordFollowObserved("carol", mine)
-	v.RecordFollowObserved("dave", mine)
+	v.RecordFollowObserved("carol", mine, 1)
+	v.RecordFollowObserved("dave", mine, 1)
 
 	peerAhead := map[string]FollowStamp{
 		"carol":    {Latest: mine.Add(time.Hour)}, // peer saw a newer carol note
@@ -75,7 +76,7 @@ func TestFollowObserved_CompareDetectsGaps(t *testing.T) {
 func TestFollowObserved_WireRoundTrip(t *testing.T) {
 	v, clock := newDecayView()
 	v.TrackFollows([]string{"carol"})
-	v.RecordFollowObserved("carol", clock.now().Add(-time.Minute))
+	v.RecordFollowObserved("carol", clock.now().Add(-time.Minute), 1)
 
 	report := ReportFromSnapshot(v.FollowObservedSnapshot())
 	note := report.ToNote(contact("alice"))
@@ -92,6 +93,56 @@ func TestFollowObserved_WireRoundTrip(t *testing.T) {
 	wantStamp := v.FollowObservedSnapshot()["carol"]
 	assert.Equal(t, wantStamp.Latest.Unix(), gotStamp.Latest.Unix(), "latest survives the wire at second granularity")
 	assert.Equal(t, wantStamp.UpdatedAt.Unix(), gotStamp.UpdatedAt.Unix(), "updatedAt survives the wire at second granularity")
+	assert.Equal(t, wantStamp.Counts, gotStamp.Counts, "week-keyed counts survive the wire unchanged")
+}
+
+func TestFollowObserved_CountsWindowAndWeeks(t *testing.T) {
+	v, clock := newDecayView()
+	v.TrackFollows([]string{"carol", "dave"})
+
+	now := clock.now()
+	// Three kinds this week, one kind last week, one event older than the
+	// two-week window (counted nowhere, but Latest still advances only on
+	// the newest).
+	v.RecordFollowObserved("carol", now, 1)
+	v.RecordFollowObserved("carol", now, 1)
+	v.RecordFollowObserved("carol", now, 1111)
+	v.RecordFollowObserved("carol", now.AddDate(0, 0, -9), 1)
+	v.RecordFollowObserved("carol", now.AddDate(0, 0, -20), 1)
+
+	stamp, ok := v.FollowObserved("carol")
+	require.True(t, ok)
+	currentWeek := stampWeekOf(now)
+	previousWeek := stampWeekOf(now.AddDate(0, 0, -7))
+	assert.Equal(t, int64(2), stamp.Counts[currentWeek+"|1"], "this week's kind-1 count")
+	assert.Equal(t, int64(1), stamp.Counts[currentWeek+"|1111"], "this week's other-kind count")
+	assert.Equal(t, int64(1), stamp.Counts[previousWeek+"|1"], "last week's kind-1 count")
+	for key := range stamp.Counts {
+		assert.True(t, strings.HasPrefix(key, currentWeek+"|") || strings.HasPrefix(key, previousWeek+"|"),
+			"the window keeps only the two most recent ISO weeks, not %q", key)
+	}
+	assert.Equal(t, now, stamp.Latest, "the newest event advances Latest")
+
+	// A tracked-but-quiet author keeps a distinct zero/absent boundary:
+	// entries exist (Latest stamped, windows present), an unobserved
+	// author has none.
+	quiet, ok := v.FollowObserved("dave")
+	require.True(t, ok, "a tracked author keeps its entry even with no observations")
+	assert.Nil(t, quiet.Counts, "no observations = no count evidence, distinct from a zero week")
+}
+
+func TestFollowObserved_CompareTellsAbsentFromZero(t *testing.T) {
+	v, _ := newDecayView()
+	v.TrackFollows([]string{"carol"})
+
+	// A peer report naming carol with no counts is evidence the peer
+	// knows the author but observed nothing; absence from the report is
+	// no evidence at all. Both are valid; the comparison stays on Latest
+	// (the count windows are per-observer views, not comparable facts).
+	peerZero := map[string]FollowStamp{"carol": {}}
+	assert.Empty(t, v.CompareFollowObserved(peerZero), "a zero stamp is level, not a gap")
+	peerAhead := map[string]FollowStamp{"carol": {Latest: time.Now().Add(time.Hour)}}
+	assert.Equal(t, []string{"carol"}, v.CompareFollowObserved(peerAhead), "a newer peer Latest is the gap signal")
 }
 
 func TestFollowObserved_ReportTruncatesToBudget(t *testing.T) {
@@ -104,7 +155,7 @@ func TestFollowObserved_ReportTruncatesToBudget(t *testing.T) {
 	// Each author observed, in order — later authors have newer updates, so
 	// truncation must keep the most recently updated and drop the tail.
 	for i, a := range authors {
-		v.RecordFollowObserved(a, clock.now().Add(time.Duration(i)*time.Second))
+		v.RecordFollowObserved(a, clock.now().Add(time.Duration(i)*time.Second), 1)
 		clock.tick(time.Second)
 	}
 

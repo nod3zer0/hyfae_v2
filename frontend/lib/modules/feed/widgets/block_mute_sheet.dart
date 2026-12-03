@@ -5,7 +5,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../profile/mutes_provider.dart';
 import '../discovery_feed_provider.dart';
-import '../feed_provider.dart';
+import '../home_feed_provider.dart';
 import '../../../shared/providers/blocked_tags_provider.dart';
 import '../../../shared/providers/pinned_tags_provider.dart';
 import '../../../shared/providers/verdicts_provider.dart';
@@ -296,10 +296,10 @@ class _VerdictScopeSheetState extends ConsumerState<_VerdictScopeSheet> {
       if (took) {
         ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
         // The purge removed the held rows on the backend; the loaded
-        // feed keeps them until its next query (live report). The
-        // verdict sheet can be opened over either feed, so both
+        // feeds keep them until their next query (live report). The
+        // verdict sheet can be opened over any feed, so the surviving
         // providers refresh.
-        ref.invalidate(feedProvider);
+        ref.invalidate(homeFeedProvider);
         ref.invalidate(discoveryFeedProvider);
       }
       return took;

@@ -2670,6 +2670,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get notificationsPersonMentionsYou => 'zmínili tě';
 
   @override
+  String get notificationsSubscriptionPost => 'nový příspěvek z odběru';
+
+  @override
   String get notificationsWikiMergeRequest => 'wiki žádost o sloučení';
 
   @override
@@ -2851,9 +2854,6 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get feedDiscoverPeopleBody =>
       'Procházej příspěvky ze širší sítě a najdi lidi, které stojí za to sledovat.';
-
-  @override
-  String get feedRailAll => 'Vše';
 
   @override
   String get feedRailFriends => 'Přátelé';

@@ -113,7 +113,47 @@ type pendingReconciliation struct {
 	claimant string // first responder — the lock; once set, only its frames count
 	neg      *negentropy.Negentropy
 	timer    *time.Timer
+	// outcome records the session's per-author verdict for the batch
+	// summary (subscription-liveness ticket 09). Written by the session's
+	// own paths under b.mu; read through FollowReconciliationVerdicts.
+	outcome string
+	// concludedAt is when the session reached its verdict (completion,
+	// unsupported, timeout, or failure). Zero while open.
+	concludedAt time.Time
 }
+
+// reconciliationVerdictTTL bounds how long one per-author verdict stays
+// queryable after its session concluded — the batch summary reads
+// current evidence, not a session log. A var (test-shrinkable), derived
+// from the answer TTL like the other window family members.
+var reconciliationVerdictTTL = ReconciliationAnswerTTL * 2
+
+type reconciliationVerdict struct {
+	outcome string
+	peer    string
+	at      time.Time
+}
+
+// Reconciliation verdict values — the per-author outcomes ticket 09's
+// batch summaries select candidate work from. Equivalence is never
+// permanent proof: a summary verdict is cheap evidence, re-evaluated on
+// the follow window's next pass.
+const (
+	// ReconciliationFresh: the sets reconciled to no difference.
+	ReconciliationFresh = "fresh"
+	// ReconciliationDeficit: the peer held ids we lack (the fetch path
+	// owns the gap); the session itself completed.
+	ReconciliationDeficit = "peer-ahead"
+	// ReconciliationUnsupported: the peer never claimed the capability —
+	// no session was opened, the plain want is the path.
+	ReconciliationUnsupported = "unsupported"
+	// ReconciliationNoEvidence: the session opened but no frame ever came
+	// back within the answer window — capable-but-silent.
+	ReconciliationNoEvidence = "no-evidence"
+	// ReconciliationFailed: the session's own exchange errored (a
+	// malformed frame, a broken library call).
+	ReconciliationFailed = "failed"
+)
 
 // RequestAuthorReconciliation opens one reconciliation with peer for
 // author's held notes: only when peer published the negentropy capability
@@ -185,6 +225,8 @@ func (b *Backfill) RequestAuthorReconciliation(author, peer string) {
 	p.timer = time.AfterFunc(ReconciliationAnswerTTL, func() {
 		b.mu.Lock()
 		if p.claimant == "" {
+			p.outcome = ReconciliationNoEvidence
+			p.concludedAt = b.now()
 			delete(b.reconciliations, p.handle)
 			author := p.author
 			b.mu.Unlock()
@@ -194,6 +236,10 @@ func (b *Backfill) RequestAuthorReconciliation(author, peer string) {
 		b.mu.Unlock()
 	})
 
+	// The verdict stays open (empty) until the session concludes; the
+	// frame exchange paths below record it.
+	p.outcome = ""
+	p.concludedAt = time.Time{}
 	b.emitFrame(ReconciliationFrame{
 		Handle: p.handle, Author: author, Frame: p.neg.Start(),
 	}, peer)
@@ -249,6 +295,11 @@ func (b *Backfill) RecordReconciliationFrame(note Note) {
 
 	output, err := p.neg.Reconcile(f.Frame)
 	if err != nil {
+		b.mu.Lock()
+		p.outcome = ReconciliationFailed
+		p.concludedAt = b.now()
+		b.mu.Unlock()
+		b.recordReconciliationVerdict(p.author, p.claimant, ReconciliationFailed)
 		b.dropReconciliation(f.Handle)
 		return
 	}
@@ -259,6 +310,15 @@ func (b *Backfill) RecordReconciliationFrame(note Note) {
 		for id := range p.neg.HaveNots {
 			ids = append(ids, id)
 		}
+		verdict := ReconciliationFresh
+		if len(ids) > 0 {
+			verdict = ReconciliationDeficit
+		}
+		b.mu.Lock()
+		p.outcome = verdict
+		p.concludedAt = b.now()
+		b.mu.Unlock()
+		b.recordReconciliationVerdict(p.author, p.claimant, verdict)
 		b.dropReconciliation(f.Handle)
 		if len(ids) == 0 {
 			return
@@ -284,6 +344,41 @@ func (b *Backfill) dropReconciliation(handle string) {
 	}
 	delete(b.reconciliations, handle)
 	b.mu.Unlock()
+}
+
+// recordReconciliationVerdict writes one concluded session's per-author
+// outcome. The peer with the shortest id wins a tie so concurrent
+// sessions for one author converge instead of flip-flopping.
+func (b *Backfill) recordReconciliationVerdict(author, peer, outcome string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.reconciliationVerdicts == nil {
+		b.reconciliationVerdicts = make(map[string]reconciliationVerdict)
+	}
+	if existing, ok := b.reconciliationVerdicts[author]; ok && existing.peer < peer && outcome == existing.outcome {
+		return // keep the incumbent's fresher evidence
+	}
+	b.reconciliationVerdicts[author] = reconciliationVerdict{outcome: outcome, peer: peer, at: b.now()}
+}
+
+// FollowReconciliationVerdicts snapshots the per-author reconciliation
+// outcomes still inside the verdict TTL: exactly the evidence a batch
+// summary selects candidate work from — fresh authors skip, deficit and
+// no-evidence authors re-enter, unsupported authors route to the plain
+// want. The map is a copy; callers cannot mutate the ledger.
+func (b *Backfill) FollowReconciliationVerdicts() map[string]string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make(map[string]string, len(b.reconciliationVerdicts))
+	now := b.now()
+	for author, v := range b.reconciliationVerdicts {
+		if now.Sub(v.at) > reconciliationVerdictTTL {
+			delete(b.reconciliationVerdicts, author)
+			continue
+		}
+		out[author] = v.outcome
+	}
+	return out
 }
 
 // serverReconciliation is the responder's per-handle session: the sealed

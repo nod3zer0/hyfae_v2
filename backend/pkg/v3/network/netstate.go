@@ -121,6 +121,15 @@ type PendingReadout struct {
 	// second API or polling path. A store read failure degrades only this field;
 	// the live pending rows above remain available.
 	History []CompletedRequest `json:"history,omitempty"`
+	// SubscriptionWants is the notice-subscription want ledger's own read
+	// (subscription-liveness ticket 06's per-plane health): one row per
+	// subscribed notice scope — the scope, the handle its kind-30008 want
+	// was last published under, and when. A row with an empty handle is a
+	// scope the projection has not yet published (the visible pending
+	// state); the UpdatedAt age against RenegotiationWindow is the "next
+	// due" the panel renders. A store read failure degrades only this
+	// field.
+	SubscriptionWants []SubscriptionWant `json:"subscriptionWants,omitempty"`
 	// WantOutcomes is the silence-cost measurement (media-webrtc
 	// ticket 11, report-only): what fraction of this node's published
 	// wants ever heard a peer, how many aged out silent, how long

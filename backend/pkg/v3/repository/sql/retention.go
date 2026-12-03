@@ -142,12 +142,14 @@ func (r *sqlRetentionRepo) DesiredSubscriptionWants(ctx context.Context) ([]netw
 	// the publish-time anchor the renegotiation window is measured from,
 	// so a want's age survives restarts instead of living only in the
 	// process that published it. Zero (never published, or a pre-ticket-05
-	// row) reads as "unknown age" and never rotates.
+	// row) reads as "unknown age" and never rotates. thread-content is
+	// the durable content watch (subscription-liveness ticket 03): its
+	// want carries the actual content kinds, not the post-notice hint.
 	rows, err := r.pool.QueryContext(ctx, `SELECT i.scope, i.kind, i.value, COALESCE(w.handle, ''), COALESCE(w.updated_at, 0)
 FROM retention_active_interests i
 LEFT JOIN retention_subscription_wants w ON w.scope = i.scope
-WHERE i.subscribed = 1 AND i.kind IN (?, ?, ?)
-ORDER BY i.scope`, network.NoticeScopePerson, network.NoticeScopeTag, network.NoticeScopeThread)
+WHERE i.subscribed = 1 AND i.kind IN (?, ?, ?, ?)
+ORDER BY i.scope`, network.NoticeScopePerson, network.NoticeScopeTag, network.NoticeScopeThread, network.WatchScopeThread)
 	if err != nil {
 		return nil, err
 	}
@@ -167,8 +169,8 @@ func (r *sqlRetentionRepo) OrphanedSubscriptionWants(ctx context.Context) ([]net
 	rows, err := r.pool.QueryContext(ctx, `SELECT w.scope, w.handle
 FROM retention_subscription_wants w
 WHERE NOT EXISTS (SELECT 1 FROM retention_active_interests i
-WHERE i.scope = w.scope AND i.subscribed = 1 AND i.kind IN (?, ?, ?))
-ORDER BY w.scope`, network.NoticeScopePerson, network.NoticeScopeTag, network.NoticeScopeThread)
+WHERE i.scope = w.scope AND i.subscribed = 1 AND i.kind IN (?, ?, ?, ?))
+ORDER BY w.scope`, network.NoticeScopePerson, network.NoticeScopeTag, network.NoticeScopeThread, network.WatchScopeThread)
 	if err != nil {
 		return nil, err
 	}

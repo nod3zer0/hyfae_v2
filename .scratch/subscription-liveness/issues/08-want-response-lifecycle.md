@@ -30,3 +30,38 @@ The response lease inherits its initiator's priority (profile display, watched t
 - Answer loss during a short disconnect is repaired by revalidated/replayed request coverage; an ephemeral answer is not treated as relay-persisted history.
 - Unwatch/unsubscribe retracts and releases the listener after in-flight recipients can respond or grace expires. Idle open watches do not accumulate permanent dead sockets.
 - NIP-11 caps, resource pressure, partial relay acceptance, total dial failure, response arrive-before-listen race, malicious/mismatched replies, and shutdown with outstanding responses all have deterministic focused tests.
+
+## Answer
+
+### Retraction/release half wired into the want lifecycle (2026-12-03)
+
+The broker, journal, and per-relay multiplexed sessions already existed (`response_lease.go`), with the
+multipart acceptance shapes covered (`response_lease_test.go`, `response_restart_test.go`,
+`response_delivery_test.go`) and the FFI root journal-wiring in place (`engine.go`'s
+`SetResponseJournal`). This pass closed the release half the ticket names for unwatch/unsubscribe:
+
+- **`Backfill.SetWantResponseLease(publish, retract)`** — the emission paths call `publish(handle)` when
+  a signed want edition leaves (both `emitWantLiteral` and `publishAcceptedWant`), and every retraction
+  site (`retractSatisfiedWants`'s closed-want supersede, the ledger reconcile's orphan retraction, the
+  renegotiation loop's supersede) calls `retract(handle)` unconditionally — the release runs even when
+  the retraction edition itself failed to sign, because the listener interest is dead either way.
+- **`ConnectionManager.PrepareWantResponse(handle)`** — the publish half's seam: attaches the
+  coordination listener for the handle to the current plan plus the Home anchors (deduped), so a want
+  the queue is still retrying already has its response coverage standing. `CompleteResponse` remains
+  the release: it clears the durable journal rows and the per-relay listener interest without touching
+  other handles sharing the session.
+- **Composition roots** (`cmd/hyfae_ffi/engine.go` startBackfill, `pkg/hyfsim/relaybackfill.go`
+  standSimCatchup) wire `SetWantResponseLease(conn.PrepareWantResponse, conn.CompleteResponse)`.
+- Acceptance mapping: partial acceptance (A rejected, B accepted) →
+  `TestResponseLeaseTracksAcceptedRelayMultiplexesAndExpires` + new
+  `TestWantLease_TotalDialFailureLeavesNoPhantomListener` (accepted empty, never guessed);
+  post-acceptance Have engagement → `TestBackfillResponseHaveQueuesFetchAndContentCompletesIt`;
+  one connection for many wants / first finish never disconnects the rest → the multiplex test +
+  `CompleteResponse`'s neighbor assertion; restart-before-answer → `TestResponseRestorationReattachesMatchingHave`
+  (+ `TestWantLease_AgedJournalRowsStillRestore`: age alone never drops a restored row — a standing
+  want's ledger row keeps the scope outstanding, so removing the row would leave the durable want deaf);
+  unwatch retraction → `TestWantLease_RetractionClearsJournalAndListener`; NIP-11 caps and preemption →
+  `relay_lease_test.go`; arrive-before-listen is structural (prepare runs before publish in
+  `publishTo`); shutdown with outstanding responses → `TestWantLease_ShutdownClosesOutstandingSessions`.
+- Still open: the initiator-priority inheritance and pressure-deferral readout (low-priority listeners
+  visible as degraded retry state), and an end-to-end sim scenario for the reconnect-grace path.

@@ -304,12 +304,29 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 	}); ok {
 		b.SetSubscriptionWants(subWants.SubscriptionWants())
 	}
+	// The want lease's release half (subscription-liveness ticket 08), the
+	// FFI root's wiring: a retracted want clears its journal rows and
+	// listener interest at the same moment the retraction leaves.
+	b.SetWantResponseLease(stack.conn.PrepareWantResponse, stack.conn.CompleteResponse)
+	// The thread-home routing half (subscription-liveness ticket 03), the
+	// FFI root's wiring: a RefEvents-shaped want rides the root's own
+	// origins — the hub the replies actually live on.
+	b.SetWantOrigins(func(ctx context.Context, noteID string) ([]string, error) {
+		return store.Notes().OriginsFor(ctx, noteID)
+	})
 	// The negotiation loop's subscriber half (ticket 05): ack freshness
 	// rides the stack view's presence editions, the same borrowed
 	// freshness the app wires. The ack trust classifier stays unwired —
 	// every sender reads VerdictUnknown and is metered, the documented
 	// nil-seam posture for a component without trust state.
 	b.SetNoticePresenceReader(stack.view.ForwarderPresenceAt)
+	// The people-discovery serve evidence (network-pooling ticket 01),
+	// the FFI root's wiring: a Have answering this persona's tag-shaped
+	// want feeds the view's capable-peer recency index, which is what
+	// lets a later want aim at hubs where capable peers actually listen.
+	// Without it the sim's want planner has no capable-peer leg and a
+	// durable watch's ask never leaves its own hub's audience.
+	b.SetPeerServeRecorder(stack.view.RecordPeerServe)
 	if cfg.BackfillSweep > 0 {
 		b.SweepInterval = cfg.BackfillSweep
 	}

@@ -1,7 +1,10 @@
 package network
 
 import (
+	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
@@ -40,12 +43,69 @@ type FollowStamp struct {
 	// used only for truncation ordering on publication, never compared
 	// across nodes.
 	UpdatedAt time.Time
+	// Counts is the observed per-kind event count, keyed "ISOweek|kind"
+	// (e.g. "2026-W49|1") by the EVENT's own timestamp — not arrival
+	// time, so two observers' windows line up and a late backfilled
+	// event lands in the week it belongs to. At most the current and
+	// previous ISO week are retained: an event older than that updates
+	// nothing but Latest (the windows are observation summaries, not an
+	// archive). A zero count and an absent entry are distinct states
+	// (zero = observed and quiet that week; absent = no evidence), which
+	// is what lets a comparing peer tell "author alive, quiet lately"
+	// from "this observer never saw the author".
+	Counts map[string]int64
 }
 
-// followStampWire is the wire encoding: unix seconds.
+// stampWeekOf renders one time's ISO year-week key.
+func stampWeekOf(t time.Time) string {
+	year, week := t.ISOWeek()
+	return fmt.Sprintf("%d-W%02d", year, week)
+}
+
+// stampWeekPair resolves the (current, previous) ISO week keys around now.
+func stampWeekPair(now time.Time) (current, previous string) {
+	return stampWeekOf(now), stampWeekOf(now.AddDate(0, 0, -7))
+}
+
+// stampCountsAdd adds one event's kind count to a copy of the stamp's
+// week-keyed map. It does NOT prune: the window is anchored at the
+// stamp's newest observed event (RecordFollowObserved's job), because an
+// old backfilled delivery's own week must never become the window
+// anchor.
+func stampCountsAdd(counts map[string]int64, at time.Time, kind int) map[string]int64 {
+	key := stampWeekOf(at) + "|" + strconv.Itoa(kind)
+	next := make(map[string]int64, len(counts)+1)
+	for k, v := range counts {
+		next[k] = v
+	}
+	next[key]++
+	return next
+}
+
+// stampCountsPrune drops week keys older than the ISO week before
+// anchor's week (anchor = the author's newest observed event timestamp).
+func stampCountsPrune(counts map[string]int64, anchor time.Time) map[string]int64 {
+	if len(counts) == 0 {
+		return nil
+	}
+	current, previous := stampWeekPair(anchor)
+	currentPrefix, previousPrefix := current+"|", previous+"|"
+	out := make(map[string]int64, len(counts))
+	for key, n := range counts {
+		if strings.HasPrefix(key, currentPrefix) || strings.HasPrefix(key, previousPrefix) {
+			out[key] = n
+		}
+	}
+	return out
+}
+
+// followStampWire is the wire encoding: unix seconds plus the week-keyed
+// per-kind observation counts — the same map shape as the struct's, so
+// producer and parser cannot drift.
 type followStampWire struct {
-	Latest    int64 `json:"latest"`
-	UpdatedAt int64 `json:"updated_at"`
+	Latest    int64            `json:"latest"`
+	UpdatedAt int64            `json:"updated_at"`
+	Counts    map[string]int64 `json:"counts,omitempty"`
 }
 
 // FollowObservedReport is the wire payload: the sender's followed authors
@@ -102,11 +162,14 @@ func (v *NetworkView) TrackFollows(authors []string) {
 }
 
 // RecordFollowObserved advances a followed author's stamp to noteTS if it is
-// newer than the recorded latest. A timestamp older than the recorded
-// latest (an out-of-order or backfilled delivery) updates nothing but is
-// not an error — the stamp tracks the newest observation, not arrival
-// order. Authors without a tracked entry are ignored: bounded by TrackFollows.
-func (v *NetworkView) RecordFollowObserved(author string, noteTS time.Time) {
+// newer than the recorded latest, and adds the event's kind to the stamp's
+// week-keyed observation counts (the two most recent ISO weeks retained).
+// A timestamp older than the recorded latest (an out-of-order or backfilled
+// delivery) still adds its count when its week is in window — the count
+// window is keyed by the event's own timestamp — but updates Latest only
+// when newer. Authors without a tracked entry are ignored: bounded by
+// TrackFollows.
+func (v *NetworkView) RecordFollowObserved(author string, noteTS time.Time, kind int) {
 	if author == "" {
 		return
 	}
@@ -117,8 +180,18 @@ func (v *NetworkView) RecordFollowObserved(author string, noteTS time.Time) {
 		return
 	}
 	if noteTS.After(stamp.Latest) {
-		v.followObserved[author] = FollowStamp{Latest: noteTS, UpdatedAt: v.clock()}
+		stamp.Latest = noteTS
+		stamp.UpdatedAt = v.clock()
 	}
+	counts := stampCountsAdd(stamp.Counts, noteTS, kind)
+	// The window is anchored at the stamp's newest observed event, so an
+	// old backfilled delivery cannot wipe the fresh weeks.
+	if counts = stampCountsPrune(counts, stamp.Latest); len(counts) > 0 {
+		stamp.Counts = counts
+	} else {
+		stamp.Counts = nil
+	}
+	v.followObserved[author] = stamp
 }
 
 // FollowObserved returns the author's stamp. ok is false for authors
@@ -225,11 +298,13 @@ func (v *NetworkView) CompareFollowObserved(peer map[string]FollowStamp) []strin
 }
 
 // ReportFromSnapshot converts a snapshot into the wire payload, the same
-// truncation discipline FollowObservedSnapshot applies.
+// truncation discipline FollowObservedSnapshot applies. The counts map
+// rides through unchanged — the wire's shape is the struct's shape, so
+// producer and parser cannot drift.
 func ReportFromSnapshot(snap map[string]FollowStamp) FollowObservedReport {
 	stamps := make(map[string]followStampWire, len(snap))
 	for a, s := range snap {
-		stamps[a] = followStampWire{Latest: s.Latest.Unix(), UpdatedAt: s.UpdatedAt.Unix()}
+		stamps[a] = followStampWire{Latest: s.Latest.Unix(), UpdatedAt: s.UpdatedAt.Unix(), Counts: s.Counts}
 	}
 	return FollowObservedReport{Stamps: stamps}
 }
@@ -239,7 +314,7 @@ func ReportFromSnapshot(snap map[string]FollowStamp) FollowObservedReport {
 func SnapshotFromReport(r FollowObservedReport) map[string]FollowStamp {
 	out := make(map[string]FollowStamp, len(r.Stamps))
 	for a, s := range r.Stamps {
-		out[a] = FollowStamp{Latest: time.Unix(s.Latest, 0), UpdatedAt: time.Unix(s.UpdatedAt, 0)}
+		out[a] = FollowStamp{Latest: time.Unix(s.Latest, 0), UpdatedAt: time.Unix(s.UpdatedAt, 0), Counts: s.Counts}
 	}
 	return out
 }
@@ -257,6 +332,138 @@ func (b *Backfill) RequestAuthorSince(author string, since time.Time) {
 		Authors: []string{author},
 		Since:   since,
 	})
+}
+
+// FollowReconciliationBatch is one batch run's outcome: per-author
+// verdicts (the summary's selection evidence) and how the roster split
+// across the paths. Authors absent from Verdicts were never attempted —
+// the batch's peer set did not reach them, which is not a completion
+// claim (ticket 09: a summary is never a proof of equivalence).
+type FollowReconciliationBatch struct {
+	// Verdicts maps author → one of the Reconciliation* verdict values.
+	Verdicts map[string]string
+	// Opened counts the frame sessions the batch actually opened.
+	Opened int
+	// PlainWants counts the authors routed to the plain author-shaped
+	// want (unsupported peers, or a peer roster empty of capabilities).
+	PlainWants int
+	// Peers lists the co-followers the batch actually aimed sessions at.
+	Peers []string
+}
+
+// followBatchMaxConcurrent bounds the simultaneous child frames one batch
+// runs: the sessions share one Home coordination listener (the frame
+// plane is the Subscriber's standing coordination REQ — no per-author
+// sockets), but each open session holds its own negentropy vector in
+// memory, so the bound is a memory bound, not a connection one.
+const followBatchMaxConcurrent = 8
+
+// followBatchCofollowCap bounds how many co-followers one batch enlists.
+// Two complementary peers usually cover a roster; more than this adds
+// coordinating evidence for the same authors without new coverage.
+const followBatchCofollowCap = 4
+
+// ReconcileFollowBatch reconciles this node's whole follow roster against
+// its co-followers (subscription-liveness ticket 09): the bounded batch
+// above the per-author reconciliation machinery. Selection: co-followers
+// (peers we share a follow edge with — the roster's actual community, not
+// every capable stranger) that published CapNegentropy AND are Home
+// hub-reachable (an advertised relay the node currently holds a
+// connection for — one shared Home socket, never one per author).
+//
+// Per author the batch picks the first co-follower (deterministic by
+// pubkey) that has not already been enlisted for that author's session
+// and opens at most followBatchMaxConcurrent child frames — the
+// per-author sessions' claimant locks, handles, and fetch paths stay
+// exactly the ones RequestAuthorReconciliation established; the batch
+// adds selection, bounding, and verdicts, not a second protocol.
+//
+// Authors whose verdict window shows a current fresh verdict are skipped
+// (the summary is cheap evidence, re-evaluated next pass); unsupported
+// peers route those authors to the plain want. The batch never claims
+// equivalence from counts: verdicts select candidate work, and the
+// frame exchange itself is the only equivalence evidence.
+func (b *Backfill) ReconcileFollowBatch(coFollowers func() []string) FollowReconciliationBatch {
+	out := FollowReconciliationBatch{Verdicts: map[string]string{}}
+	if b.queue == nil || coFollowers == nil {
+		return out
+	}
+	follows := b.followSource
+	if follows == nil {
+		return out
+	}
+	roster := follows()
+	if len(roster) == 0 {
+		return out
+	}
+
+	// Capability discovery: co-followers that claim the frame protocol
+	// AND sit on a relay we currently hold a connection for — the
+	// Home-connected shape (the batch rides the standing coordination
+	// REQ those hubs already serve; a co-follower reachable only through
+	// a dial we do not hold is next pass's candidate, not this one's).
+	connected := make(map[string]struct{})
+	for _, id := range b.conn.ConnectedRelayIDs() {
+		connected[id] = struct{}{}
+	}
+	peers := make([]string, 0, followBatchCofollowCap)
+	for _, peer := range coFollowers() {
+		if peer == b.self.Node.Pubkey {
+			continue
+		}
+		if !b.conn.view.PeerHasCapability(peer, CapNegentropy) {
+			continue
+		}
+		hubReachable := false
+		for _, relay := range b.conn.view.OutboxRelays(peer) {
+			if _, ok := connected[relay.ID]; ok {
+				hubReachable = true
+				break
+			}
+		}
+		if !hubReachable {
+			continue
+		}
+		peers = append(peers, peer)
+		if len(peers) == followBatchCofollowCap {
+			break
+		}
+	}
+	sort.Strings(peers)
+	out.Peers = peers
+	if len(peers) == 0 {
+		// No capable hub-connected co-follower: the whole roster takes
+		// the plain-want path — the same degrade the per-author flow
+		// applies, applied once at the batch level.
+		for _, author := range roster {
+			stamp, _ := b.conn.view.FollowObserved(author)
+			b.RequestAuthorSince(author, stamp.Latest)
+			out.PlainWants++
+			out.Verdicts[author] = ReconciliationUnsupported
+		}
+		return out
+	}
+
+	verdicts := b.FollowReconciliationVerdicts()
+	// One peer per author this pass, round-robin over the peer list so
+	// two complementary co-followers split the roster instead of both
+	// covering the same head of it.
+	opened := 0
+	for i, author := range roster {
+		if verdicts[author] == ReconciliationFresh {
+			out.Verdicts[author] = ReconciliationFresh
+			continue // the fresh verdict is current evidence; re-check next pass
+		}
+		if opened >= followBatchMaxConcurrent {
+			break // the bound is the point: the rest is next pass's work
+		}
+		peer := peers[i%len(peers)]
+		b.RequestAuthorReconciliation(author, peer)
+		out.Verdicts[author] = ""
+		out.Opened++
+		opened++
+	}
+	return out
 }
 
 // RecordFollowObserved folds one peer report into the gap check: every

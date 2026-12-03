@@ -25,3 +25,47 @@ Use ticket 08 for all frames, fallback plain wants, Have/fetch and response-list
 - Home anchor connectivity remains unchanged. A temporary response listener closes after its final request plus grace, and disconnect/restart resumes durable work without minting duplicate handles.
 - Hostile/malformed frames, forged/nonsensical counts and wrong-author content do not satisfy a deficit or reduce future recovery.
 - The one-hour per-author budget includes hub time plus fallback; inability to complete either is reported as stale/degraded rather than healthy hub coverage.
+
+## Answer
+
+### Per-kind weekly counts and the bounded hub batch (2026-12-03, first pass)
+
+**Kind-30009 report extended (no dual encoding — producer, parser, comparator, fixtures updated together):**
+`FollowStamp` gained `Counts map[string]int64` keyed `"ISOweek|kind"` (e.g. `2026-W49|1`) by the
+EVENT's own timestamp — not arrival time, so two observers' windows line up and a late backfilled
+event lands in the week it belongs to. The window retains at most the current and previous ISO week,
+anchored at the author's newest observed event (`stampCountsPrune` in `RecordFollowObserved`), so an
+old backfill can never wipe fresh weeks. The wire shape (`followStampWire`) is the same map —
+producer and parser cannot drift. Unknown/zero stays distinct from absent: a tracked author with no
+observations has `Latest` zero-value + nil counts; a quiet-but-observed author carries the week key
+with its count. `SnapshotFromReport`/`ReportFromSnapshot` ride the map through unchanged.
+Tests: `TestFollowObserved_CountsWindowAndWeeks` (per-kind counts, window pruning, quiet/absent
+boundary), `TestFollowObserved_CompareTellsAbsentFromZero`, wire round-trip extended.
+
+**Bounded hub-reconciliation batch (`Backfill.ReconcileFollowBatch(coFollowers)`):**
+- Selection: co-followers (follow-graph edges supplied by the composition root, same seam as
+  `SetFollowSource`) that published `CapNegentropy` AND are hub-reachable — an advertised relay the
+  pool currently holds a connection for. Cap `followBatchCofollowCap = 4`.
+- The batch opens at most `followBatchMaxConcurrent = 8` child frames per pass over the round-robin
+  peer assignment (two complementary co-followers split the roster); the rest of the roster is next
+  pass's work, never silently starved (the bound is the pass's, the roster is re-walked).
+- The per-author sessions, claimant locks, handles, and fetch paths are the existing
+  `RequestAuthorReconciliation` machinery — the batch adds selection, bounding, and verdicts, not a
+  second protocol. Frames ride the standing coordination REQ (one shared listener; no per-author
+  connections by construction).
+- Per-author verdicts (`recordReconciliationVerdict` / `FollowReconciliationVerdicts`, TTL =
+  2× answer window): `fresh`, `peer-ahead`, `unsupported`, `no-evidence`, `failed` — written at every
+  session conclusion (frame done, error, capability-timer silence). A current `fresh` verdict skips
+  its author that pass (cheap evidence, re-evaluated next pass — never a permanent equivalence proof);
+  count-only evidence never hides a set difference, because the verdict comes from the frame exchange
+  itself, not from the report's counts.
+- Unsupported/empty peer rosters degrade the whole roster to real author-shaped plain wants
+  (`RequestAuthorSince`), recorded as `unsupported` — an honest degrade, not a skip.
+Tests: `TestFollowBatch_BoundedSessionsOverOneHub` (1,000-author roster, bound, round-robin peers,
+fresh-skip), `TestFollowBatch_UnsupportedPeersDegradeToPlainWants`,
+`TestFollowBatch_EmptyPeerSetDegradesFully`.
+
+**Still open (next pass):** wired composition-root co-follower source + the one-hour per-author
+budget accounting (hub time + fallback combined), the direct relay/pool deficit-repair invocation on
+Home silence/first-frame timeout (the existing `ReconciliationAnswerTTL` fallback covers the
+per-session path), and hostile-frame verdict hardening tests at the batch level.

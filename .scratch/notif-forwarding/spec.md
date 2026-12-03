@@ -36,7 +36,16 @@ Kind numbers, TTLs, and budget constants: named constants in `budgets.go` per AD
 
 ### Active subscriptions
 
-- **Local source of truth**: `retention_active_interests` extended with notice scopes — `person-notice`, `exact-tag-notice`, `thread` (new scope kind keyed on thread root ID; `Note.ReplyTo.Root` is the thread key). Same single mechanism CONTEXT.md defines; notify-only vs fetch-everything is a per-subscription distinction.
+> Amended 2026-12-03 (subscription-liveness ticket 04's cutover): notify-only is
+> retired as a product mode. Every notice subscription is one resolved-content
+> state — the notice is a hint, content resolves on arrival, and the
+> notification fires only after the referenced post passed ordinary ingest.
+> The `notify_only` column, the `notifyOnly` op field, the plan chip, and the
+> `fetchPlan*` copy are gone; `.scratch/subscription-liveness/issues/04-notices-resolve-before-notification.md`
+> records the cutover. The scope kinds below stand; the durable `thread-content`
+> watch (subscription-liveness ticket 03) joins them as the fourth kind.
+
+- **Local source of truth**: `retention_active_interests` extended with notice scopes — `person-notice`, `exact-tag-notice`, `thread` (new scope kind keyed on thread root ID; `Note.ReplyTo.Root` is the thread key). Same single mechanism CONTEXT.md defines.
 - **Wire projection**: persistent wants, `Kinds=[noticeKind]` plus `Authors` / `Tags` / `RefEvents=[rootId]` — existing `WantList.Match()` already expresses all three shapes; no new matching machinery.
 - **Want lifecycle carve-out** (audit): open wants are never auto-retracted, so a persistent subscription want survives by design — but it needs a dedicated ledger + cadence in Backfill (the `fillSavedArticleGaps` outstanding-check pattern), published **once per change** (each re-publication burns `EmissionBudgetDiscovery`=10/hr at every responder), and a **Retracted edition on change/unsubscribe** (retraction is the supersede mechanism; relays otherwise answer Haves against stale wants forever).
 
@@ -85,7 +94,7 @@ No aggregate standing-connection ceiling exists: the plan is a union of legs —
 ### UI (full pass, aligned with subscriptions-ui spec)
 
 - Tags screen = the durable subscription home (grilling 2026-11-20 settled: state + activity summaries; Home stays aggregate reading view).
-- "Subscribe" already splits into three labeled effects (inventory / Home contribution / relay-fetch plan) — the relay-fetch effect gains notify-only vs fetch-everything states.
+- "Subscribe" splits into the labeled effects (inventory / Home contribution / subscription) — one subscription state, labeled "Subscribed" on every surface (the amended plan states above are gone).
 - Thread subscription surfaces wherever replies are listed; thread subscriptions are a new backend concept, so a new surface state.
 - Design doctrine gates apply: token tiers, WCAG pairs from real token values (`theme_contrast_test.dart`), no raw colors/fontSize (`design_doctrine_guard_test.dart`), screenshot harness review pass (PNGs looked at, not goldens).
 

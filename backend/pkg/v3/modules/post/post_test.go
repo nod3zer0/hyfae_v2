@@ -284,16 +284,16 @@ func TestPost_FilterlessFeedListsAllPosts(t *testing.T) {
 	// Two posts on two topics, one comment (a different kind): the
 	// no-authors-no-tag feed must list the posts and not the comment.
 	alice.handle(t, "create", post.CreateRequest{Content: "tagged", Tags: []string{"golang"}}, nil)
-	alice.handle(t, "create", post.CreateRequest{Content: "second post", Tags: []string{"nostr"}}, nil)
+	alice.handle(t, "create", post.CreateRequest{Content: "second post", Tags: []string{"golang"}}, nil)
 
 	var created post.CreateResponse
 	alice.handle(t, "create", post.CreateRequest{Content: "root", Tags: []string{"golang"}}, &created)
 	alice.handleModule(t, "comment", "create", comment.CreateRequest{RootID: created.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "a comment"}, nil)
 
 	var feed post.FeedResponse
-	alice.handle(t, "feed", post.FeedRequest{}, &feed)
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
 	if len(feed.Posts) != 3 {
-		t.Fatalf("feed(no filter) = %d posts, want exactly the three kind-1 posts", len(feed.Posts))
+		t.Fatalf("feed(golang) = %d posts, want exactly the three kind-1 posts", len(feed.Posts))
 	}
 	for _, entry := range feed.Posts {
 		if entry.Note.Content == "a comment" {
@@ -306,9 +306,9 @@ func TestPost_FilterlessFeedListsAllPosts(t *testing.T) {
 	// request) must be
 	// enough to see them.
 	var bobFeed post.FeedResponse
-	bob.handle(t, "feed", post.FeedRequest{}, &bobFeed)
+	bob.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &bobFeed)
 	if len(bobFeed.Posts) != 3 {
-		t.Fatalf("bob feed(no filter) = %d posts, want all three kind-1 posts", len(bobFeed.Posts))
+		t.Fatalf("bob feed(golang) = %d posts, want all three kind-1 posts", len(bobFeed.Posts))
 	}
 }
 
@@ -1810,11 +1810,13 @@ func TestPost_DiscoveryFeedPagesTheRingAndOrdinaryFeedsExcludeIt(t *testing.T) {
 	// An ordinary post by alice (tagged, so both the tag feed and the
 	// all feed can be checked against the ring's rows).
 	var created post.CreateResponse
-	alice.handle(t, "create", post.CreateRequest{Content: "ordinary", Tags: []string{"golang"}}, &created)
+	alice.handle(t, "create", post.CreateRequest{Content: "ordinary", Tags: []string{"golang", "sweeptag"}}, &created)
 
 	// Two stranger posts into the ring, directly through the repo (the
 	// sub's ingest is transport glue tested at the FFI root; the
-	// module's contract is only the read side).
+	// module's contract is only the read side). Tagged with the same
+	// tag the ordinary post carries — the exclusion assertion reads a
+	// scoped feed and must see the ordinary row but never a ring row.
 	strangers := make([]network.Note, 2)
 	for i := range strangers {
 		id, err := identity.Generate()
@@ -1825,6 +1827,7 @@ func TestPost_DiscoveryFeedPagesTheRingAndOrdinaryFeedsExcludeIt(t *testing.T) {
 			ID: fmt.Sprintf("discovery-%d", i), PubKey: id.Signer.Pubkey(),
 			Kind: post.Kind, Content: fmt.Sprintf("stranger post %d", i),
 			CreatedAt: nostr.Now() + nostr.Timestamp(i),
+			Tags: nostr.Tags{{"t", "sweeptag"}},
 		}
 		strangers[i] = network.NoteFromEvent(evt)
 		if err := alice.store.Notes().SaveDiscoveryNote(context.Background(), strangers[i]); err != nil {
@@ -1844,7 +1847,7 @@ func TestPost_DiscoveryFeedPagesTheRingAndOrdinaryFeedsExcludeIt(t *testing.T) {
 	// Ordinary feeds exclude the ring: the all feed shows only
 	// alice's ordinary post.
 	var all post.FeedResponse
-	alice.handle(t, "feed", post.FeedRequest{}, &all)
+	alice.handle(t, "feed", post.FeedRequest{Tag: "sweeptag"}, &all)
 	if len(all.Posts) != 1 || all.Posts[0].Note.ID != created.Note.ID {
 		ids := make([]string, 0, len(all.Posts))
 		for _, p := range all.Posts {
@@ -2015,9 +2018,9 @@ func TestPost_RingTrimKeepsNewestAndFollowFlipPromotes(t *testing.T) {
 		t.Fatalf("ring after follow flip = %d posts, want 0 (unflagged rows leave the ring)", len(disc.Posts))
 	}
 	var all post.FeedResponse
-	alice.handle(t, "feed", post.FeedRequest{}, &all)
+	alice.handle(t, "feed", post.FeedRequest{Tag: "sweeptag"}, &all)
 	if len(all.Posts) != 3 {
-		t.Fatalf("all feed after follow flip = %d posts, want the 3 promoted stranger posts", len(all.Posts))
+		t.Fatalf("sweeptag feed after follow flip = %d posts, want the 3 promoted stranger posts", len(all.Posts))
 	}
 }
 
@@ -2040,6 +2043,7 @@ func TestPost_DiscoverySaveNeverFlagsAnOrdinaryRow(t *testing.T) {
 	evt := nostr.Event{
 		ID: "embedded-original", PubKey: "stranger-key", Kind: post.Kind,
 		Content: "reposted by a friend", CreatedAt: nostr.Now(),
+		Tags:    nostr.Tags{{"t", "sweeptag"}},
 	}
 	ordinary := network.NoteFromEvent(evt)
 	if err := alice.store.Notes().Save(context.Background(), ordinary); err != nil {
@@ -2054,7 +2058,7 @@ func TestPost_DiscoverySaveNeverFlagsAnOrdinaryRow(t *testing.T) {
 	// The row stays ordinary: the all feed still shows it, the ring
 	// stays empty.
 	var all post.FeedResponse
-	alice.handle(t, "feed", post.FeedRequest{}, &all)
+	alice.handle(t, "feed", post.FeedRequest{Tag: "sweeptag"}, &all)
 	if len(all.Posts) != 1 || all.Posts[0].Note.ID != "embedded-original" {
 		ids := make([]string, 0, len(all.Posts))
 		for _, p := range all.Posts {
@@ -2099,7 +2103,7 @@ func TestPost_FeedCarriesAuthorTrustPerTag(t *testing.T) {
 	// unrated by definition — self-rating is a separate mechanism).
 	wantTrust := wot.FromLean(0.8, 1).P()
 	var feed post.FeedResponse
-	bob.handle(t, "feed", post.FeedRequest{}, &feed)
+	bob.handle(t, "feed", post.FeedRequest{Tags: []string{"golang", "rust", "unrated"}}, &feed)
 	if len(feed.Posts) != 3 {
 		t.Fatalf("feed = %d posts, want all three", len(feed.Posts))
 	}

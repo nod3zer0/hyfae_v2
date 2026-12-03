@@ -20,7 +20,7 @@ import 'model_download_provider.dart';
 import 'edition_display.dart';
 import 'post_language_provider.dart';
 import 'suggest_tags_provider.dart';
-import 'feed_provider.dart';
+import 'post_mutations.dart';
 import 'widgets/tag_alias_sheet.dart';
 
 class ComposeScreen extends ConsumerStatefulWidget {
@@ -584,9 +584,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
       bool firstPublished = true;
       for (final _ComposeTab tab in posting) {
         final String text = tab.controller.text.trim();
-        previousId = await ref
-            .read(feedProvider.notifier)
-            .createPost(
+        previousId = await createPostNow(
+              engine: ref.read(engineProvider),
               content: text,
               tags: _selectedTags.isNotEmpty ? _selectedTags : null,
               // The media belongs to the first published tab only: an

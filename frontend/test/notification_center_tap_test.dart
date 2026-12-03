@@ -221,4 +221,74 @@ void main() {
     final ProfileScreen profile = tester.widget(find.byType(ProfileScreen));
     expect(profile.authorPubkey, _hexPubkey);
   });
+
+  testWidgets('a subscription notice row opens the post it names', (
+    WidgetTester tester,
+  ) async {
+    final List<Map<String, Object?>> postGetRequests = <Map<String, Object?>>[];
+    await pumpLocalizedApp(
+      tester,
+      const NotificationCenterScreen(),
+      responses: <String, Map<String, Object?>>{
+        'notification.list': <String, Object?>{
+          'items': <Object>[
+            <String, Object?>{
+              'id': 'n1',
+              'module': 'noticetrust',
+              'type': 'notice.post',
+              'payload': <String, Object?>{
+                'author': _hexPubkey,
+                'postId': 'subscribed-post-1',
+                'forwarder': 'forwarder-key',
+              },
+              'createdAt': 200,
+              'read': false,
+            },
+          ],
+          'unreadCount': 1,
+        },
+        'post.get': <String, Object?>{
+          'note': <String, Object?>{
+            'ID': 'subscribed-post-1',
+            'Content': 'the post the subscription notice named',
+            'Author': <String, Object?>{
+              'Node': <String, Object?>{'Pubkey': _hexPubkey},
+            },
+            'Timestamp': '2026-01-01T00:00:00Z',
+          },
+          'repostCount': 0,
+          'repostedBySelf': false,
+          'numRaters': 0,
+          'avgQuality': 0,
+          'avgAgreement': 0,
+        },
+        'comment.list': <String, Object?>{'comments': <Object>[]},
+        'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
+      },
+      onSend: (request) {
+        if (request.module == 'post' && request.operation == 'get') {
+          postGetRequests.add(request.payload);
+        }
+      },
+    );
+    await tester.pumpAndSettle();
+
+    // The row renders its own title (never the raw module.type default).
+    expect(find.text('new post from a subscription'), findsOneWidget);
+
+    // The tap opens the named post - the backend emitted the notice only
+    // after the post passed ordinary ingest, so the navigation never
+    // opens an empty surface.
+    await tester.tap(find.text('new post from a subscription'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PostScreen), findsOneWidget);
+    expect(
+      postGetRequests.any(
+        (payload) => payload['postId'] == 'subscribed-post-1',
+      ),
+      isTrue,
+      reason: 'the screen asked the backend for exactly the post the notice named',
+    );
+  });
 }

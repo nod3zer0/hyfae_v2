@@ -149,14 +149,6 @@ func (p *Post) newFeedHidden(ctx context.Context, tagSet []string) (*feedHiddenA
 	return out, nil
 }
 
-func (p *Post) listByKindObserved(ctx context.Context, kind int) (repository.ObservedNotes, error) {
-	if observed, ok := p.notes.(repository.ObservedNoteRepository); ok {
-		return observed.ListByKindObserved(ctx, kind)
-	}
-	notes, err := p.notes.ListByKind(ctx, kind)
-	return repository.ObservedNotes{Notes: notes}, err
-}
-
 func (p *Post) listByTagObserved(ctx context.Context, tag string, kind int) (repository.ObservedNotes, error) {
 	if observed, ok := p.notes.(repository.ObservedNoteRepository); ok {
 		return observed.ListByTagObserved(ctx, tag, kind)

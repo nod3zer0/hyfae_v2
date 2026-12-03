@@ -656,8 +656,11 @@ func TestStartEventPump_DiscoverySubSeparateRingStorage(t *testing.T) {
 	// The stranger's note never reached the engine's ordinary notes:
 	// ListByKind excludes the ring, and the post module's feed (the
 	// all feed) shows nothing.
+	// The all feed is gone (materialized-pools spec, owner decision
+	// 2026-12-02); the same non-leakage assertion rides a scoped read
+	// whose tag the ring note does not carry.
 	var all post.FeedResponse
-	payload, err := json.Marshal(post.FeedRequest{})
+	payload, err := json.Marshal(post.FeedRequest{Tag: "push-unscoped"})
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}

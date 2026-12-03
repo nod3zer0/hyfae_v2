@@ -2895,60 +2895,14 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// the day-one shape; Tags extends it into the multitab request.
 	// Both fields compose — Tag is just a one-member set.
 	tagSet := normalizeTags(append(req.Tags, req.Tag))
+	// The unscoped "All" read is gone (materialized-pools spec, owner
+	// decision 2026-12-02): an unfiltered firehose of every held post
+	// was a cold-start crutch, not a product surface. A request naming
+	// no authors and no tags is a caller error — the honest answer is
+	// the error, never every held post. Deep history stays reachable
+	// per-tag (the pool cursor) and per-author (the Shelf).
 	if len(tagSet) == 0 {
-		// No authors and no tag — the "All" feed. Falling through to
-		// ListByTag("") would join note_tags on tag = '' and match
-		// nothing (an untagged note has no note_tags rows), so the
-		// no-filter case lists every ingested post by kind instead.
-		// "No filter" never meant "no moderation": the per-viewer
-		// effect pass runs here too (ADR 0030) — this is the branch
-		// the home timeline and the sim's snapshots read, so a flag
-		// this viewer honors decays the author's reach exactly here.
-		hidden, err := p.newFeedHidden(ctx, nil)
-		if err != nil {
-			return FeedResponse{}, err
-		}
-		observed, err := p.listByKindObserved(ctx, Kind)
-		if err != nil {
-			return FeedResponse{}, err
-		}
-		hidden.add(observed)
-		notes := observed.Notes
-		notes, blurred, verdictHidden := p.moderateUntagged(ctx, notes)
-		hidden.addVerdicts(verdictHidden)
-		// ADR 0032's blend, then the read filter (ADR 0031), same seam:
-		// the "All" list is what the sim's personas and the home
-		// timeline re-read — this is the pass that makes the second
-		// read a different page, and the blend that keeps an active
-		// discussion in it.
-		// The All feed paginates on the same cursor the tag feed and
-		// the Shelf read share: one row past the page is the hasMore
-		// evidence, the page's last row is the next read's boundary.
-		// The home timeline scrolls deeper than its first page the
-		// same way its tag slices do.
-		if req.Before != nil && req.Before.EventID == "" {
-			return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
-		}
-		notes = cutBeforeCursor(notes, req.Before)
-		notes = p.orderFeed(ctx, notes)
-		// The anti-astroturf spread (the anti-abuse ticket): the home
-		// timeline's All feed yields a slot to a distinct voice before
-		// a campaign wall of fresh accounts fills the page — the same
-		// spread the tag feeds' builder runs.
-		notes = spreadByCampaign(notes)
-		notes, readSet, resurfaced := p.readPass(ctx, notes, req.Limit, req.IncludeRead)
-		notes, hasMore, nextCursor := capAndCursor(notes, req.Limit)
-		engaged, err := p.attachEngagement(ctx, notes)
-		if err != nil {
-			return FeedResponse{}, err
-		}
-		markBlurred(engaged, blurred)
-		stampRead(engaged, readSet)
-		stampResurfaced(engaged, resurfaced)
-		return FeedResponse{
-			Posts: engaged, ConsultedRelays: []string{}, Hidden: hidden.response(),
-			HasMore: hasMore, NextCursor: nextCursor,
-		}, nil
+		return FeedResponse{}, fmt.Errorf("post: a feed request needs a tag, a tag set, or an author set")
 	}
 	hidden, err := p.newFeedHidden(ctx, tagSet)
 	if err != nil {

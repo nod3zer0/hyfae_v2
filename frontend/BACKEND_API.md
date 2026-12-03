@@ -1176,6 +1176,7 @@ _None._
 | `hidden` | `post.FeedHidden` |
 | `hasMore` | `bool` |
 | `nextCursor` | `post.FeedCursor` |
+| `ask` | `repository.FeedAsk` |
 
 ### post.editions
 
@@ -1222,6 +1223,7 @@ _None._
 | `hidden` | `post.FeedHidden` |
 | `hasMore` | `bool` |
 | `nextCursor` | `post.FeedCursor` |
+| `ask` | `repository.FeedAsk` |
 
 ### post.fetchById
 

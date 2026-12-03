@@ -113,6 +113,11 @@ func (c *ConnectionManager) SetResponseJournal(journal ResponseJournal) {
 			log.Printf("network: response journal %s/%s: handle mismatch", row.Handle, row.RelayID)
 			continue
 		}
+		// Age is not a removal reason here: a standing want's recorded
+		// acceptance is legitimately old, and its ledger row keeps the
+		// scope outstanding so nothing republishes — dropping the row
+		// would leave a durable want deaf. The restored listener expires
+		// on its own through the quiet period when nothing answers.
 		req := &responseRequest{handle: row.Handle, kind: note.Kind, note: note,
 			accepted: map[string]bool{row.RelayID: true}, ids: responseIDs(note, note.Kind)}
 		if err := c.restoreResponse(row, req); err != nil {
@@ -462,6 +467,51 @@ func (c *ConnectionManager) CompleteResponse(handle string) {
 			log.Printf("network: clear completed response %s: %v", handle, err)
 		}
 	}
+}
+
+// PrepareWantResponse is the Backfill emission path's listener half
+// (subscription-liveness ticket 08): one of this node's own want editions
+// left through the delivery queue, so the broker must be listening for
+// its handle on every relay the queue is still trying — including the
+// Home anchors, which coordinate the response even when they did not
+// accept this edition. Marking acceptance stays publishTo's job.
+func (c *ConnectionManager) PrepareWantResponse(handle string) {
+	c.responseBook()
+	_ = c.prepareWantHandle(handle, KindWantList)
+}
+
+// prepareWantHandle attaches the coordination response listener for one
+// outgoing want handle to the current plan's endpoints plus Home, without
+// re-signing or re-publishing anything. Reattaching for a known handle
+// keeps its accepted set.
+func (c *ConnectionManager) prepareWantHandle(handle string, kind int) error {
+	if handle == "" {
+		return fmt.Errorf("network: request without response handle")
+	}
+	c.responseBook()
+	plan := c.readPlan(Filter{Kinds: []int{kind}})
+	endpoints := append([]Endpoint{}, plan...)
+	seen := make(map[string]struct{}, len(endpoints)+2)
+	for _, ep := range endpoints {
+		seen[ep.Relay.ID] = struct{}{}
+	}
+	for _, relay := range c.homeRelays() {
+		if ep, ok := c.endpointOn(relay, []Transport{TransportWSS}); ok {
+			if _, dup := seen[ep.Relay.ID]; dup {
+				continue
+			}
+			endpoints = append(endpoints, ep)
+			seen[ep.Relay.ID] = struct{}{}
+		}
+	}
+	req := &responseRequest{handle: handle, kind: kind, accepted: make(map[string]bool)}
+	var lastErr error
+	for _, ep := range endpoints {
+		if err := c.attachResponse(ep, req); err != nil {
+			lastErr = err
+		}
+	}
+	return lastErr
 }
 
 func (b *responseBroker) close() {

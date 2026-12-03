@@ -79,6 +79,7 @@ func TestPost_SenderStandingGate(t *testing.T) {
 			Kind:      post.Kind,
 			Content:   content,
 			CreatedAt: nostr.Now(),
+			Tags:      nostr.Tags{{"t", "sweeptag"}},
 		}
 		if err := author.id.Signer.Sign(&evt); err != nil {
 			t.Fatalf("sign: %v", err)
@@ -166,6 +167,7 @@ func TestPost_CampaignWallCollapsesInTheSpread(t *testing.T) {
 			Kind:      post.Kind,
 			Content:   content,
 			CreatedAt: nostr.Now(),
+			Tags:      nostr.Tags{{"t", "sweeptag"}},
 		}
 		if err := author.id.Signer.Sign(&e); err != nil {
 			t.Fatalf("sign: %v", err)
@@ -182,7 +184,7 @@ func TestPost_CampaignWallCollapsesInTheSpread(t *testing.T) {
 	evt(alice, "an unrelated observation about gardening tools and their maintenance")
 
 	var feed post.FeedResponse
-	alice.handle(t, "feed", post.FeedRequest{}, &feed)
+	alice.handle(t, "feed", post.FeedRequest{Tag: "sweeptag"}, &feed)
 	if len(feed.Posts) < 3 {
 		t.Fatalf("feed = %d posts, want at least the wall's head plus the distinct voice", len(feed.Posts))
 	}

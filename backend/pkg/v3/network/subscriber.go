@@ -525,7 +525,7 @@ func (s *Subscriber) ingest(n Note) {
 	// timestamp seen from each followed author — bounded by the tracked set
 	// (TrackFollows seeds exactly the follow graph), so this call is a
 	// no-op map miss for strangers however many of their notes stream past.
-	s.view.RecordFollowObserved(n.Author.Node.Pubkey, n.Timestamp)
+	s.view.RecordFollowObserved(n.Author.Node.Pubkey, n.Timestamp, n.Kind)
 
 	// Coordination events shape relay choices rather than reaching the caller.
 	switch n.Kind {

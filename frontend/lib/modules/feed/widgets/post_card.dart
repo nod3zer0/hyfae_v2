@@ -52,7 +52,7 @@ import 'block_mute_sheet.dart';
 import '../media_viewer_screen.dart';
 import '../post_debug_screen.dart';
 import '../compose_screen.dart';
-import '../feed_provider.dart';
+import '../post_mutations.dart';
 import '../post_screen.dart';
 import '../post_wiki_context_provider.dart';
 
@@ -1678,9 +1678,10 @@ class _PostCardState extends ConsumerState<PostCard>
       ),
     );
     if (ok != true) return;
-    final bool deleted = await ref
-        .read(feedProvider.notifier)
-        .deletePost(_displayPost.id);
+    final bool deleted = await deletePostById(
+      engine: ref.read(engineProvider),
+      postId: _displayPost.id,
+    );
     if (!mounted) return;
     if (deleted) {
       widget.onDeleted?.call();

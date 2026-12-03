@@ -165,6 +165,31 @@ type Backfill struct {
 	wantReissued       int                  // emissions that replaced an unanswered want for the same target
 	wantTotalPublished int                  // every emitted want, cumulative (ticket 11)
 	wantTotalAnswered  int                  // every want that ever heard a Have, cumulative (ticket 11)
+	// onWantRetracted fires after a Retracted edition for one of this
+	// node's own published handles leaves the queue (the response lease's
+	// release half, subscription-liveness ticket 08): the composition root
+	// points it at ConnectionManager.CompleteResponse so the durable
+	// response-journal rows for that handle clear with the want itself —
+	// the journal is the record of accepted outstanding publications, and
+	// a want that no longer stands must not reattach its listeners at the
+	// next boot. Nil (tests, hosts without the journal) records nothing.
+	// Set/cleared at composition time; read only from reconcile paths.
+	onWantRetracted func(handle string)
+	// wantOrigins resolves the relays a referenced event was observed on
+	// (the note_origins rows the node's own deliveries wrote). A
+	// RefEvents-shaped want stamped with its root's hints lands on the
+	// thread home — the hub the replies actually live on — instead of
+	// only the requester's own audience, which is the routing the
+	// durable thread watch's recovery needs (subscription-liveness
+	// ticket 03). Nil keeps the plain audience plan.
+	wantOrigins func(ctx context.Context, noteID string) ([]string, error)
+	// onWantPublished is the same seam's publish half: it fires after a
+	// signed want edition was emitted (accepted or queued) so the broker
+	// learns the handle it must listen for; the mark-accepted half rides
+	// the queue's publish receipts as before. Nil keeps the plain
+	// emission path.
+	onWantPublished func(handle string)
+
 	// recordPeerServe is the people-discovery serve-evidence hook
 	// (ticket 01); see SetPeerServeRecorder. Guarded by b.mu like the
 	// other put-time recorders.
@@ -344,6 +369,12 @@ type Backfill struct {
 	// the frame protocol. One outstanding per (author, peer); the
 	// first-responder claimant lock lives on each pending.
 	reconciliations map[string]*pendingReconciliation
+	// reconciliationVerdicts is the per-author outcome ledger the
+	// follow-batch summary reads (subscription-liveness ticket 09): last
+	// verdict per author, bounded by the session's own conclusion rate
+	// (one entry per reconciled author) and aged out by
+	// reconciliationVerdictTTL. Guarded by b.mu like reconciliations.
+	reconciliationVerdicts map[string]reconciliationVerdict
 	// fetches tracks in-flight fetches by handle, so a FetchReject can re-issue the
 	// same ids over the next compatible transport without retrying an exhausted one.
 	fetches map[string]*fetchState
@@ -514,31 +545,32 @@ type SavedArticle struct {
 // while fetched notes still land in sink specifically.
 func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, self social.Contact, queue *DeliveryQueue) *Backfill {
 	b := &Backfill{
-		conn:               conn,
-		store:              store,
-		sink:               sink,
-		self:               self,
-		queue:              queue,
-		MaxPages:           4,
-		newHandle:          randomHandle,
-		wantTrackPublished: make(map[string]wantTrack),
-		wantAnswered:       make(map[string]struct{}),
-		deliveredPeers:     make(map[string]struct{}),
-		pendingClaims:      make(map[string]pendingClaim),
-		intake:             NewIntakeLimiter(BudgetIntakePerSenderMinute, 1024),
-		haveDedup:          newConsumerDedup(1024),
-		wantTargetPending:  make(map[string]struct{}),
-		wanted:             make(map[string]time.Time),
-		closedWants:        make(map[string]closedWant),
-		noticeAcks:         make(map[string]map[string]time.Time),
-		fetches:            make(map[string]*fetchState),
-		pendingIDs:         make(map[string]time.Time),
-		pendingProfiles:    make(map[string]time.Time),
-		pendingReplies:     make(map[string]replyWait),
-		pendingShelves:     make(map[shelfScope][]shelfWait),
-		PendingTTL:         10 * time.Minute,
-		now:                time.Now,
-		done:               make(chan struct{}),
+		conn:                   conn,
+		store:                  store,
+		sink:                   sink,
+		self:                   self,
+		queue:                  queue,
+		MaxPages:               4,
+		newHandle:              randomHandle,
+		wantTrackPublished:     make(map[string]wantTrack),
+		reconciliationVerdicts: make(map[string]reconciliationVerdict),
+		wantAnswered:           make(map[string]struct{}),
+		deliveredPeers:         make(map[string]struct{}),
+		pendingClaims:          make(map[string]pendingClaim),
+		intake:                 NewIntakeLimiter(BudgetIntakePerSenderMinute, 1024),
+		haveDedup:              newConsumerDedup(1024),
+		wantTargetPending:      make(map[string]struct{}),
+		wanted:                 make(map[string]time.Time),
+		closedWants:            make(map[string]closedWant),
+		noticeAcks:             make(map[string]map[string]time.Time),
+		fetches:                make(map[string]*fetchState),
+		pendingIDs:             make(map[string]time.Time),
+		pendingProfiles:        make(map[string]time.Time),
+		pendingReplies:         make(map[string]replyWait),
+		pendingShelves:         make(map[shelfScope][]shelfWait),
+		PendingTTL:             10 * time.Minute,
+		now:                    time.Now,
+		done:                   make(chan struct{}),
 		// The counting zero, not a nil interface: see CoordRecorder.
 		coord: (*NetState)(nil),
 	}
@@ -852,6 +884,13 @@ func (b *Backfill) retractSatisfiedWants() {
 		if signed, ok := b.signEmit(retraction.ToNote(b.self)); ok {
 			b.coord.RecordEmitted("discovery-retraction")
 			b.queue.Enqueue(signed)
+		}
+		// The response lease's release half: the want no longer stands,
+		// so its durable journal rows and listener interest go with it
+		// (subscription-liveness ticket 08) — regardless of whether this
+		// edition signed.
+		if b.onWantRetracted != nil {
+			b.onWantRetracted(handle)
 		}
 	}
 }
@@ -1628,10 +1667,28 @@ func (b *Backfill) emitWantLiteral(w WantList) {
 		b.closedWants[w.Handle] = cw
 		b.mu.Unlock()
 	}
-	if signed, ok := b.signEmit(w.ToNote(b.self)); ok {
+	// The thread-home routing (subscription-liveness ticket 03): a
+	// RefEvents-shaped want asks for replies to a root, so the published
+	// Note carries the root's own origins as relay hints — the hub the
+	// replies actually live on joins the plain audience plan.
+	b.mu.Lock()
+	origins := b.wantOrigins
+	b.mu.Unlock()
+	if signed, ok := b.signEmit(b.stampWantNote(w.ToNote(b.self), w.RefEvents, origins)); ok {
 		b.coord.RecordEmitted("discovery")
 		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" && len(w.Kinds) == 1 && w.Kinds[0] == KindPostNotice {
 			log.Printf("notice-trace: wantemit self=%.8s subject=%.8s handle=%s", b.self.Node.Pubkey[:8], noticeWantTargetLabel(w), w.Handle)
+		}
+		// The response lease's listener half (subscription-liveness
+		// ticket 08): the broker must know the handle before the edition
+		// can meet its first Have — prepare ran against the plan's
+		// endpoints at publish time; this hook covers the emission-path
+		// wants the plain queue carries.
+		b.mu.Lock()
+		publish := b.onWantPublished
+		b.mu.Unlock()
+		if publish != nil {
+			publish(w.Handle)
 		}
 		b.queue.Enqueue(signed)
 		// Ticket 11's measurement: one published want, plus a reissue
@@ -1670,6 +1727,58 @@ func (b *Backfill) signEmit(note Note) (Note, bool) {
 // and store never disagree.
 func (b *Backfill) SetHeldSource(cs ContentSource) {
 	b.heldSource = cs
+}
+
+// SetWantResponseLease wires the response lease's want halves (subscription-
+// liveness ticket 08): publish marks the handle the broker must listen for;
+// retract releases the durable journal rows and the listener interest the
+// same way a completed fetch does. Nil (tests, network-less builds) keeps
+// the plain emission path — the broker's prepare/markAccepted wiring in
+// publishTo already covers the wire-side bookkeeping without the hooks.
+func (b *Backfill) SetWantResponseLease(publish, retract func(handle string)) {
+	b.mu.Lock()
+	b.onWantPublished = publish
+	b.onWantRetracted = retract
+	b.mu.Unlock()
+}
+
+// SetWantOrigins wires the referenced-note provenance read the
+// RefEvents-shaped wants stamp into their publish hints (the durable
+// thread watch's routing, subscription-liveness ticket 03). Nil keeps
+// the plain audience plan — the pre-watch behavior for every other want.
+func (b *Backfill) SetWantOrigins(origins func(ctx context.Context, noteID string) ([]string, error)) {
+	b.mu.Lock()
+	b.wantOrigins = origins
+	b.mu.Unlock()
+}
+
+// stampWantNote resolves the RefEvents roots' origins and stamps them
+// into the unsigned publish Note's ReplyTo.RelayHints, which
+// GetPublishRelays' hint leg turns into publish targets — the want
+// payload itself is unchanged on the wire. A nil origins source (or a
+// resolution error) returns the note untouched: routing hints lost, not
+// a failure, and the plain audience plan stands either way.
+func (b *Backfill) stampWantNote(note Note, refEvents []string, origins func(ctx context.Context, noteID string) ([]string, error)) Note {
+	if origins == nil || len(refEvents) == 0 {
+		return note
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, ref := range refEvents {
+		hints, err := origins(ctx, ref)
+		if err != nil {
+			continue
+		}
+		if note.ReplyTo == nil {
+			note.ReplyTo = &NoteRef{ID: ref}
+		}
+		for _, hint := range hints {
+			if !containsStr(note.ReplyTo.RelayHints, hint) {
+				note.ReplyTo.RelayHints = append(note.ReplyTo.RelayHints, hint)
+			}
+		}
+	}
+	return note
 }
 
 // SetServedRecorder wires the contribution ledger's requester-side
@@ -2084,6 +2193,15 @@ func (b *Backfill) PendingContext(ctx context.Context) PendingReadout {
 	if historyStore != nil {
 		if history, err := historyStore.ListRequestHistory(ctx, RequestHistoryRetention); err == nil {
 			out.History = history
+		}
+	}
+	// The subscription planes' want ledger rides the same read (the
+	// per-plane health row set, subscription-liveness ticket 06): a
+	// missing or failing ledger costs only these rows. One reconcile at a
+	// time already guards the ledger's own writes; this is a plain read.
+	if ledger := b.subscriptionWants(); ledger != nil {
+		if rows, err := ledger.DesiredSubscriptionWants(ctx); err == nil {
+			out.SubscriptionWants = rows
 		}
 	}
 	return out

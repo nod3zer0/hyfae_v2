@@ -681,6 +681,13 @@ String? _targetPostId(AppNotification n) {
     case 'post.personMentioned':
     case 'post.rated':
       return n.payload['postId'] as String?;
+    case 'notice.post':
+      // The backend's subscription notice (notification-forwarding, the
+      // resolve-before-notify cutover): it is only emitted after the
+      // referenced post passed ordinary signature, admission and module
+      // ingest, so the local event exists — the row navigates exactly
+      // like the ordinary post rows.
+      return n.payload['postId'] as String?;
     default:
       return null;
   }
@@ -861,6 +868,15 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
       return _NotificationSpec(
         Icons.call_merge,
         l10n.notificationsWikiMergeRequest,
+        null,
+      );
+    case 'notice.post':
+      // The subscription notice (notification-forwarding): emitted only
+      // after the referenced post passed ordinary ingest, so the row
+      // navigates to held content (see _targetPostId's notice.post case).
+      return _NotificationSpec(
+        Icons.subscriptions_outlined,
+        l10n.notificationsSubscriptionPost,
         null,
       );
     case 'wiki.revised':

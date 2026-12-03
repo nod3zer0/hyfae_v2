@@ -2815,6 +2815,17 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	}); ok {
 		b.SetSubscriptionWants(subWants.SubscriptionWants())
 	}
+	// The want lease's release half (subscription-liveness ticket 08): a
+	// retracted want clears its durable response-journal rows and listener
+	// interest at the same moment the retraction leaves, so a restart never
+	// reattaches a listener for a want that no longer stands.
+	b.SetWantResponseLease(netConn.PrepareWantResponse, netConn.CompleteResponse)
+	// The thread-home routing half (subscription-liveness ticket 03): a
+	// RefEvents-shaped want (the durable thread watch) rides the root's
+	// own origins — the hub the replies actually live on.
+	b.SetWantOrigins(func(ctx context.Context, noteID string) ([]string, error) {
+		return store.Notes().OriginsFor(ctx, noteID)
+	})
 	if err := b.Start(); err != nil {
 		log.Printf("Failed to start backfill: %v\n", err)
 	}

@@ -89,6 +89,15 @@ func (b *Backfill) SetSubscriptionWants(ledger SubscriptionWantLedger) {
 	b.mu.Unlock()
 }
 
+// subscriptionWants reads the ledger seam for the diagnostics snapshot.
+// Nil (never wired) keeps the readout's rows empty — the documented
+// no-op posture of every optional seam.
+func (b *Backfill) subscriptionWants() SubscriptionWantLedger {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.subWants
+}
+
 // RefreshSubscriptionWants reconciles the notice-subscription ledger against
 // the subscriptions it projects. It is both the sweep's cadence leg — called
 // once per tick, where the ledger check is what keeps standing wants from
@@ -156,6 +165,12 @@ func (b *Backfill) RefreshSubscriptionWants() {
 			if signed, ok := b.signEmit(retraction.ToNote(b.self)); ok {
 				b.coord.RecordEmitted("discovery-retraction")
 				b.queue.Enqueue(signed)
+			}
+			// The response lease's release half (ticket 08): the want is
+			// gone regardless of whether this edition signed, so its
+			// journal rows and listener interest go with it either way.
+			if b.onWantRetracted != nil {
+				b.onWantRetracted(w.Handle)
 			}
 		}
 		if err := ledger.ClearSubscriptionWant(ctx, w.Scope); err != nil {
@@ -228,8 +243,19 @@ func (b *Backfill) publishAcceptedWant(want WantList) bool {
 	if b == nil || b.queue == nil {
 		return false
 	}
-	if signed, ok := b.signEmit(want.ToNote(b.self)); ok {
+	b.mu.Lock()
+	origins := b.wantOrigins
+	b.mu.Unlock()
+	if signed, ok := b.signEmit(b.stampWantNote(want.ToNote(b.self), want.RefEvents, origins)); ok {
 		b.coord.RecordEmitted("discovery")
+		// The response lease's listener half (ticket 08): the broker
+		// learns the handle at emission, before any Have can meet it.
+		b.mu.Lock()
+		publish := b.onWantPublished
+		b.mu.Unlock()
+		if publish != nil {
+			publish(want.Handle)
+		}
 		return b.queue.EnqueueWithReceipt(signed).Accepted
 	}
 	return false
@@ -258,6 +284,11 @@ func (b *Backfill) renegotiateNoticeWants(ctx context.Context, ledger Subscripti
 		if signed, ok := b.signEmit(retraction.ToNote(b.self)); ok {
 			b.coord.RecordEmitted("discovery-retraction")
 			b.queue.Enqueue(signed)
+		}
+		// The release half runs regardless of the edition's signature:
+		// the superseded handle's listener interest is dead either way.
+		if b.onWantRetracted != nil {
+			b.onWantRetracted(w.Handle)
 		}
 		want, ok := subscriptionWantList(w)
 		if !ok {
