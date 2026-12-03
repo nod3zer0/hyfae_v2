@@ -112,7 +112,8 @@ var HealerTick = time.Minute
 // identity used to author emitted coordination events, and queue is the outbound
 // path for them; pass a zero Contact / nil queue to only observe (no emission).
 func NewHealer(conn *ConnectionManager, self social.Contact, queue *DeliveryQueue) *Healer {
-	return &Healer{
+	done := make(chan struct{})
+	h := &Healer{
 		conn:               conn,
 		view:               conn.view,
 		queue:              queue,
@@ -120,10 +121,16 @@ func NewHealer(conn *ConnectionManager, self social.Contact, queue *DeliveryQueu
 		LatencyThresholdMS: 2000,
 		SubCountThreshold:  50,
 		NoticeTTL:          30 * time.Minute,
-		canary:             canary{misses: map[string]int{}, identityMisses: map[identityMissKey]int{}, verdictPublished: map[string]time.Time{}},
-		done:               make(chan struct{}),
+		done:               done,
 		loopDone:           make(chan struct{}),
 	}
+	h.canary = canary{
+		misses:           map[string]int{},
+		identityMisses:   map[identityMissKey]int{},
+		verdictPublished: map[string]time.Time{},
+		abandon:          done,
+	}
+	return h
 }
 
 // Start launches Loop in the background.
@@ -187,8 +194,26 @@ func (h *Healer) heal() {
 			return
 		default:
 		}
+		// The probe is bounded by the done signal, not by the conn's own
+		// patience: a wedged relay (the wipe scenario's freshly emptied
+		// hub) can hold one Query for the transport's full timeout, and
+		// heal() runs serially — Stop waits for loopDone, which waits
+		// for this pass. The query result after abandonment is dropped
+		// (a late return records nothing; the next tick re-probes).
 		start := time.Now()
-		if _, err := conn.Query(Filter{Limit: 1}); err != nil {
+		probeDone := make(chan error, 1)
+		go func() { _, err := conn.Query(Filter{Limit: 1}); probeDone <- err }()
+		var err error
+		abandoned := false
+		select {
+		case err = <-probeDone:
+		case <-h.done:
+			abandoned = true
+		}
+		if abandoned {
+			return
+		}
+		if err != nil {
 			h.view.RecordDial(Endpoint{Relay: Relay{ID: relayID}}, err)
 			// Network-pooling ticket 04: dead-dial accumulation — a pooled
 			// relay that HAS answered before but has not answered in three
@@ -271,7 +296,10 @@ func (h *Healer) reroute(relay Relay) {
 			Type: relay.Type, Addresses: alt.Addresses,
 		})
 		if signed, ok := h.signEmit(note); ok {
-			h.queue.Enqueue(signed)
+			// Async: the tick goroutine must not wait on a publish
+			// against a wedged relay (the queue's own caller-latency
+			// rule); Stop waits for this loop.
+			go h.queue.Enqueue(signed)
 		}
 	default:
 		// A temp/topical relay is crowded: transient, ephemeral hint.
@@ -281,7 +309,9 @@ func (h *Healer) reroute(relay Relay) {
 			ExpiresAt:      time.Now().Add(h.NoticeTTL),
 		}
 		if signed, ok := h.signEmit(n.ToNote(h.self)); ok {
-			h.queue.Enqueue(signed)
+			// Async: the tick goroutine must not wait on a publish
+			// against a wedged relay; Stop waits for this loop.
+			go h.queue.Enqueue(signed)
 		}
 	}
 }

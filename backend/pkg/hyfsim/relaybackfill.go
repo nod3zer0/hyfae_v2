@@ -483,9 +483,17 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 	}
 	healer.SetWipedCallback(func(relayID string) {
 		stack.convergence.Kick()
-		if err := redeliverer.Redeliver(relayID); err != nil {
-			fmt.Fprintf(os.Stderr, "hyfsim: persona %s re-seed of wiped relay %s failed: %v\n", self[:8], relayID, err)
-		}
+		// Off the tick goroutine: the healer's Stop waits for its loop,
+		// the loop waits for heal(), and an inline Redeliver against a
+		// freshly wiped hub (every publish times out) would hold the
+		// shutdown past any test budget. The re-push is best-effort by
+		// contract; a torn-down world's publish errors are logged and
+		// the next boot's re-push covers the remainder.
+		go func() {
+			if err := redeliverer.Redeliver(relayID); err != nil {
+				fmt.Fprintf(os.Stderr, "hyfsim: persona %s re-seed of wiped relay %s failed: %v\n", self[:8], relayID, err)
+			}
+		}()
 	})
 
 	return &simCatchup{backfill: b, fulfiller: ful, sub: sub, netState: state, healer: healer}, nil

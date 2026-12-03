@@ -195,6 +195,11 @@ func (h *Healer) emitRelayVerdict(relayID, verdict string) {
 
 	v := RelayVerdict{RelayID: relayID, Verdict: verdict, Since: time.Now()}
 	if signed, ok := h.signEmit(v.ToNote(h.self)); ok {
+		// Synchronous, deliberately: the verdict emission is
+		// test-contracted (one notice per gate, asserted immediately
+		// after TickCanary), and the gate bounds it to one per relay
+		// per day — the tick-block risk a wedged hub carries is the
+		// redeliverer's problem, not this one-note emission's.
 		h.queue.Enqueue(signed)
 	}
 }

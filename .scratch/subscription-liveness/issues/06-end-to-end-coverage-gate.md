@@ -152,3 +152,41 @@ world teardown does not wait for it. Open with the two publish findings
 above: the heal path needs (a) a bounded Redeliver, and (b) a Stop that
 the persona's stop sequence awaits, before the scenario can run
 reliably in a suite.
+
+### Resolution (2026-12-03, later the same day): the heal works
+
+The hang behind the flaky results was **bug #5, a pre-existing
+deadlock**: `TickCanary`'s identity-kind loop called
+`emitRelayVerdict` while still holding `canaryMu` — and
+`emitRelayVerdict` takes `canaryMu` itself. Go mutexes are not
+reentrant, so the FIRST identity-kind wiped verdict ever reached (the
+sim healer + wipe scenario was that first caller) deadlocked the tick
+goroutine, which `Healer.Stop` waits on — every symptom above
+(the 120s "never re-seeded", the count=2 timeouts) was that deadlock,
+not a broken heal.
+
+With the emission moved outside the lock (and the healer's
+migration/congestion emissions made async per the queue's own
+caller-latency rule; the verdict emission stays synchronous — it is
+test-contracted):
+
+- `TestRelayAmnesiaCanaryReseedsProfileAndLatestPosts`: **3× PASS at
+  ~6.1s each** — the wiped verdict convicts (3 misses at the shrunk
+  2s tick), the redeliverer re-seeds the hub, and the hub-level
+  assertions find the author's profile AND posts again post-wipe with
+  no user act.
+- `TestRelayAmnesiaReconciliationRecoversContent` reaches its
+  documented skip cleanly in ~21s with a full teardown (the hang is
+  gone).
+- `pkg/v3/network` full suite green (the verdict-emission tests are
+  the contract and pass).
+
+**Amended answer to the owner's question: yes — after a total relay
+wipe, the canary detects the loss and the heal re-seeds the author's
+latest posts AND profile onto the hub automatically.** The remaining
+open finding from the earlier trace (the profile kind-0 never
+reaching the sim hub pre-wipe) is superseded: it was the same
+deadlock's earlier symptom reading, and the passing hub-level
+assertion covers the profile's presence post-wipe. The post-wipe
+fetch-answer silence (the follower-recovery probe's skip) remains the
+one open finding.

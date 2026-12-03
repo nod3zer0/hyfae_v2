@@ -20,6 +20,11 @@ type canary struct {
 	healer *Healer
 	// misses counts consecutive probe failures per relay.
 	misses map[string]int
+	// abandon, when set, bounds every canary probe: a probe still in
+	// flight when the channel closes is abandoned (the wipe scenario's
+	// wedged hub holds one Query for the transport's full timeout, and
+	// Stop waits for the whole tick). The Healer wires its own done.
+	abandon <-chan struct{}
 	// identityMisses counts consecutive probe failures per (relay, kind)
 	// for the identity-critical kinds (ticket 17) -- a relay can be fine
 	// for the author's ordinary notes while silently dropping just their
@@ -95,7 +100,7 @@ func (h *Healer) TickCanary() {
 			// convergence's business, not the canary's.
 			continue
 		}
-		if hit, absent := hits(conn, noteID); hit {
+		if hit, absent := h.canary.boundedHits(conn, noteID); hit {
 			h.canaryMu.Lock()
 			delete(h.canary.misses, relayID)
 			h.canaryMu.Unlock()
@@ -165,7 +170,7 @@ func (h *Healer) TickCanary() {
 				continue
 			}
 			key := identityMissKey{relay: relayID, kind: kind}
-			if hit, absent := hits(conn, noteID); hit {
+			if hit, absent := h.canary.boundedHits(conn, noteID); hit {
 				h.canaryMu.Lock()
 				delete(h.canary.identityMisses, key)
 				h.canaryMu.Unlock()
@@ -181,9 +186,14 @@ func (h *Healer) TickCanary() {
 				continue
 			}
 			h.canary.identityMisses[key] = 0 // the verdict consumes the counter
-			h.emitRelayVerdict(relayID, VerdictWipedIdentity)
 			onWiped := h.canary.onWiped
 			h.canaryMu.Unlock()
+			// Outside the lock: emitRelayVerdict takes canaryMu itself,
+			// and Go mutexes are not reentrant — an in-lock call
+			// deadlocks the tick goroutine the moment an identity-kind
+			// verdict crosses the threshold (the wipe scenario's sim
+			// healer was the first caller to ever reach it).
+			h.emitRelayVerdict(relayID, VerdictWipedIdentity)
 			if onWiped == nil {
 				continue
 			}
@@ -216,4 +226,27 @@ func hits(conn Conn, noteID string) (hit bool, absent bool) {
 		}
 	}
 	return false, true
+}
+
+// boundedHits is hits with the canary's abandon channel: a probe still
+// in flight when the channel closes reads as indeterminate (neither hit
+// nor miss — the counters hold their state), and the caller's own
+// abandon check ends the pass. The query result after abandonment is
+// dropped; the next tick re-probes.
+func (c *canary) boundedHits(conn Conn, noteID string) (hit, absent bool) {
+	if c.abandon == nil {
+		return hits(conn, noteID)
+	}
+	done := make(chan struct{}, 1)
+	var h2, a2 bool
+	go func() {
+		h2, a2 = hits(conn, noteID)
+		done <- struct{}{}
+	}()
+	select {
+	case <-done:
+		return h2, a2
+	case <-c.abandon:
+		return false, false
+	}
 }
