@@ -122,13 +122,26 @@ const (
 	// freshness anchors on the ack event's own creation timestamp.
 	KindSubscriptionAck = 31007
 
+	// KindVouchList is the author's current vouch set (moderation-
+	// standing ticket 05): "these are the people I endorse as
+	// trustworthy flaggers." Replaceable (latest per author wins, the
+	// whole set replaced wholesale by each new edition), plain JSON
+	// array of hex pubkeys in content. The number moved off the
+	// forwarding family's 11005 when the vouch list claimed it: the
+	// renumber is wire-incompatible BETWEEN BUILDS by design (no
+	// back-compat directive, 2026-11-22) and every producer and
+	// consumer in this tree updated in the same change.
+	KindVouchList = 11005
+
 	// KindPresence says "I currently hold standing connections to these
 	// relays." Replaceable (latest per author wins), like the relay-list
 	// edition it complements. It is the forwarding family's single
 	// periodic emission (republished on PresenceRepublishCadence, stale
 	// after PresenceFreshnessWindow): claim freshness borrows from it, so
 	// no per-subject republication exists to burn a per-sender tier.
-	KindPresence = 11005
+	// Renumbered 11005 -> 11006 (moderation-standing ticket 05) to make
+	// room for KindVouchList.
+	KindPresence = 11006
 
 	// KindForwarderClaim says "I hold a standing connection serving
 	// Subject and will forward its notices." Parameterized-replaceable

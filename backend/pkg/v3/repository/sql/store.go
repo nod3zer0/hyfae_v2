@@ -61,6 +61,7 @@ type SQLStore struct {
 	p2p            *sqlP2PRepo
 	tagActivity    *sqlTagActivityRepo
 	firstSeen      *sqlFirstSeenRepo
+	vouches        *sqlVouchListRepo
 	pools          *sqlFeedPoolRepo
 	asks           *sqlFeedAskRepo
 }
@@ -570,6 +571,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.p2p = &sqlP2PRepo{q: q}
 	s.tagActivity = &sqlTagActivityRepo{q: q}
 	s.firstSeen = &sqlFirstSeenRepo{q: q}
+	s.vouches = &sqlVouchListRepo{q: q}
 	s.pools = &sqlFeedPoolRepo{pool: pool, q: q}
 	s.asks = &sqlFeedAskRepo{pool: pool}
 	s.notes.pools = s.pools
@@ -618,6 +620,7 @@ func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 	// call nil-derefed. Same wiring as newStore, tx-scoped queries.
 	s.tagActivity = &sqlTagActivityRepo{q: q}
 	s.firstSeen = &sqlFirstSeenRepo{q: q}
+	s.vouches = &sqlVouchListRepo{q: q}
 	return s
 }
 
@@ -698,6 +701,10 @@ func (s *SQLStore) P2P() repository.P2PRepository { return s.p2p }
 // (network-resilience ticket 02).
 func (s *SQLStore) TagActivity() repository.TagActivityRepository { return s.tagActivity }
 func (s *SQLStore) FirstSeen() repository.FirstSeenRepository      { return s.firstSeen }
+
+// Vouches returns the vouch-list storage (moderation-standing tickets
+// 04/05): one replaceable row per author; the SELF row is the policy.
+func (s *SQLStore) Vouches() repository.VouchListRepository      { return s.vouches }
 func (s *SQLStore) FeedPools() repository.FeedPoolRepository      { return s.pools }
 func (s *SQLStore) FeedAsks() repository.FeedAskRepository        { return s.asks }
 

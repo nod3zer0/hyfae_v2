@@ -99,7 +99,7 @@ func (m *Moderation) handleMediaFlags(ctx context.Context, req MediaFlagsRequest
 	// media label carries no topical domain of its own, so only the
 	// everywhere scope gates here (the automation path's per-post-tag
 	// blend gates through labelContribution).
-	excl := m.loadFlaggerExclusions(ctx)
+	excl := m.loadFlaggerPolicy(ctx).Excluded
 	out := MediaFlagsResponse{Trusted: []TrustedMediaLabel{}, Untrusted: []TrustedMediaLabel{}}
 	for _, label := range rows {
 		var score float64

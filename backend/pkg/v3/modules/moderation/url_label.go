@@ -98,7 +98,7 @@ func (m *Moderation) handleObjectFlags(ctx context.Context, req ObjectFlagsReque
 	if err != nil {
 		return ObjectFlagsResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
-	excl := m.loadFlaggerExclusions(ctx)
+	excl := m.loadFlaggerPolicy(ctx).Excluded
 	out := ObjectFlagsResponse{Trusted: []TrustedURLLabel{}, Untrusted: []TrustedURLLabel{}}
 	for _, label := range rows {
 		var score float64

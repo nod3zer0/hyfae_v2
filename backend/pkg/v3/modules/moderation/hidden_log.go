@@ -123,7 +123,7 @@ func (m *Moderation) handleHiddenLog(ctx context.Context, _ HiddenLogRequest) (H
 	if len(labels) == 0 {
 		return out, nil
 	}
-	excl := m.loadFlaggerExclusions(ctx)
+	excl := m.loadFlaggerPolicy(ctx).Excluded
 	engine, err := wot.Rehydrate(ctx, m.wotStore)
 	if err != nil {
 		return HiddenLogResponse{}, fmt.Errorf("moderation: hidden log rehydrate: %w", err)

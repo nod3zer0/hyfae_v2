@@ -575,6 +575,47 @@ _None._
 |---|---|
 | `enabled` | `bool` |
 
+### moderation.flaggerPolicy.get
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `excluded` | `[]string` |
+
+### moderation.flaggerPolicy.set
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `excluded` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `excluded` | `[]string` |
+
+### moderation.setVouches
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkeys` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkeys` | `[]string` |
+| `published` | `bool` |
+
 ### moderation.hiddenLog
 
 **Request**

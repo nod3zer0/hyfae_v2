@@ -84,7 +84,7 @@ func (m *Moderation) handleFlaggerRoster(ctx context.Context, _ FlaggerRosterReq
 	if err != nil {
 		return FlaggerRosterResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
-	excl := m.loadFlaggerExclusions(ctx)
+	excl := m.loadFlaggerPolicy(ctx).Excluded
 	// One follow graph and one pair memo per roster pass (the sweep's
 	// performance H4/H5): the same hoist FeedEffectsBatch uses.
 	graph := m.followGraph(ctx)
@@ -300,7 +300,7 @@ func (m *Moderation) handleFlaggerDetail(ctx context.Context, req FlaggerDetailR
 	if err != nil {
 		return FlaggerDetailResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
-	excl := m.loadFlaggerExclusions(ctx)
+	excl := m.loadFlaggerPolicy(ctx).Excluded
 	// One follow graph and one pair memo per roster pass (the sweep's
 	// performance H4/H5): the same hoist FeedEffectsBatch uses.
 	graph := m.followGraph(ctx)

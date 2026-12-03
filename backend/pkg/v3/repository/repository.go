@@ -1282,6 +1282,25 @@ type FlaggerExclusionRepository interface {
 	ListExclusionsForLabeler(ctx context.Context, labeler string) ([]FlaggerExclusion, error)
 }
 
+// VouchList is one author's replaceable vouch edition
+// (moderation-standing tickets 04/05): the pubkeys they vouch for.
+type VouchList struct {
+	Author    string `json:"author"`
+	Pubkeys   string `json:"pubkeys"` // JSON array of hex pubkeys
+	UpdatedAt int64  `json:"updatedAt"`
+}
+
+// VouchListRepository is the vouch layer's storage: one row per author,
+// the new edition replacing the old one wholesale. Only the SELF row
+// feeds this viewer's policy read; foreign rows are stored for wire
+// completeness but gate nothing.
+type VouchListRepository interface {
+	// UpsertVouchList stores one edition, replaceable semantics.
+	UpsertVouchList(ctx context.Context, author string, pubkeys []string, updatedAt int64) error
+	// GetVouchList returns one author's edition; ErrNotFound when absent.
+	GetVouchList(ctx context.Context, author string) (VouchList, error)
+}
+
 // SettingsRepository is the kv store for one-time flags and small
 // host-side values (composition-root concerns, not module state).
 type SettingsRepository interface {
@@ -2596,6 +2615,10 @@ type Store interface {
 	// structural facts the WoT engine's structure axis derives from,
 	// written only by ingest paths with monotonic merge semantics.
 	FirstSeen() FirstSeenRepository
+	// Vouches returns the vouch-list storage (moderation-standing
+	// tickets 04/05): one replaceable row per author; the SELF row is
+	// this viewer's vouch policy.
+	Vouches() VouchListRepository
 	// WithTx runs fn inside a single atomic transaction.
 	// The Store passed to fn shares the same transaction scope.
 	// fn returning a non-nil error causes a rollback; nil commits.

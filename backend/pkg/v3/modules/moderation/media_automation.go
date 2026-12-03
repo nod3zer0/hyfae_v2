@@ -41,7 +41,7 @@ func (m *Moderation) MediaTagEffects(ctx context.Context, notes []network.Note) 
 	graph := m.followGraph(ctx)
 	// The gate rides every weighting read (moderation-ux ticket 05):
 	// loaded once for this pass, passed to each contribution call.
-	excl := m.loadFlaggerExclusions(ctx)
+	excl := m.loadFlaggerPolicy(ctx).Excluded
 	byHash := mediaLabelsByHash(rows)
 	for _, note := range notes {
 		postTags := note.Tags
@@ -111,7 +111,7 @@ func (m *Moderation) handleMediaTagSuggestions(ctx context.Context, req MediaTag
 	}
 	graph := m.followGraph(ctx)
 	// The gate rides every weighting read (moderation-ux ticket 05).
-	excl := m.loadFlaggerExclusions(ctx)
+	excl := m.loadFlaggerPolicy(ctx).Excluded
 	byHash := mediaLabelsByHash(rows)
 	postTags := note.Tags
 	strongest := map[string]MediaTagSuggestion{}

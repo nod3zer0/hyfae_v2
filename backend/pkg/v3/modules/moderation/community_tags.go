@@ -69,7 +69,7 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 	graph := m.followGraph(ctx)
 	// The gate rides every weighting read (moderation-ux ticket 05):
 	// loaded once for this pass, passed to each contribution call.
-	excl := m.loadFlaggerExclusions(ctx)
+	excl := m.loadFlaggerPolicy(ctx).Excluded
 	byPost := make(map[string][]repository.PostLabel)
 	for _, row := range rows {
 		if row.Namespace == labelspkg.NamespaceAnnotation && strings.HasPrefix(row.Value, communityTagPrefix) {

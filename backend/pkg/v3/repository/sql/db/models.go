@@ -568,6 +568,12 @@ type UrlPreview struct {
 	FetchedAt   int64
 }
 
+type VouchList struct {
+	Author    string
+	Pubkeys   string
+	UpdatedAt int64
+}
+
 type WikiEndorsement struct {
 	RevisionID    string
 	LabelerPubkey string

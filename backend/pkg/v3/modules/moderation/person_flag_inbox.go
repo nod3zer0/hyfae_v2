@@ -73,7 +73,7 @@ func (m *Moderation) handlePersonFlagInbox(ctx context.Context, req PersonFlagIn
 	if err != nil {
 		return PersonFlagInboxResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
-	excl := m.loadFlaggerExclusions(ctx)
+	excl := m.loadFlaggerPolicy(ctx).Excluded
 	var muted map[string]bool
 	if m.mutes != nil {
 		keys, err := m.mutes.ListMuted(ctx)

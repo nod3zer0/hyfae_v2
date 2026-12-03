@@ -110,6 +110,15 @@ const (
 	// ⟨bT 0.6, dT 1/15, uT 1/3⟩: the lone flag fuses to P = 0.6), and
 	// corroborating weaker carriers reach it as evidence mass adds.
 	labelApplyP = 0.6
+	// corroborationFloor is the structure-scaled carrier rule's
+	// corroboration threshold (moderation-standing ticket 03): the
+	// row's mass minus its largest single non-vouch contribution must
+	// reach it before an established target accepts a lone fast path.
+	// It is the WoT engine's own materialisation floor (wot
+	// Config.Threshold, 0.1) — "a second voice the engine itself would
+	// materialise" — restated here so the tally reads one number, not a
+	// config lookup per row. Keep in step with DefaultConfig().
+	corroborationFloor = 0.1
 	// labelPromptP is the interactive middle tier's floor. Anchored by
 	// the ticket's benefit-of-the-doubt fixtures under fusion: one
 	// unscored direct follow's flag (pseudo-evidence 0.3, P = 1.3/2.3 ≈
@@ -303,6 +312,15 @@ type Moderation struct {
 	// publication reversal's sibling — so unlike mutes there is no wire
 	// mirror and no version anchor: the table is the whole truth.
 	exclusions repository.FlaggerExclusionRepository
+	// store is the whole-store handle, held beside the individual repos
+	// above (moderation-standing ticket 04): the vouch layer's storage
+	// is reached through it. Nil in a store-less engine; the policy read
+	// then degrades to "no vouches".
+	store repository.Store
+	// vouches is the store-less test seam for the vouch storage: tests
+	// construct Moderation directly without a full Store, and Provision
+	// never fills both.
+	vouches repository.VouchListRepository
 	// now stamps the mute list's commits (follow's module clock): the
 	// ReplaceAll version and the wire edition's created_at both read
 	// it once, at commit time, never at send time.
@@ -371,6 +389,7 @@ func (m *Moderation) Provision(ctx module.Context) error {
 		m.settings = ctx.Store.Settings()
 		m.mutes = ctx.Store.Mutes()
 		m.exclusions = ctx.Store.FlaggerExclusions()
+		m.store = ctx.Store
 	}
 	m.now = ctx.Now // never nil: NewContext defaults time.Now
 	m.emission = network.NewEmissionLimiter(func() time.Time { return m.now() })
@@ -657,6 +676,14 @@ func (m *Moderation) Operations() []module.Operation {
 		// every flagger this node holds labels from, and one flagger's
 		// full cross-target flag detail.
 		module.Op("setFlaggerExclusion", m.handleSetFlaggerExclusion),
+		// The device-local role kv (moderation-standing ticket 04): the
+		// wholesale exclusion set. Vouch rides the vouch_lists row
+		// instead (moderation.setVouches, ticket 05).
+		module.Op("flaggerPolicy.get", m.handleGetFlaggerPolicy),
+		module.Op("flaggerPolicy.set", m.handleSetFlaggerPolicy),
+		// The vouch edition (moderation-standing ticket 05): sign +
+		// publish kind:11005 and upsert the SELF row.
+		module.Op("setVouches", m.handleSetVouches),
 		module.Op("flaggerRoster", m.handleFlaggerRoster),
 		module.Op("flaggerDetail", m.handleFlaggerDetail),
 		module.Op("flagMedia", m.handleFlagMedia),
@@ -906,15 +933,26 @@ func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBa
 	if err != nil {
 		return PostLabelsBatchResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
-	excl := m.loadFlaggerExclusions(ctx)
+	policy := m.loadFlaggerPolicy(ctx)
 	// One follow graph and one pair memo per batch (the sweep's
 	// performance H4/H5, tickets 09/10): the same hoist FeedEffectsBatch
 	// uses — the frontend's per-page read pays each once, not per card.
 	graph := m.followGraph(ctx)
 	pairMemo := map[[2]string][2]int{}
+	// The carrier rule's engine input (moderation-standing ticket 03):
+	// the page's targets' structural facts, one first-seen pass per
+	// batch. postAuthor resolved per post inside tallyLabelsWith would
+	// re-read the note; the batch resolves its own author set up front.
+	targets := make([]string, 0, len(req.PostIDs))
+	for _, id := range req.PostIDs {
+		if author, err := m.postAuthor(ctx, id); err == nil {
+			targets = append(targets, author)
+		}
+	}
+	m.loadStructuralFacts(ctx, engine, targets)
 	for _, id := range req.PostIDs {
 		item := PostLabelsBatchItem{PostID: id, Applied: []AppliedLabel{}, Prompt: []AppliedLabel{}}
-		tallies, trusted, untrusted, err := m.tallyLabelsWith(ctx, excl, engine, graph, pairMemo, id)
+		tallies, trusted, untrusted, err := m.tallyLabelsWithPolicy(ctx, policy, engine, graph, pairMemo, id)
 		if err != nil {
 			item.Err = err.Error()
 		} else {
@@ -973,6 +1011,21 @@ type tallyRow struct {
 	// viewer's own testimony — backs the value.
 	bodR, bodW     float64
 	scoredBeliever bool
+	// vouchedBeliever marks the vouch role among the row's voices
+	// (moderation-standing ticket 04): the viewer vouches for one of
+	// the carriers (or agreeing voters), and the role grant opens the
+	// apply rule the way the viewer's own voice does — the role IS
+	// borrowed judgment the viewer has already rendered. Never
+	// evidence: it only ever opens gates, it adds no mass.
+	vouchedBeliever bool
+	// Ticket 03's structure-scaled carrier rule inputs, resolved at
+	// finalize: the TARGET's structural standing (established targets
+	// refuse the lone fast path) and the row's corroboration mass
+	// (total evidence minus the single largest non-vouch carrier
+	// contribution — the max voice, so a flagger's own agree-vote
+	// cannot corroborate their own label).
+	establishedTarget bool
+	corroboratingMass float64
 }
 
 // appliesTally is the apply rule — the one decision point every reader
@@ -990,9 +1043,24 @@ func appliesTally(row *tallyRow) bool {
 	// pair or the viewer's own voice - one camp's word tops out at
 	// prompt. The viewer's own self-label is their own reading and
 	// needs no gate.
+	// Ticket 03's structure-scaled carrier rule: on an ESTABLISHED
+	// target, a computed-trusted lone carrier does not apply outright.
+	// The row acts when a vouch-role voice contributed (no floor), the
+	// viewer's own voice is in it, a cross-camp pair stands behind it,
+	// OR corroboration unlocked the ordinary arithmetic: the row's mass
+	// minus its largest single non-vouch voice reaches the engine's
+	// materialisation floor AND the fused P reaches the apply cut. One
+	// voice alone never acts on an established target. Thin targets and
+	// every rule above keep today's behavior verbatim.
+	if row.establishedTarget && !(row.crossCampBelievers || row.viewerBeliever) {
+		return row.applied.SelfLabel ||
+			(row.applied.Tally >= labelApplyP && row.scoredBeliever && row.vouchedBeliever) ||
+			(row.applied.Tally >= labelApplyP && row.scoredBeliever &&
+				row.corroboratingMass >= corroborationFloor)
+	}
 	return row.applied.SelfLabel ||
 		(row.applied.Tally >= labelApplyP && row.scoredBeliever &&
-			(row.crossCampBelievers || row.viewerBeliever))
+			(row.crossCampBelievers || row.viewerBeliever || row.vouchedBeliever))
 }
 
 // tallyLabels is the single weighted-vote pass both readers share —
@@ -1004,7 +1072,30 @@ func (m *Moderation) tallyLabels(ctx context.Context, postID string) (map[[2]str
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
-	return m.tallyLabelsWith(ctx, m.loadFlaggerExclusions(ctx), engine, m.followGraph(ctx), nil, postID)
+	return m.tallyLabelsWithPolicy(ctx, m.loadFlaggerPolicy(ctx), engine, m.followGraph(ctx), nil, postID)
+}
+
+// loadStructuralFacts feeds the engine's structure axis from the local
+// first-seen record (moderation-standing ticket 03) — one bulk pass per
+// read, never per candidate. The carrier rule reads the TARGET's
+// structural standing, so the target set is what gets loaded here; a
+// key the record never observed stays absent in the axis (honest
+// absence, thin). Errors degrade silently: a first-seen read failure
+// must never fail a moderation read.
+func (m *Moderation) loadStructuralFacts(ctx context.Context, engine *wot.WoTEngine, targets []string) {
+	if m.store == nil || engine == nil {
+		return
+	}
+	for _, pk := range targets {
+		if pk == "" {
+			continue
+		}
+		firstSeen, lastSeen, kindCount, err := m.store.FirstSeen().StructuralFacts(ctx, pk)
+		if err != nil {
+			continue // never observed or unreadable: absent, thin
+		}
+		engine.SetStructuralFacts(pk, firstSeen, lastSeen, kindCount)
+	}
 }
 
 // tallyLabelsWith is tallyLabels over a caller-rehydrated engine — the
@@ -1022,6 +1113,22 @@ func (m *Moderation) tallyLabels(ctx context.Context, postID string) (map[[2]str
 // post per row. A caller that wants per-call isolation passes a nil
 // memo (one is allocated here) and builds its own graph.
 func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions, engine *wot.WoTEngine, graph map[string]int, pairMemo map[[2]string][2]int, postID string) (map[[2]string]*tallyRow, []TrustedLabel, []TrustedLabel, error) {
+	policy := flaggerPolicy{Excluded: excl}
+	policy.Vouched = m.loadVouches(ctx)
+	return m.tallyLabelsWithPolicy(ctx, policy, engine, graph, pairMemo, postID)
+}
+
+// tallyLabelsWithPolicy is tallyLabelsWith over a whole loaded role
+// view (moderation-standing ticket 04): exclusions plus vouch. The
+// excluded-form wrapper keeps every existing caller compiling while the
+// policy-carrying form is what the batch callers migrate to.
+func (m *Moderation) tallyLabelsWithPolicy(ctx context.Context, policy flaggerPolicy, engine *wot.WoTEngine, graph map[string]int, pairMemo map[[2]string][2]int, postID string) (map[[2]string]*tallyRow, []TrustedLabel, []TrustedLabel, error) {
+	excl := policy.Excluded
+	// The carrier rule's engine input (moderation-standing ticket 03):
+	// the target's structural facts, loaded on this preparation step.
+	if author, err := m.postAuthor(ctx, postID); err == nil {
+		m.loadStructuralFacts(ctx, engine, []string{author})
+	}
 	rows, err := m.notes.ListLabels(ctx, postID)
 	if err != nil {
 		return nil, nil, nil, err
@@ -1061,6 +1168,12 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 		contrib  labelEvidence
 		believer bool
 		excluded bool
+		// vouched marks the carrier role (moderation-standing ticket
+		// 04): the viewer vouches for this flagger, so their label is
+		// an outright carrier candidate. Role is consumer-side policy,
+		// never evidence: it rides the row as a predicate input, it is
+		// never added to the evidence.
+		vouched bool
 	}
 	carrierRows := map[[2]string][]labelCarrier{}
 	trusted, untrusted := []TrustedLabel{}, []TrustedLabel{}
@@ -1075,6 +1188,10 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 		// construction: the op refuses self-exclusion, so a self row
 		// can never match the gate.
 		excluded := excludedForAny(excl, l.LabelerPubkey, postTags)
+		// The vouch role (moderation-standing ticket 04): an exclusion
+		// and a vouch cannot both hold — exclusion wins, the zero-
+		// weight switch is the louder verdict.
+		vouched := !excluded && l.LabelerPubkey != m.self && policy.Vouched[l.LabelerPubkey]
 		// This node's own labels are trusted outright: the WoT engine
 		// tracks trust in others, never a self-edge, and the viewer's own
 		// flags are by definition inputs to their own filtering.
@@ -1087,11 +1204,22 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 		contrib := labelEvidence{}
 		if !excluded {
 			contrib = m.labelEvidenceFor(excl, engine, graph, l, author, postTags)
+			if vouched && contrib.ev.R == 0 && contrib.ev.W == 0 && contrib.bodMass == 0 {
+				// The vouch role IS the endorsement (moderation-standing
+				// ticket 04): a vouched flagger's label carries as a full
+				// assertion even where the engine holds no opinion — the
+				// viewer's own grant substitutes for the missing trust
+				// evidence. It ages with the assertion like any flag.
+				factor := m.labelAgeFactor(l.CreatedAt)
+				contrib = labelEvidence{ev: wot.Evidence{R: flagEvidenceMass * factor}, weight: factor}
+			}
 		}
 		// The trusted split's rule IS the believer rule (ticket 11): a
 		// carrier whose opinion carries belief — or this viewer's own
-		// label — is a scored believer for the row.
-		believer := !excluded && (l.LabelerPubkey == m.self || flaggerCarriesBelief(engine, l.LabelerPubkey, l.Value, postTags))
+		// label — is a scored believer for the row. A vouched flagger
+		// counts too (ticket 04): the role grant carries the same
+		// "this voice counts for me" meaning the belief check answers.
+		believer := !excluded && (l.LabelerPubkey == m.self || policy.Vouched[l.LabelerPubkey] || flaggerCarriesBelief(engine, l.LabelerPubkey, l.Value, postTags))
 		tl := TrustedLabel{PostLabel: l, FlaggerTrust: score, Weight: contrib.weight}
 		if believer {
 			trusted = append(trusted, tl)
@@ -1099,7 +1227,7 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			untrusted = append(untrusted, tl)
 		}
 		carrierRows[[2]string{l.Namespace, l.Value}] = append(carrierRows[[2]string{l.Namespace, l.Value}],
-			labelCarrier{label: l, contrib: contrib, believer: believer, excluded: excluded})
+			labelCarrier{label: l, contrib: contrib, believer: believer, excluded: excluded, vouched: vouched})
 	}
 	// The per-row carrier fusion (ticket 15): carriers in weight order,
 	// each later carrier attenuated by the SMALLEST independence weight
@@ -1179,6 +1307,9 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			if c.believer {
 				row.scoredBeliever = true
 			}
+			if c.vouched {
+				row.vouchedBeliever = true
+			}
 			if c.contrib.bodMass > 0 {
 				// BoD parks outside the row's scored evidence until the
 				// finalize pass caps it (ticket 11).
@@ -1241,8 +1372,11 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 			}
 		} else {
 			row.evidence = row.evidence.Add(testimony.ev)
-			if v.Agree && (v.VoterPubkey == m.self || flaggerCarriesBelief(engine, v.VoterPubkey, v.Value, postTags)) {
+			if v.Agree && (v.VoterPubkey == m.self || policy.Vouched[v.VoterPubkey] || flaggerCarriesBelief(engine, v.VoterPubkey, v.Value, postTags)) {
 				row.scoredBeliever = true
+				if policy.Vouched[v.VoterPubkey] {
+					row.vouchedBeliever = true
+				}
 				// The gate's own-voice leg (ticket 03): this viewer's
 				// agree verdict IS their voice on the row — the same
 				// rule the carrier loop applies to the viewer's own
@@ -1294,6 +1428,34 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 		return stats, ok
 	})
 
+	// The structure-scaled carrier rule's row inputs (moderation-
+	// standing ticket 03): the target's standing, resolved once, and
+	// each row's corroboration mass — the row's total evidence mass
+	// minus its single largest non-vouch carrier contribution. The
+	// carrier contributions are the pre-fusion per-carrier evidence
+	// recorded in carrierRows (votes already joined the row's evidence
+	// by here; the subtraction is over carrier voices only, so a
+	// flagger's own agree-vote on their own label counts as THEIR
+	// voice and is excluded from the corroboration sum whenever their
+	// label IS the row's largest contribution).
+	established, _ := engine.StructuralStanding(author)
+	for _, row := range tallies {
+		row.establishedTarget = established
+		if !established {
+			continue
+		}
+		carriers := carrierRows[[2]string{row.applied.Namespace, row.applied.Value}]
+		largest := 0.0
+		for _, c := range carriers {
+			if c.excluded || c.vouched {
+				continue // only non-vouch carrier voices compete as "the max voice"
+			}
+			if mass := c.contrib.ev.Mass(); mass > largest {
+				largest = mass
+			}
+		}
+		row.corroboratingMass = row.evidence.Mass() - largest
+	}
 	return tallies, trusted, untrusted, nil
 }
 
@@ -1437,23 +1599,6 @@ func composedFlaggingOpinion(engine *wot.WoTEngine, who, value string, postTags 
 func flaggerCarriesBelief(engine *wot.WoTEngine, who, value string, postTags []string) bool {
 	bT, _, _, found := composedFlaggingOpinion(engine, who, value, postTags)
 	return found && bT > 0
-}
-
-// excludedForAny is the tag-scoped half of the exclusion gate over a
-// post's whole tag set: the everywhere scope shadows every tag, and a
-// tag scope gates the post when ANY of its domains is excluded
-// (ticket 10 widened the gate's input from the first hashtag to the
-// full set alongside the domain leg).
-func excludedForAny(excl flaggerExclusions, who string, postTags []string) bool {
-	if excl.excluded(who, "") {
-		return true
-	}
-	for _, tag := range postTags {
-		if excl.excluded(who, tag) {
-			return true
-		}
-	}
-	return false
 }
 
 // labelAgeFactor is the evidence multiplier for one assertion's age
@@ -2345,7 +2490,7 @@ func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string) (ma
 	if err != nil {
 		return hidden, blurred, detached
 	}
-	excl := m.loadFlaggerExclusions(ctx)
+	policy := m.loadFlaggerPolicy(ctx)
 	prefs := m.effectPrefs(ctx)
 	unblurred := m.cwUnblurred(ctx)
 	// One follow graph and one pair memo per batch (the sweep's
@@ -2353,11 +2498,20 @@ func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string) (ma
 	// the co-flag pair stats repeat across posts a ring flagged together.
 	graph := m.followGraph(ctx)
 	pairMemo := map[[2]string][2]int{}
+	// The carrier rule's engine input (moderation-standing ticket 03):
+	// the page's targets' structural facts, one first-seen pass per batch.
+	targets := make([]string, 0, len(postIDs))
+	for _, postID := range postIDs {
+		if author, err := m.postAuthor(ctx, postID); err == nil {
+			targets = append(targets, author)
+		}
+	}
+	m.loadStructuralFacts(ctx, engine, targets)
 	for _, postID := range postIDs {
 		if _, done := hidden[postID]; done {
 			continue
 		}
-		tallies, _, _, err := m.tallyLabelsWith(ctx, excl, engine, graph, pairMemo, postID)
+		tallies, _, _, err := m.tallyLabelsWithPolicy(ctx, policy, engine, graph, pairMemo, postID)
 		if err != nil {
 			hidden[postID] = false
 			continue
@@ -2664,6 +2818,19 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 					return nil // pure-distrust voter: nothing accrues, not even their label row
 				}
 				return m.applyVote(ctx, *evt, delta)
+			},
+		},
+		{
+			// The vouch edition (moderation-standing ticket 05): every
+			// author's replaceable vouch set, stored wholesale. Only the
+			// SELF row feeds the policy read (loadVouches) - a foreign
+			// 11005 gates nothing on this device.
+			Name: "moderation-vouches",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{network.KindVouchList}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				return m.ingestVouchList(ctx, evt)
 			},
 		},
 		// The mute list rode a standing subscription until moderation-ux

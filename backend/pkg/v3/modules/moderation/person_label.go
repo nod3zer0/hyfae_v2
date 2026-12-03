@@ -135,7 +135,7 @@ func (m *Moderation) handlePersonFlags(ctx context.Context, req PersonFlagsReque
 	// label lands untrusted no matter the engine says — person labels
 	// carry no topical domain, so only the everywhere scope can gate
 	// them here.
-	excl := m.loadFlaggerExclusions(ctx)
+	excl := m.loadFlaggerPolicy(ctx).Excluded
 
 	out := PersonFlagsResponse{
 		Trusted:   []TrustedPersonLabel{},

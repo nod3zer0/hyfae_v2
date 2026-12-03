@@ -1381,3 +1381,14 @@ CREATE TABLE IF NOT EXISTS first_seen_nodes (
     last_seen  INTEGER NOT NULL, -- latest observation, unix seconds
     kinds      TEXT NOT NULL    -- sorted comma-joined unique observed kinds
 );
+
+-- Vouch lists (moderation-standing tickets 04/05): the author's own
+-- replaceable vouch set, one row per author whose new edition replaces
+-- the old one wholesale. The SELF row is this viewer's vouch policy;
+-- foreign rows are stored but gate nothing for this viewer. Content is
+-- a JSON array of hex pubkeys.
+CREATE TABLE IF NOT EXISTS vouch_lists (
+    author     TEXT PRIMARY KEY,
+    pubkeys    TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);

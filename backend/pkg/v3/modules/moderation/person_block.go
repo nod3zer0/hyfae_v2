@@ -49,6 +49,14 @@ var PersonBlockValues = map[string]bool{
 // fusion the post tier documents); strangers' flags contribute
 // nothing; disagreeing with the flag lowers the flagger's standing
 // and the block dissolves on the next read.
+//
+// The structure-scaled carrier rule (moderation-standing ticket 03)
+// composes with the tally: on an ESTABLISHED target a computed-trusted
+// lone carrier does not apply outright — the row acts only with a
+// vouch-role voice or corroborating mass. The target's structural
+// facts ride the same preparation step (one load per pass, from the
+// first-seen record). The viewer's own label stays outright whatever
+// the target's standing: intent, not borrowed judgment.
 func (m *Moderation) FeedAuthorsFlagBlocked(ctx context.Context, pubkeys []string) map[string]bool {
 	hidden := map[string]bool{}
 	if !m.effectsEnabled(ctx) || m.notes == nil || m.wotStore == nil || len(pubkeys) == 0 {
@@ -59,7 +67,11 @@ func (m *Moderation) FeedAuthorsFlagBlocked(ctx context.Context, pubkeys []strin
 		m.log.Warn("moderation: could not rehydrate trust for person flags, showing flagged authors", "err", err)
 		return hidden
 	}
+	// The carrier rule's engine input (ticket 03): the targets'
+	// structural facts, one first-seen pass for the whole batch.
+	m.loadStructuralFacts(ctx, engine, pubkeys)
 	graph := m.followGraph(ctx)
+	policy := m.loadFlaggerPolicy(ctx)
 	for _, pk := range pubkeys {
 		if pk == "" || pk == m.self || hidden[pk] {
 			continue
@@ -69,7 +81,7 @@ func (m *Moderation) FeedAuthorsFlagBlocked(ctx context.Context, pubkeys []strin
 			m.log.Warn("moderation: person labels unreadable, author stays visible", "err", err, "pubkey", pk)
 			continue
 		}
-		if personTallyApplies(engine, graph, labels, m.self) {
+		if personTallyApplies(engine, graph, labels, m.self, policy) {
 			hidden[pk] = true
 		}
 	}
@@ -83,7 +95,7 @@ func (m *Moderation) FeedAuthorsFlagBlocked(ctx context.Context, pubkeys []strin
 // ugc is the warning namespace and the acting set lives inside it by
 // convention; annotation/appreciation values are never in the acting
 // set, so a foreign client's colliding value cannot act here).
-func personTallyApplies(engine *wot.WoTEngine, graph map[string]int, labels []repository.PersonLabel, self string) bool {
+func personTallyApplies(engine *wot.WoTEngine, graph map[string]int, labels []repository.PersonLabel, self string, policy flaggerPolicy) bool {
 	tallies := map[string]wot.Evidence{}
 	for _, l := range labels {
 		if !PersonBlockValues[l.Value] {
@@ -91,12 +103,67 @@ func personTallyApplies(engine *wot.WoTEngine, graph map[string]int, labels []re
 		}
 		tallies[l.Value] = tallies[l.Value].Add(personContribution(engine, graph, l, self))
 	}
-	for _, evidence := range tallies {
-		if evidence.P() >= labelApplyP {
+	for _, l := range labels {
+		if !PersonBlockValues[l.Value] {
+			continue
+		}
+		if personRowActs(engine, graph, labels, l, self, policy, tallies[l.Value]) {
 			return true
 		}
 	}
 	return false
+}
+
+// personRowActs is the person half of the structure-scaled carrier
+// rule (moderation-standing ticket 03) for one acting value's row:
+//
+//   - the viewer's OWN label applies outright (intent, not borrowed
+//     judgment — never structure- or role-scaled);
+//   - a vouched-role carrier applies outright on ANY target (ticket
+//     04's day-one carve-out: no structural floor);
+//   - a THIN target keeps today's rule: one computed-trusted carrier
+//     whose row reaches labelApplyP applies (the lone-flag anchor);
+//   - an ESTABLISHED target needs corroboration: the row's total
+//     mass MINUS the single largest non-vouch carrier contribution
+//     reaches the engine's materialisation floor (wot Config.Threshold)
+//     AND the row's fused P reaches labelApplyP. One voice alone never
+//     acts; a second voice the engine itself would materialise
+//     unlocks the ordinary arithmetic. The subtraction excludes only
+//     the max single contribution among non-vouch carriers — a
+//     flagger's own agree-vote on their own label is the same voice,
+//     so their vote evidence is excluded from the sum when their label
+//     IS the max (a person vote's evidence lives in the flagger's
+//     contribution through the shared accrual axes; person rows here
+//     count labels only, so the label is the only contribution).
+func personRowActs(engine *wot.WoTEngine, graph map[string]int, labels []repository.PersonLabel, l repository.PersonLabel, self string, policy flaggerPolicy, rowEvidence wot.Evidence) bool {
+	if l.LabelerPubkey == self {
+		return rowEvidence.P() >= labelApplyP
+	}
+	if policy.Vouched[l.LabelerPubkey] {
+		return rowEvidence.P() >= labelApplyP
+	}
+	established, _ := engine.StructuralStanding(l.SubjectPubkey)
+	if !established {
+		// Thin target: today's rule — one honored carrier applies.
+		return rowEvidence.P() >= labelApplyP
+	}
+	// Established target: corroborated arithmetic. The row's mass minus
+	// the largest single non-vouch carrier contribution must reach the
+	// engine's materialisation floor.
+	largest := 0.0
+	for _, other := range labels {
+		if other.Value != l.Value || !PersonBlockValues[other.Value] || policy.Vouched[other.LabelerPubkey] || other.LabelerPubkey == self {
+			continue
+		}
+		if mass := personContribution(engine, graph, other, self).Mass(); mass > largest {
+			largest = mass
+		}
+	}
+	remaining := rowEvidence.Mass() - largest
+	if remaining < wot.DefaultConfig().Threshold {
+		return false
+	}
+	return rowEvidence.P() >= labelApplyP
 }
 
 // personContribution is one labeler's evidence toward one person
@@ -110,6 +177,10 @@ func personTallyApplies(engine *wot.WoTEngine, graph map[string]int, labels []re
 // unscored in-graph flaggers, and strangers contributing nothing all
 // carry over verbatim — the same discount the post tally applies, so
 // flagging trust accrues against both surfaces with one currency.
+//
+// Excluded flaggers (moderation-standing ticket 04's kv, the role
+// layer) weigh zero; vouch is NOT evidence and never touches this —
+// the role rides the predicate in personRowActs.
 func personContribution(engine *wot.WoTEngine, graph map[string]int, l repository.PersonLabel, self string) wot.Evidence {
 	if l.LabelerPubkey == self {
 		return wot.Evidence{R: flagEvidenceMass}
