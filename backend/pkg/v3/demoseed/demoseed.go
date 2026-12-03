@@ -331,15 +331,28 @@ type feedRow struct {
 // readFeed runs the demo's own feed read — trust-ranked, all held
 // notes — and returns its rows.
 func readFeed(ctx context.Context, demo *persona) ([]feedRow, error) {
-	payload, err := json.Marshal(map[string]any{"limit": 200})
+	// The unscoped "All" feed is gone (materialized-pools spec, owner
+	// decision 2026-12-02). The home surface's contract is the union of
+	// followed authors and subscribed tags; post.feed composes Authors
+	// with Tag as an intersection, so the union is two reads merged
+	// client-side — exactly what the app's home provider does.
+	// Authors: the scenario's follow graph. Tags: the acts' own create
+	// payloads, walked once per counters run (cheap, and it cannot
+	// drift from the scenario the way a hand-copied tag list would).
+	list, err := demo.eng.Handle(ctx, "follow", "list", []byte("{}"))
 	if err != nil {
-		return nil, fmt.Errorf("demoseed: counters: marshal feed request: %w", err)
+		return nil, fmt.Errorf("demoseed: counters: follow.list: %w", err)
 	}
-	out, err := demo.eng.Handle(ctx, "post", "feed", payload)
-	if err != nil {
-		return nil, fmt.Errorf("demoseed: counters: post.feed: %w", err)
+	var follows struct {
+		Pubkeys []string `json:"pubkeys"`
 	}
-	var resp struct {
+	if err := json.Unmarshal(list, &follows); err != nil {
+		return nil, fmt.Errorf("demoseed: counters: read follow.list: %w", err)
+	}
+
+	tags := ScenarioTags()
+
+	type feedRead struct {
 		Posts []struct {
 			Note struct {
 				ID string
@@ -348,12 +361,50 @@ func readFeed(ctx context.Context, demo *persona) ([]feedRow, error) {
 			RepostedBySelf bool `json:"repostedBySelf"`
 		} `json:"posts"`
 	}
-	if err := json.Unmarshal(out, &resp); err != nil {
-		return nil, fmt.Errorf("demoseed: counters: read post.feed: %w", err)
+	read := func(payload map[string]any) ([]feedRow, error) {
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			return nil, fmt.Errorf("demoseed: counters: marshal feed request: %w", err)
+		}
+		out, err := demo.eng.Handle(ctx, "post", "feed", raw)
+		if err != nil {
+			return nil, fmt.Errorf("demoseed: counters: post.feed: %w", err)
+		}
+		var resp feedRead
+		if err := json.Unmarshal(out, &resp); err != nil {
+			return nil, fmt.Errorf("demoseed: counters: read post.feed: %w", err)
+		}
+		rows := make([]feedRow, 0, len(resp.Posts))
+		for _, p := range resp.Posts {
+			rows = append(rows, feedRow{ID: p.Note.ID, RepostCount: p.RepostCount, RepostedBySelf: p.RepostedBySelf})
+		}
+		return rows, nil
 	}
-	rows := make([]feedRow, 0, len(resp.Posts))
-	for _, p := range resp.Posts {
-		rows = append(rows, feedRow{ID: p.Note.ID, RepostCount: p.RepostCount, RepostedBySelf: p.RepostedBySelf})
+
+	byID := map[string]feedRow{}
+	var rows []feedRow
+	merge := func(batch []feedRow) {
+		for _, row := range batch {
+			if _, dup := byID[row.ID]; dup {
+				continue
+			}
+			byID[row.ID] = row
+			rows = append(rows, row)
+		}
+	}
+	if len(follows.Pubkeys) > 0 {
+		batch, err := read(map[string]any{"limit": 200, "authors": follows.Pubkeys})
+		if err != nil {
+			return nil, err
+		}
+		merge(batch)
+	}
+	if len(tags) > 0 {
+		batch, err := read(map[string]any{"limit": 200, "tags": tags})
+		if err != nil {
+			return nil, err
+		}
+		merge(batch)
 	}
 	return rows, nil
 }

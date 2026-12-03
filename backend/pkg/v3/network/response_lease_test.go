@@ -271,6 +271,56 @@ func TestFollowBatch_EmptyPeerSetDegradesFully(t *testing.T) {
 	assert.Equal(t, ReconciliationUnsupported, batch.Verdicts["carol"])
 }
 
+func TestFollowBatch_SweepGatesOnePassPerWindow(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	relay := newResponseTestRelay("hub")
+	relay.relay.Type = RelayOutbox
+	view.SetRelayList("viewer", []Relay{relay.relay})
+	manager := NewConnectionManager(NewRendezvous(view, "viewer", nil), view)
+	manager.RegisterDialer(&responseDialer{relays: map[string]*responseTestRelay{"hub": relay}})
+	require.NoError(t, manager.Connect(relay.relay))
+	contact := social.Contact{Node: social.NewNode("viewer", "")}
+	store := NewNoteStore(8)
+	queue := NewDeliveryQueueFunc(func(Note) error { return nil })
+	b := NewBackfill(manager, store, store, contact, queue)
+	defer func() { _ = b.Stop() }()
+
+	b.SetFollowSource(func() []string { return []string{"carol"} })
+	view.SetPeerCapabilities("cofollow", map[string]bool{CapNegentropy: true})
+	view.SetRelayList("cofollow", []Relay{relay.relay})
+	b.SetCofollowers(func() []string { return []string{"cofollow"} })
+
+	// A compressed clock so the window's math is testable: inside the
+	// window the sweep's leg is a no-op, past it the batch runs.
+	b.now = func() time.Time { return time.Now() }
+	FollowReconcileWindow = time.Hour
+	defer func() { FollowReconcileWindow = time.Hour }()
+
+	b.reconcileFollowBatchIfDue()
+	b.mu.Lock()
+	opened := b.followBatchRanAt
+	b.mu.Unlock()
+	assert.False(t, opened.IsZero(), "the first leg runs the batch")
+
+	// A second call inside the window does nothing: the anchor blocks it.
+	b.reconcileFollowBatchIfDue()
+	b.mu.Lock()
+	same := b.followBatchRanAt
+	b.mu.Unlock()
+	assert.Equal(t, opened, same, "the window's remaining time blocks a rerun")
+
+	// Past the window the anchor refreshes and the batch re-runs.
+	window := FollowReconcileWindow
+	FollowReconcileWindow = time.Nanosecond
+	b.reconcileFollowBatchIfDue()
+	b.mu.Lock()
+	refreshed := b.followBatchRanAt
+	b.mu.Unlock()
+	assert.True(t, refreshed.After(opened), "a window past its horizon re-arms")
+	_ = window
+}
+
 type responseDialer struct{ relays map[string]*responseTestRelay }
 
 func (d *responseDialer) Transport() Transport { return TransportWSS }

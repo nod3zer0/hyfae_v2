@@ -1,5 +1,7 @@
 package demoseed
 
+import "sort"
+
 // demoName is the cast slot the seeded account plays — the only
 // persona whose store lands in Options.SlotDir.
 const demoName = "demo"
@@ -737,5 +739,36 @@ func expectShareSenders(cast map[string]*persona) []string {
 			out = append(out, p.pubkey())
 		}
 	}
+	return out
+}
+
+// ScenarioTags enumerates the distinct topic tags the scenario's post
+// creates carry — the read side of the home union (the unscoped "All"
+// feed is gone; a consumer that wants "everything the demo holds"
+// asks the seeded tag set, which cannot drift from the acts the way a
+// hand-copied list would). Sorted for deterministic callers.
+func ScenarioTags() []string {
+	set := map[string]struct{}{}
+	for _, batch := range scenario() {
+		for _, act := range batch.Acts {
+			if act.Module != "post" || act.Op != "create" {
+				continue
+			}
+			raw, ok := act.Request["tags"].([]any)
+			if !ok {
+				continue
+			}
+			for _, t := range raw {
+				if tag, ok := t.(string); ok && tag != "" {
+					set[tag] = struct{}{}
+				}
+			}
+		}
+	}
+	out := make([]string, 0, len(set))
+	for tag := range set {
+		out = append(out, tag)
+	}
+	sort.Strings(out)
 	return out
 }

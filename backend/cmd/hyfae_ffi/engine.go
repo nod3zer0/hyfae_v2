@@ -2826,6 +2826,11 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	b.SetWantOrigins(func(ctx context.Context, noteID string) ([]string, error) {
 		return store.Notes().OriginsFor(ctx, noteID)
 	})
+	// The follow-roster batch's peer source (subscription-liveness
+	// ticket 09): the mutual follow edges from the live graph — the
+	// co-followers who both read this node and are known to it. The
+	// batch rides the sweep at most once per FollowReconcileWindow.
+	b.SetCofollowers(func() []string { return netFollows.Mutuals(self.Node.Pubkey) })
 	if err := b.Start(); err != nil {
 		log.Printf("Failed to start backfill: %v\n", err)
 	}

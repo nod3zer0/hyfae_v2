@@ -552,6 +552,15 @@ var (
 	// the profile page's author-range fetch - keeping the rotation's
 	// replies bounded even when a follow is brand new.
 	AuthorFreshnessAskWindow = 7 * 24 * time.Hour
+
+	// FollowReconcileWindow is how often the follow-roster
+	// reconciliation batch runs (subscription-liveness ticket 09): one
+	// pass per window, matching the per-author maintenance budget the
+	// spec's follows row names ("each author receives a bounded
+	// maintenance turn within one hour" — the batch is the hub half of
+	// that turn, the freshness rotation its direct half). A var (the
+	// WatermarkCadence rule) so a sim can shrink it.
+	FollowReconcileWindow = time.Hour
 )
 
 // PeopleActivityHalfLife is the recency decay applied to a peer's

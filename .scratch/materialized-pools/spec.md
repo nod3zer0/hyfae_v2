@@ -425,3 +425,19 @@ ratedBad / bod-in-graph / stranger / distrusted) and moved only
 lean+trust anchoring to the post's own tags. The 2026-12-02 review
 replaced the axis itself: rating-state pools → author-relationship
 pools, per the principles above.
+
+## Cutover record (2026-12-03)
+
+The All-feed removal landed end to end: the backend unscoped branch is
+an error (`post.feed` with no tags/authors), `listByKindObserved` died
+with its only caller, and every migrated caller (post module tests, the
+FFI boot-feed assertion, the demo seed's counters read and its test
+helpers, the discovery-ring non-leakage probes) now asks a scoped read
+— the home union shape (authors ∪ tags, two reads merged by id) where
+the assertion needed "everything held", a fixture tag where it needed
+one feed. `demoseed.ScenarioTags` enumerates the scenario's own tag set
+so no consumer hand-copies a list that could drift from the acts. The
+frontend half (`_AllSlice`, rail chip, `feedRailAll`, the unscoped
+`FeedController` and its provider, the re-homed `createPost`/`deletePost`,
+the Home-repointed invalidations, the profile-backfill move into
+`FeedControllerBase`) landed in the same change.

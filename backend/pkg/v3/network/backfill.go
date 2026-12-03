@@ -147,7 +147,17 @@ type Backfill struct {
 	// In-memory by design: a boot restarts the rotation from the top,
 	// which only re-orders whose ask fires first.
 	freshnessCursor int
-	sink            NoteSink // where relay-fetched notes land; see NoteSink's own doc comment
+	// coFollowers is the follow-roster reconciliation batch's peer
+	// source (subscription-liveness ticket 09): the mutual follow
+	// edges, supplied by the composition root from its live graph. Nil
+	// keeps the batch off — the per-author flow is the only reconciliation.
+	coFollowers func() []string
+	// followBatchRanAt anchors the batch's window: one pass per
+	// FollowReconcileWindow, so a 2-minute sweep does not open frames
+	// every tick. In-memory: a restart runs the batch on its first
+	// sweep, which is the state the verdicts' own TTL wants.
+	followBatchRanAt time.Time
+	sink             NoteSink // where relay-fetched notes land; see NoteSink's own doc comment
 
 	// wantOutcomes is the silence-cost measurement (media-webrtc ticket
 	// 11, report-only — nothing here changes protocol behavior): which
@@ -664,6 +674,7 @@ func (b *Backfill) sweep() {
 	b.promotePendingClaims()
 	b.retractSatisfiedWants()
 	b.RefreshSubscriptionWants()
+	b.reconcileFollowBatchIfDue()
 	for _, gap := range DetectGaps(b.store) {
 		b.fill(gap)
 	}
@@ -671,6 +682,35 @@ func (b *Backfill) sweep() {
 	b.rotateAuthorFreshness()
 	b.fetchWanted()
 	b.checkRepliesReady()
+}
+
+// reconcileFollowBatchIfDue runs the follow-roster hub batch at most once
+// per FollowReconcileWindow (subscription-liveness ticket 09): the hub
+// half of each followed author's bounded maintenance turn, the freshness
+// rotation its direct half. A no-op without the co-follower source (the
+// documented nil seam) and never a blocker: the batch's own return is the
+// pass (the sessions' conclusions ride the frame plane).
+func (b *Backfill) reconcileFollowBatchIfDue() {
+	b.mu.Lock()
+	peers := b.coFollowers
+	last := b.followBatchRanAt
+	b.mu.Unlock()
+	if peers == nil {
+		return
+	}
+	now := b.now()
+	if !last.IsZero() && now.Sub(last) < FollowReconcileWindow {
+		return
+	}
+	b.mu.Lock()
+	b.followBatchRanAt = now
+	b.mu.Unlock()
+	batch := b.ReconcileFollowBatch(peers)
+	if batch.Opened > 0 || batch.PlainWants > 0 {
+		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+			log.Printf("follow-batch: opened=%d plainWants=%d peers=%d", batch.Opened, batch.PlainWants, len(batch.Peers))
+		}
+	}
 }
 
 // fillSavedArticleGaps asks for a saved wiki article's missing revision
@@ -1749,6 +1789,16 @@ func (b *Backfill) SetWantResponseLease(publish, retract func(handle string)) {
 func (b *Backfill) SetWantOrigins(origins func(ctx context.Context, noteID string) ([]string, error)) {
 	b.mu.Lock()
 	b.wantOrigins = origins
+	b.mu.Unlock()
+}
+
+// SetCofollowers wires the follow-roster batch's peer source
+// (subscription-liveness ticket 09): the mutual follow edges from the
+// composition root's live graph. Nil keeps the batch off — the sweep's
+// per-author flow is the only reconciliation, the pre-batch behavior.
+func (b *Backfill) SetCofollowers(peers func() []string) {
+	b.mu.Lock()
+	b.coFollowers = peers
 	b.mu.Unlock()
 }
 

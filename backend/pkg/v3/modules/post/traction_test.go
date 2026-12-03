@@ -79,7 +79,7 @@ func TestPost_HotBlendInterleavesFreshAndActive(t *testing.T) {
 	seedComment(t, alice, "c1", "discussed", base, bob.pubkey())
 	seedComment(t, alice, "c2", "discussed", base+1, bob.pubkey())
 
-	got, _ := readFeedIDs(t, alice, post.FeedRequest{Limit: 10})
+	got, _ := readFeedIDs(t, alice, post.FeedRequest{Tag: "hotblend", Limit: 10})
 	want := []string{"fresh-4", "fresh-3", "discussed", "fresh-2", "fresh-1", "fresh-0"}
 	if len(got) != len(want) {
 		t.Fatalf("feed = %v, want %v", got, want)
@@ -106,7 +106,7 @@ func TestPost_HotBlendIsNewestFirstWhenQuiet(t *testing.T) {
 	seedPost(t, alice, "one-comment", bob.pubkey(), base-100, "hotblend")
 	seedComment(t, alice, "c1", "one-comment", base, bob.pubkey())
 
-	got, _ := readFeedIDs(t, alice, post.FeedRequest{Limit: 10})
+	got, _ := readFeedIDs(t, alice, post.FeedRequest{Tag: "hotblend", Limit: 10})
 	want := []string{"quiet-2", "quiet-1", "quiet-0", "one-comment"}
 	if len(got) != len(want) {
 		t.Fatalf("feed = %v, want %v", got, want)
@@ -131,7 +131,7 @@ func TestPost_FeedCarriesCommentCounts(t *testing.T) {
 	seedComment(t, alice, "c1", "talked", base, bob.pubkey())
 	seedComment(t, alice, "c2", "talked", base+1, bob.pubkey())
 
-	cards := cardByID(tractionFeed(t, alice, post.FeedRequest{Limit: 10}))
+	cards := cardByID(tractionFeed(t, alice, post.FeedRequest{Tag: "hotblend", Limit: 10}))
 	if cards["talked"].CommentCount != 2 {
 		t.Fatalf("talked CommentCount = %d, want 2", cards["talked"].CommentCount)
 	}
@@ -161,7 +161,7 @@ func TestPost_ResurfacingReturnsAReadPostWithNewComments(t *testing.T) {
 	seedComment(t, alice, "c1", "discussed", base+600, bob.pubkey())
 	seedComment(t, alice, "c2", "discussed", base+601, bob.pubkey())
 
-	got, read := readFeedIDs(t, alice, post.FeedRequest{Limit: 8})
+	got, read := readFeedIDs(t, alice, post.FeedRequest{Tag: "hotblend", Limit: 8})
 	if len(got) != 8 {
 		t.Fatalf("feed = %d posts, want a full page of 8", len(got))
 	}
@@ -172,7 +172,7 @@ func TestPost_ResurfacingReturnsAReadPostWithNewComments(t *testing.T) {
 	if !read[7] {
 		t.Fatalf("resurfaced card must still carry Read=true (it is a re-run, not new content)")
 	}
-	card := cardByID(tractionFeed(t, alice, post.FeedRequest{Limit: 8}))["discussed"]
+	card := cardByID(tractionFeed(t, alice, post.FeedRequest{Tag: "hotblend", Limit: 8}))["discussed"]
 	if !card.Resurfaced || card.NewComments != 2 {
 		t.Fatalf("discussed card = resurfaced %v, newComments %d; want true, 2",
 			card.Resurfaced, card.NewComments)
@@ -197,7 +197,7 @@ func TestPost_ResurfacingThresholdIsTwoWithoutInteraction(t *testing.T) {
 	seedComment(t, alice, "c2", "double", base+600, bob.pubkey())
 	seedComment(t, alice, "c3", "double", base+601, bob.pubkey())
 
-	got, _ := readFeedIDs(t, alice, post.FeedRequest{Limit: 8})
+	got, _ := readFeedIDs(t, alice, post.FeedRequest{Tag: "hotblend", Limit: 8})
 	for _, id := range got {
 		if id == "single" {
 			t.Fatalf("single (one new comment, no interaction) resurfaced into %v", got)
@@ -232,7 +232,7 @@ func TestPost_ResurfacingInteractionBias(t *testing.T) {
 	seedComment(t, alice, "c2", "double", base+600, bob.pubkey())
 	seedComment(t, alice, "c3", "double", base+601, bob.pubkey())
 
-	got, _ := readFeedIDs(t, alice, post.FeedRequest{Limit: 8})
+	got, _ := readFeedIDs(t, alice, post.FeedRequest{Tag: "hotblend", Limit: 8})
 	if len(got) != 8 {
 		t.Fatalf("feed = %d posts, want a full page of 8", len(got))
 	}
@@ -240,7 +240,7 @@ func TestPost_ResurfacingInteractionBias(t *testing.T) {
 	if got[6] != "double" || got[7] != "single" {
 		t.Fatalf("tail = [%s, %s], want [double, single] (got %v)", got[6], got[7], got)
 	}
-	card := cardByID(tractionFeed(t, alice, post.FeedRequest{Limit: 8}))["single"]
+	card := cardByID(tractionFeed(t, alice, post.FeedRequest{Tag: "hotblend", Limit: 8}))["single"]
 	if !card.Resurfaced || card.NewComments != 1 {
 		t.Fatalf("single card = resurfaced %v, newComments %d; want true, 1 (interaction bias)",
 			card.Resurfaced, card.NewComments)
@@ -270,14 +270,14 @@ func TestPost_ResurfacingEndsAfterReRead(t *testing.T) {
 	seedComment(t, alice, "c1", "discussed", now, bob.pubkey())
 	seedComment(t, alice, "c2", "discussed", now+1, bob.pubkey())
 
-	feed := tractionFeed(t, alice, post.FeedRequest{Limit: 10})
+	feed := tractionFeed(t, alice, post.FeedRequest{Tag: "hotblend", Limit: 10})
 	card := cardByID(feed)["discussed"]
 	if !card.Resurfaced {
 		t.Fatalf("after the new comments the post must resurface (got %v)", feed.Posts)
 	}
 
 	reportRead(t, alice, "discussed")
-	feed = tractionFeed(t, alice, post.FeedRequest{Limit: 10})
+	feed = tractionFeed(t, alice, post.FeedRequest{Tag: "hotblend", Limit: 10})
 	card = cardByID(feed)["discussed"]
 	if !card.Read {
 		t.Fatalf("the re-read post should still be served (fallback) with Read=true, got %v", feed.Posts)
@@ -314,7 +314,7 @@ func TestPost_ResurfacingReservesAtMostTwoSlots(t *testing.T) {
 		seedComment(t, alice, c.id, c.root, base+int64(c.n)*100, bob.pubkey())
 	}
 
-	got, _ := readFeedIDs(t, alice, post.FeedRequest{Limit: 10})
+	got, _ := readFeedIDs(t, alice, post.FeedRequest{Tag: "hotblend", Limit: 10})
 	if len(got) != 10 {
 		t.Fatalf("feed = %d posts, want a full page of 10", len(got))
 	}
@@ -328,7 +328,7 @@ func TestPost_ResurfacingReservesAtMostTwoSlots(t *testing.T) {
 			t.Fatalf("third qualifying post must not spend a slot (page %v)", got)
 		}
 	}
-	cards := cardByID(tractionFeed(t, alice, post.FeedRequest{Limit: 10}))
+	cards := cardByID(tractionFeed(t, alice, post.FeedRequest{Tag: "hotblend", Limit: 10}))
 	if cards["a-lot"].NewComments != 4 || cards["b-some"].NewComments != 3 {
 		t.Fatalf("new comments = a %d, b %d; want 4 and 3",
 			cards["a-lot"].NewComments, cards["b-some"].NewComments)

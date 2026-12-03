@@ -46,7 +46,11 @@ func TestSeededDiscoveryRingSurvivesColdBootWithoutEnteringHome(t *testing.T) {
 		t.Errorf("discovery ring has %d rows, want exactly two seeded stranger posts", len(ring.Posts))
 	}
 
-	out, err = demo.eng.Handle(ctx, "post", "feed", []byte(`{"limit":100}`))
+	scoped, err := json.Marshal(map[string]any{"limit": 100, "tags": ScenarioTags()})
+	if err != nil {
+		t.Fatalf("marshal feed request: %v", err)
+	}
+	out, err = demo.eng.Handle(ctx, "post", "feed", scoped)
 	if err != nil {
 		t.Fatalf("post.feed: %v", err)
 	}

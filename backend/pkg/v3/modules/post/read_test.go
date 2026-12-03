@@ -113,7 +113,7 @@ func TestPost_ReadFallbackFillsThePage(t *testing.T) {
 	seedPost(t, alice, "unread", bob.pubkey(), base+2, "readtest")
 	reportRead(t, alice, "older-read", "newer-read")
 
-	got, read := readFeedIDs(t, alice, post.FeedRequest{Limit: 2})
+	got, read := readFeedIDs(t, alice, post.FeedRequest{Tag: "readtest", Limit: 2})
 	if len(got) != 2 {
 		t.Fatalf("feed = %d posts, want a full page of 2 despite one unread", len(got))
 	}
@@ -132,7 +132,7 @@ func TestPost_ReadFallbackFillsThePage(t *testing.T) {
 
 	// And a bigger limit surfaces both read posts — the fallback is
 	// bounded by the page, not a hard one-post token.
-	got, read = readFeedIDs(t, alice, post.FeedRequest{Limit: 3})
+	got, read = readFeedIDs(t, alice, post.FeedRequest{Tag: "readtest", Limit: 3})
 	if len(got) != 3 || got[0] != "unread" {
 		t.Fatalf("full feed = %v, want unread first then both read posts", got)
 	}
@@ -152,7 +152,7 @@ func TestPost_IncludeReadBypassesTheFilter(t *testing.T) {
 	seedPost(t, alice, "read-two", bob.pubkey(), base+1, "readtest")
 	reportRead(t, alice, "read-one", "read-two")
 
-	got, read := readFeedIDs(t, alice, post.FeedRequest{IncludeRead: true})
+	got, read := readFeedIDs(t, alice, post.FeedRequest{Tag: "readtest", IncludeRead: true})
 	if len(got) != 2 {
 		t.Fatalf("includeRead feed = %d posts, want both", len(got))
 	}

@@ -990,7 +990,7 @@ func newRoutingUser(t *testing.T, net *enginetest.FakeNetwork, remoteNotes []net
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 	net.Register(e)
 
-	return &user{id: id, store: store, engine: e, view: view, conn: conn}, dialer
+	return &user{id: id, store: store, engine: e, view: view, conn: conn, net: net}, dialer
 }
 
 // DiscoveredRelaysForTest installs a discovered-relay set into the view
@@ -1827,7 +1827,7 @@ func TestPost_DiscoveryFeedPagesTheRingAndOrdinaryFeedsExcludeIt(t *testing.T) {
 			ID: fmt.Sprintf("discovery-%d", i), PubKey: id.Signer.Pubkey(),
 			Kind: post.Kind, Content: fmt.Sprintf("stranger post %d", i),
 			CreatedAt: nostr.Now() + nostr.Timestamp(i),
-			Tags: nostr.Tags{{"t", "sweeptag"}},
+			Tags:      nostr.Tags{{"t", "sweeptag"}},
 		}
 		strangers[i] = network.NoteFromEvent(evt)
 		if err := alice.store.Notes().SaveDiscoveryNote(context.Background(), strangers[i]); err != nil {
@@ -1994,6 +1994,7 @@ func TestPost_RingTrimKeepsNewestAndFollowFlipPromotes(t *testing.T) {
 		evt := nostr.Event{
 			ID: fmt.Sprintf("trim-%d", i), PubKey: "stranger-key", Kind: post.Kind,
 			Content: fmt.Sprintf("post %d", i), CreatedAt: nostr.Now() + nostr.Timestamp(i),
+			Tags: nostr.Tags{{"t", "sweeptag"}},
 		}
 		if err := alice.store.Notes().SaveDiscoveryNote(context.Background(), network.NoteFromEvent(evt)); err != nil {
 			t.Fatalf("SaveDiscoveryNote: %v", err)
@@ -2043,7 +2044,7 @@ func TestPost_DiscoverySaveNeverFlagsAnOrdinaryRow(t *testing.T) {
 	evt := nostr.Event{
 		ID: "embedded-original", PubKey: "stranger-key", Kind: post.Kind,
 		Content: "reposted by a friend", CreatedAt: nostr.Now(),
-		Tags:    nostr.Tags{{"t", "sweeptag"}},
+		Tags: nostr.Tags{{"t", "sweeptag"}},
 	}
 	ordinary := network.NoteFromEvent(evt)
 	if err := alice.store.Notes().Save(context.Background(), ordinary); err != nil {

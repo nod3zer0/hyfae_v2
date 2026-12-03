@@ -110,9 +110,17 @@ func TestDemoSeedCreatesBootableIdempotentSlot(t *testing.T) {
 	if acc := accountSnapshot(); acc.Identity == nil || acc.Identity.Signer.Pubkey() != resp.Pubkey {
 		t.Fatal("booted engine opened a different account than the seeded one")
 	}
+	// The unscoped feed is gone; the booted-home assertion rides the
+	// seeded tag union (the scenario's own tag set, so it cannot drift).
+	scenarioTags := demoseed.ScenarioTags()
+	payloadMap := map[string]any{"limit": 200, "tags": scenarioTags}
+	payloadRaw, err := json.Marshal(payloadMap)
+	if err != nil {
+		t.Fatal(err)
+	}
 	feedReq, err := json.Marshal(EngineRequest{
 		RequestID: 1, Module: "post", Operation: "feed", Type: "query",
-		Payload: json.RawMessage(`{"limit":200}`),
+		Payload: payloadRaw,
 	})
 	if err != nil {
 		t.Fatal(err)

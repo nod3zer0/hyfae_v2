@@ -1,6 +1,9 @@
 package social
 
-import "sync"
+import (
+	"sort"
+	"sync"
+)
 
 // FollowGraph is the in-memory store of follow edges. A follow is a one-way
 // "I want to see this pubkey's notes" relationship.
@@ -61,6 +64,22 @@ func (g *FollowGraph) IsFollowing(a, b string) bool {
 	defer g.mu.RUnlock()
 	_, ok := g.follows[a][b]
 	return ok
+}
+
+// Mutuals returns the pubkeys that follow pubkey AND are followed by
+// pubkey — the two-way edges. Sorted for deterministic callers (the
+// follow-batch's peer selection asserts on the order).
+func (g *FollowGraph) Mutuals(pubkey string) []string {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	out := make([]string, 0, len(g.follows[pubkey]))
+	for other := range g.follows[pubkey] {
+		if _, back := g.followedBy[pubkey][other]; back {
+			out = append(out, other)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func addEdge(m map[string]map[string]struct{}, from, to string) {

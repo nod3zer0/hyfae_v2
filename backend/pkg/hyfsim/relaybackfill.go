@@ -314,6 +314,11 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 	b.SetWantOrigins(func(ctx context.Context, noteID string) ([]string, error) {
 		return store.Notes().OriginsFor(ctx, noteID)
 	})
+	// The follow-roster batch's peer source (subscription-liveness
+	// ticket 09), the FFI root's wiring: the mutual follow edges from
+	// the shared live graph. The batch rides the sweep at most once per
+	// FollowReconcileWindow.
+	b.SetCofollowers(func() []string { return stack.follows.Mutuals(self) })
 	// The negotiation loop's subscriber half (ticket 05): ack freshness
 	// rides the stack view's presence editions, the same borrowed
 	// freshness the app wires. The ack trust classifier stays unwired —

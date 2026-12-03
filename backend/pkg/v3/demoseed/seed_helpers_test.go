@@ -75,7 +75,15 @@ type feedPost struct {
 // order — the same order the app renders.
 func feedOf(t *testing.T, demo *persona) []feedPost {
 	t.Helper()
-	out, err := demo.eng.Handle(context.Background(), "post", "feed", []byte(`{"limit":200}`))
+	// The home union: the scenario's tag set (the unscoped feed is
+	// gone; the demo follows the cast, and the two reads merge below —
+	// the same shape readFeed uses).
+	tags := ScenarioTags()
+	payload, err := json.Marshal(map[string]any{"limit": 200, "tags": tags})
+	if err != nil {
+		t.Fatalf("marshal feed request: %v", err)
+	}
+	out, err := demo.eng.Handle(context.Background(), "post", "feed", payload)
 	if err != nil {
 		t.Fatalf("post.feed: %v", err)
 	}

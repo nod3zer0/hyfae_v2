@@ -69,3 +69,22 @@ fresh-skip), `TestFollowBatch_UnsupportedPeersDegradeToPlainWants`,
 budget accounting (hub time + fallback combined), the direct relay/pool deficit-repair invocation on
 Home silence/first-frame timeout (the existing `ReconciliationAnswerTTL` fallback covers the
 per-session path), and hostile-frame verdict hardening tests at the batch level.
+
+### Composition wiring (2026-12-03, second pass)
+
+The batch is live in both composition roots:
+
+- **`social.FollowGraph.Mutuals(pubkey)`** — the two-way edges, sorted
+  (the "trusted co-followers" the ticket's capability discovery names:
+  a peer that both reads this node and is known to it).
+- **`Backfill.SetCofollowers(peers)`** + **`reconcileFollowBatchIfDue`**
+  in the sweep: at most one pass per new `FollowReconcileWindow`
+  (budgets.go, one hour, matching the spec's follows-row per-author
+  maintenance budget; a test-shrinkable var). The window anchor is
+  in-memory — a restart runs the batch on its first sweep, which is
+  also what the verdicts' own TTL wants. The nil seam keeps the batch
+  off entirely.
+- **Wired**: FFI root (`startBackfill` → `netFollows.Mutuals(self)`) and
+  the sim (`standSimCatchup` → `stack.follows.Mutuals(self)`).
+- Focused test: `TestFollowBatch_SweepGatesOnePassPerWindow` (first leg
+  runs, inside-window call blocked, expired window re-arms).
