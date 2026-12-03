@@ -169,6 +169,13 @@ var (
 	// replan's standPump call reads the package var because
 	// noticeforwardMod is local to InitEngine.
 	netObserveServeRead func(string)
+	// pumpForgetNote is the local-loss recovery seam (the relay-amnesia
+	// scenario's app-side debt): a row deletion must clear the pump's
+	// seen-dedup entry with it — a dedup entry that outlives its row
+	// makes re-fetching the deleted note impossible by construction.
+	// startEventPump sets it (its closure owns the seen map); teardown
+	// nils it with the cycle's handles.
+	pumpForgetNote func(string)
 	// netSurface is this cycle's surface-legs manager: the screen-scoped
 	// REQs (the tag slice, the profile archive, the post's context) whose
 	// lifetime is the screen's, delivered through the pump's per-note
@@ -231,6 +238,28 @@ func (relayHost) Failover() *network.Failover { return netFailover }
 // target, the fair serving queue whose capacity the user's budget sets
 // live.
 func (relayHost) ServeQueue() *network.ServeQueue { return netServeQueue }
+
+// ForgetIngestDedup satisfies the post module's noteForgetHost
+// widening (the local-loss recovery seam, the relay-amnesia scenario's
+// app-side debt): a row deletion must clear the delivery-side dedup
+// entries with it — the pump's seen map and the netNotes delivery
+// cache — or a replay of the deleted note is skipped forever and
+// re-fetching the deleted note is impossible by construction. The
+// pump's half is pumpForgetNote (startEventPump owns the seen map);
+// the cache's half is a direct delete. Both are best-effort: a nil
+// pump seam (the pump not stood) leaves only the cache entry, which
+// the next pump replay re-ingests anyway.
+func (relayHost) ForgetIngestDedup(eventID string) {
+	if eventID == "" {
+		return
+	}
+	if pumpForgetNote != nil {
+		pumpForgetNote(eventID)
+	}
+	if netNotes != nil {
+		netNotes.Delete(eventID)
+	}
+}
 
 // ResolvePost satisfies the noticestrust module's own resolverHost
 // widening (post-notice forwarding ticket 02): the resolve half of the
@@ -1721,6 +1750,10 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		// A clean stop checkpoints both streams, so the write throttle below
 		// cannot cost the next start more than pumpWatermarkWriteEvery of progress.
 		marks.flush()
+		// The forget seam dies with the cycle: the next stand owns a
+		// fresh dedup map, and a stale closure over the old one would
+		// forget into a map nobody reads.
+		pumpForgetNote = nil
 	}
 
 	go func() {
@@ -1728,6 +1761,20 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		defer stopAll() // belt to the stop() below: both are idempotent (sync.Once inside)
 		seen := make(map[string]struct{}, 256)
 		var mu sync.Mutex
+		// The local-loss recovery seam's half: the deletion path (post
+		// module's handleDelete, via pumpForgetNote) clears one dedup
+		// entry here, so a replay of a locally deleted note re-ingests
+		// instead of being skipped forever — a dedup entry that outlives
+		// its row made re-fetching impossible by construction (the
+		// relay-amnesia scenario's sim proof).
+		pumpForgetNote = func(eventID string) {
+			if eventID == "" {
+				return
+			}
+			mu.Lock()
+			delete(seen, eventID)
+			mu.Unlock()
+		}
 		var wg sync.WaitGroup
 		// The per-note body every leg shares - the standing legs and the
 		// surface legs. Extracted so the surface legs' delivery cannot

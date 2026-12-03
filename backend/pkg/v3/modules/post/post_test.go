@@ -2410,6 +2410,105 @@ func TestPost_DeleteAppliesLocallyWhenPublishFails(t *testing.T) {
 	}
 }
 
+// forgetHost is the noteForgetHost widening's test stand: it records
+// every id the delete handler asked the delivery-side dedup to forget.
+type forgetHost struct {
+	forgetCalls []string
+}
+
+func (h *forgetHost) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "relayhost", New: func() module.Module { return h }}
+}
+func (h *forgetHost) ForgetIngestDedup(eventID string) {
+	h.forgetCalls = append(h.forgetCalls, eventID)
+}
+
+// TestPost_DeleteForgetsTheIngestDedup pins the local-loss recovery
+// seam (the relay-amnesia scenario's app-side debt): a row deletion
+// must clear the delivery-side dedup entries with it, or a replay of
+// the deleted note is skipped forever and re-fetching the deleted note
+// after a local loss is impossible by construction. A host without the
+// seam keeps the delete working unchanged (the pre-seam behavior).
+func TestPost_DeleteForgetsTheIngestDedup(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	defer store.Close()
+	host := &forgetHost{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"post":      (&post.Post{}).HyfaeModule(),
+		"relayhost": host.HyfaeModule(),
+	}, engine.WithSigner(id.Signer), engine.WithPublisher(enginetest.NewRecordingNet()), engine.WithStore(store))
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	defer e.Shutdown(context.Background())
+
+	var created post.CreateResponse
+	payload, _ := json.Marshal(post.CreateRequest{Content: "hi", Tags: []string{"misc"}})
+	out, err := e.Handle(context.Background(), "post", "create", payload)
+	if err != nil {
+		t.Fatalf("Handle(create): %v", err)
+	}
+	_ = json.Unmarshal(out, &created)
+	if created.Note.ID == "" {
+		t.Fatal("create response missing note id")
+	}
+
+	payload, _ = json.Marshal(post.DeleteRequest{ID: created.Note.ID})
+	out, err = e.Handle(context.Background(), "post", "delete", payload)
+	if err != nil {
+		t.Fatalf("Handle(delete): %v", err)
+	}
+
+	if len(host.forgetCalls) != 1 || host.forgetCalls[0] != created.Note.ID {
+		t.Fatalf("the delete never asked the dedup to forget the deleted row: %v, want [%s]", host.forgetCalls, created.Note.ID)
+	}
+}
+
+// TestPost_DeleteWithoutForgetSeemStillWorks pins the nil-seam
+// posture: a host without the noteForgetHost widening (every
+// pre-seam fixture) keeps the delete working unchanged.
+func TestPost_DeleteWithoutForgetSeemStillWorks(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	defer store.Close()
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"post": (&post.Post{}).HyfaeModule(),
+	}, engine.WithSigner(id.Signer), engine.WithPublisher(enginetest.NewRecordingNet()), engine.WithStore(store))
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	defer e.Shutdown(context.Background())
+
+	var created post.CreateResponse
+	payload, _ := json.Marshal(post.CreateRequest{Content: "hi", Tags: []string{"misc"}})
+	out, err := e.Handle(context.Background(), "post", "create", payload)
+	if err != nil {
+		t.Fatalf("Handle(create): %v", err)
+	}
+	_ = json.Unmarshal(out, &created)
+
+	payload, _ = json.Marshal(post.DeleteRequest{ID: created.Note.ID})
+	if _, err = e.Handle(context.Background(), "post", "delete", payload); err != nil {
+		t.Fatalf("Handle(delete) without the seam: %v", err)
+	}
+	if _, err := store.Notes().Get(context.Background(), created.Note.ID); err == nil {
+		t.Fatal("the row survived a delete on a host without the seam")
+	}
+}
+
 // TestPost_IngestedKind5FromTheAuthorDeletes (post-lifecycle ticket
 // 02): a kind:5 arriving over the wire from the target's author
 // removes the held note; from anyone else it does nothing; for an

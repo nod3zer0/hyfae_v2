@@ -258,3 +258,33 @@ renegotiation, the follow batch, and the canary's profile/latest-post
 re-seed all recover, and with the dedup seam a follower who also lost
 a local row recovers through the full reconciliation chain. The
 amnesia scenario now runs green end to end with no skips.
+
+### FIXED (2026-12-03, app side): the row-deletion/dedup seam lands in the app
+
+The sim's proof (a dedup entry that outlives its row makes local-loss
+recovery impossible by construction) is now closed in the app too:
+
+- `cmd/hyfae_ffi/engine.go`: `pumpForgetNote` package var —
+  `startEventPump` sets it over its `seen` dedup map (mutex-guarded
+  delete), `stopAll` nils it with the cycle's handles (a stale closure
+  over a dead map would forget into a map nobody reads).
+- `relayHost.ForgetIngestDedup(eventID)` clears BOTH halves: the pump's
+  seen entry AND the `netNotes` delivery cache (the backfill's
+  ContentSource must not keep serving a deleted note either).
+- `pkg/v3/modules/post`: `noteForgetHost` widening (the established
+  opt-in host shape), resolved at Provision INDEPENDENTLY of
+  `relay.Host` so a test host can stand for the dedup alone;
+  `handleDelete` calls it after `DeleteForAuthor` succeeds — publish
+  failure does not skip it (local state is authoritative).
+- Tests: `TestPost_DeleteForgetsTheIngestDedup` (the seam fires with
+  the deleted id), `TestPost_DeleteWithoutForgetSeemStillWorks` (nil
+  seam keeps the delete working). All `TestPost_Delete*` green.
+- Pre-existing suite flake NOT touched: `TestPost_FeedBuilder*`
+  same-second-timestamp ordering flake reproduces at the parent
+  revision (4-6 fails per 6 runs there, 2 per 4 here) — recorded, not
+  fixed in this change.
+
+The app's pump dedup remains bounded-and-wholesale-wiped at 4096, so a
+deleted note's replay CAN slip back in after a wipe — but within the
+window the seam now makes delete-then-refetch work, which is the
+contract the sim scenario proved.

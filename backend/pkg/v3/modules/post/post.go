@@ -112,6 +112,12 @@ type Post struct {
 	// AskNetwork then has nothing to call and degrades to its
 	// pre-ticket-21 widen-only behavior.
 	backfill *network.Backfill
+	// forget is the local-loss recovery seam (noteForgetHost): a row
+	// deletion calls it so the delivery-side dedup entries (the pump's
+	// seen map, the netNotes cache) forget the deleted event too. Nil
+	// in a host without the seam — the delete's forget is then a no-op,
+	// the pre-seam behavior.
+	forget func(eventID string)
 	// aliases is the related rail's other optional seam: the rating
 	// module's alias query, resolved at Provision the same way (the wiki
 	// module's TrustApplier pattern). Nil in an engine without rating —
@@ -316,6 +322,18 @@ type backfillHost interface {
 	Backfill() *network.Backfill
 }
 
+// noteForgetHost is the local-loss recovery seam's module side (the
+// relay-amnesia scenario's sim proof): a row deletion must clear the
+// delivery-side dedup entries with it — the pump's seen map and the
+// netNotes delivery cache — or a replay of the deleted note is skipped
+// forever and re-fetching the deleted note is impossible by
+// construction. The same opt-in widening shape followsHost uses: a
+// host without the method keeps satisfying the existing interfaces,
+// and the delete handler's forget is a no-op absent the seam.
+type noteForgetHost interface {
+	ForgetIngestDedup(eventID string)
+}
+
 func (*Post) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{
 		ID:  "post",
@@ -368,7 +386,14 @@ func (p *Post) Provision(ctx module.Context) error {
 	p.conn, p.view = nil, nil
 	p.follows = nil
 	p.backfill = nil
+	p.forget = nil
 	if host, err := ctx.Module(relay.HostID); err == nil {
+		// The forget seam resolves independently of relay.Host: a test
+		// host can stand for the dedup alone without implementing the
+		// full host face (Conn/View), the same opt-in isolation.
+		if fh2, ok := host.(noteForgetHost); ok {
+			p.forget = fh2.ForgetIngestDedup
+		}
 		if h, ok := host.(relay.Host); ok {
 			p.conn = h.Conn()
 			p.view = h.View()
@@ -377,6 +402,9 @@ func (p *Post) Provision(ctx module.Context) error {
 			}
 			if bh, ok := host.(backfillHost); ok {
 				p.backfill = bh.Backfill()
+			}
+			if fh2, ok := host.(noteForgetHost); ok {
+				p.forget = fh2.ForgetIngestDedup
 			}
 		}
 	}
@@ -1470,6 +1498,15 @@ func (p *Post) handleDelete(ctx context.Context, req DeleteRequest) (DeleteRespo
 	gone, err := p.notes.DeleteForAuthor(ctx, target.ID, p.self)
 	if err != nil {
 		return DeleteResponse{}, fmt.Errorf("post: delete note: %w", err)
+	}
+	// The local-loss recovery seam (noteForgetHost): the row is gone,
+	// so the delivery-side dedup entries must forget the event too —
+	// without this, a replay of the deleted note is skipped forever
+	// and re-fetching it after a local loss is impossible by
+	// construction (the relay-amnesia scenario's sim proof). A no-op
+	// absent the seam (the pre-seam behavior).
+	if p.forget != nil {
+		p.forget(target.ID)
 	}
 
 	published := false
