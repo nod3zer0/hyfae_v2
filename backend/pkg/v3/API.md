@@ -350,6 +350,22 @@ _None._
 | `label` | `repository.PersonLabel` |
 | `published` | `bool` |
 
+### moderation.attestRealPerson
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+| `reason` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `label` | `repository.PersonLabel` |
+| `published` | `bool` |
+
 ### moderation.claimMigration
 
 **Request**
@@ -538,6 +554,32 @@ _None._
 | `flags` | `[]moderation.FlaggerDetailFlag` |
 | `actingIncomplete` | `bool` |
 
+### moderation.flaggerPolicy.get
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `excluded` | `[]string` |
+
+### moderation.flaggerPolicy.set
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `excluded` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `excluded` | `[]string` |
+
 ### moderation.flaggerRoster
 
 **Request**
@@ -574,47 +616,6 @@ _None._
 | Field | Type |
 |---|---|
 | `enabled` | `bool` |
-
-### moderation.flaggerPolicy.get
-
-**Request**
-
-_None._
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `excluded` | `[]string` |
-
-### moderation.flaggerPolicy.set
-
-**Request**
-
-| Field | Type |
-|---|---|
-| `excluded` | `[]string` |
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `excluded` | `[]string` |
-
-### moderation.setVouches
-
-**Request**
-
-| Field | Type |
-|---|---|
-| `pubkeys` | `[]string` |
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `pubkeys` | `[]string` |
-| `published` | `bool` |
 
 ### moderation.hiddenLog
 
@@ -780,6 +781,23 @@ _None._
 | `posts` | `[]moderation.PostLabelsBatchItem` |
 | `effectsEnabled` | `bool` |
 
+### moderation.realPersonStanding
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+| `attestedCount` | `int` |
+| `trustedCount` | `int` |
+| `trustedAttesters` | `[]string` |
+
 ### moderation.setEffects
 
 **Request**
@@ -826,6 +844,21 @@ _None._
 | Field | Type |
 |---|---|
 | `suppressed` | `bool` |
+
+### moderation.setVouches
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkeys` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkeys` | `[]string` |
+| `published` | `bool` |
 
 ### moderation.tagPost
 

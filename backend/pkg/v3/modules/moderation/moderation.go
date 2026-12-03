@@ -700,6 +700,8 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("claimMigration", m.handleClaimMigration),
 		module.Op("attestMigration", m.handleAttestMigration),
 		module.Op("identityStatus", m.handleIdentityStatus),
+		module.Op("attestRealPerson", m.handleAttestRealPerson),
+		module.Op("realPersonStanding", m.handleRealPersonStanding),
 	}
 }
 
