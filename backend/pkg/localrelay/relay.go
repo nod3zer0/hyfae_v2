@@ -246,7 +246,11 @@ func Start(addr string) (*LocalRelay, error) {
 		ctx, cancel := hookBudget(ctx)
 		defer cancel()
 		if os.Getenv("HYFSIM_HUBQUERY_TRACE") != "" {
-			log.Printf("hubquery-trace: ENTER hub=%s ctxErr=%v kinds=%v authors=%d", wsURL, ctx.Err(), filter.Kinds, len(filter.Authors))
+			author := ""
+			if len(filter.Authors) > 0 && len(filter.Authors[0]) > 8 {
+				author = filter.Authors[0][:8]
+			}
+			log.Printf("hubquery-trace: ENTER hub=%s ctxErr=%v kinds=%v authors=%d author=%.8s", wsURL, ctx.Err(), filter.Kinds, len(filter.Authors), author)
 		}
 		storeMu.RLock()
 		ch, err := store.QueryEvents(ctx, filter)

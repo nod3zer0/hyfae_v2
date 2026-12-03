@@ -384,3 +384,48 @@ AuthorQueriesWorkAlongsideAStandingSub` pins the healthy baseline
 focused repro to write next is a long-lived conn driven through the
 gate's query volume (hundreds of QuerySync round trips on one socket)
 and then asked an author REQ.
+
+### Finding 5 SOLVED to mechanism (runs 10-11, the hubquery trace): the drifted relay-list row
+
+`HYFSIM_HUBQUERY_TRACE` (now logging the queried author's prefix) plus
+the per-hub bare-dial census settle it. Run 11's evidence:
+
+- Hub store histogram: hubs 4-7 hold the 1,000 static posts (250
+  each); hubs 1-3 hold ZERO kind-1 events (they carry only the peers'
+  and planters' own state).
+- Every kind-1 author query that REACHED hub 4 matched (6/6 for the
+  sample; all 9,297 kind-1 queries hub-wide matched ≥1 where the hub
+  held content). The hub side is clean.
+- The 12-13 missing authors' maintenance queries (ENTER lines,
+  `kinds=[1] authors=1 author=<pk>`) arrived at hubs 1-3 — hubs that
+  hold nothing for them — and correctly answered empty.
+- The diagnosis line shows the sample's view outbox naming hub 4
+  (`plan [ws://...:35917]`) AT DIAGNOSIS TIME — so the row is not
+  statically wrong; it DRIFTED during the run and was later
+  re-corrected (the paired ENTER lines prove the queries during the
+  window dialed hub 2).
+- Also visible and now quantified: the observer's own hub-0 kind-1
+  queries walk per-second `since` cohorts (180 cohorts × 5 queries,
+  step exactly 1s) — the freshness rotation's since-bounding walking
+  the observer's own newest-held timestamps; and empty-kinds
+  author-scoped queries (13,606 single-author + 5,639 authorless,
+  `kinds=[]`) flood the hubs from some caller — those are the
+  run's dominant query volume and a separate waste finding.
+
+So: **the maintenance query is correct; the relay-list row in the
+observer's view is what lies.** Some mid-run writer replaced the
+static authors' NIP-65 rows with a foreign hub (hubs 1-3's ports —
+the peers' home hubs), the query followed the row, and absence at the
+wrong hub read as "no evidence". The row later healed (the diagnosis
+reads the corrected row), which is why every run's plateau count
+wobbles (847/990/989).
+
+The remaining unknown is now NARROW and unit-testable: which writer
+replaces arbitrary pubkeys' relay rows mid-run. The candidate set is
+exactly two: the kind-10002 replay ingest (`handleRelayListEvent` →
+`SetRelayList`) attributing a replayed edition to the wrong pubkey,
+or a `SetRelayList` call racing the seed. The unit test to write:
+seed 1,000 rows, replay a mixed kind-10002 stream through the
+subscriber, assert every row still names its own hub. Finding 6 (the
+follow-import shape) and finding 4 (the per-tag maintenance turn)
+stand as recorded.

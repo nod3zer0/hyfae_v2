@@ -484,9 +484,17 @@ func TestWorldScaleMaintenanceRoster(t *testing.T) {
 					c2.Close()
 				}
 			}
-			// What does the observer's view name as the author's outbox?
+			// What does the observer's view name as the author's outbox,
+			// and what does the planner resolve the query plan to? (The
+			// pooled-conn census needs a conn-for-ID accessor the manager
+			// does not export; the plan identity plus the bare-dial
+			// control is the discriminator this run needs.)
 			viewRelays := observer.stack.view.OutboxRelays(sample.pubkey)
-			t.Logf("scale: missing %d/%d authors; sample %.8s planted on hub %d; direct query: %d notes, err %v; view outbox [%s]; %v",
+			planIDs := observer.stack.conn.StandRelays(network.Filter{
+				Authors: []string{sample.pubkey}, Kinds: []int{network.KindTextNote},
+				Mode: network.QueryRecent, Limit: 1,
+			})
+			t.Logf("scale: missing %d/%d authors; sample %.8s planted on hub %d; direct query: %d notes, err %v; view outbox [%s]; plan %v; bare %v",
 				missing, scaleFollows, sample.pubkey, sample.home, len(notes2), err,
 				func() string {
 					ids := make([]string, 0, len(viewRelays))
@@ -494,7 +502,7 @@ func TestWorldScaleMaintenanceRoster(t *testing.T) {
 						ids = append(ids, r.ID[len("ws://127.0.0.1:"):])
 					}
 					return strings.Join(ids, ",")
-				}(), hubAnswers)
+				}(), planIDs, hubAnswers)
 		}
 		t.Fatalf("scale roster never reached full coverage inside %v: held authors %d/%d, tags with material %d/%d",
 			scaleDeadline, held, scaleFollows, tagsHeld, scaleTags)

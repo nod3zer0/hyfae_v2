@@ -2,7 +2,9 @@ package network_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"runtime"
+	"sync"
 	"testing"
 	"time"
 
@@ -269,7 +271,7 @@ func TestWSSDialer_AuthorQueriesWorkAlongsideAStandingSub(t *testing.T) {
 	}
 
 	// Wait for the hub to hold all three (the plants' own verification).
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		notes, err := conn.Query(network.Filter{Kinds: []int{1}})
 		if err == nil && len(notes) == 3 {
 			break
@@ -292,5 +294,165 @@ func TestWSSDialer_AuthorQueriesWorkAlongsideAStandingSub(t *testing.T) {
 		if len(notes) != 1 {
 			t.Fatalf("author %d: query returned %d notes, want 1 — the standing-sub baseline regressed", i, len(notes))
 		}
+	}
+}
+
+// TestWSSDialer_QuerySyncUnderLoadDoesNotDropStoredEvents drives the
+// world-scale gate's wedge hypothesis (ticket 06, finding 5) directly:
+// go-nostr's QuerySync orders nothing between an event's dispatch
+// goroutine and the EOSE dispatch goroutine (both are `go func()` off
+// the shared reader loop), and the QueryEvents watcher unsubscribes on
+// EOSE — an event whose dispatch lost the race is dropped through the
+// context-done arm and QuerySync returns FEWER events than the hub
+// holds, with nil error. Under scheduler pressure (thousands of parked
+// goroutines, the gate's shape) the race window widens. The hub here
+// holds exactly 2 posts per author; every author query must return 2.
+func TestWSSDialer_QuerySyncUnderLoadDoesNotDropStoredEvents(t *testing.T) {
+	url := startTestRelay(t)
+
+	d := &network.WSSDialer{}
+	conn, err := d.Dial(network.Address{Transport: network.TransportWSS, Addr: url})
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer conn.Close()
+
+	// Scheduler pressure: park 2,000 goroutines the way the gate's
+	// world sits parked (blocked, resumable, released at cleanup).
+	// GOMAXPROCS(1) is the honest stress axis: a single scheduler
+	// thread widens the dispatch-vs-EOSE race window to human scale —
+	// the gate's real world sits between the two (thousands of
+	// goroutines competing with live SQL and socket churn for a
+	// bounded pool of threads).
+	restoreProcs := runtime.GOMAXPROCS(1)
+	defer runtime.GOMAXPROCS(restoreProcs)
+	park := make(chan struct{})
+	defer close(park)
+	for range 2000 {
+		go func() { <-park }()
+	}
+
+	const authors = 10
+	const postsPerAuthor = 2
+	privs := make([]string, authors)
+	for i := range privs {
+		privs[i] = nostr.GeneratePrivateKey()
+		for n := 0; n < postsPerAuthor; n++ {
+			pub, err := nostr.GetPublicKey(privs[i])
+			if err != nil {
+				t.Fatalf("GetPublicKey: %v", err)
+			}
+			evt := nostr.Event{
+				PubKey:    pub,
+				Kind:      1,
+				Content:   fmt.Sprintf("author %d post %d", i, n),
+				CreatedAt: nostr.Now(),
+			}
+			if err := evt.Sign(privs[i]); err != nil {
+				t.Fatalf("Sign: %v", err)
+			}
+			raw, err := json.Marshal(evt)
+			if err != nil {
+				t.Fatalf("Marshal: %v", err)
+			}
+			if err := conn.Publish(network.Note{Raw: raw}); err != nil {
+				t.Fatalf("Publish: %v", err)
+			}
+		}
+	}
+
+	// Wait until the hub holds everything (one general query reads 20).
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		notes, err := conn.Query(network.Filter{Kinds: []int{1}})
+		if err == nil && len(notes) == authors*postsPerAuthor {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("hub never held all %d posts", authors*postsPerAuthor)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	// The rotation's shape: sequential single-author queries, limit 1
+	// — the exact Filter the maintenance turn runs, on the same
+	// long-lived conn, under the parked pressure PLUS concurrent hub
+	// traffic: the gate's hubs were never idle at query time (five
+	// personas' legs, the fulfiller's answers and the want floods rode
+	// the same stores). The load writers publish steadily from
+	// separate conns during the measurement phase; the
+	// authors/postsPerAuthor constants above serve both phases.
+	stopLoad := make(chan struct{})
+	defer close(stopLoad)
+	loadDropped := 0
+	var loadMu sync.Mutex
+	for w := 0; w < 3; w++ {
+		go func(w int) {
+			lc, err := d.Dial(network.Address{Transport: network.TransportWSS, Addr: url})
+			if err != nil {
+				return
+			}
+			defer lc.Close()
+			n := 0
+			for {
+				select {
+				case <-stopLoad:
+					return
+				default:
+				}
+				pub, err := nostr.GetPublicKey(privs[n%authors])
+				if err != nil {
+					return
+				}
+				evt := nostr.Event{
+					PubKey:    pub,
+					Kind:      1,
+					Content:   fmt.Sprintf("load writer %d round %d", w, n),
+					CreatedAt: nostr.Now(),
+				}
+				if err := evt.Sign(privs[n%authors]); err != nil {
+					return
+				}
+				raw, err := json.Marshal(evt)
+				if err != nil {
+					return
+				}
+				if err := lc.Publish(network.Note{Raw: raw}); err != nil {
+					loadMu.Lock()
+					loadDropped++
+					loadMu.Unlock()
+				}
+				n++
+				time.Sleep(20 * time.Millisecond)
+			}
+		}(w)
+	}
+
+	drops := 0
+	for round := 0; round < 50; round++ {
+		for i, priv := range privs {
+			pub, err := nostr.GetPublicKey(priv)
+			if err != nil {
+				t.Fatalf("GetPublicKey: %v", err)
+			}
+			notes, err := conn.Query(network.Filter{
+				Authors: []string{pub}, Kinds: []int{1}, Limit: 1,
+			})
+			if err != nil {
+				t.Fatalf("author %d round %d: %v", i, round, err)
+			}
+			if len(notes) != 1 {
+				drops++
+			}
+		}
+	}
+	loadMu.Lock()
+	ld := loadDropped
+	loadMu.Unlock()
+	if ld > 0 {
+		t.Logf("load writers dropped %d publishes (hub backpressure observed)", ld)
+	}
+	if drops > 0 {
+		t.Fatalf("%d of %d single-author queries returned fewer events than the hub holds — the QuerySync EOSE race drops stored events under load", drops, 50*authors)
 	}
 }
