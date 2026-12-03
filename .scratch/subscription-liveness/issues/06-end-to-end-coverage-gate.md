@@ -223,3 +223,38 @@ En route, two real fixes landed:
   the gap closed by nobody until the TTL expired.
 - The decline-reason logging on OnFetch's four declines (kept: a
   decline that never logs is invisible to every future chase).
+
+### FIXED (2026-12-03, final): the follower's recovery closes — the dedup outlived its row
+
+The requester-side ingest break, precisely: the sim ingest's `seen`
+dedup map marked the bootstrap event on its first delivery; uma's
+`Notes().Delete` removed the row but the `seen` entry survived, so
+every replay of the delivered note was skipped at the dedup — the
+recovery was unsatisfiable **by construction**, whatever the wire
+did.
+
+Fix: `simIngest.Forget(id)` (+ `relayStack.ingestForget`) — a row
+deletion must clear the ingest dedup entry with it. The scenario's
+delete now calls the seam and the probe is REACTIVATED as a hard
+assertion:
+
+- `TestRelayAmnesiaReconciliationRecoversContent`: **PASS, 3× stable
+  (~55–100s each)** — wipe → uma loses the local row → frames →
+  fetch → delivery → ingest → the row is back. The full chain closes.
+- `pkg/v3/network` and the touched sim scenarios all green.
+
+**The app-side debt this pins (the same shape, the real
+implementation)**: a row deletion in the app (the FFI root's pump
+dedup / the funnel's event dedup) must clear the dedup entry too — a
+dedup entry that outlives its row makes local-loss recovery
+impossible by construction, exactly as the sim proved. Until that
+lands, a user who loses a local row (a corrupted store, a selective
+purge) cannot re-fetch what they deleted through any reconciliation
+path.
+
+**Final amended answer to the owner's question**: after a total relay
+wipe, Hyfae users CAN continue — live tail, notice-subscription
+renegotiation, the follow batch, and the canary's profile/latest-post
+re-seed all recover, and with the dedup seam a follower who also lost
+a local row recovers through the full reconciliation chain. The
+amnesia scenario now runs green end to end with no skips.

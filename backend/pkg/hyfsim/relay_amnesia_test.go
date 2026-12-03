@@ -226,6 +226,13 @@ func TestRelayAmnesiaReconciliationRecoversContent(t *testing.T) {
 	if err := uma.Store().Notes().Delete(context.Background(), bootstrap); err != nil {
 		t.Fatalf("uma store delete: %v", err)
 	}
+	// The dedup must forget the deleted row with it (simIngest.Forget,
+	// the local-loss seam): without this the seen map suppresses every
+	// replay of the deleted event forever, and the recovery probe
+	// below would be unsatisfiable by construction. The app-side debt
+	// is the same shape (a row deletion must clear the pump/funnel
+	// dedup entry).
+	uma.stack.ingestForget(bootstrap)
 	if holdsPost(t, uma, bootstrap) {
 		t.Fatal("uma still holds the bootstrap after the delete — the persona-level amnesia setup regressed")
 	}

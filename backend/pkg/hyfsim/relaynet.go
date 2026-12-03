@@ -192,6 +192,16 @@ func (s *relayStack) ingestCache() *network.NoteStore {
 	return s.ingest.cache
 }
 
+// ingestForget drops one event id from the persona's ingest dedup —
+// the local-loss recovery seam's handle (see simIngest.Forget). Nil
+// ingest (the pump not stood) is a no-op: nothing was marked seen.
+func (s *relayStack) ingestForget(id string) {
+	if s == nil || s.ingest == nil {
+		return
+	}
+	s.ingest.Forget(id)
+}
+
 // setPlan records the relay union the pump's control and post requests stand
 // on. Each Subscription handle carries its own successful plan (never failed
 // attempts); the stack keeps the latest generation so the report can read it

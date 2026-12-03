@@ -206,6 +206,22 @@ func (s *simIngest) force(n network.Note) {
 	s.sink.Keep(n)
 }
 
+// Forget drops one event id from the ingest dedup — the local-loss
+// recovery seam (the relay-amnesia scenario's corrected finding): a
+// row deleted from the store must be re-ingestable, and the seen map
+// would suppress every replay of the deleted event forever. The app's
+// equivalent debt is the same shape: a pump/funnel dedup entry that
+// outlives its row makes local-loss recovery impossible by
+// construction; a row deletion there must clear the dedup too.
+func (s *simIngest) Forget(id string) {
+	if id == "" {
+		return
+	}
+	s.mu.Lock()
+	delete(s.seen, id)
+	s.mu.Unlock()
+}
+
 // simSink is the backfill's NoteSink: it delegates to the persona's
 // network.DispatchSink, which lands the fetched note and re-feeds every
 // cached note that references it (the reply-to and raw-tag replay lives in
