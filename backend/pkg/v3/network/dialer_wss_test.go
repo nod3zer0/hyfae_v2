@@ -202,3 +202,95 @@ func TestWSSDialer_ReportsItsTransport(t *testing.T) {
 		t.Fatalf("Transport() = %v, want TransportWSS", d.Transport())
 	}
 }
+
+// TestWSSDialer_AuthorQueriesWorkAlongsideAStandingSub pins the HEALTHY
+// baseline the world-scale gate's wedge (ticket 06, finding 5) must be
+// read against: a single-author REQ on a conn that already carries a
+// standing subscription works — the simple shape does NOT reproduce
+// the wedge. The gate's diagnosis localized it further: the OBSERVER'S
+// LONG-LIVED POOLED conn to a hub answers EOSE-empty for author REQs
+// the same hub answers correctly on a FRESH dial (run 9: direct query
+// 0 notes via the pool; per-hub bare dial answered=1). The focused
+// long-lived-conn repro (suspected lost-unsub / per-connection
+// subscription state under load) is the next chase; this test keeps
+// the baseline from regressing while it runs.
+func TestWSSDialer_AuthorQueriesWorkAlongsideAStandingSub(t *testing.T) {
+	url := startTestRelay(t)
+
+	d := &network.WSSDialer{}
+	conn, err := d.Dial(network.Address{Transport: network.TransportWSS, Addr: url})
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer conn.Close()
+
+	// The standing leg first, exactly the gate's shape: the same pooled
+	// socket carries a live REQ while the rotation's queries ride it.
+	// The channel is drained in the background — a real pump consumes
+	// its legs; a full buffer backpressuring the socket is a different
+	// shape than the one under test.
+	events, cancel, err := conn.Subscribe(network.Filter{Kinds: []int{1}})
+	if err != nil {
+		t.Fatalf("Subscribe: %v", err)
+	}
+	defer cancel()
+	drained := 0
+	go func() {
+		for range events {
+			drained++
+		}
+	}()
+
+	// Three distinct authors, one post each, stored on the hub.
+	priv1 := nostr.GeneratePrivateKey()
+	priv2 := nostr.GeneratePrivateKey()
+	priv3 := nostr.GeneratePrivateKey()
+	for i, priv := range []string{priv1, priv2, priv3} {
+		pub, err := nostr.GetPublicKey(priv)
+		if err != nil {
+			t.Fatalf("GetPublicKey: %v", err)
+		}
+		evt := nostr.Event{
+			PubKey:    pub,
+			Kind:      1,
+			Content:   "author post",
+			CreatedAt: nostr.Now(),
+		}
+		if err := evt.Sign(priv); err != nil {
+			t.Fatalf("Sign: %v", err)
+		}
+		raw, err := json.Marshal(evt)
+		if err != nil {
+			t.Fatalf("Marshal: %v", err)
+		}
+		if err := conn.Publish(network.Note{Raw: raw}); err != nil {
+			t.Fatalf("Publish %d: %v", i, err)
+		}
+	}
+
+	// Wait for the hub to hold all three (the plants' own verification).
+	for i := 0; i < 50; i++ {
+		notes, err := conn.Query(network.Filter{Kinds: []int{1}})
+		if err == nil && len(notes) == 3 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	// The maintenance shape: single-author, recent mode, limit 1.
+	for i, priv := range []string{priv1, priv2, priv3} {
+		pub, err := nostr.GetPublicKey(priv)
+		if err != nil {
+			t.Fatalf("GetPublicKey: %v", err)
+		}
+		notes, err := conn.Query(network.Filter{
+			Authors: []string{pub}, Kinds: []int{1}, Limit: 1,
+		})
+		if err != nil {
+			t.Fatalf("author %d query: %v", i, err)
+		}
+		if len(notes) != 1 {
+			t.Fatalf("author %d: query returned %d notes, want 1 — the standing-sub baseline regressed", i, len(notes))
+		}
+	}
+}

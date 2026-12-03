@@ -357,3 +357,30 @@ handles, the peer-held reply recovered through the durable watch at
 roster scale, goroutines flat ~800, dials 84→110 across the whole
 window (pool hits ~35k/s→smooth). The gate's remaining gap to green is
 finding 5's last ~1% (13 authors) plus the still-open plane work above.
+
+### Finding 5 sharpened (run 9, the per-hub discriminator): it is the POOLED conn, not the hub
+
+The gate's diagnosis now dials every hub bare and asks the sample
+author's single-author REQ of each. Run 9's answer:
+
+- The sample planted on hub 4; hub 4 holds the post.
+- A BARE fresh dial to hub 4 with the exact rotation filter answers
+  **1 note** (`hub4 holds=1 answered=1 err=<nil>`).
+- The observer's OWN ConnectionManager query (the pooled long-lived
+  conn to the same hub) answers **0 notes, nil error**.
+- The view's outbox row for the author names a hub port (`39667`) —
+  the row itself needs a same-run cross-check against the planted
+  hub's port (the strip-to-port diagnostic cannot distinguish "the
+  right hub, wedge on the pooled conn" from "a drifted row" yet), but
+  the bare-dial control eliminates "the hub refuses the shape": a hub
+  holding the post answers it fine when asked on a fresh socket.
+
+So the wedge lives in the **long-lived pooled connection** (suspected
+per-connection subscription state under load — e.g. lost CLOSE/unsub
+frames during the churn leaving go-nostr's per-relay subscription map
+or the hub's per-WS state wedged — or a lost EOSE). `TestWSSDialer_
+AuthorQueriesWorkAlongsideAStandingSub` pins the healthy baseline
+(the simple standing-sub + author-query shape does NOT reproduce); the
+focused repro to write next is a long-lived conn driven through the
+gate's query volume (hundreds of QuerySync round trips on one socket)
+and then asked an author REQ.

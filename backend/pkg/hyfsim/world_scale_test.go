@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -464,10 +465,36 @@ func TestWorldScaleMaintenanceRoster(t *testing.T) {
 				Authors: []string{sample.pubkey}, Kinds: []int{network.KindTextNote},
 				Mode: network.QueryRecent, Limit: 1, FallbackToBootstrap: true,
 			})
-			count, _ := w.fabric.live[sample.home].Count(ctx, nostr.Filter{
-				Kinds: []int{network.KindTextNote}, Authors: []string{sample.pubkey}})
-			t.Logf("scale: missing %d/%d authors; sample %.8s home hub %d holds %d kind-1; direct query: %d notes, err %v",
-				missing, scaleFollows, sample.pubkey, sample.home, count, len(notes2), err)
+			// The per-hub census: which hubs hold the author, and what
+			// each answers a bare single-author REQ — the discriminator
+			// between "the plan aimed at the wrong hub" (the view's
+			// relay-list row drifted) and "the right hub refuses".
+			var hubAnswers []string
+			for hi, hub := range w.fabric.live {
+				heldCount, _ := hub.Count(ctx, nostr.Filter{
+					Kinds: []int{network.KindTextNote}, Authors: []string{sample.pubkey}})
+				if heldCount == 0 {
+					continue
+				}
+				// Dial the hub directly and ask.
+				d := &network.WSSDialer{}
+				if c2, err := d.Dial(network.Address{Transport: network.TransportWSS, Addr: hub.URL}); err == nil {
+					ans, qerr := c2.Query(network.Filter{Authors: []string{sample.pubkey}, Kinds: []int{network.KindTextNote}, Limit: 1})
+					hubAnswers = append(hubAnswers, fmt.Sprintf("hub%d holds=%d answered=%d err=%v", hi, heldCount, len(ans), qerr))
+					c2.Close()
+				}
+			}
+			// What does the observer's view name as the author's outbox?
+			viewRelays := observer.stack.view.OutboxRelays(sample.pubkey)
+			t.Logf("scale: missing %d/%d authors; sample %.8s planted on hub %d; direct query: %d notes, err %v; view outbox [%s]; %v",
+				missing, scaleFollows, sample.pubkey, sample.home, len(notes2), err,
+				func() string {
+					ids := make([]string, 0, len(viewRelays))
+					for _, r := range viewRelays {
+						ids = append(ids, r.ID[len("ws://127.0.0.1:"):])
+					}
+					return strings.Join(ids, ",")
+				}(), hubAnswers)
 		}
 		t.Fatalf("scale roster never reached full coverage inside %v: held authors %d/%d, tags with material %d/%d",
 			scaleDeadline, held, scaleFollows, tagsHeld, scaleTags)
