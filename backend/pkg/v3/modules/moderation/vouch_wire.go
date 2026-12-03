@@ -89,6 +89,31 @@ func (m *Moderation) handleSetVouches(ctx context.Context, req VouchesRequest) (
 	return VouchesResponse{Pubkeys: pubkeys, Published: published}, nil
 }
 
+// handleGetVouches reads back the viewer's own vouch set — the SELF row
+// the set op writes, the same source loadVouches gates from, so the
+// profile's picker state survives a restart instead of seeding empty
+// and letting the next whole-set replace silently clobber the published
+// list. A missing row reads as an empty set, not an error: never having
+// vouched is the honest default, the same fail-open the gate uses.
+func (m *Moderation) handleGetVouches(ctx context.Context, _ struct{}) (VouchesResponse, error) {
+	if m.self == "" {
+		return VouchesResponse{}, fmt.Errorf("moderation: no identity configured")
+	}
+	pubkeys := make([]string, 0)
+	switch {
+	case m.store != nil:
+		if row, err := m.store.Vouches().GetVouchList(ctx, m.self); err == nil {
+			pubkeys = vouchPubkeysJSON(row.Pubkeys)
+		}
+	case m.vouches != nil:
+		if row, err := m.vouches.GetVouchList(ctx, m.self); err == nil {
+			pubkeys = vouchPubkeysJSON(row.Pubkeys)
+		}
+	}
+	sortTagsEverywhereFirst(pubkeys)
+	return VouchesResponse{Pubkeys: pubkeys, Published: true}, nil
+}
+
 // saveVouchList upserts one author's replaceable row through whichever
 // store handle this module holds (the whole-store handle from
 // Provision, or the direct repo seam a hand-built test harness wires).

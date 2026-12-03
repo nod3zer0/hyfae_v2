@@ -6873,4 +6873,63 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get dataSaverUnavailable =>
       'Data-saver settings are not available on this tier.';
+
+  @override
+  String get standingVouchAction => 'Vouch';
+
+  @override
+  String get standingStopVouching => 'Stop vouching';
+
+  @override
+  String get standingVouchNote =>
+      'Your vouch is published: their flags will always count for you.';
+
+  @override
+  String get standingExcludeAction => 'Exclude';
+
+  @override
+  String get standingStopExcluding => 'Stop excluding';
+
+  @override
+  String get standingExcludeNote =>
+      'Exclusion is private to this device: their labels count for nothing here.';
+
+  @override
+  String standingRealPersonBadge(int p, int m) {
+    return 'Attested by $p of $m people you trust';
+  }
+
+  @override
+  String get standingRoleVouched => 'Vouched';
+
+  @override
+  String get standingRoleStandard => 'Standard';
+
+  @override
+  String get standingRoleExcluded => 'Excluded';
+
+  @override
+  String get standingSettingsTitle => 'Standing';
+
+  @override
+  String get standingSettingsRoster => 'Flagging influence';
+
+  @override
+  String get standingSettingsRosterSubtitle =>
+      'Vouch for or exclude the labelers you know';
+
+  @override
+  String get settingsFollowListListening => 'listening';
+
+  @override
+  String get profileFollowBadgeVouched => 'vouched';
+
+  @override
+  String standingActionFailed(String error) {
+    return 'Standing change failed: $error';
+  }
+
+  @override
+  String get standingStandardNote =>
+      'Their flags count like anyone else you follow.';
 }

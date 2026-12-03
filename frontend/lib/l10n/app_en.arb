@@ -8750,85 +8750,166 @@
   "@surfaceGatheringContext": {},
   "@surfaceGatheringHint": {},
   "@surfaceGatheringTitle": {},
-  "dataSaverTitle": "Data & battery",
-  "@dataSaverTitle": {
-    "description": "Data saver settings screen title."
+ "dataSaverTitle": "Data & battery",
+ "@dataSaverTitle": {
+   "description": "Data saver settings screen title."
+ },
+ "dataSaverIntro": "The node spends this device''s battery and data plan on background work. Choose how much it may use: serving other people from what you already hold is cheap and keeps the network alive; fetching ahead is the expensive part.",
+ "@dataSaverIntro": {
+   "description": "The screen's opening sentence: the useful-vs-expensive split."
+ },
+ "dataSaverMeteredTitle": "On a metered network",
+ "@dataSaverMeteredTitle": {
+   "description": "Section header for the cellular-data-plan posture."
+ },
+ "dataSaverMeteredSubtitle": "Mobile data and hotspots you pay by the byte for.",
+ "@dataSaverMeteredSubtitle": {
+   "description": "What 'metered' covers."
+ },
+ "dataSaverPostureFull": "Full",
+ "@dataSaverPostureFull": {
+   "description": "Posture choice: everything runs."
+ },
+ "dataSaverPostureServeOnly": "Serve only",
+ "@dataSaverPostureServeOnly": {
+   "description": "Posture choice: answer peers, no background fetching."
+ },
+ "dataSaverPostureQuiet": "Quiet",
+ "@dataSaverPostureQuiet": {
+   "description": "Posture choice: serve only, and slow the background ingest."
+ },
+ "dataSaverBatteryTitle": "On battery",
+ "@dataSaverBatteryTitle": {
+   "description": "Section header for the battery rule."
+ },
+ "dataSaverBatterySubtitle": "When the phone is not charging and the level drops to the threshold, the node steps down. Charging returns it to full.",
+ "@dataSaverBatterySubtitle": {
+   "description": "How the battery rule behaves."
+ },
+ "dataSaverBatteryRule": "Step down on low battery",
+ "@dataSaverBatteryRule": {
+   "description": "The switch that arms the battery rule."
+ },
+ "dataSaverBatteryThreshold": "Threshold: {pct}%",
+ "@dataSaverBatteryThreshold": {
+   "description": "The slider's current value.",
+   "placeholders": {
+     "pct": {
+       "type": "int"
+     }
+   }
+ },
+ "dataSaverCapTitle": "Daily data cap",
+ "@dataSaverCapTitle": {
+   "description": "Section header for the daily cap."
+ },
+ "dataSaverCapSubtitle": "Once today''s wire traffic reaches the cap, background fetching pauses until midnight. Leave empty for no cap.",
+ "@dataSaverCapSubtitle": {
+   "description": "What the cap does and how to turn it off."
+ },
+ "dataSaverCapHint": "No cap",
+ "@dataSaverCapHint": {
+   "description": "Empty cap field's placeholder."
+ },
+ "dataSaverUsageToday": "Today:",
+ "@dataSaverUsageToday": {
+   "description": "Label before the usage figure."
+ },
+ "dataSaverNoCap": "No daily cap is set.",
+ "@dataSaverNoCap": {
+   "description": "Usage row's honest empty state."
+ },
+ "dataSaverServeTitle": "Serve other people",
+ "@dataSaverServeTitle": {
+   "description": "The serve-participation switch's title."
+ },
+ "dataSaverServeSubtitle": "Answer other people''s content requests from what this device holds. Off stops that entirely - the network loses this node as a source.",
+ "@dataSaverServeSubtitle": {
+   "description": "What turning serving off costs the network."
+ },
+ "dataSaverUnavailable": "Data-saver settings are not available on this tier.",
+ "@dataSaverUnavailable": {
+   "description": "The screen's error state when the engine cannot answer."
+ },
+  "standingVouchAction": "Vouch",
+  "@standingVouchAction": {
+    "description": "Profile action: publicly vouch for this flagger so their flags always count for you."
   },
-  "dataSaverIntro": "The node spends this device''s battery and data plan on background work. Choose how much it may use: serving other people from what you already hold is cheap and keeps the network alive; fetching ahead is the expensive part.",
-  "@dataSaverIntro": {
-    "description": "The screen's opening sentence: the useful-vs-expensive split."
+  "standingStopVouching": "Stop vouching",
+  "@standingStopVouching": {
+    "description": "Profile action: retract your public vouch for this flagger."
   },
-  "dataSaverMeteredTitle": "On a metered network",
-  "@dataSaverMeteredTitle": {
-    "description": "Section header for the cellular-data-plan posture."
+  "standingVouchNote": "Your vouch is published: their flags will always count for you.",
+  "@standingVouchNote": {
+    "description": "Copy beside the vouch action explaining what vouching does TO THE VIEWER, never to the target."
   },
-  "dataSaverMeteredSubtitle": "Mobile data and hotspots you pay by the byte for.",
-  "@dataSaverMeteredSubtitle": {
-    "description": "What 'metered' covers."
+  "standingExcludeAction": "Exclude",
+  "@standingExcludeAction": {
+    "description": "Profile action: privately exclude this flagger so their labels count for nothing here."
   },
-  "dataSaverPostureFull": "Full",
-  "@dataSaverPostureFull": {
-    "description": "Posture choice: everything runs."
+  "standingStopExcluding": "Stop excluding",
+  "@standingStopExcluding": {
+    "description": "Profile action: return an excluded flagger to standard standing."
   },
-  "dataSaverPostureServeOnly": "Serve only",
-  "@dataSaverPostureServeOnly": {
-    "description": "Posture choice: answer peers, no background fetching."
+  "standingExcludeNote": "Exclusion is private to this device: their labels count for nothing here.",
+  "@standingExcludeNote": {
+    "description": "Copy beside the exclude action explaining what excluding does TO THE VIEWER."
   },
-  "dataSaverPostureQuiet": "Quiet",
-  "@dataSaverPostureQuiet": {
-    "description": "Posture choice: serve only, and slow the background ingest."
-  },
-  "dataSaverBatteryTitle": "On battery",
-  "@dataSaverBatteryTitle": {
-    "description": "Section header for the battery rule."
-  },
-  "dataSaverBatterySubtitle": "When the phone is not charging and the level drops to the threshold, the node steps down. Charging returns it to full.",
-  "@dataSaverBatterySubtitle": {
-    "description": "How the battery rule behaves."
-  },
-  "dataSaverBatteryRule": "Step down on low battery",
-  "@dataSaverBatteryRule": {
-    "description": "The switch that arms the battery rule."
-  },
-  "dataSaverBatteryThreshold": "Threshold: {pct}%",
-  "@dataSaverBatteryThreshold": {
-    "description": "The slider's current value.",
+  "standingRealPersonBadge": "Attested by {p} of {m} people you trust",
+  "@standingRealPersonBadge": {
+    "description": "Real-person badge on the profile screen; both numbers render together or nothing renders.",
     "placeholders": {
-      "pct": {
+      "p": {
+        "type": "int"
+      },
+      "m": {
         "type": "int"
       }
     }
   },
-  "dataSaverCapTitle": "Daily data cap",
-  "@dataSaverCapTitle": {
-    "description": "Section header for the daily cap."
+  "standingRoleVouched": "Vouched",
+  "@standingRoleVouched": {
+    "description": "Tri-state roster role: this viewer publicly vouches for the flagger."
   },
-  "dataSaverCapSubtitle": "Once today''s wire traffic reaches the cap, background fetching pauses until midnight. Leave empty for no cap.",
-  "@dataSaverCapSubtitle": {
-    "description": "What the cap does and how to turn it off."
+  "standingRoleStandard": "Standard",
+  "@standingRoleStandard": {
+    "description": "Tri-state roster role: the flagger counts like anyone else."
   },
-  "dataSaverCapHint": "No cap",
-  "@dataSaverCapHint": {
-    "description": "Empty cap field's placeholder."
+  "standingRoleExcluded": "Excluded",
+  "@standingRoleExcluded": {
+    "description": "Tri-state roster role: the flagger is privately excluded."
   },
-  "dataSaverUsageToday": "Today:",
-  "@dataSaverUsageToday": {
-    "description": "Label before the usage figure."
+  "standingSettingsTitle": "Standing",
+  "@standingSettingsTitle": {
+    "description": "Settings section: the standing controls (who you vouch for, who you exclude)."
   },
-  "dataSaverNoCap": "No daily cap is set.",
-  "@dataSaverNoCap": {
-    "description": "Usage row's honest empty state."
+  "standingSettingsRoster": "Flagging influence",
+  "@standingSettingsRoster": {
+    "description": "Standing roster entry tile — the existing flagger roster screen, reached from the standing group."
   },
-  "dataSaverServeTitle": "Serve other people",
-  "@dataSaverServeTitle": {
-    "description": "The serve-participation switch's title."
+  "standingSettingsRosterSubtitle": "Vouch for or exclude the labelers you know",
+  "@standingSettingsRosterSubtitle": {
+    "description": "Standing roster entry subtitle."
   },
-  "dataSaverServeSubtitle": "Answer other people''s content requests from what this device holds. Off stops that entirely - the network loses this node as a source.",
-  "@dataSaverServeSubtitle": {
-    "description": "What turning serving off costs the network."
+  "settingsFollowListListening": "listening",
+  "@settingsFollowListListening": {
+    "description": "Follow-list badge for a followed person the viewer has not vouched for (display only)."
   },
-  "dataSaverUnavailable": "Data-saver settings are not available on this tier.",
-  "@dataSaverUnavailable": {
-    "description": "The screen's error state when the engine cannot answer."
+  "profileFollowBadgeVouched": "vouched",
+  "@profileFollowBadgeVouched": {
+    "description": "Follow-list badge for a followed person the viewer has vouched for."
+  },
+  "standingActionFailed": "Standing change failed: {error}",
+  "@standingActionFailed": {
+    "description": "Snack-bar when a vouch or exclusion write failed.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "standingStandardNote": "Their flags count like anyone else you follow.",
+  "@standingStandardNote": {
+    "description": "Copy beside the standing actions when the flagger holds no special role."
   }
 }

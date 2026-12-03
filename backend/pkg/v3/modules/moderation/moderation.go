@@ -682,8 +682,12 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("flaggerPolicy.get", m.handleGetFlaggerPolicy),
 		module.Op("flaggerPolicy.set", m.handleSetFlaggerPolicy),
 		// The vouch edition (moderation-standing ticket 05): sign +
-		// publish kind:11005 and upsert the SELF row.
+		// publish kind:11005 and upsert the SELF row. The read op
+		// returns the same SELF row so the picker's state survives a
+		// restart (a whole-set replace must never clobber an unseen
+		// published list).
 		module.Op("setVouches", m.handleSetVouches),
+		module.Op("vouches.get", m.handleGetVouches),
 		module.Op("flaggerRoster", m.handleFlaggerRoster),
 		module.Op("flaggerDetail", m.handleFlaggerDetail),
 		module.Op("flagMedia", m.handleFlagMedia),

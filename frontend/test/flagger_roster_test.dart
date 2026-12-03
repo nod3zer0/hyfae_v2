@@ -4,6 +4,7 @@ import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/modules/settings/flagger_detail_screen.dart';
 import 'package:frontend/modules/settings/flagger_roster_screen.dart';
 import 'package:frontend/shared/theme/hyfae_tokens.dart';
+import 'package:frontend/shared/providers/standing_roles_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
@@ -74,7 +75,7 @@ Map<String, Object?> _detail({List<String> excludedTags = const <String>[]}) {
 }
 
 void main() {
-  testWidgets('roster renders standing, impact, and master switch state', (
+  testWidgets('roster renders standing, impact, and role picker state', (
     WidgetTester tester,
   ) async {
     await pumpLocalizedApp(
@@ -94,59 +95,73 @@ void main() {
     expect(find.text('overall trust 0.80'), findsOneWidget);
     expect(find.text('flagging standing 0.60'), findsOneWidget);
     expect(find.text('Acting on your view'), findsOneWidget);
-    final Switch master = tester.widget(
-      find.byKey(const ValueKey<String>('flagger-master-$_labeler')),
+    // The tri-state role picker (moderation-standing ticket 06): a
+    // standard flagger — no vouch, no exclusion — selects the middle
+    // segment, and the row names the role in words beside the picker.
+    final SegmentedButton<FlaggerRole> picker = tester.widget(
+      find.byKey(const ValueKey<String>('flagger-role-$_labeler')),
     );
-    expect(master.value, isTrue);
-    expect(master.onChanged, isNotNull);
+    expect(picker.selected, <FlaggerRole>{FlaggerRole.standard});
+    // The word appears twice on a standard row: the selected segment's
+    // label and the role line under the trust summary.
+    expect(find.text('Standard'), findsNWidgets(2));
   });
 
-  testWidgets('master switch sends exclusion and reconciles from response', (
+  testWidgets('role picker sends vouch and exclusion writes', (
     WidgetTester tester,
   ) async {
     final requests = <EngineRequest>[];
-    final roster = <String, Object?>{
-      'items': <Object>[_rosterItem()],
-      'actingIncomplete': false,
-    };
     await pumpLocalizedApp(
       tester,
       const FlaggerRosterScreen(),
       appTheme: true,
       responses: <String, Map<String, Object?>>{
-        'moderation.flaggerRoster': roster,
-        'moderation.setFlaggerExclusion': <String, Object?>{
-          'tags': <String>[''],
+        'moderation.flaggerRoster': <String, Object?>{
+          'items': <Object>[_rosterItem()],
+          'actingIncomplete': false,
+        },
+        'moderation.flaggerPolicy.get': <String, Object?>{
+          'excluded': <String>[],
+        },
+        'moderation.setVouches': <String, Object?>{
+          'pubkeys': <String>[_labeler],
+          'published': true,
+        },
+        'moderation.flaggerPolicy.set': <String, Object?>{
+          'excluded': <String>[_labeler],
         },
       },
-      onSend: (request) {
-        requests.add(request);
-        if (request.operation == 'setFlaggerExclusion') {
-          roster['items'] = <Object>[
-            _rosterItem(excludedTags: <String>['']),
-          ];
-        }
-      },
+      onSend: requests.add,
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(
-      find.byKey(const ValueKey<String>('flagger-master-$_labeler')),
-    );
+    // Vouch: the published judgment, one write.
+    await tester.tap(find.text('Vouched'));
     await tester.pumpAndSettle();
-
-    final write = requests.singleWhere(
-      (request) => request.operation == 'setFlaggerExclusion',
+    final vouch = requests.singleWhere(
+      (request) => request.operation == 'setVouches',
     );
-    expect(write.payload, <String, Object?>{
-      'labeler': _labeler,
-      'tag': '',
-      'excluded': true,
+    expect(vouch.payload, <String, Object?>{
+      'pubkeys': <String>[_labeler],
     });
-    final Switch master = tester.widget(
-      find.byKey(const ValueKey<String>('flagger-master-$_labeler')),
+    expect(find.text('Vouched'), findsWidgets);
+
+    // Exclude: the private switch, two writes — retract the vouch
+    // first (whole-set replace with the key removed), then set the
+    // policy.
+    await tester.tap(find.text('Excluded').last);
+    await tester.pumpAndSettle();
+    final retract = requests.where(
+      (request) => request.operation == 'setVouches',
     );
-    expect(master.value, isFalse);
+    expect(retract.last.payload, <String, Object?>{'pubkeys': <String>[]});
+    final policy = requests.singleWhere(
+      (request) => request.operation == 'flaggerPolicy.set',
+    );
+    expect(policy.payload, <String, Object?>{
+      'excluded': <String>[_labeler],
+    });
+    expect(find.text('Excluded'), findsWidgets);
   });
 
   testWidgets('expansion exposes only known scopes and tag writes reconcile', (
@@ -268,9 +283,12 @@ void main() {
     await tester.tap(find.text('Moderation'));
     await tester.pumpAndSettle();
     expect(find.text('Hidden'), findsOneWidget);
+    // The Moderation tab embeds the shared detail body; the role
+    // picker itself is the roster screen's (pinned by the tests
+    // above).
     expect(
-      find.byKey(const ValueKey<String>('flagger-master-$_labeler')),
-      findsOneWidget,
+      find.byKey(const ValueKey<String>('flagger-role-$_labeler')),
+      findsNothing,
     );
   });
 }

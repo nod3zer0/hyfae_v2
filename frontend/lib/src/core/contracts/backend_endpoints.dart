@@ -408,6 +408,22 @@ abstract final class BackendEndpoints {
   static const String moderationFlaggerRoster = 'flaggerRoster';
   static const String moderationFlaggerDetail = 'flaggerDetail';
 
+  // ── moderation, moderation-standing tickets 04/05 (roles) ───────────────
+  //
+  // flaggerPolicy.get/set: the device-local role kv, one role today
+  // ("excluded") — the private, unpublished switch. setVouches: the
+  // published judgment — signs + publishes a kind:11005 vouch edition
+  // and upserts the SELF row; whole-set replace, empty = retract-all.
+  // realPersonStanding/attestRealPerson: the real-person attestation
+  // read and write (badge only, no gates).
+
+  static const String moderationFlaggerPolicyGet = 'flaggerPolicy.get';
+  static const String moderationFlaggerPolicySet = 'flaggerPolicy.set';
+  static const String moderationSetVouches = 'setVouches';
+  static const String moderationVouchesGet = 'vouches.get';
+  static const String moderationRealPersonStanding = 'realPersonStanding';
+  static const String moderationAttestRealPerson = 'attestRealPerson';
+
   // media-flags ticket 01: x-targeted NIP-32 labels on one attachment hash.
   static const String moderationFlagMedia = 'flagMedia';
   static const String moderationMediaFlags = 'mediaFlags';
@@ -718,6 +734,12 @@ abstract final class BackendEndpoints {
       moderationSetFlaggerExclusion,
       moderationFlaggerRoster,
       moderationFlaggerDetail,
+      moderationFlaggerPolicyGet,
+      moderationFlaggerPolicySet,
+      moderationSetVouches,
+      moderationVouchesGet,
+      moderationRealPersonStanding,
+      moderationAttestRealPerson,
       moderationFlagMedia,
       moderationMediaFlags,
       moderationFlagObject,

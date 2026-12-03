@@ -2929,5 +2929,86 @@
     }
   },
   "surfaceGatheringTitle": "Shromazduji kontext vlakna",
-  "surfaceGatheringHint": "Odpovedi a hodnoceni prichazi, jak je uzel najde. Muze to chvili travet - vlakno se nacita, dokud jste zde."
+  "surfaceGatheringHint": "Odpovedi a hodnoceni prichazi, jak je uzel najde. Muze to chvili travet - vlakno se nacita, dokud jste zde.",
+  "standingVouchAction": "Zaručuji",
+  "@standingVouchAction": {
+    "description": "Profilová akce: veřejně zaručuji tento účet, jeho příznaky u mě vždy platí."
+  },
+  "standingStopVouching": "Přestat zaručovat",
+  "@standingStopVouching": {
+    "description": "Profilová akce: odvolám své veřejné zaručení."
+  },
+  "standingVouchNote": "Zaručení se zveřejňuje: jejich příznaky u vás vždy budou platit.",
+  "@standingVouchNote": {
+    "description": "Vysvětlení u akce zaručení — co to dělá S VÁMI, nikoli s druhým."
+  },
+  "standingExcludeAction": "Vyloučit",
+  "@standingExcludeAction": {
+    "description": "Profilová akce: soukromě vyloučím tento účet, jeho štítky u mě nebudou nic znamenat."
+  },
+  "standingStopExcluding": "Přestat vylučovat",
+  "@standingStopExcluding": {
+    "description": "Profilová akce: vrátím vyloučený účet k běžnému postavení."
+  },
+  "standingExcludeNote": "Vyloučení je soukromé pro toto zařízení: jejich štítky u vás neznamenají nic.",
+  "@standingExcludeNote": {
+    "description": "Vysvětlení u akce vyloučení — co to dělá S VÁMI."
+  },
+  "standingRealPersonBadge": "Potvrzeno {p} z {m} lidí, kterým věříte",
+  "@standingRealPersonBadge": {
+    "description": "Odznak reálné osoby na profilu; obě čísla se zobrazí dohromady nebo vůbec.",
+    "placeholders": {
+      "p": {
+        "type": "int"
+      },
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "standingRoleVouched": "Zaručený",
+  "@standingRoleVouched": {
+    "description": "Trojstavová role v přehledu: tento čtenář účet veřejně zaručuje."
+  },
+  "standingRoleStandard": "Běžný",
+  "@standingRoleStandard": {
+    "description": "Trojstavová role v přehledu: účet se počítá jako každý jiný."
+  },
+  "standingRoleExcluded": "Vyloučený",
+  "@standingRoleExcluded": {
+    "description": "Trojstavová role v přehledu: účet je soukromě vyloučen."
+  },
+  "standingSettingsTitle": "Postavení",
+  "@standingSettingsTitle": {
+    "description": "Sekce nastavení: ovládání postavení (koho zaručujete, koho vylučujete)."
+  },
+  "standingSettingsRoster": "Vliv na příznaky",
+  "@standingSettingsRoster": {
+    "description": "Položka přehledu postavení — stávající přehled hlásovatelů."
+  },
+  "standingSettingsRosterSubtitle": "Zaručujte se za vylučujte hlásovatele, které znáte",
+  "@standingSettingsRosterSubtitle": {
+    "description": "Podtitul položky přehledu postavení."
+  },
+  "settingsFollowListListening": "naslouchám",
+  "@settingsFollowListListening": {
+    "description": "Odznak v seznamu sledovaných, za kterého čtenář nezaručuje (jen zobrazení)."
+  },
+  "profileFollowBadgeVouched": "zaručený",
+  "@profileFollowBadgeVouched": {
+    "description": "Odznak v seznamu sledovaných, za kterého čtenář zaručuje."
+  },
+  "standingActionFailed": "Změna postavení selhala: {error}",
+  "@standingActionFailed": {
+    "description": "Snack-bar, když se nepovedl zápis zaručení nebo vyloučení.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "standingStandardNote": "Jeho příznaky se počítají jako příznaky každého jiného.",
+  "@standingStandardNote": {
+    "description": "Vysvětlení u akcí postavení, když účet nemá žádnou zvláštní roli."
+  }
 }

@@ -45,6 +45,16 @@ class SettingsScreen extends StatelessWidget {
           _ModerationEffectsTile(),
           const _AutoSignalsTile(),
           _EffectPrefsTile(),
+          // The standing group (moderation-standing ticket 06): the
+          // roles this viewer holds over the people who label for them
+          // — vouch (published), exclude (private) — and the roster
+          // that edits both. Beside the moderation controls because the
+          // two answer adjacent questions: what counts here, and who is
+          // allowed to make it count.
+          _SettingsSection(
+            title: l10n.standingSettingsTitle,
+            children: const <Widget>[_StandingRosterTile()],
+          ),
           _SettingsSection(
             title: l10n.settingsRelayTitle,
             children: const <Widget>[_RelayBudgetTile()],
@@ -585,6 +595,36 @@ class _FlaggerRosterTile extends StatelessWidget {
       ),
       title: Text(l10n.flaggerRosterTitle),
       subtitle: Text(l10n.flaggerRosterSubtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 'flagger-roster'),
+          builder: (_) => const FlaggerRosterScreen(),
+        ),
+      ),
+    );
+  }
+}
+
+/// The standing group's roster entry (moderation-standing ticket 06):
+/// the flagger roster reached from its own section, where the tri-state
+/// role picker (vouch / standard / exclude) lives. The standalone
+/// [_FlaggerRosterTile] above stays — the moderation controls cluster
+/// is where the screen's existing readers look; this section is the
+/// standing-shaped door for the same surface.
+class _StandingRosterTile extends StatelessWidget {
+  const _StandingRosterTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return ListTile(
+      leading: const Icon(
+        Icons.how_to_reg_outlined,
+        color: HyfaeColors.accent,
+      ),
+      title: Text(l10n.standingSettingsRoster),
+      subtitle: Text(l10n.standingSettingsRosterSubtitle),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(

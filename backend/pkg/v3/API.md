@@ -946,6 +946,19 @@ _None._
 | `published` | `bool` |
 | `flaggerTrust` | `float64` |
 
+### moderation.vouches.get
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkeys` | `[]string` |
+| `published` | `bool` |
+
 ## noticetrust
 
 ### noticetrust.audit

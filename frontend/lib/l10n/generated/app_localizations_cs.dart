@@ -7094,4 +7094,63 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get dataSaverUnavailable =>
       'Data-saver settings are not available on this tier.';
+
+  @override
+  String get standingVouchAction => 'Zaručuji';
+
+  @override
+  String get standingStopVouching => 'Přestat zaručovat';
+
+  @override
+  String get standingVouchNote =>
+      'Zaručení se zveřejňuje: jejich příznaky u vás vždy budou platit.';
+
+  @override
+  String get standingExcludeAction => 'Vyloučit';
+
+  @override
+  String get standingStopExcluding => 'Přestat vylučovat';
+
+  @override
+  String get standingExcludeNote =>
+      'Vyloučení je soukromé pro toto zařízení: jejich štítky u vás neznamenají nic.';
+
+  @override
+  String standingRealPersonBadge(int p, int m) {
+    return 'Potvrzeno $p z $m lidí, kterým věříte';
+  }
+
+  @override
+  String get standingRoleVouched => 'Zaručený';
+
+  @override
+  String get standingRoleStandard => 'Běžný';
+
+  @override
+  String get standingRoleExcluded => 'Vyloučený';
+
+  @override
+  String get standingSettingsTitle => 'Postavení';
+
+  @override
+  String get standingSettingsRoster => 'Vliv na příznaky';
+
+  @override
+  String get standingSettingsRosterSubtitle =>
+      'Zaručujte se za vylučujte hlásovatele, které znáte';
+
+  @override
+  String get settingsFollowListListening => 'naslouchám';
+
+  @override
+  String get profileFollowBadgeVouched => 'zaručený';
+
+  @override
+  String standingActionFailed(String error) {
+    return 'Změna postavení selhala: $error';
+  }
+
+  @override
+  String get standingStandardNote =>
+      'Jeho příznaky se počítají jako příznaky každého jiného.';
 }

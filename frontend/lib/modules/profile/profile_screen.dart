@@ -37,6 +37,7 @@ import 'network_provider.dart';
 import 'qr_scan_screen.dart';
 import 'mutes_provider.dart';
 import '../../shared/providers/participation_provider.dart';
+import '../../shared/providers/standing_roles_provider.dart';
 import '../../shared/providers/person_labels_provider.dart';
 import '../feed/widgets/moderation_sheet.dart';
 import '../feed/feed_provider.dart';
@@ -760,11 +761,26 @@ class _PostsTab extends ConsumerWidget {
           // someone by pasted key, this covers the tapped-in case.
           if (viewingOther) _FollowAuthorButton(authorPubkey: authorPubkey!),
 
+          // The standing action row (moderation-standing ticket 06):
+          // vouch / stop vouching (public) and exclude / stop
+          // excluding (private), the tri-state role pair a flagger can
+          // hold. Below the follow action for the same reason the
+          // person-flags section is: the relationship you control
+          // directly first, the judgments about whose labels count
+          // after it.
+          if (viewingOther) _StandingActionsRow(authorPubkey: authorPubkey!),
+
           // The trusted person-label surface (ticket 02): what people
           // this viewer trusts say about this person. It now follows
           // the viewer's own follow action: the verdicts of people you
           // trust, after the relationship you control directly.
           if (viewingOther) _PersonFlagsSection(authorPubkey: authorPubkey!),
+
+          // The real-person badge (moderation-standing ticket 07+08):
+          // how many of the people this viewer trusts attest this is a
+          // real person. Badge only — no gate anywhere reads it.
+          if (viewingOther) _RealPersonBadge(authorPubkey: authorPubkey!),
+
           // The peer's media participation (fix-continuation Display):
           // the seed/leech classification and exchange ratio this
           // device has observed for them, right beside the trust
@@ -959,6 +975,28 @@ class _PostsTab extends ConsumerWidget {
                                         ),
                                       ),
                                     ),
+                                    // The standing framing
+                                    // (moderation-standing ticket 06):
+                                    // 'vouched' when this viewer
+                                    // publicly vouches for them,
+                                    // 'listening' for the followed
+                                    // rest. Derived from the role
+                                    // state, never stored — a follow
+                                    // list is who you read; the badge
+                                    // says which of them carry your
+                                    // published judgment. The
+                                    // decoration tier (textMuted)
+                                    // carries both: they are
+                                    // annotations on a row whose
+                                    // content is the name, and the
+                                    // badge is the app's existing
+                                    // small-chip idiom.
+                                    if (!viewingOther)
+                                      _FollowStandingBadge(
+                                        vouched: watchRef
+                                            .watch(standingRolesProvider)
+                                            .isVouched(follow),
+                                      ),
                                   ],
                                 );
                               },
@@ -2416,6 +2454,229 @@ class _AuthorActionsSheet extends ConsumerWidget {
         );
       }
     }
+  }
+}
+
+/// The standing action row (moderation-standing ticket 06): the
+/// tri-state role pair for one flagger — vouch / stop vouching, exclude
+/// / stop excluding. Vouch is the published judgment
+/// (moderation.setVouches, a signed kind:11005 edition); exclude is the
+/// device-local switch (moderation.flaggerPolicy.set). Both read back
+/// through [standingRolesProvider].
+///
+/// The copy says what each act does TO THE VIEWER — 'their flags will
+/// always count for you', 'their labels count for nothing here' — and
+/// never what it does to the target: vouching is not a gift, exclusion
+/// is not a punishment, both are this reader's counting rule.
+class _StandingActionsRow extends ConsumerStatefulWidget {
+  const _StandingActionsRow({required this.authorPubkey});
+
+  final String authorPubkey;
+
+  @override
+  ConsumerState<_StandingActionsRow> createState() =>
+      _StandingActionsRowState();
+}
+
+class _StandingActionsRowState extends ConsumerState<_StandingActionsRow> {
+  bool _busyVouch = false;
+  bool _busyExclude = false;
+
+  Future<void> _setVouch(bool vouched) async {
+    if (_busyVouch) return;
+    setState(() => _busyVouch = true);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    try {
+      await ref
+          .read(standingRolesProvider.notifier)
+          .setVouch(widget.authorPubkey, vouched);
+    } catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: CopyableErrorText(l10n.standingActionFailed('$error')),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busyVouch = false);
+    }
+  }
+
+  Future<void> _setExclude(bool excluded) async {
+    if (_busyExclude) return;
+    setState(() => _busyExclude = true);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    try {
+      await ref
+          .read(standingRolesProvider.notifier)
+          .setExcluded(widget.authorPubkey, excluded);
+    } catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: CopyableErrorText(l10n.standingActionFailed('$error')),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busyExclude = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final StandingRoles roles = ref.watch(standingRolesProvider);
+    final FlaggerRole role = roles.roleOf(widget.authorPubkey);
+    return SizedBox(
+      width: double.infinity,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Wrap(
+              spacing: 8,
+              runSpacing: 0,
+              children: <Widget>[
+                // The vouch half: offered to a standard or excluded
+                // flagger; the affirmative state offers the retraction.
+                TextButton.icon(
+                  onPressed: _busyVouch
+                      ? null
+                      : () => _setVouch(role != FlaggerRole.vouched),
+                  icon: Icon(
+                    role == FlaggerRole.vouched
+                        ? Icons.how_to_reg
+                        : Icons.how_to_reg_outlined,
+                    size: 16,
+                    color: role == FlaggerRole.vouched
+                        ? HyfaeColors.accent
+                        : HyfaeColors.textDim,
+                  ),
+                  label: Text(
+                    role == FlaggerRole.vouched
+                        ? l10n.standingStopVouching
+                        : l10n.standingVouchAction,
+                  ),
+                ),
+                // The exclude half, the same shape: offered when not
+                // already excluded, the retraction offered when it is.
+                TextButton.icon(
+                  onPressed: _busyExclude
+                      ? null
+                      : () => _setExclude(role != FlaggerRole.excluded),
+                  icon: Icon(
+                    role == FlaggerRole.excluded
+                        ? Icons.visibility_off
+                        : Icons.visibility_off_outlined,
+                    size: 16,
+                    color: role == FlaggerRole.excluded
+                        ? HyfaeColors.amber
+                        : HyfaeColors.textDim,
+                  ),
+                  label: Text(
+                    role == FlaggerRole.excluded
+                        ? l10n.standingStopExcluding
+                        : l10n.standingExcludeAction,
+                  ),
+                ),
+              ],
+            ),
+            // The one sentence that names the consequence to the reader
+            // — the rule THIS device will apply — not a judgment about
+            // the person it is being set on.
+            Text(
+              role == FlaggerRole.vouched
+                  ? l10n.standingVouchNote
+                  : role == FlaggerRole.excluded
+                  ? l10n.standingExcludeNote
+                  : l10n.standingStandardNote,
+              style: HyfaeText.bodySmall.copyWith(color: HyfaeColors.textDim),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The real-person badge (moderation-standing ticket 07+08): 'attested
+/// by N of M people you trust', read from moderation.realPersonStanding.
+/// Badge only — nothing gates on it. It renders only when the
+/// denominator is positive AND the numerator is: a zero numerator is a
+/// non-event ('nobody attested' describes almost every pubkey), and the
+/// denominator alone would claim a verdict shape the tally never had.
+class _RealPersonBadge extends ConsumerWidget {
+  const _RealPersonBadge({required this.authorPubkey});
+
+  final String authorPubkey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<RealPersonStanding> standingAsync = ref.watch(
+      realPersonStandingProvider(authorPubkey),
+    );
+    return standingAsync.maybeWhen(
+      data: (RealPersonStanding standing) {
+        if (standing.trustedCount <= 0 || standing.attestedCount <= 0) {
+          return const SizedBox.shrink();
+        }
+        final AppLocalizations l10n = AppLocalizations.of(context);
+        return SizedBox(
+          width: double.infinity,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  Icons.verified_user_outlined,
+                  size: 16,
+                  color: HyfaeColors.accent,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    l10n.standingRealPersonBadge(
+                      standing.attestedCount,
+                      standing.trustedCount,
+                    ),
+                    style: HyfaeText.bodySmall.copyWith(
+                      color: HyfaeColors.textDim,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+      orElse: () => const SizedBox.shrink(),
+    );
+  }
+}
+
+/// The follow-list standing badge (moderation-standing ticket 06):
+/// 'vouched' on a followed person this viewer publicly vouches for,
+/// 'listening' on the followed rest. Pure display over the role state —
+/// the list stores only the follow; the badge derives.
+class _FollowStandingBadge extends StatelessWidget {
+  const _FollowStandingBadge({required this.vouched});
+
+  final bool vouched;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Text(
+      vouched
+          ? l10n.profileFollowBadgeVouched
+          : l10n.settingsFollowListListening,
+      style: HyfaeText.caption.copyWith(
+        color: HyfaeColors.textMuted,
+      ),
+    );
   }
 }
 

@@ -10550,6 +10550,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Data-saver settings are not available on this tier.'**
   String get dataSaverUnavailable;
+
+  /// Profile action: publicly vouch for this flagger so their flags always count for you.
+  ///
+  /// In en, this message translates to:
+  /// **'Vouch'**
+  String get standingVouchAction;
+
+  /// Profile action: retract your public vouch for this flagger.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop vouching'**
+  String get standingStopVouching;
+
+  /// Copy beside the vouch action explaining what vouching does TO THE VIEWER, never to the target.
+  ///
+  /// In en, this message translates to:
+  /// **'Your vouch is published: their flags will always count for you.'**
+  String get standingVouchNote;
+
+  /// Profile action: privately exclude this flagger so their labels count for nothing here.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclude'**
+  String get standingExcludeAction;
+
+  /// Profile action: return an excluded flagger to standard standing.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop excluding'**
+  String get standingStopExcluding;
+
+  /// Copy beside the exclude action explaining what excluding does TO THE VIEWER.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclusion is private to this device: their labels count for nothing here.'**
+  String get standingExcludeNote;
+
+  /// Real-person badge on the profile screen; both numbers render together or nothing renders.
+  ///
+  /// In en, this message translates to:
+  /// **'Attested by {p} of {m} people you trust'**
+  String standingRealPersonBadge(int p, int m);
+
+  /// Tri-state roster role: this viewer publicly vouches for the flagger.
+  ///
+  /// In en, this message translates to:
+  /// **'Vouched'**
+  String get standingRoleVouched;
+
+  /// Tri-state roster role: the flagger counts like anyone else.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get standingRoleStandard;
+
+  /// Tri-state roster role: the flagger is privately excluded.
+  ///
+  /// In en, this message translates to:
+  /// **'Excluded'**
+  String get standingRoleExcluded;
+
+  /// Settings section: the standing controls (who you vouch for, who you exclude).
+  ///
+  /// In en, this message translates to:
+  /// **'Standing'**
+  String get standingSettingsTitle;
+
+  /// Standing roster entry tile — the existing flagger roster screen, reached from the standing group.
+  ///
+  /// In en, this message translates to:
+  /// **'Flagging influence'**
+  String get standingSettingsRoster;
+
+  /// Standing roster entry subtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Vouch for or exclude the labelers you know'**
+  String get standingSettingsRosterSubtitle;
+
+  /// Follow-list badge for a followed person the viewer has not vouched for (display only).
+  ///
+  /// In en, this message translates to:
+  /// **'listening'**
+  String get settingsFollowListListening;
+
+  /// Follow-list badge for a followed person the viewer has vouched for.
+  ///
+  /// In en, this message translates to:
+  /// **'vouched'**
+  String get profileFollowBadgeVouched;
+
+  /// Snack-bar when a vouch or exclusion write failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Standing change failed: {error}'**
+  String standingActionFailed(String error);
+
+  /// Copy beside the standing actions when the flagger holds no special role.
+  ///
+  /// In en, this message translates to:
+  /// **'Their flags count like anyone else you follow.'**
+  String get standingStandardNote;
 }
 
 class _AppLocalizationsDelegate

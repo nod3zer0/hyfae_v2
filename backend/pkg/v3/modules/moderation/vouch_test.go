@@ -2,10 +2,12 @@ package moderation_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	moderation "nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
@@ -363,4 +365,55 @@ func TestSenderStandingGate_StructureScaled(t *testing.T) {
 	// and admission reopens.
 	alice.handle(t, "moderation", "setVouches", moderation.VouchesRequest{}, nil)
 	landed(publish(carol, "back after the block dissolved"), true, "the dissolved block")
+}
+
+// TestVouchesGet_SurvivesRestart: the read op returns the SELF row the
+// set op wrote — the same source the gate loads — so the picker's
+// state survives a process restart and a later whole-set replace can
+// never clobber a vouch this session never saw. A fresh identity with
+// no row reads as an empty set, not an error.
+func TestVouchesGet_SurvivesRestart(t *testing.T) {
+	net := enginetest.NewRecordingNet()
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+
+	// No row yet: the honest default is an empty set.
+	var before moderation.VouchesResponse
+	alice.handle(t, "moderation", "vouches.get", struct{}{}, &before)
+	if len(before.Pubkeys) != 0 {
+		t.Fatalf("vouches.get with no row = %+v, want empty", before)
+	}
+
+	alice.handle(t, "moderation", "setVouches", moderation.VouchesRequest{Pubkeys: []string{bob.pubkey()}}, nil)
+
+	// The read-back is the stored row, not session state: a fresh
+	// engine over the SAME identity and store (a restarted process)
+	// reads the same set. The prior session's engine is shut down
+	// first — two live engines on one identity's store would double
+	// every subscription.
+	var after moderation.VouchesResponse
+	alice.engine.Shutdown(context.Background())
+	restarted, err := engine.New(newModules(true, true),
+		engine.WithSigner(alice.id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(alice.store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New (restarted): %v", err)
+	}
+	t.Cleanup(func() { restarted.Shutdown(context.Background()) })
+	payload, err := json.Marshal(struct{}{})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	out, err := restarted.Handle(context.Background(), "moderation", "vouches.get", payload)
+	if err != nil {
+		t.Fatalf("restarted vouches.get: %v", err)
+	}
+	if err := json.Unmarshal(out, &after); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(after.Pubkeys) != 1 || after.Pubkeys[0] != bob.pubkey() {
+		t.Fatalf("vouches.get after restart = %+v, want exactly bob", after)
+	}
 }
