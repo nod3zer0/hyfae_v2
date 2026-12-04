@@ -38,7 +38,9 @@ import 'qr_scan_screen.dart';
 import 'mutes_provider.dart';
 import '../../shared/providers/participation_provider.dart';
 import '../../shared/providers/standing_roles_provider.dart';
+import '../../shared/providers/verdicts_provider.dart';
 import '../../shared/providers/person_labels_provider.dart';
+import '../feed/widgets/block_mute_sheet.dart';
 import '../feed/widgets/moderation_sheet.dart';
 import '../feed/feed_provider.dart';
 import '../feed/friends_feed_provider.dart';
@@ -2481,6 +2483,15 @@ class _StandingActionsRow extends ConsumerStatefulWidget {
 class _StandingActionsRowState extends ConsumerState<_StandingActionsRow> {
   bool _busyVouch = false;
   bool _busyExclude = false;
+  bool _busyBlock = false;
+
+  /// The author's current person-block state, read from the blocked
+  /// authors provider the feeds already watch — one read, no second
+  /// store, and the row's undo label tracks it the way the vouch and
+  /// exclude labels track theirs.
+  bool get _blockedAuthor => ref.watch(
+    blockedAuthorsProvider,
+  ).contains(widget.authorPubkey);
 
   Future<void> _setVouch(bool vouched) async {
     if (_busyVouch) return;
@@ -2522,6 +2533,46 @@ class _StandingActionsRowState extends ConsumerState<_StandingActionsRow> {
     } finally {
       if (mounted) setState(() => _busyExclude = false);
     }
+  }
+
+  /// The verdict half: opening the same person-scoped sheet the post
+  /// options use keeps one flow for the destructive verdict — the
+  /// confirm dialog inside it is the guard, and undo lives where the
+  /// verdict lives (this row's label flips to unblock from the same
+  /// provider the feeds watch).
+  Future<void> _openBlockSheet(BuildContext context) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    if (_blockedAuthor) {
+      if (_busyBlock) return;
+      setState(() => _busyBlock = true);
+      final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+      try {
+        await ref
+            .read(blockedAuthorsProvider.notifier)
+            .unblockAuthor(widget.authorPubkey);
+      } catch (error) {
+        if (!mounted) return;
+        messenger.showSnackBar(
+          SnackBar(
+            content: CopyableErrorText(l10n.standingActionFailed('$error')),
+          ),
+        );
+      } finally {
+        if (mounted) setState(() => _busyBlock = false);
+      }
+      return;
+    }
+    await showVerdictScopeSheet(
+      context,
+      tier: VerdictTier.blocked,
+      authorPubkey: widget.authorPubkey,
+      authorLabel: npub.shortPubkey(widget.authorPubkey),
+      postTags: const <String>[],
+      // No post the verdict hangs off: a profile-surface block has no
+      // placeholder card to render, so the callback is absent — the
+      // verdict still lands (the sheet's own contract for null).
+      postId: '',
+    );
   }
 
   @override
@@ -2580,6 +2631,26 @@ class _StandingActionsRowState extends ConsumerState<_StandingActionsRow> {
                     role == FlaggerRole.excluded
                         ? l10n.standingStopExcluding
                         : l10n.standingExcludeAction,
+                  ),
+                ),
+                // The verdict half (ADR 0052's layering: block is a
+                // verdict about storage, never a role): routes through
+                // the same person-scoped sheet the post options use,
+                // confirm dialog included — one tap on a destructive
+                // row stays one slip from a purge, on every surface.
+                TextButton.icon(
+                  onPressed: _busyBlock
+                      ? null
+                      : () => _openBlockSheet(context),
+                  icon: const Icon(
+                    Icons.block_outlined,
+                    size: 16,
+                    color: HyfaeColors.textDim,
+                  ),
+                  label: Text(
+                    _blockedAuthor
+                        ? l10n.standingUnblockAction
+                        : l10n.standingBlockAction,
                   ),
                 ),
               ],

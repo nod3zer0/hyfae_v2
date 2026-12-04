@@ -8918,6 +8918,14 @@
   "@standingExcludeAction": {
     "description": "Profile action: privately exclude this flagger so their labels count for nothing here."
   },
+  "standingBlockAction": "Block",
+  "@standingBlockAction": {
+    "description": "Profile options row: opens the person-scoped block sheet (a verdict about storage, never a role)."
+  },
+  "standingUnblockAction": "Unblock",
+  "@standingUnblockAction": {
+    "description": "Profile options row label when the author is currently person-blocked: lifts the block through the existing unblock op."
+  },
   "standingStopExcluding": "Stop excluding",
   "@standingStopExcluding": {
     "description": "Profile action: return an excluded flagger to standard standing."

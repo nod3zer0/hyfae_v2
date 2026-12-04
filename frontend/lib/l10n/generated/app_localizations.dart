@@ -10659,6 +10659,18 @@ abstract class AppLocalizations {
   /// **'Exclude'**
   String get standingExcludeAction;
 
+  /// Profile options row: opens the person-scoped block sheet (a verdict about storage, never a role).
+  ///
+  /// In en, this message translates to:
+  /// **'Block'**
+  String get standingBlockAction;
+
+  /// Profile options row label when the author is currently person-blocked: lifts the block through the existing unblock op.
+  ///
+  /// In en, this message translates to:
+  /// **'Unblock'**
+  String get standingUnblockAction;
+
   /// Profile action: return an excluded flagger to standard standing.
   ///
   /// In en, this message translates to:

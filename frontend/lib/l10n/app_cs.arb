@@ -2958,6 +2958,14 @@
   "@standingExcludeAction": {
     "description": "Profilová akce: soukromě vyloučím tento účet, jeho štítky u mě nebudou nic znamenat."
   },
+  "standingBlockAction": "Blokovat",
+  "@standingBlockAction": {
+    "description": "Profile options row: opens the person-scoped block sheet (a verdict about storage, never a role)."
+  },
+  "standingUnblockAction": "Odblokovat",
+  "@standingUnblockAction": {
+    "description": "Profile options row label when the author is currently person-blocked: lifts the block through the existing unblock op."
+  },
   "standingStopExcluding": "Přestat vylučovat",
   "@standingStopExcluding": {
     "description": "Profilová akce: vrátím vyloučený účet k běžnému postavení."

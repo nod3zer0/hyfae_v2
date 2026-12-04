@@ -7204,6 +7204,12 @@ class AppLocalizationsCs extends AppLocalizations {
   String get standingExcludeAction => 'Vyloučit';
 
   @override
+  String get standingBlockAction => 'Blokovat';
+
+  @override
+  String get standingUnblockAction => 'Odblokovat';
+
+  @override
   String get standingStopExcluding => 'Přestat vylučovat';
 
   @override

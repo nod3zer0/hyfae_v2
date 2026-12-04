@@ -6975,6 +6975,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get standingExcludeAction => 'Exclude';
 
   @override
+  String get standingBlockAction => 'Block';
+
+  @override
+  String get standingUnblockAction => 'Unblock';
+
+  @override
   String get standingStopExcluding => 'Stop excluding';
 
   @override
