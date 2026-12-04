@@ -21,6 +21,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 type searchNetworkHost struct {
@@ -302,3 +303,89 @@ func TestQuery_LimitCapsEachSection(t *testing.T) {
 		t.Fatalf("people = %d rows, want the limit of 3", len(resp.People))
 	}
 }
+
+// TestQuery_PeopleTrustContext pins the people scope's enrichment
+// (friend-suggest trust ticket): a hit carries the co-follow count, the
+// vouch-chain count, and the viewer's overall-axis standing — while an
+// engine without the follow-graph host serves un-enriched hits and the
+// omitempty wire shape keeps the flat render.
+func TestQuery_PeopleTrustContext(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	self := id.Signer.Pubkey()
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+	graph := social.NewFollowGraph()
+	// alice is co-followed by one of the viewer's follows; bob is not.
+	graph.Follow(self, "friend-key")
+	graph.Follow("friend-key", "alice-key")
+	// The viewer vouches one voucher who vouches alice.
+	if err := store.Vouches().UpsertVouchList(context.Background(), self, []string{"voucher-key"}, 1); err != nil {
+		t.Fatalf("upsert self vouch list: %v", err)
+	}
+	if err := store.Vouches().UpsertVouchList(context.Background(), "voucher-key", []string{"alice-key"}, 1); err != nil {
+		t.Fatalf("upsert voucher vouch list: %v", err)
+	}
+	if err := store.WoT().SaveSelfRating(context.Background(), "", "alice-key", wot.FromLean(3.5, wot.OverrideMass), time.Now()); err != nil {
+		t.Fatalf("save self rating: %v", err)
+	}
+	seedNode(t, store, "alice-key", "Alice")
+	seedNode(t, store, "bob-key", "Bob")
+
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"search":    (&search.Search{}).HyfaeModule(),
+		"relayhost": (&followsHost{graph: graph}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+
+	byName := map[string]search.PersonHit{}
+	for _, q := range []string{"Alice", "Bob"} {
+		for _, hit := range query(t, e, search.QueryRequest{Query: q, Scopes: []string{"people"}, Limit: 100}).People {
+			byName[hit.Name] = hit
+		}
+	}
+	alice, ok := byName["Alice"]
+	if !ok {
+		t.Fatalf("alice missing from people hits: %+v", byName)
+	}
+	if alice.Mutuals != 1 {
+		t.Fatalf("alice.Mutuals = %d, want 1", alice.Mutuals)
+	}
+	if alice.Vouches != 1 {
+		t.Fatalf("alice.Vouches = %d, want 1", alice.Vouches)
+	}
+	if alice.Trust == nil || *alice.Trust <= 0 {
+		t.Fatalf("alice.Trust = %+v, want the evidenced standing", alice.Trust)
+	}
+	bob, ok := byName["Bob"]
+	if !ok {
+		t.Fatalf("bob missing from people hits: %+v", byName)
+	}
+	if bob.Mutuals != 0 || bob.Vouches != 0 || bob.Trust != nil {
+		t.Fatalf("bob = %+v, want un-enriched zeroes/nil", bob)
+	}
+}
+
+// followsHost is the test's relayhost widening: it carries the live
+// follow graph, nothing else — the narrow interface the search module
+// type-asserts at Provision.
+type followsHost struct {
+	graph *social.FollowGraph
+}
+
+func (h *followsHost) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: relay.HostID, New: func() module.Module { return h }}
+}
+
+func (h *followsHost) Follows() *social.FollowGraph { return h.graph }

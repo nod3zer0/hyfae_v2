@@ -16,6 +16,7 @@ package search
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -23,6 +24,8 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 func init() {
@@ -42,6 +45,22 @@ type Search struct {
 	wiki     repository.WikiRepository
 	backfill *network.Backfill
 	aliases  acceptedAliasSearchResolver
+	// Trust-context handles (friend-suggest trust ticket): the people
+	// scope enriches each hit with the same network evidence the
+	// people-recommend read carries. Optional — a host without a
+	// follow graph or vouch store serves un-enriched hits, and the
+	// omitempty wire fields keep the old flat render.
+	self    string
+	follows *social.FollowGraph
+	wot     repository.WoTRepository
+	vouches repository.VouchListRepository
+}
+
+// followsSearchHost is the same optional relay-host widening the post
+// module's followsHost uses: only a production-flavoured host carries
+// the live follow graph.
+type followsSearchHost interface {
+	Follows() *social.FollowGraph
 }
 
 // backfillHost is the optional relay-host widening that exposes the
@@ -67,6 +86,12 @@ func (s *Search) Provision(ctx module.Context) error {
 	s.nodes, s.notes, s.wiki = nil, nil, nil
 	s.backfill = nil
 	s.aliases = nil
+	s.follows = nil
+	s.wot, s.vouches = nil, nil
+	s.self = ""
+	if ctx.Identity != nil {
+		s.self = ctx.Identity.Pubkey()
+	}
 	if anyMod, err := ctx.Module("rating"); err == nil {
 		if resolver, ok := anyMod.(acceptedAliasSearchResolver); ok {
 			s.aliases = resolver
@@ -76,10 +101,15 @@ func (s *Search) Provision(ctx module.Context) error {
 		s.nodes = ctx.Store.Nodes()
 		s.notes = ctx.Store.Notes()
 		s.wiki = ctx.Store.Wiki()
+		s.wot = ctx.Store.WoT()
+		s.vouches = ctx.Store.Vouches()
 	}
 	if host, err := ctx.Module(relay.HostID); err == nil {
 		if h, ok := host.(backfillHost); ok {
 			s.backfill = h.Backfill()
+		}
+		if h, ok := host.(followsSearchHost); ok {
+			s.follows = h.Follows()
 		}
 	}
 	return nil
@@ -122,6 +152,16 @@ type PersonHit struct {
 	Pubkey    string `json:"pubkey"`
 	Name      string `json:"name"`
 	AvatarURL string `json:"avatarUrl"`
+	// Mutuals, Vouches, Trust are the people scope's optional trust
+	// context (friend-suggest trust ticket), the same evidence the
+	// people-recommend read carries: how many of the viewer's follows
+	// follow the hit, how many of the viewer's vouches vouch them,
+	// and the viewer's overall-axis standing (nil = unevidenced).
+	// omitempty: an engine without the follow graph or vouch store
+	// serves un-enriched hits and the old flat render survives.
+	Mutuals int      `json:"mutuals,omitempty"`
+	Vouches int      `json:"vouches,omitempty"`
+	Trust   *float64 `json:"trust,omitempty"`
 }
 
 // TagHit is one tags-section row: the tag and how many held notes
@@ -153,6 +193,89 @@ type PostHit struct {
 	// that opens the object's feed slice rides the hit like tags do.
 	URLs      []string `json:"urls,omitempty"`
 	CreatedAt int64    `json:"createdAt"`
+}
+
+// searchVouchLookupCap is the same bounded per-read voucher-lookup cap
+// the people-recommend enrichment uses: a reader's own vouch list is a
+// handful of names, 32 covers every real list, and one query stays one
+// bounded pass.
+const searchVouchLookupCap = 32
+
+// enrichPeople adds the trust context to the people hits, one pass, no
+// cache: co-follow counts from the live follow graph, vouch-chain
+// counts from the vouch store (the viewer's own list once, one bounded
+// foreign lookup per voucher), and the overall-axis standing from the
+// rehydrated WoT engine. Hits are mutated in place; every failure mode
+// (no graph, no store, unreadable row) leaves the field at its zero and
+// the hit renders flat — enrichment is context, never a gate.
+func (s *Search) enrichPeople(ctx context.Context, hits []PersonHit) {
+	if len(hits) == 0 {
+		return
+	}
+	// Co-follow counts: for each hit, how many of the viewer's follows
+	// also follow them. One reverse-index call per hit.
+	if s.follows != nil && s.self != "" {
+		following := s.follows.Following(s.self)
+		for i := range hits {
+			count := 0
+			for _, follower := range following {
+				if follower == hits[i].Pubkey {
+					continue
+				}
+				if s.follows.IsFollowing(follower, hits[i].Pubkey) {
+					count++
+				}
+			}
+			hits[i].Mutuals = count
+		}
+	}
+	// Vouch-chain counts: how many of the viewer's own vouches also
+	// vouch the hit.
+	if s.vouches != nil && s.self != "" {
+		row, err := s.vouches.GetVouchList(ctx, s.self)
+		if err == nil && row.Pubkeys != "" {
+			var own []string
+			if json.Unmarshal([]byte(row.Pubkeys), &own) == nil && len(own) > 0 {
+				looked := 0
+				for _, voucher := range own {
+					if voucher == s.self || voucher == "" {
+						continue
+					}
+					if looked >= searchVouchLookupCap {
+						break
+					}
+					looked++
+					vRow, err := s.vouches.GetVouchList(ctx, voucher)
+					if err != nil || vRow.Pubkeys == "" {
+						continue
+					}
+					var theirList []string
+					if json.Unmarshal([]byte(vRow.Pubkeys), &theirList) != nil {
+						continue
+					}
+					for _, target := range theirList {
+						for i := range hits {
+							if hits[i].Pubkey == target {
+								hits[i].Vouches++
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	// The viewer's overall-axis standing, from the same rehydrated
+	// engine the rating surfaces use. Unevidenced stays nil.
+	if s.wot != nil {
+		if engine, err := wot.Rehydrate(ctx, s.wot); err == nil {
+			for i := range hits {
+				if p, _, found := engine.GetOpinion("", hits[i].Pubkey); found && p > 0 {
+					value := p
+					hits[i].Trust = &value
+				}
+			}
+		}
+	}
 }
 
 // QueryResponse carries one section per requested scope. A section
@@ -209,6 +332,7 @@ func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryRespon
 				AvatarURL: n.AvatarURL,
 			})
 		}
+		s.enrichPeople(ctx, out.People)
 	}
 
 	if want("tags") {

@@ -85,6 +85,11 @@ type Rendezvous struct {
 	// relay halves (network-map-v2 ticket 01).
 	nodeRepo  repository.NodeRepository
 	relayRepo repository.RelayRepository
+	// vouches is the vouch layer's read handle (people-recommend trust
+	// context): how many of the reader's own vouches also vouch each
+	// suggested candidate. Nil without a store — the enrichment
+	// honestly reports zero rather than failing the read.
+	vouches repository.VouchListRepository
 	// tagActivity is the durable people-evidence atlas's read side
 	// (people-discovery ticket 01): the people-in-tag read folds its
 	// peer and peer-serve rows with the WoT prior.
@@ -200,6 +205,10 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 		r.nodeRepo = ctx.Store.Nodes()
 		r.tagActivity = ctx.Store.TagActivity()
 		r.relayRepo = ctx.Store.Relay()
+		// The vouch layer's read side (people-recommend trust context):
+		// the same store the moderation gate reads. Nil-safe: the
+		// enrichment reports zero vouches rather than failing the read.
+		r.vouches = ctx.Store.Vouches()
 		// The participation ledger's read handle (relays-as-trackers
 		// ticket 05): the optional capability assertion, the
 		// RequestHistoryStore pattern — a store without the ledger keeps

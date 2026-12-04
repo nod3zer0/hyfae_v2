@@ -40,6 +40,16 @@ type ActivePerson struct {
 	// active-in-tag read.
 	Mutuals    int      `json:"mutuals,omitempty"`
 	SharedTags []string `json:"sharedTags,omitempty"`
+
+	// Vouches, Trust, and VouchedByViewer are the recommendation read's
+	// network trust context: how many of the reader's own vouches also
+	// vouch the candidate, the reader's overall-axis standing for them
+	// (nil = unevidenced — never a fabricated 0 rating), and whether
+	// the reader themselves vouches them. Recommendation-only, like
+	// Mutuals: the active-in-tag read leaves them unset.
+	Vouches         int      `json:"vouches,omitempty"`
+	Trust           *float64 `json:"trust,omitempty"`
+	VouchedByViewer bool     `json:"vouchedByViewer,omitempty"`
 }
 
 // PeopleInTagResponse is the ranked people list. An empty People on a

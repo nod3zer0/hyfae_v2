@@ -2,6 +2,7 @@ package rendezvous
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -30,6 +31,74 @@ type recommendationEvidence struct {
 	posts      int
 	lastSeen   int64
 	sharedTags []string
+}
+
+// peopleRecommendVouchLookupCap bounds the per-read voucher lookups in
+// the vouch-chain enrichment. A reader's own vouch list is a handful of
+// names they personally staked their standing on; 32 covers every real
+// list many times over while keeping the read one bounded pass (the
+// owner's "keep it simple" call: no cache layer, the op rehydrates the
+// engine per read already).
+const peopleRecommendVouchLookupCap = 32
+
+// recommendTrustContext is the vouch-half of the recommendation
+// enrichment: how many of the reader's own vouches also vouch each
+// candidate, and whether the reader themselves vouches them. One pass:
+// the reader's self list once, then one bounded foreign lookup per
+// voucher. Store-less or self-less hosts report zero vouches — the
+// same fail-open posture the moderation gate's vouch load takes.
+func (r *Rendezvous) recommendTrustContext(ctx context.Context) (map[string]int, map[string]bool) {
+	if r.vouches == nil || r.self == "" {
+		return nil, nil
+	}
+	row, err := r.vouches.GetVouchList(ctx, r.self)
+	if err != nil {
+		return nil, nil
+	}
+	var own []string
+	if row.Pubkeys != "" {
+		if err := json.Unmarshal([]byte(row.Pubkeys), &own); err != nil {
+			return nil, nil
+		}
+	}
+	if len(own) == 0 {
+		return nil, nil
+	}
+	counts := make(map[string]int)
+	viewerSet := make(map[string]bool, len(own))
+	for _, pk := range own {
+		if pk == "" {
+			continue
+		}
+		viewerSet[pk] = true
+	}
+	looked := 0
+	for _, voucher := range own {
+		if voucher == r.self || voucher == "" {
+			continue
+		}
+		if looked >= peopleRecommendVouchLookupCap {
+			break
+		}
+		looked++
+		vRow, err := r.vouches.GetVouchList(ctx, voucher)
+		if err != nil {
+			continue
+		}
+		var theirList []string
+		if vRow.Pubkeys == "" {
+			continue
+		}
+		if err := json.Unmarshal([]byte(vRow.Pubkeys), &theirList); err != nil {
+			continue
+		}
+		for _, target := range theirList {
+			if target != "" && target != r.self {
+				counts[target]++
+			}
+		}
+	}
+	return counts, viewerSet
 }
 
 // handlePeopleRecommend suggests people by the same local evidence the
@@ -122,6 +191,9 @@ func (r *Rendezvous) handlePeopleRecommend(ctx context.Context, _ struct{}) (Peo
 			engine = rehydrated
 		}
 	}
+	// The vouch-chain trust context rides the same read: no second
+	// graph build, one bounded pass over the reader's vouch list.
+	vouchCounts, viewerVouches := r.recommendTrustContext(ctx)
 	now := time.Now().Unix()
 	for pubkey, e := range byPeer {
 		if _, already := followed[pubkey]; already || pubkey == r.self {
@@ -140,9 +212,15 @@ func (r *Rendezvous) handlePeopleRecommend(ctx context.Context, _ struct{}) (Peo
 		}
 		score := float64(2*e.mutuals) + tagEvidence
 		prior := 1.0
+		var trust *float64
 		if engine != nil {
 			if p, _, found := engine.GetOpinion("", pubkey); found && p > 0 {
 				prior += p
+				// The same opinion the prior used, carried to the row:
+				// the reader's overall-axis standing, never a
+				// fabricated 0 when unevidenced.
+				value := p
+				trust = &value
 			}
 		}
 		var caps []string
@@ -152,12 +230,15 @@ func (r *Rendezvous) handlePeopleRecommend(ctx context.Context, _ struct{}) (Peo
 			}
 		}
 		resp.People = append(resp.People, ActivePerson{
-			Pubkey:       pubkey,
-			Score:        score * prior,
-			LastSeen:     e.lastSeen,
-			Capabilities: caps,
-			Mutuals:      e.mutuals,
-			SharedTags:   e.sharedTags,
+			Pubkey:          pubkey,
+			Score:           score * prior,
+			LastSeen:        e.lastSeen,
+			Capabilities:    caps,
+			Mutuals:         e.mutuals,
+			SharedTags:      e.sharedTags,
+			Vouches:         vouchCounts[pubkey],
+			Trust:           trust,
+			VouchedByViewer: viewerVouches[pubkey],
 		})
 	}
 
