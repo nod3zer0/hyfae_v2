@@ -10436,6 +10436,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New posts and replies arrive as the node finds them. It can take a moment - the view keeps loading while you\'\'re here.'**
   String get surfaceGatheringHint;
+
+  /// Data saver settings screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Data & battery'**
+  String get dataSaverTitle;
+
+  /// The screen's opening sentence: the useful-vs-expensive split.
+  ///
+  /// In en, this message translates to:
+  /// **'The node spends this device\'\'s battery and data plan on background work. Choose how much it may use: serving other people from what you already hold is cheap and keeps the network alive; fetching ahead is the expensive part.'**
+  String get dataSaverIntro;
+
+  /// Section header for the cellular-data-plan posture.
+  ///
+  /// In en, this message translates to:
+  /// **'On a metered network'**
+  String get dataSaverMeteredTitle;
+
+  /// What 'metered' covers.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile data and hotspots you pay by the byte for.'**
+  String get dataSaverMeteredSubtitle;
+
+  /// Posture choice: everything runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Full'**
+  String get dataSaverPostureFull;
+
+  /// Posture choice: answer peers, no background fetching.
+  ///
+  /// In en, this message translates to:
+  /// **'Serve only'**
+  String get dataSaverPostureServeOnly;
+
+  /// Posture choice: serve only, and slow the background ingest.
+  ///
+  /// In en, this message translates to:
+  /// **'Quiet'**
+  String get dataSaverPostureQuiet;
+
+  /// Section header for the battery rule.
+  ///
+  /// In en, this message translates to:
+  /// **'On battery'**
+  String get dataSaverBatteryTitle;
+
+  /// How the battery rule behaves.
+  ///
+  /// In en, this message translates to:
+  /// **'When the phone is not charging and the level drops to the threshold, the node steps down. Charging returns it to full.'**
+  String get dataSaverBatterySubtitle;
+
+  /// The switch that arms the battery rule.
+  ///
+  /// In en, this message translates to:
+  /// **'Step down on low battery'**
+  String get dataSaverBatteryRule;
+
+  /// The slider's current value.
+  ///
+  /// In en, this message translates to:
+  /// **'Threshold: {pct}%'**
+  String dataSaverBatteryThreshold(int pct);
+
+  /// Section header for the daily cap.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily data cap'**
+  String get dataSaverCapTitle;
+
+  /// What the cap does and how to turn it off.
+  ///
+  /// In en, this message translates to:
+  /// **'Once today\'\'s wire traffic reaches the cap, background fetching pauses until midnight. Leave empty for no cap.'**
+  String get dataSaverCapSubtitle;
+
+  /// Empty cap field's placeholder.
+  ///
+  /// In en, this message translates to:
+  /// **'No cap'**
+  String get dataSaverCapHint;
+
+  /// Label before the usage figure.
+  ///
+  /// In en, this message translates to:
+  /// **'Today:'**
+  String get dataSaverUsageToday;
+
+  /// Usage row's honest empty state.
+  ///
+  /// In en, this message translates to:
+  /// **'No daily cap is set.'**
+  String get dataSaverNoCap;
+
+  /// The serve-participation switch's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Serve other people'**
+  String get dataSaverServeTitle;
+
+  /// What turning serving off costs the network.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer other people\'\'s content requests from what this device holds. Off stops that entirely - the network loses this node as a source.'**
+  String get dataSaverServeSubtitle;
+
+  /// The screen's error state when the engine cannot answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Data-saver settings are not available on this tier.'**
+  String get dataSaverUnavailable;
 }
 
 class _AppLocalizationsDelegate

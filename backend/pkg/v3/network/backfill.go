@@ -396,6 +396,19 @@ type Backfill struct {
 	// re-ask-every-sweep shape.
 	authorGapFloors map[string]time.Time
 
+	// maintenanceGate is the resource policy's read side: the sweep
+	// consults it once per tick and skips when the device's posture
+	// says the proactive half is off. Nil (every pre-policy caller)
+	// keeps the gate always-open — the zero posture IS today's shape,
+	// so a nil gate and a Full posture are the same behavior by
+	// construction, not by coincidence.
+	maintenanceGate func() bool
+	// rotationScaleHook is the batch-size half of the same posture:
+	// 1 keeps the budgets' shape; a source may halve it in a Quiet
+	// posture so a dying battery spreads the rotations' coverage
+	// ceiling over more sweeps instead of dropping it. Nil = 1.
+	rotationScaleHook func() float64
+
 	mu sync.Mutex
 	// wanted are ids peers have announced (via Have) that we do not yet hold; the
 	// next sweep issues a fetch for them. Value is when the id was first
@@ -634,6 +647,26 @@ func (b *Backfill) SetFollowSource(src func() []string) {
 	b.followSource = src
 }
 
+// SetMaintenanceGate wires the resource policy's read side for this
+// component: the gate closes and opens the sweep per tick (posture
+// changes land within one sweep interval, no restart), and the scale
+// hook sizes the rotations' per-sweep asks (1 = the budgets' shape;
+// a Quiet posture may halve it). Nil restores the always-open default —
+// the pre-policy shape.
+func (b *Backfill) SetMaintenanceGate(allowed func() bool, rotationScale func() float64) {
+	b.maintenanceGate = allowed
+	b.rotationScaleHook = rotationScale
+}
+
+// rotationScale asks the posture how many asks one sweep's rotation
+// turn may carry. The nil-hook shape is 1.
+func (b *Backfill) rotationScale() float64 {
+	if b.rotationScaleHook == nil {
+		return 1
+	}
+	return b.rotationScaleHook()
+}
+
 func (b *Backfill) SetTagExpander(expander func(context.Context, string) ([]string, error)) {
 	b.mu.Lock()
 	b.tagExpander = expander
@@ -689,8 +722,40 @@ func (b *Backfill) Loop() {
 			// ("only one sweep" is false for ticks otherwise). sweepNow
 			// coalesces instead: a skipped tick's ids are picked up by
 			// the running sweep's fetchWanted or the next tick.
-			b.sweepNow()
+			//
+			// The resource gate reads once per tick: a closed gate skips
+			// the sweep and nothing else — Have-triggered sweepNow calls
+			// (a peer answered a want) still run, because serving an
+			// explicit ask is not the proactive half the posture gates.
+			// Nil gate = always open (the default posture's shape).
+			b.tickSweep()
 		}
+	}
+}
+
+// tickSweep is the tick path's sweep decision: the maintenance gate
+// read plus the coalescing sweepNow. Split from Loop so tests can
+// drive one tick deterministically without a real ticker.
+func (b *Backfill) tickSweep() {
+	if b.maintenanceGate != nil && !b.maintenanceGate() {
+		return
+	}
+	b.sweepNow()
+	b.sweepJoin()
+}
+
+// sweepJoin waits for an in-flight sweepNow to finish — the test seam
+// that makes tickSweep deterministic (the production loop relies on
+// the next tick instead). A no-op when nothing is in flight.
+func (b *Backfill) sweepJoin() {
+	for {
+		b.mu.Lock()
+		inFlight := b.inFlight
+		b.mu.Unlock()
+		if !inFlight {
+			return
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
@@ -863,6 +928,15 @@ func (b *Backfill) rotateAuthorFreshness() {
 	batch = (len(follows) + remainingSweeps - 1) / remainingSweeps
 	batch = max(AuthorFreshnessBatch, batch)
 	batch = min(batch, len(follows)) // each roster position is visited at most once
+	// The resource posture scales the per-sweep ask count LAST, as the
+	// final clamp: a Quiet battery halves the asks this sweep carries,
+	// and the one-hour ceiling holds because the rotation is
+	// cursor-based — halving the batch spreads the same coverage over
+	// twice the sweeps instead of dropping authors. Applied after the
+	// roster recompute (which raises the batch for big rosters) so the
+	// posture is the outermost bound, never re-raised by the roster
+	// math it scales. Floor of one: a posture must not zero the turn.
+	batch = max(1, int(float64(batch)*b.rotationScale()))
 	for visited := 0; visited < batch; visited++ {
 		pk := follows[(b.freshnessCursor+visited)%len(follows)]
 		latest, held := newest[pk]
@@ -920,7 +994,12 @@ func (b *Backfill) rotateTagFreshness() {
 	if b.tagCursor >= len(tags) {
 		b.tagCursor = 0 // the roster shrank; restart from the top
 	}
-	batch := min(TagFreshnessBatch, len(tags))
+	// The resource posture scales the per-sweep tag count the same way
+	// the author rotation scales its own (Quiet halves; the ceiling
+	// spreads, never drops). Here the batch has no roster recompute
+	// after it, so the scale as the direct multiplier is already the
+	// final clamp.
+	batch := min(max(1, int(float64(TagFreshnessBatch)*b.rotationScale())), len(tags))
 	for visited := 0; visited < batch; visited++ {
 		tag := tags[(b.tagCursor+visited)%len(tags)]
 		// The turn's since bound is the newest held note carrying the

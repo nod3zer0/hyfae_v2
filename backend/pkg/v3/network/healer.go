@@ -57,6 +57,13 @@ type Healer struct {
 	queue *DeliveryQueue // where emitted notices go; nil disables emission
 	self  social.Contact // author of emitted notices; zero pubkey disables emission
 
+	// probeGate is the resource policy's read side for this component:
+	// the tick consults it and skips the health pass when the device's
+	// posture says probes are off. Nil (every pre-policy caller) keeps
+	// the gate always-open — same nil-means-today's-shape rule the
+	// sweep's gate follows.
+	probeGate func() bool
+
 	// readRebalancer, when set, is told every time reroute finds a
 	// congested relay with a genuinely better alternative — independent
 	// of whether emission is configured below, since moving a read
@@ -150,6 +157,16 @@ func (h *Healer) SetTagActivityAtlas(atlas TagActivityAtlas) {
 	h.atlas = atlas
 }
 
+// SetProbeGate wires the resource posture's read side: nil restores the
+// always-open default, a non-nil gate skips the health pass per tick
+// while the posture says so. The composition root stretches the tick
+// interval itself (the ticker is its own field); the gate is the
+// on/off half and must agree with the interval, which is why the pass
+// and the atlas flush skip together under one gate.
+func (h *Healer) SetProbeGate(allowed func() bool) {
+	h.probeGate = allowed
+}
+
 // Loop probes relay health on every tick until Stop.
 func (h *Healer) Loop() {
 	defer close(h.loopDone)
@@ -158,6 +175,17 @@ func (h *Healer) Loop() {
 		case <-h.done:
 			return
 		case <-h.tick:
+			// The resource posture's probe gate: a closed gate skips the
+			// pass and the atlas flush with it — a Quiet posture's
+			// stretched probing (the composition root re-tickers) must
+			// not split from the flush cadence they share. Health reads
+			// degrade honestly (a relay's liveness row just stops
+			// refreshing) and the dead-socket detection the pool itself
+			// runs still catches a corpse without this pass. Nil gate =
+			// always open.
+			if h.probeGate != nil && !h.probeGate() {
+				continue
+			}
 			h.heal()
 			// Ticket 02's flush rides the same minute: the view's
 			// observation deltas drain into the durable atlas here,

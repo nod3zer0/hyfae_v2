@@ -38,6 +38,11 @@ type Fulfiller struct {
 	store ContentSource
 	self  social.Contact
 
+	// serveGate is the serve-participation switch's read side (the
+	// resource policy's one posture-independent gate): OnDiscovery
+	// declines every want while it answers false. Nil = serving on.
+	serveGate func() bool
+
 	// Signer signs the coordination notes this component emits. nil
 	// leaves them unsigned — a test posture: eventNote-built notes carry
 	// no Raw, and wssConn.Publish refuses Raw-less notes by doctrine
@@ -262,6 +267,14 @@ func (f *Fulfiller) SetServing(policy ServePolicy, meter ContentMeter) {
 	f.meter = meter
 }
 
+// SetServeGate wires the serve-participation switch's read side (the
+// resource policy's posture-independent gate): OnDiscovery declines
+// every want while it answers false. Nil restores serving-on — the
+// default policy's shape.
+func (f *Fulfiller) SetServeGate(allowed func() bool) {
+	f.serveGate = allowed
+}
+
 // SetCoordRecorder installs the node's diagnostics recorder (ticket 08).
 // Everything the fulfiller decides — answered, declined and why — is reported
 // there; pass nil (or leave it unset) to count nothing.
@@ -396,7 +409,17 @@ func (f *Fulfiller) release() {
 // match the request's filter and have not already been announced for it. Reports
 // whether it announced anything (false = ignored, gated, or nothing new to add).
 // Split from OfferDiscovery so tests can drive it deterministically.
+//
+// The serve-participation gate reads first, before any parse or
+// accounting: a user who switched serving off asked the device to stop
+// answering, and that answer must not depend on what the want asks for.
+// The decline records as ordinary (the want ledger sees a node that
+// says nothing, the same shape an offline node presents). Nil gate =
+// serving on (the default policy's shape).
 func (f *Fulfiller) OnDiscovery(request Note) bool {
+	if f.serveGate != nil && !f.serveGate() {
+		return false
+	}
 	w, ok := ParseWantList(request)
 	if !ok {
 		return false

@@ -30,6 +30,7 @@ import (
 	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network/resourcepolicy"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
@@ -52,7 +53,28 @@ func (netStateHost) Operations() []module.Operation {
 		// disabled modules' entry points; a config passthrough would be
 		// a second copy of the same fact that can drift.
 		module.Op("modules", handleModuleList),
+		// The resource policy's read/write (the data-saver spec): the
+		// settings screen's get/set, and the host's condition push —
+		// metered/charging/battery observations arrive from the device,
+		// never guessed by the engine.
+		module.Op("dataSaver.get", dataSaverGet),
+		module.Op("dataSaver.set", dataSaverSet),
+		module.Op("hostState", resourceHostState),
 	}
+}
+
+// resourceHostStateRequest is net.hostState's payload: the device
+// observation the frontend pushes on change and on resume. Unknown
+// readings stay their zero values and fall open.
+type resourceHostStateRequest struct {
+	resourcepolicy.Condition
+}
+
+// resourceHostState applies the device observation and answers the
+// resulting posture — the pusher learns whether its condition changed
+// anything.
+func resourceHostState(_ context.Context, req resourceHostStateRequest) (resourcepolicy.Posture, error) {
+	return resourceConditionPush(req.Condition), nil
 }
 
 // moduleListRef is the engine the net host's modules op reads — set by

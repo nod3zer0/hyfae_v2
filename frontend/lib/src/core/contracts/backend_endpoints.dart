@@ -541,6 +541,15 @@ abstract final class BackendEndpoints {
   /// from moduleOps as netState above.
   static const String netCancelRequest = 'cancelRequest';
 
+  // The resource policy (data saver): the settings screen's read/write,
+  // and the device-condition push — metered/charging/battery arrive
+  // from the host, never guessed by the engine. Unknown readings fall
+  // open (toward full participation), so a host that cannot report
+  // battery state never silently silences a node.
+  static const String netDataSaverGet = 'dataSaver.get';
+  static const String netDataSaverSet = 'dataSaver.set';
+  static const String netHostState = 'hostState';
+
   // ── client-synthesized event namespaces (not registry pairs) ───────────
 
   /// The FFI bridge and the mock/wasm tiers synthesize events the UI

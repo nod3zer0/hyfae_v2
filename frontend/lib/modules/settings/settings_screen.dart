@@ -26,6 +26,7 @@ import 'keys_security_screen.dart';
 import 'node_status_screen.dart';
 import 'standing_requests_screen.dart';
 import 'storage_settings_screen.dart';
+import 'data_saver_screen.dart';
 import 'trust_screens.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -142,6 +143,29 @@ class SettingsScreen extends StatelessWidget {
                     MaterialPageRoute<void>(
                       settings: const RouteSettings(name: 'storage-settings'),
                       builder: (_) => const StorageSettingsScreen(),
+                    ),
+                  );
+                },
+              ),
+              // The data & battery policy (data-saver spec): how much of
+              // this device the node may spend, per condition.
+              ListTile(
+                leading: const Icon(
+                  Icons.battery_saver_outlined,
+                  color: HyfaeColors.accent,
+                ),
+                title: Text(l10n.dataSaverTitle),
+                subtitle: Text(
+                  l10n.dataSaverIntro,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: 'data-saver'),
+                      builder: (_) => const DataSaverScreen(),
                     ),
                   );
                 },

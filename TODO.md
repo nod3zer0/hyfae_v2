@@ -11,5 +11,6 @@ boost not working
 
 New sims
 
-delete all things from all relays recovery
+  - [x]delete all things from all relays recovery
 
+Camera not working from wasm

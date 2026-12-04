@@ -101,6 +101,16 @@ var (
 	netNotes    *network.NoteStore
 	netQueue    *network.DeliveryQueue
 	netBackfill *network.Backfill
+	// netSinkPace is the background ingest pacer (startBackfill's sink
+	// Pace) captured as a package var so the resource policy can
+	// re-pace it at runtime — a posture change lands on the limiter's
+	// SetLimit instead of a sink rebuild. Nil before the first
+	// startBackfill and after shutdown; written once per init cycle.
+	netSinkPace *rate.Limiter
+	// ingestByteMeter is the resource policy's incoming-bytes charge,
+	// read by the pump's delivery loop. Set by initResourcePolicy's
+	// meter wiring; nil (no policy, no cap) skips charging.
+	ingestByteMeter func(int64)
 	// netSubPtr is the live read subscription, swapped in by
 	// startBackfill's dial goroutine and swapped out by shutdown. Atomic:
 	// the healer's RebalanceReads closure reads it from a listener
@@ -423,6 +433,15 @@ const (
 // package overrides it before calling InitEngine.
 var peerDialer func() network.Dialer = func() network.Dialer { return &network.WSSDialer{} }
 
+// peerDialerWithMeter is the composition root's dialer with the
+// resource policy's outgoing-bytes meter installed: the WSS layer's
+// Publish and the delivered-note path charge the day meter after each
+// successful wire action. The plain peerDialer stays for tests and the
+// shapes that build their own connection manager.
+func peerDialerWithMeter(meter func(int64)) network.Dialer {
+	return &network.WSSDialer{ByteMeter: meter}
+}
+
 // InitEngine builds the live engine from a JSON config. It reports failure
 // instead of exiting: this package is compiled into a `c-shared` library that a
 // live Flutter isolate has already loaded, so a log.Fatalf here used to take the
@@ -543,6 +562,14 @@ func InitEngine(configJSON string) error {
 	// a captured seam on a manifest-built instance would be wiped by the
 	// re-Provision an identity restore runs.
 	noticeTrustMod := &v3noticetrust.NoticeTrust{}
+
+	// The resource policy (data saver): load the persisted policy and
+	// usage, arm the meter, and wire the gates. BEFORE startBackfill so
+	// the sweep's first tick reads an armed gate; the policy apply
+	// closure is nil-tolerant (it no-ops for components that don't
+	// exist yet), and the second apply after the components stand is
+	// what actually lands the gates.
+	initResourcePolicy(store.Settings())
 
 	// Historical fetch: gaps detected over the merged repo+cache source,
 	// requests published through the delivery queue, as this node's identity.
@@ -844,6 +871,13 @@ func InitEngine(configJSON string) error {
 	// the current state events. Best-effort and logged, never
 	// boot-fatal.
 	startRelayRobustness(id.Signer.Pubkey(), store, followMod, profileMod, rendezvousMod, id.Signer)
+
+	// The resource gates' second apply: startBackfill and
+	// startRelayRobustness just stood the components the first apply
+	// couldn't reach (the healer didn't exist yet). The re-pace is
+	// idempotent and cheap; the comment on the first call explains the
+	// ordering.
+	applyResourcePolicy()
 
 	// The relay-signaled WebRTC media tier (ADR 0038), standing after
 	// the engine like the responder it also is: its 21006 subscription
@@ -1879,6 +1913,12 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 			// arriving over a relay connection is untrusted bytes
 			// until the id and signature check passes.
 			e.DeliverWireEvent(&evt)
+			// Incoming bytes charge the daily meter: the note was
+			// received over the wire, which is spend whether or not
+			// the pipeline keeps it.
+			if ingestByteMeter != nil {
+				ingestByteMeter(int64(len(n.Raw)))
+			}
 			// This stream has now read as far as this event, so the
 			// next stand of THIS subscription asks from here instead of
 			// from a minute ago. Recorded after delivery, not after
@@ -2664,7 +2704,19 @@ func newNetworkPublisher(self string, store repository.Store) network.EnginePubl
 
 	conn := network.NewConnectionManager(network.NewRendezvous(view, self, follows), view)
 	conn.EnableHomeAnchors()
-	conn.RegisterDialer(peerDialer())
+	// The resource policy's outgoing-bytes charge rides the dialer: the
+	// meter closure reads the policy host's meter (nil when there is no
+	// settings store — the cap-less default). initResourcePolicy ran
+	// before this line, so resourceState is armed; a nil-guard closure
+	// keeps a nil meter a no-op either way.
+	outMeter := func(n int64) {
+		withResource(func(r *resourcePolicyHost) {
+			if r.meter != nil && n > 0 {
+				r.meter.Add(n, time.Now())
+			}
+		})
+	}
+	conn.RegisterDialer(peerDialerWithMeter(outMeter))
 	if journal, ok := store.(network.ResponseJournal); ok {
 		conn.SetResponseJournal(journal)
 	}
@@ -2852,6 +2904,9 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 			}
 		},
 	}
+	// The resource policy's re-pacing target: the limiter itself, not a
+	// copy — a posture change SetLimits this instance in place.
+	netSinkPace = sink.Pace
 	b := network.NewBackfill(netConn, source, sink, self, netQueue)
 	// The coordination events this node sends (want-lists, fetch requests)
 	// are nostr events like any other: unsigned, the WSS publish path
@@ -3474,6 +3529,12 @@ func shutdownLocked() {
 		_ = netHealer.Stop()
 		netHealer = nil
 	}
+	// The pacer dies with its sink; the resource policy's gate closures
+	// hold no component references (they read the posture source only),
+	// so they stay valid — the next init re-wires them. The pace handle
+	// itself must not survive: a posture change against a dead limiter
+	// would be a silent no-op.
+	netSinkPace = nil
 	// The failover service probes relays on its own minute, so it stops
 	// beside the healer — before the connection manager's dials are torn
 	// down below.

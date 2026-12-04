@@ -46,6 +46,11 @@ type DispatchSink struct {
 	// Nil means unpaced (tests, and the explicit single-note fetches
 	// a user asked for keep their responsiveness by never batching
 	// enough to feel the rate).
+	//
+	// The resource policy re-paces this limiter at runtime (SetLimit,
+	// the limiter's intended mutation): a Quiet posture lowers the
+	// rate, and the composition root's policy application is the only
+	// writer — the sweep loop only waits on it.
 	Pace *rate.Limiter
 }
 

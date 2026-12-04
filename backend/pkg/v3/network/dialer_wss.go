@@ -43,6 +43,14 @@ type WSSDialer struct {
 	// DialTimeout bounds how long a single Dial waits to connect. Zero
 	// uses defaultDialTimeout.
 	DialTimeout time.Duration
+
+	// ByteMeter is the resource policy's daily-usage counter: every
+	// wire write and every delivered note's raw size charges it. The
+	// composition root installs the meter once at boot; nil (every
+	// pre-policy caller and the cap-less default policy) skips
+	// charging — a meter that doesn't exist costs nothing, the same
+	// nil-means-today's-shape rule every other gate follows.
+	ByteMeter func(int64)
 }
 
 var _ Dialer = (*WSSDialer)(nil)
@@ -64,13 +72,16 @@ func (d *WSSDialer) Dial(addr Address) (Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("network: wss dial %s: %w", addr.Addr, err)
 	}
-	return &wssConn{relay: relay, endpoint: Endpoint{Address: addr}}, nil
+	return &wssConn{relay: relay, endpoint: Endpoint{Address: addr}, byteMeter: d.ByteMeter}, nil
 }
 
 // wssConn is a live connection to one relay over plain websocket.
 type wssConn struct {
 	relay    *nostr.Relay
 	endpoint Endpoint
+	// byteMeter charges the daily usage meter (see WSSDialer.ByteMeter);
+	// nil skips charging.
+	byteMeter func(int64)
 }
 
 var _ Conn = (*wssConn)(nil)
@@ -106,6 +117,11 @@ func (c *wssConn) Publish(note Note) error {
 	defer cancel()
 	if err := c.relay.Publish(ctx, evt); err != nil {
 		return fmt.Errorf("network: wss publish: %w", err)
+	}
+	// Outgoing bytes charge the daily meter after a successful write:
+	// a failed publish was no spend.
+	if c.byteMeter != nil {
+		c.byteMeter(int64(len(note.Raw)))
 	}
 	return nil
 }

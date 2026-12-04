@@ -7029,4 +7029,69 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get surfaceGatheringHint =>
       'Odpovedi a hodnoceni prichazi, jak je uzel najde. Muze to chvili travet - vlakno se nacita, dokud jste zde.';
+
+  @override
+  String get dataSaverTitle => 'Data & battery';
+
+  @override
+  String get dataSaverIntro =>
+      'The node spends this device\'s battery and data plan on background work. Choose how much it may use: serving other people from what you already hold is cheap and keeps the network alive; fetching ahead is the expensive part.';
+
+  @override
+  String get dataSaverMeteredTitle => 'On a metered network';
+
+  @override
+  String get dataSaverMeteredSubtitle =>
+      'Mobile data and hotspots you pay by the byte for.';
+
+  @override
+  String get dataSaverPostureFull => 'Full';
+
+  @override
+  String get dataSaverPostureServeOnly => 'Serve only';
+
+  @override
+  String get dataSaverPostureQuiet => 'Quiet';
+
+  @override
+  String get dataSaverBatteryTitle => 'On battery';
+
+  @override
+  String get dataSaverBatterySubtitle =>
+      'When the phone is not charging and the level drops to the threshold, the node steps down. Charging returns it to full.';
+
+  @override
+  String get dataSaverBatteryRule => 'Step down on low battery';
+
+  @override
+  String dataSaverBatteryThreshold(int pct) {
+    return 'Threshold: $pct%';
+  }
+
+  @override
+  String get dataSaverCapTitle => 'Daily data cap';
+
+  @override
+  String get dataSaverCapSubtitle =>
+      'Once today\'s wire traffic reaches the cap, background fetching pauses until midnight. Leave empty for no cap.';
+
+  @override
+  String get dataSaverCapHint => 'No cap';
+
+  @override
+  String get dataSaverUsageToday => 'Today:';
+
+  @override
+  String get dataSaverNoCap => 'No daily cap is set.';
+
+  @override
+  String get dataSaverServeTitle => 'Serve other people';
+
+  @override
+  String get dataSaverServeSubtitle =>
+      'Answer other people\'s content requests from what this device holds. Off stops that entirely - the network loses this node as a source.';
+
+  @override
+  String get dataSaverUnavailable =>
+      'Data-saver settings are not available on this tier.';
 }

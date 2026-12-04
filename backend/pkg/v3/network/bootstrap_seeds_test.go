@@ -32,6 +32,12 @@ type scriptedConn struct {
 	never bool
 	notes []Note
 
+	// queries records every filter this conn was asked, in order —
+	// the rotation-scale test's observable (the batch size lives in
+	// the filter's Authors, not in the dial count: one fan-out over
+	// the seed set serves the whole batch, so dials stay constant).
+	queries []Filter
+
 	release chan struct{}
 }
 
@@ -45,7 +51,8 @@ func (c *scriptedConn) Healthy() bool      { return true }
 func (c *scriptedConn) Close() error       { return nil }
 func (c *scriptedConn) Publish(Note) error { return nil }
 
-func (c *scriptedConn) Query(Filter) ([]Note, error) {
+func (c *scriptedConn) Query(filter Filter) ([]Note, error) {
+	c.queries = append(c.queries, filter)
 	if c.never {
 		<-c.release
 		return nil, nil
