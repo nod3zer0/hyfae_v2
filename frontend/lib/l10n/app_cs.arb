@@ -3042,5 +3042,9 @@
   "boostQueuedOffline": "Boostováno (offline — zveřejní se po připojení)",
   "@boostQueuedOffline": {
     "description": "Confirmation when a boost was signed and stored but the wire refused delivery; the local row is authoritative and the retry loop owns publication."
+  },
+  "searchStandingQueriesTitle": "Běžící dotazy",
+  "@searchStandingQueriesTitle": {
+    "description": "Search screen section header: the standing network queries this viewer has outstanding."
   }
 }

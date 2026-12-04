@@ -7264,4 +7264,7 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get boostQueuedOffline =>
       'Boostováno (offline — zveřejní se po připojení)';
+
+  @override
+  String get searchStandingQueriesTitle => 'Běžící dotazy';
 }

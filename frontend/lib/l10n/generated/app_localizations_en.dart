@@ -7035,4 +7035,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get boostQueuedOffline =>
       'Boosted (offline — will publish when back online)';
+
+  @override
+  String get searchStandingQueriesTitle => 'Standing queries';
 }

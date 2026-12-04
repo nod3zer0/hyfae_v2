@@ -10766,6 +10766,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Boosted (offline — will publish when back online)'**
   String get boostQueuedOffline;
+
+  /// Search screen section header: the standing network queries this viewer has outstanding.
+  ///
+  /// In en, this message translates to:
+  /// **'Standing queries'**
+  String get searchStandingQueriesTitle;
 }
 
 class _AppLocalizationsDelegate

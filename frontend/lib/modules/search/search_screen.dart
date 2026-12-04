@@ -23,6 +23,8 @@ import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/providers/aliases_provider.dart';
+import '../../shared/providers/standing_requests_provider.dart';
+import '../../shared/widgets/standing_search_query_row.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../../shared/widgets/avatar_widget.dart';
@@ -556,6 +558,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
     return ListView(
       children: <Widget>[
+        // The standing queries' visible half (the owner's ask: they live
+        // in the search, not buried in settings). Renders above the
+        // results so an ask is never lost below the fold; empty = no
+        // chrome at all.
+        const _StandingQueriesSection(),
         if (results.scopes.any(_supportsNetworkAsk)) _networkControls(results),
         if (results.people.isNotEmpty)
           _section(
@@ -850,6 +857,51 @@ class _SearchFollowButton extends ConsumerWidget {
         following ? l10n.searchFollowing : l10n.commonFollow,
         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
       ),
+    );
+  }
+}
+
+/// The search screen's own view of the standing queries (the owner's
+/// ask: they belong in the search, not buried in settings). One watch of
+/// the same provider the requests screen reads, rendered through the
+/// shared row widget; empty is invisible — no section chrome for a
+/// viewer with nothing standing, and a fresh query's ask appears here on
+/// the next refresh the provider's poll delivers.
+class _StandingQueriesSection extends ConsumerWidget {
+  const _StandingQueriesSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<StandingRequestsSnapshot> snapshotAsync = ref.watch(
+      standingRequestsProvider,
+    );
+    final List<SearchStandingEntry> rows = snapshotAsync.maybeWhen(
+      data: (StandingRequestsSnapshot snapshot) => snapshot.searchWants,
+      orElse: () => const <SearchStandingEntry>[],
+    );
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          child: Text(
+            l10n.searchStandingQueriesTitle.toUpperCase(),
+            style: const TextStyle(
+              color: HyfaeColors.textMuted,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 1,
+            ),
+          ),
+        ),
+        for (final SearchStandingEntry entry in rows)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+            child: StandingSearchQueryRow(entry: entry),
+          ),
+      ],
     );
   }
 }

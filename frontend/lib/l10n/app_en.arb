@@ -9002,5 +9002,9 @@
   "boostQueuedOffline": "Boosted (offline — will publish when back online)",
   "@boostQueuedOffline": {
     "description": "Confirmation when a boost was signed and stored but the wire refused delivery; the local row is authoritative and the retry loop owns publication."
+  },
+  "searchStandingQueriesTitle": "Standing queries",
+  "@searchStandingQueriesTitle": {
+    "description": "Search screen section header: the standing network queries this viewer has outstanding."
   }
 }
