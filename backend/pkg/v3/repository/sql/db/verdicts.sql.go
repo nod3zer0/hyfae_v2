@@ -204,7 +204,7 @@ func (q *Queries) IsTagMutedForNote(ctx context.Context, noteID string) ([]strin
 const listAuthorNotesForTag = `-- name: ListAuthorNotesForTag :many
 
 SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id,
-       parent_author, raw_event, discovered
+       parent_author, raw_event, discovered, ingested_at
 FROM notes
 WHERE author_pubkey = ?
   AND id IN (SELECT note_id FROM note_tags WHERE tag = ?)
@@ -237,6 +237,7 @@ func (q *Queries) ListAuthorNotesForTag(ctx context.Context, arg ListAuthorNotes
 			&i.ParentAuthor,
 			&i.RawEvent,
 			&i.Discovered,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}

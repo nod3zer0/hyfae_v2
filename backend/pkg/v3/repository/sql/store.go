@@ -194,6 +194,17 @@ func WithLocalPubkey(pubkey string) StoreOption {
 // column addition, the same PRAGMA table_info convention the pre-v3 pkg/store (retired, ADR 0045) used for its own
 // ensureRawEventColumn uses, rather than bumping some schema version and
 // wiping the database.
+//
+// ingested_at carries the node's own arrival clock (unix seconds, stamped
+// in saveUngated — the seam every content arrival converges on), and it
+// is deliberately NOT a copy of the wire timestamp: a backfilled old post
+// ingested today has a two-year-old timestamp and a now ingested_at. Two
+// consumers need arrival, not claim: the standing-query gather (a want
+// must count what it caused to be HELD, however old the event claims to
+// be) and the discovery-ring trim (a just-rendered card must not be
+// evicted because its claimed timestamp sorts old). Existing rows read
+// 0 — the honest unknown; consumers treat 0 as "arrival unrecorded" and
+// fall back to the wire timestamp rather than the epoch.
 func ensureNoteColumns(pool *sql.DB) error {
 	return ensureColumns(pool, "notes",
 		columnDef{"root_id", "TEXT"},
@@ -201,6 +212,7 @@ func ensureNoteColumns(pool *sql.DB) error {
 		columnDef{"parent_author", "TEXT"},
 		columnDef{"raw_event", "BLOB"},
 		columnDef{"discovered", "INTEGER NOT NULL DEFAULT 0"},
+		columnDef{"ingested_at", "INTEGER NOT NULL DEFAULT 0"},
 	)
 }
 

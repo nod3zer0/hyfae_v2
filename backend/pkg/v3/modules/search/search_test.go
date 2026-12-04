@@ -94,11 +94,17 @@ func seedNode(t *testing.T, store *sqlstore.SQLStore, pubkey, name string) {
 
 func seedPost(t *testing.T, store *sqlstore.SQLStore, id, author, content string, tags ...string) {
 	t.Helper()
+	arrived := time.Unix(1000, 0)
 	if err := store.Notes().Save(context.Background(), network.Note{
 		ID: id, Kind: 1, Content: content,
 		Author:    social.Contact{Node: social.NewNode(author, "")},
 		Tags:      tags,
 		Timestamp: time.Unix(1000, 0),
+		// The pre-want fixture needs its ARRIVAL predating the want too:
+		// the gather's since-bound reads ingested_at, which saveUngated
+		// stamps at store-now for a nil ArrivedAt — a stamp that would
+		// land after the want and wrongly count this row as gathered.
+		ArrivedAt: &arrived,
 	}); err != nil {
 		t.Fatalf("seed post %s: %v", id, err)
 	}
@@ -511,4 +517,85 @@ func standingQueries(t *testing.T, e *engine.Engine) search.StandingQueriesRespo
 		t.Fatalf("unmarshal: %v", err)
 	}
 	return resp
+}
+
+// TestStandingQueries_GathersOldTimestampedNewArrival pins the arrival-vs-
+// claim distinction the standing gather runs on: a post whose WIRE
+// timestamp predates the want but which the network fetched after it is
+// exactly what the gather exists to count. The wire-timestamp bound this
+// test replaces would have excluded it (owner report: "include what
+// arrived recently that matches"), and the same confusion is what made
+// the discovery-ring trim evict just-rendered cards.
+func TestStandingQueries_GathersOldTimestampedNewArrival(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires SQLite FTS5 (the default build)")
+	}
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+	var published []network.Note
+	backfill := network.NewBackfill(
+		nil, nil, nil,
+		social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")},
+		network.NewDeliveryQueueFunc(func(note network.Note) error {
+			published = append(published, note)
+			return nil
+		}),
+	)
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"search":     (&search.Search{}).HyfaeModule(),
+		relay.HostID: (&searchNetworkHost{backfill: backfill}).HyfaeModule(),
+	}, engine.WithSigner(id.Signer), engine.WithStore(store))
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+
+	query(t, e, search.QueryRequest{Query: "lichen network", Scopes: []string{"posts"}, AskNetwork: true})
+	if len(published) != 1 {
+		t.Fatalf("published wants = %d, want 1", len(published))
+	}
+	want, ok := network.ParseWantList(published[0])
+	if !ok {
+		t.Fatal("published note is not a want-list")
+	}
+	// The want is on the wire at the real now; the fetched post CLAIMS
+	// to be two years old (a backfill of old content) but ARRIVED today.
+	old := time.Now().Add(-2 * 365 * 24 * time.Hour)
+	if err := store.Notes().Save(context.Background(), network.Note{
+		ID: "p-backfilled", Kind: 1,
+		Content: "lichen network ancient growth",
+		Author:  social.Contact{Node: social.NewNode("peer-a", "")},
+		// The wire claim: two years old.
+		Timestamp: old,
+		// The arrival: now (what the store would stamp; set explicitly
+		// so the test does not depend on clock skew between the want's
+		// publish and this save).
+		ArrivedAt: func() *time.Time { t := time.Now(); return &t }(),
+	}); err != nil {
+		t.Fatalf("seed backfilled post: %v", err)
+	}
+	if old.After(time.Now()) || !old.Before(time.Now().Add(-365*24*time.Hour)) {
+		t.Fatalf("fixture drifted: the claimed timestamp must sit two years back")
+	}
+
+	row := standingQueries(t, e)
+	if len(row.Queries) != 1 {
+		t.Fatalf("rows = %d, want 1", len(row.Queries))
+	}
+	if row.Queries[0].Handle != want.Handle {
+		t.Fatalf("handle = %s, want %s", row.Queries[0].Handle, want.Handle)
+	}
+	if row.Queries[0].GatheredCount != 1 {
+		t.Fatalf("gatheredCount = %d, want 1: a post the want fetched today counts, whatever it claims", row.Queries[0].GatheredCount)
+	}
+	if len(row.Queries[0].Samples) != 1 || row.Queries[0].Samples[0].ID != "p-backfilled" {
+		t.Fatalf("samples = %+v, want the backfilled post", row.Queries[0].Samples)
+	}
 }

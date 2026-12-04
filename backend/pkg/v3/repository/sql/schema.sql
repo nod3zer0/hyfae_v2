@@ -51,7 +51,16 @@ CREATE TABLE IF NOT EXISTS notes (
     -- oldest-first by the ring trim, no protection rules (spec Q20);
     -- following the author clears the flag so their posts become
     -- first-class followed-author notes.
-    discovered    INTEGER NOT NULL DEFAULT 0
+    discovered    INTEGER NOT NULL DEFAULT 0,
+    -- The node's own arrival clock (moderation-standing follow-up,
+    -- 2026-12-04): unix seconds stamped in saveUngated, the seam every
+    -- content arrival converges on. Deliberately NOT the wire
+    -- timestamp: a backfilled old post ingested today has an old
+    -- timestamp and a now ingested_at. Consumers needing ARRIVAL (the
+    -- standing-query gather, the discovery-ring trim) read this; 0
+    -- means the row predates the column — fall back to the wire
+    -- timestamp, never the epoch.
+    ingested_at   INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_notes_root ON notes(root_id);

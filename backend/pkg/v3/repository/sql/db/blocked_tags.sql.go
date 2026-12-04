@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const blockTag = `-- name: BlockTag :exec
@@ -187,19 +188,32 @@ FROM notes
 WHERE id IN (SELECT note_id FROM note_tags WHERE tag = ?)
 `
 
+type ListNotesForTagRow struct {
+	ID           string
+	Content      string
+	Timestamp    int64
+	AuthorPubkey string
+	Kind         int64
+	RootID       sql.NullString
+	ParentID     sql.NullString
+	ParentAuthor sql.NullString
+	RawEvent     []byte
+	Discovered   int64
+}
+
 // Notes carrying the tag, author and discovery flag included so the
 // purge can keep the local user's own content (the ticket's one
 // exception: one's own posts are not collateral of one's own verdict)
 // and so tombstone rows can name the right tag.
-func (q *Queries) ListNotesForTag(ctx context.Context, tag string) ([]Note, error) {
+func (q *Queries) ListNotesForTag(ctx context.Context, tag string) ([]ListNotesForTagRow, error) {
 	rows, err := q.db.QueryContext(ctx, listNotesForTag, tag)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Note{}
+	items := []ListNotesForTagRow{}
 	for rows.Next() {
-		var i Note
+		var i ListNotesForTagRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Content,

@@ -1,5 +1,5 @@
 -- name: GetNote :one
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes WHERE id = ?;
 
 -- name: ListNotes :many
@@ -9,7 +9,7 @@ FROM notes WHERE id = ?;
 -- gap-detects against) and the retention readout: strangers' sampled
 -- posts are neither, and Fulfiller advertising them would break the
 -- "never silently mixed" rule at the network layer.
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes WHERE discovered = 0 ORDER BY timestamp DESC;
 
 -- name: ListNotesByAuthor :many
@@ -22,7 +22,7 @@ FROM notes WHERE discovered = 0 ORDER BY timestamp DESC;
 -- the exclusion, and the feed's authors branch never sees a flagged
 -- row either: discovery only samples strangers, and following one
 -- unflags their rows wholesale.
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes WHERE author_pubkey = ? ORDER BY timestamp DESC;
 
 -- The feed's per-author read (perf-hardening ticket 01, the audit's H2
@@ -33,7 +33,7 @@ FROM notes WHERE author_pubkey = ? ORDER BY timestamp DESC;
 -- feed's own limit: an author's newest `limit` kind-scoped notes
 -- suffice for any page that size.
 -- name: ListNotesByAuthorKindLimited :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes WHERE author_pubkey = ? AND kind = ? ORDER BY timestamp DESC LIMIT ?;
 
 -- The feed's per-author tagged read (perf-hardening ticket 01): one
@@ -42,7 +42,7 @@ FROM notes WHERE author_pubkey = ? AND kind = ? ORDER BY timestamp DESC LIMIT ?;
 -- bound cannot be starved by rows the tag filter would drop. Discovery
 -- rows included, same rationale as ListNotesByAuthor.
 -- name: ListNotesByAuthorTagLimited :many
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered, n.ingested_at
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
 WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
@@ -53,13 +53,13 @@ ORDER BY n.timestamp DESC, n.id DESC LIMIT ?;
 -- pagination uses, so an older page fetches only rows past the boundary
 -- instead of re-reading everything and filtering in Go.
 -- name: ListNotesByAuthorKindLimitedBefore :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes WHERE author_pubkey = ? AND kind = ?
   AND (timestamp < ? OR (timestamp = ? AND id < ?))
 ORDER BY timestamp DESC, id DESC LIMIT ?;
 
 -- name: ListNotesByAuthorTagLimitedBefore :many
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered, n.ingested_at
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
 WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
@@ -68,19 +68,22 @@ ORDER BY n.timestamp DESC, n.id DESC LIMIT ?;
 
 -- name: ListNotesByKind :many
 -- Discovery rows excluded - see ListNotesByAuthor.
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes WHERE kind = ? AND discovered = 0 ORDER BY timestamp DESC;
 
 -- name: ListNotesByRoot :many
 -- Every note in a thread (a comment, at any nesting depth, whose root_id
 -- is this thread's root), oldest first: the natural reading order for a
 -- discussion, unlike every other List* here which orders newest first.
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes WHERE root_id = ? ORDER BY timestamp ASC;
 
 -- name: SaveNote :exec
-INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+-- ingested_at rides the insert as the node's arrival stamp (see the
+-- schema comment and TrimDiscoveryRing's): the wire timestamp is the
+-- event's claim, this is the node's observation.
+INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, ingested_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
     content       = excluded.content,
     timestamp     = excluded.timestamp,
@@ -89,7 +92,8 @@ ON CONFLICT(id) DO UPDATE SET
     root_id       = excluded.root_id,
     parent_id     = excluded.parent_id,
     parent_author = excluded.parent_author,
-    raw_event     = excluded.raw_event;
+    raw_event     = excluded.raw_event,
+    ingested_at   = excluded.ingested_at;
 
 -- name: DeleteNote :exec
 DELETE FROM notes WHERE id = ?;
@@ -108,7 +112,7 @@ SELECT tag FROM note_tags WHERE note_id = ? ORDER BY tag ASC;
 -- Filtered to a single kind, not just a tag: a comment (ticket 11) copies
 -- its root's tags for rating credit, so a plain tag-only query would mix
 -- comments in with whatever kind the caller actually wants back.
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered, n.ingested_at
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
 WHERE t.tag = ? AND n.kind = ? AND n.discovered = 0
@@ -121,7 +125,7 @@ ORDER BY n.timestamp DESC;
 -- the literal tag only, alias expansion is a module-layer decision.
 -- Discovery rows are included for the same reason as ListNotesByAuthor
 -- above: the shelf is one deliberately-opened author's page.
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered, n.ingested_at
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
 WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
@@ -328,8 +332,8 @@ ORDER BY created_at ASC;
 -- ordinary; the pump's dedup map can't catch this because the embedded
 -- original enters storage through the engine, never a sub reader.
 -- name: SaveDiscoveryNote :exec
-INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
 ON CONFLICT(id) DO UPDATE SET
     content       = excluded.content,
     timestamp     = excluded.timestamp,
@@ -344,7 +348,7 @@ WHERE notes.discovered = 1;
 
 -- The discovery feed's storage: the ring, newest first.
 -- name: ListDiscoveryNotes :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes
 WHERE discovered = 1 AND kind = 1
 ORDER BY timestamp DESC;
@@ -354,10 +358,18 @@ ORDER BY timestamp DESC;
 -- offset, so no bound parameter rides inside a window function (the
 -- analyzer resolves a plain ? in an OFFSET just fine).
 -- name: TrimDiscoveryRing :execrows
+-- Arrival-ordered (moderation-standing follow-up, 2026-12-04): the ring
+-- keeps the newest N by the node's own arrival clock, never the wire
+-- timestamp. The wire-claimed timestamp sorted a backfilled old post
+-- ingested today to the oldest end, and the very next stranger ingest
+-- evicted a card the user had just rendered - the "look up repost
+-- target: not found" report. ingested_at 0 (rows predating the column)
+-- falls back to the wire timestamp through COALESCE, so pre-column rows
+-- trim by claim rather than by epoch.
 DELETE FROM notes
 WHERE discovered = 1 AND id NOT IN (
     SELECT id FROM notes WHERE discovered = 1
-    ORDER BY timestamp DESC
+    ORDER BY COALESCE(NULLIF(ingested_at, 0), timestamp) DESC
     LIMIT ?
 );
 

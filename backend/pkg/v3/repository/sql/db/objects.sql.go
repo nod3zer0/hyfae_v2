@@ -240,7 +240,7 @@ func (q *Queries) ListBlockedObjects(ctx context.Context) ([]BlockedObject, erro
 }
 
 const listNotesBySHA256 = `-- name: ListNotesBySHA256 :many
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered, n.ingested_at
 FROM notes n
 JOIN media_attachments a ON a.reference_id = n.id
 WHERE a.sha256 = ? AND n.kind = ? AND n.discovered = 0
@@ -273,6 +273,7 @@ func (q *Queries) ListNotesBySHA256(ctx context.Context, arg ListNotesBySHA256Pa
 			&i.ParentAuthor,
 			&i.RawEvent,
 			&i.Discovered,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -288,7 +289,7 @@ func (q *Queries) ListNotesBySHA256(ctx context.Context, arg ListNotesBySHA256Pa
 }
 
 const listNotesByURL = `-- name: ListNotesByURL :many
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered, n.ingested_at
 FROM notes n
 JOIN note_urls u ON u.note_id = n.id
 WHERE u.url = ? AND n.kind = ? AND n.discovered = 0
@@ -323,6 +324,7 @@ func (q *Queries) ListNotesByURL(ctx context.Context, arg ListNotesByURLParams) 
 			&i.ParentAuthor,
 			&i.RawEvent,
 			&i.Discovered,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}

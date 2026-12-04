@@ -55,6 +55,14 @@ type Note struct {
 	// and lets a reply be delivered back to the relay the parent lives on.
 	SeenOn []string
 
+	// ArrivedAt is the node's own arrival clock for this note (the value
+	// notes.ingested_at stores). Transient, never a wire field: nil means
+	// "stamp the store's now" (the overwhelmingly common case), a value
+	// set by a caller overrides it — the backfill's re-ingest paths use
+	// the original arrival when they know it, and the harnesses use it
+	// to observe the gather's arrival bound directly.
+	ArrivedAt *time.Time
+
 	// Raw is the original signed wire form of the note, exactly as received. When
 	// present it is the canonical form republished verbatim when mirroring, so the
 	// author's signature is preserved rather than re-derived from these fields.

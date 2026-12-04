@@ -351,6 +351,14 @@ type NoteRepository interface {
 	// Comments and other note kinds are never indexed. Empty queries return
 	// an empty slice; limit caps the result count.
 	SearchPosts(ctx context.Context, query string, limit int) ([]network.Note, error)
+	// SearchPostsSince is SearchPosts bounded by the node's own arrival
+	// clock (the notes.ingested_at column, stamped in saveUngated) rather
+	// than the event's claimed wire timestamp: the standing-query gather
+	// asks "what did this want cause to be HELD since it was published",
+	// and a backfilled two-year-old post fetched today is exactly the
+	// hit the wire timestamp would wrongly exclude. Posts predating the
+	// column (arrival 0) fall back to their wire timestamp.
+	SearchPostsSince(ctx context.Context, query string, since time.Time, limit int) ([]network.Note, error)
 	// SearchPostsByURL is the objects feature's search leg (grilling
 	// Q7): kind:1 posts whose r-tagged links carry the fragment
 	// anywhere in the normalized URL — host, path, whatever the

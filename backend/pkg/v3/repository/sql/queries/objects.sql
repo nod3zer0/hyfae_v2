@@ -40,7 +40,7 @@ LIMIT ?;
 -- as an r tag. Discovery rows excluded (a stranger's ring sample is
 -- not an object's held activity).
 -- name: ListNotesByURL :many
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered, n.ingested_at
 FROM notes n
 JOIN note_urls u ON u.note_id = n.id
 WHERE u.url = ? AND n.kind = ? AND n.discovered = 0
@@ -48,7 +48,7 @@ ORDER BY n.timestamp DESC, n.id DESC;
 
 -- Posts carrying one media hash as an attachment.
 -- name: ListNotesBySHA256 :many
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered, n.ingested_at
 FROM notes n
 JOIN media_attachments a ON a.reference_id = n.id
 WHERE a.sha256 = ? AND n.kind = ? AND n.discovered = 0

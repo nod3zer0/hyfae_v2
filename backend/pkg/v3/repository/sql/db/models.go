@@ -222,6 +222,7 @@ type Note struct {
 	ParentAuthor sql.NullString
 	RawEvent     []byte
 	Discovered   int64
+	IngestedAt   int64
 }
 
 type NoteEmbedding struct {

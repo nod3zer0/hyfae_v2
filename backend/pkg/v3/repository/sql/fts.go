@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -141,6 +142,60 @@ ORDER BY bm25(notes_fts), n.id
 LIMIT ?`, expression, limit)
 	if err != nil {
 		return nil, fmt.Errorf("search post FTS index: %w", err)
+	}
+	var matched []db.Note
+	for rows.Next() {
+		var row db.Note
+		if err := rows.Scan(
+			&row.ID, &row.Content, &row.Timestamp, &row.AuthorPubkey, &row.Kind,
+			&row.RootID, &row.ParentID, &row.ParentAuthor, &row.RawEvent, &row.Discovered,
+		); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("scan post search result: %w", err)
+		}
+		matched = append(matched, row)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, fmt.Errorf("iterate post search results: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("close post search results: %w", err)
+	}
+	out, err := r.attachTagsToAll(ctx, r.q, notesFromRows(matched))
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = []network.Note{}
+	}
+	return out, nil
+}
+
+// SearchPostsSince is SearchPosts with an arrival bound (moderation-
+// standing follow-up, 2026-12-04): only posts whose ingested_at — the
+// node's own arrival clock, stamped in saveUngated — is at or after
+// since. The wire timestamp is the event's CLAIM; a two-year-old post
+// the want fetched today must count for the standing-query gather,
+// because the want is what caused it to be held. Rows predating the
+// ingested_at column (arrival 0) fall back to their wire timestamp —
+// the honest unknown — through COALESCE.
+func (r *sqlNoteRepo) SearchPostsSince(ctx context.Context, query string, since time.Time, limit int) ([]network.Note, error) {
+	expression := ftsExpression(query)
+	if expression == "" || limit <= 0 {
+		return []network.Note{}, nil
+	}
+	rows, err := r.pool.QueryContext(ctx, `
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind,
+       n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+FROM notes_fts AS f
+JOIN notes AS n ON n.rowid = f.rowid
+WHERE notes_fts MATCH ? AND n.kind = 1
+  AND COALESCE(NULLIF(n.ingested_at, 0), n.timestamp) >= ?
+ORDER BY bm25(notes_fts), n.id
+LIMIT ?`, expression, since.UTC().Unix(), limit)
+	if err != nil {
+		return nil, fmt.Errorf("search post FTS index since: %w", err)
 	}
 	var matched []db.Note
 	for rows.Next() {

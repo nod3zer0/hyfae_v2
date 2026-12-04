@@ -69,7 +69,7 @@ WHERE author_pubkey = ? AND tag = ? AND verdict = ?;
 
 -- name: ListAuthorNotesForTag :many
 SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id,
-       parent_author, raw_event, discovered
+       parent_author, raw_event, discovered, ingested_at
 FROM notes
 WHERE author_pubkey = ?
   AND id IN (SELECT note_id FROM note_tags WHERE tag = ?);

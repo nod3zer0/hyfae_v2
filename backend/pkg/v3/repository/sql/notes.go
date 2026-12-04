@@ -153,6 +153,15 @@ func (r *sqlNoteRepo) saveUngated(ctx context.Context, note network.Note) error 
 		parentAuthor = sql.NullString{String: note.ReplyTo.Author, Valid: true}
 	}
 	return withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		// The arrival stamp: the note's own claim of when it arrived if
+		// its carrier knows (ArrivedAt — re-ingest paths, harnesses),
+		// the store's now otherwise. saveUngated is the seam every
+		// content arrival converges on, so this one line is where the
+		// node's arrival clock lives.
+		arrivedAt := time.Now().UTC()
+		if note.ArrivedAt != nil {
+			arrivedAt = note.ArrivedAt.UTC()
+		}
 		if err := q.SaveNote(ctx, db.SaveNoteParams{
 			ID:           note.ID,
 			Content:      note.Content,
@@ -163,6 +172,7 @@ func (r *sqlNoteRepo) saveUngated(ctx context.Context, note network.Note) error 
 			ParentID:     parentID,
 			ParentAuthor: parentAuthor,
 			RawEvent:     note.Raw,
+			IngestedAt:   arrivedAt.Unix(),
 		}); err != nil {
 			return err
 		}
@@ -1027,6 +1037,10 @@ func (r *sqlNoteRepo) SaveDiscoveryNote(ctx context.Context, note network.Note) 
 		parentAuthor = sql.NullString{String: note.ReplyTo.Author, Valid: true}
 	}
 	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+		arrivedAt := time.Now().UTC()
+		if note.ArrivedAt != nil {
+			arrivedAt = note.ArrivedAt.UTC()
+		}
 		if err := q.SaveDiscoveryNote(ctx, db.SaveDiscoveryNoteParams{
 			ID:           note.ID,
 			Content:      note.Content,
@@ -1037,6 +1051,7 @@ func (r *sqlNoteRepo) SaveDiscoveryNote(ctx context.Context, note network.Note) 
 			ParentID:     parentID,
 			ParentAuthor: parentAuthor,
 			RawEvent:     note.Raw,
+			IngestedAt:   arrivedAt.Unix(),
 		}); err != nil {
 			return err
 		}

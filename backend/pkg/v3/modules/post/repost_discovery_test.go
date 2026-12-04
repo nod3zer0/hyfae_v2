@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -95,12 +96,16 @@ func TestRepost_TrimEvictionIsTheHonestNotFound(t *testing.T) {
 	ctx := context.Background()
 
 	// One row past a full ring: the trim that rides the next ingest
-	// evicts it by construction.
+	// evicts it by construction. The trim orders by ARRIVAL
+	// (ingested_at, stamped here through the save path) since the
+	// arrival-vs-claim fix — the ring's "oldest" is the first-arrived,
+	// not the oldest claim.
 	id, err := identity.Generate()
 	if err != nil {
 		t.Fatalf("identity.Generate: %v", err)
 	}
 	var seedID string
+	now := time.Now()
 	for i := range discoveryTestRingSize + 1 {
 		evt := nostr.Event{
 			PubKey:    id.Signer.Pubkey(),
@@ -112,6 +117,12 @@ func TestRepost_TrimEvictionIsTheHonestNotFound(t *testing.T) {
 			t.Fatalf("sign ring filler: %v", err)
 		}
 		note := network.NoteFromEvent(evt)
+		// The first filler ARRIVES first (the card the user rendered
+		// and then watched vanish under the old wire-timestamp trim);
+		// each later filler arrives a second later, so the trim's
+		// arrival ordering evicts exactly the first one.
+		arrived := now.Add(-time.Duration(discoveryTestRingSize+1-i) * time.Second)
+		note.ArrivedAt = &arrived
 		if err := alice.store.Notes().SaveDiscoveryNote(ctx, note); err != nil {
 			t.Fatalf("SaveDiscoveryNote %d: %v", i, err)
 		}
@@ -130,6 +141,69 @@ func TestRepost_TrimEvictionIsTheHonestNotFound(t *testing.T) {
 		t.Fatal("Get on an evicted ring row succeeded; the not-found path is unreachable")
 	} else if !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("evicted-row Get error = %v, want ErrNotFound", err)
+	}
+}
+
+// TestRepost_TrimKeepsOldClaimedFreshArrival pins the fix itself: a
+// discovery card whose CLAIMED timestamp is ancient but which the node
+// fetched today must SURVIVE the trim that would have evicted it under
+// the wire-timestamp ordering — the owner's exact repost-not-found
+// report, guarded at the storage layer.
+func TestRepost_TrimKeepsOldClaimedFreshArrival(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	ctx := context.Background()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	now := time.Now()
+	var ancientID string
+	for i := range discoveryTestRingSize {
+		evt := nostr.Event{
+			PubKey:    id.Signer.Pubkey(),
+			Kind:      post.Kind,
+			Content:   fmt.Sprintf("ring filler %d", i),
+			CreatedAt: nostr.Timestamp(now.Add(-24 * time.Hour).Unix()),
+		}
+		if err := id.Signer.Sign(&evt); err != nil {
+			t.Fatalf("sign ring filler: %v", err)
+		}
+		note := network.NoteFromEvent(evt)
+		arrived := now.Add(-time.Duration(discoveryTestRingSize-i) * time.Second)
+		note.ArrivedAt = &arrived
+		if err := alice.store.Notes().SaveDiscoveryNote(ctx, note); err != nil {
+			t.Fatalf("SaveDiscoveryNote %d: %v", i, err)
+		}
+	}
+	// The old-claimed card arrives LAST (just rendered) but CLAIMS two
+	// years old — the shape the wire-timestamp trim evicted on the next
+	// ingest.
+	evt := nostr.Event{
+		PubKey:    id.Signer.Pubkey(),
+		Kind:      post.Kind,
+		Content:   "the ancient-claimed card the user just rendered",
+		CreatedAt: nostr.Timestamp(now.Add(-2 * 365 * 24 * time.Hour).Unix()),
+	}
+	if err := id.Signer.Sign(&evt); err != nil {
+		t.Fatalf("sign ancient card: %v", err)
+	}
+	note := network.NoteFromEvent(evt)
+	arrived := now
+	note.ArrivedAt = &arrived
+	if err := alice.store.Notes().SaveDiscoveryNote(ctx, note); err != nil {
+		t.Fatalf("SaveDiscoveryNote ancient: %v", err)
+	}
+	ancientID = note.ID
+	trimmed, err := alice.store.Notes().TrimDiscoveryRing(ctx, discoveryTestRingSize)
+	if err != nil {
+		t.Fatalf("TrimDiscoveryRing: %v", err)
+	}
+	if trimmed != 1 {
+		t.Fatalf("trim evicted %d rows, want exactly the one oldest-arrived filler", trimmed)
+	}
+	if _, err := alice.store.Notes().Get(ctx, ancientID); err != nil {
+		t.Fatalf("the just-rendered ancient-claimed card was evicted: %v", err)
 	}
 }
 

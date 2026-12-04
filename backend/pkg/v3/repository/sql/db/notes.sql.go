@@ -252,7 +252,7 @@ func (q *Queries) DeletePostWikiContext(ctx context.Context, arg DeletePostWikiC
 }
 
 const getNote = `-- name: GetNote :one
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes WHERE id = ?
 `
 
@@ -270,6 +270,7 @@ func (q *Queries) GetNote(ctx context.Context, id string) (Note, error) {
 		&i.ParentAuthor,
 		&i.RawEvent,
 		&i.Discovered,
+		&i.IngestedAt,
 	)
 	return i, err
 }
@@ -381,7 +382,7 @@ func (q *Queries) ListCheckVotesForPost(ctx context.Context, postID string) ([]C
 }
 
 const listDiscoveryNotes = `-- name: ListDiscoveryNotes :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes
 WHERE discovered = 1 AND kind = 1
 ORDER BY timestamp DESC
@@ -408,6 +409,7 @@ func (q *Queries) ListDiscoveryNotes(ctx context.Context) ([]Note, error) {
 			&i.ParentAuthor,
 			&i.RawEvent,
 			&i.Discovered,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -643,7 +645,7 @@ func (q *Queries) ListLabelsByPostAuthor(ctx context.Context, authorPubkey strin
 }
 
 const listNotes = `-- name: ListNotes :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes WHERE discovered = 0 ORDER BY timestamp DESC
 `
 
@@ -673,6 +675,7 @@ func (q *Queries) ListNotes(ctx context.Context) ([]Note, error) {
 			&i.ParentAuthor,
 			&i.RawEvent,
 			&i.Discovered,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -688,7 +691,7 @@ func (q *Queries) ListNotes(ctx context.Context) ([]Note, error) {
 }
 
 const listNotesByAuthor = `-- name: ListNotesByAuthor :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes WHERE author_pubkey = ? ORDER BY timestamp DESC
 `
 
@@ -721,6 +724,7 @@ func (q *Queries) ListNotesByAuthor(ctx context.Context, authorPubkey string) ([
 			&i.ParentAuthor,
 			&i.RawEvent,
 			&i.Discovered,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -736,7 +740,7 @@ func (q *Queries) ListNotesByAuthor(ctx context.Context, authorPubkey string) ([
 }
 
 const listNotesByAuthorAndTag = `-- name: ListNotesByAuthorAndTag :many
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered, n.ingested_at
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
 WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
@@ -775,6 +779,7 @@ func (q *Queries) ListNotesByAuthorAndTag(ctx context.Context, arg ListNotesByAu
 			&i.ParentAuthor,
 			&i.RawEvent,
 			&i.Discovered,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -790,7 +795,7 @@ func (q *Queries) ListNotesByAuthorAndTag(ctx context.Context, arg ListNotesByAu
 }
 
 const listNotesByAuthorKindLimited = `-- name: ListNotesByAuthorKindLimited :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes WHERE author_pubkey = ? AND kind = ? ORDER BY timestamp DESC LIMIT ?
 `
 
@@ -827,6 +832,7 @@ func (q *Queries) ListNotesByAuthorKindLimited(ctx context.Context, arg ListNote
 			&i.ParentAuthor,
 			&i.RawEvent,
 			&i.Discovered,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -842,7 +848,7 @@ func (q *Queries) ListNotesByAuthorKindLimited(ctx context.Context, arg ListNote
 }
 
 const listNotesByAuthorKindLimitedBefore = `-- name: ListNotesByAuthorKindLimitedBefore :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes WHERE author_pubkey = ? AND kind = ?
   AND (timestamp < ? OR (timestamp = ? AND id < ?))
 ORDER BY timestamp DESC, id DESC LIMIT ?
@@ -888,6 +894,7 @@ func (q *Queries) ListNotesByAuthorKindLimitedBefore(ctx context.Context, arg Li
 			&i.ParentAuthor,
 			&i.RawEvent,
 			&i.Discovered,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -903,7 +910,7 @@ func (q *Queries) ListNotesByAuthorKindLimitedBefore(ctx context.Context, arg Li
 }
 
 const listNotesByAuthorTagLimited = `-- name: ListNotesByAuthorTagLimited :many
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered, n.ingested_at
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
 WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
@@ -947,6 +954,7 @@ func (q *Queries) ListNotesByAuthorTagLimited(ctx context.Context, arg ListNotes
 			&i.ParentAuthor,
 			&i.RawEvent,
 			&i.Discovered,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -962,7 +970,7 @@ func (q *Queries) ListNotesByAuthorTagLimited(ctx context.Context, arg ListNotes
 }
 
 const listNotesByAuthorTagLimitedBefore = `-- name: ListNotesByAuthorTagLimitedBefore :many
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered, n.ingested_at
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
 WHERE n.author_pubkey = ? AND t.tag = ? AND n.kind = ?
@@ -1008,6 +1016,7 @@ func (q *Queries) ListNotesByAuthorTagLimitedBefore(ctx context.Context, arg Lis
 			&i.ParentAuthor,
 			&i.RawEvent,
 			&i.Discovered,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1023,7 +1032,7 @@ func (q *Queries) ListNotesByAuthorTagLimitedBefore(ctx context.Context, arg Lis
 }
 
 const listNotesByKind = `-- name: ListNotesByKind :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes WHERE kind = ? AND discovered = 0 ORDER BY timestamp DESC
 `
 
@@ -1048,6 +1057,7 @@ func (q *Queries) ListNotesByKind(ctx context.Context, kind int64) ([]Note, erro
 			&i.ParentAuthor,
 			&i.RawEvent,
 			&i.Discovered,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1063,7 +1073,7 @@ func (q *Queries) ListNotesByKind(ctx context.Context, kind int64) ([]Note, erro
 }
 
 const listNotesByRoot = `-- name: ListNotesByRoot :many
-SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered
+SELECT id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at
 FROM notes WHERE root_id = ? ORDER BY timestamp ASC
 `
 
@@ -1090,6 +1100,7 @@ func (q *Queries) ListNotesByRoot(ctx context.Context, rootID sql.NullString) ([
 			&i.ParentAuthor,
 			&i.RawEvent,
 			&i.Discovered,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1105,7 +1116,7 @@ func (q *Queries) ListNotesByRoot(ctx context.Context, rootID sql.NullString) ([
 }
 
 const listNotesByTag = `-- name: ListNotesByTag :many
-SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
+SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind, n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered, n.ingested_at
 FROM notes n
 JOIN note_tags t ON t.note_id = n.id
 WHERE t.tag = ? AND n.kind = ? AND n.discovered = 0
@@ -1140,6 +1151,7 @@ func (q *Queries) ListNotesByTag(ctx context.Context, arg ListNotesByTagParams) 
 			&i.ParentAuthor,
 			&i.RawEvent,
 			&i.Discovered,
+			&i.IngestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1285,8 +1297,8 @@ func (q *Queries) ListTagsForNote(ctx context.Context, noteID string) ([]string,
 }
 
 const saveDiscoveryNote = `-- name: SaveDiscoveryNote :exec
-INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, discovered, ingested_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
 ON CONFLICT(id) DO UPDATE SET
     content       = excluded.content,
     timestamp     = excluded.timestamp,
@@ -1310,6 +1322,7 @@ type SaveDiscoveryNoteParams struct {
 	ParentID     sql.NullString
 	ParentAuthor sql.NullString
 	RawEvent     []byte
+	IngestedAt   int64
 }
 
 // Discovery ring (implicit-endorsement ticket 05): stranger posts
@@ -1333,6 +1346,7 @@ func (q *Queries) SaveDiscoveryNote(ctx context.Context, arg SaveDiscoveryNotePa
 		arg.ParentID,
 		arg.ParentAuthor,
 		arg.RawEvent,
+		arg.IngestedAt,
 	)
 	return err
 }
@@ -1366,8 +1380,8 @@ func (q *Queries) SaveLabelSuppression(ctx context.Context, arg SaveLabelSuppres
 }
 
 const saveNote = `-- name: SaveNote :exec
-INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, ingested_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
     content       = excluded.content,
     timestamp     = excluded.timestamp,
@@ -1376,7 +1390,8 @@ ON CONFLICT(id) DO UPDATE SET
     root_id       = excluded.root_id,
     parent_id     = excluded.parent_id,
     parent_author = excluded.parent_author,
-    raw_event     = excluded.raw_event
+    raw_event     = excluded.raw_event,
+    ingested_at   = excluded.ingested_at
 `
 
 type SaveNoteParams struct {
@@ -1389,8 +1404,12 @@ type SaveNoteParams struct {
 	ParentID     sql.NullString
 	ParentAuthor sql.NullString
 	RawEvent     []byte
+	IngestedAt   int64
 }
 
+// ingested_at rides the insert as the node's arrival stamp (see the
+// schema comment and TrimDiscoveryRing's): the wire timestamp is the
+// event's claim, this is the node's observation.
 func (q *Queries) SaveNote(ctx context.Context, arg SaveNoteParams) error {
 	_, err := q.db.ExecContext(ctx, saveNote,
 		arg.ID,
@@ -1402,6 +1421,7 @@ func (q *Queries) SaveNote(ctx context.Context, arg SaveNoteParams) error {
 		arg.ParentID,
 		arg.ParentAuthor,
 		arg.RawEvent,
+		arg.IngestedAt,
 	)
 	return err
 }
@@ -1463,7 +1483,7 @@ const trimDiscoveryRing = `-- name: TrimDiscoveryRing :execrows
 DELETE FROM notes
 WHERE discovered = 1 AND id NOT IN (
     SELECT id FROM notes WHERE discovered = 1
-    ORDER BY timestamp DESC
+    ORDER BY COALESCE(NULLIF(ingested_at, 0), timestamp) DESC
     LIMIT ?
 )
 `
@@ -1472,6 +1492,14 @@ WHERE discovered = 1 AND id NOT IN (
 // rest oldest-first. The subquery names the surviving boundary row by
 // offset, so no bound parameter rides inside a window function (the
 // analyzer resolves a plain ? in an OFFSET just fine).
+// Arrival-ordered (moderation-standing follow-up, 2026-12-04): the ring
+// keeps the newest N by the node's own arrival clock, never the wire
+// timestamp. The wire-claimed timestamp sorted a backfilled old post
+// ingested today to the oldest end, and the very next stranger ingest
+// evicted a card the user had just rendered - the "look up repost
+// target: not found" report. ingested_at 0 (rows predating the column)
+// falls back to the wire timestamp through COALESCE, so pre-column rows
+// trim by claim rather than by epoch.
 func (q *Queries) TrimDiscoveryRing(ctx context.Context, limit int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, trimDiscoveryRing, limit)
 	if err != nil {

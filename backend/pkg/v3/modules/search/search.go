@@ -532,23 +532,26 @@ func (s *Search) handleStandingQueries(ctx context.Context, _ StandingQueriesReq
 			Responders:     w.Responders,
 		}
 		if s.notes != nil && w.Query != "" {
-			posts, err := s.notes.SearchPosts(ctx, w.Query, standingQueriesSampleCap)
+			// The arrival-qualified read, not the wire-timestamp one:
+			// the gather answers "what did this want cause to be HELD",
+			// and a backfilled old post fetched today is exactly the
+			// hit the wire timestamp would exclude (SearchPostsSince's
+			// doc comment carries the reasoning).
+			posts, err := s.notes.SearchPostsSince(ctx, w.Query, w.PublishedAt, standingQueriesSampleCap)
 			if err != nil {
 				return StandingQueriesResponse{}, err
 			}
 			for _, post := range posts {
-				if !post.Timestamp.Before(w.PublishedAt) {
-					row.GatheredCount++
-					if len(row.Samples) < standingQueriesSampleCap {
-						row.Samples = append(row.Samples, PostHit{
-							ID:           post.ID,
-							AuthorPubkey: post.Author.Node.Pubkey,
-							Content:      post.Content,
-							Tags:         post.Tags,
-							URLs:         post.URLs,
-							CreatedAt:    post.Timestamp.Unix(),
-						})
-					}
+				row.GatheredCount++
+				if len(row.Samples) < standingQueriesSampleCap {
+					row.Samples = append(row.Samples, PostHit{
+						ID:           post.ID,
+						AuthorPubkey: post.Author.Node.Pubkey,
+						Content:      post.Content,
+						Tags:         post.Tags,
+						URLs:         post.URLs,
+						CreatedAt:    post.Timestamp.Unix(),
+					})
 				}
 			}
 		}
