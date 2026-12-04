@@ -99,7 +99,6 @@ extern int hy_init(char* config_json);
 extern char* hy_last_error_json(void);
 extern int hy_send_json(char* json);
 extern int hy_set_event_callback(EventCallback cb);
-extern char* hy_poll_event_json(void);
 extern void hy_free_string(char* ptr);
 extern char* hy_slots_json(char* dataDir);
 extern char* hy_demo_seed(char* request_json);

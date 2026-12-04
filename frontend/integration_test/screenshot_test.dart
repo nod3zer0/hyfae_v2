@@ -36,22 +36,21 @@ import 'package:frontend/modules/settings/diagnostics_screen.dart';
 import 'package:frontend/modules/settings/cached_media_screen.dart';
 import 'package:frontend/modules/settings/flagger_detail_screen.dart';
 import 'package:frontend/modules/settings/flagger_roster_screen.dart';
-import 'package:frontend/modules/twitter/widgets/quoted_post_block.dart';
+import 'package:frontend/modules/feed/widgets/quoted_post_block.dart';
 import 'package:frontend/modules/settings/network_diagnostics_screen.dart';
 import 'package:frontend/modules/settings/relay_map_screen.dart';
 import 'package:frontend/modules/settings/settings_screen.dart';
 import 'package:frontend/modules/settings/storage_scope_screen.dart';
 import 'package:frontend/modules/settings/storage_settings_screen.dart';
-import 'package:frontend/modules/twitter/twitter_compose_screen.dart';
-import 'package:frontend/modules/twitter/twitter_feed_screen.dart';
-import 'package:frontend/modules/twitter/twitter_post_screen.dart';
-import 'package:frontend/modules/twitter/widgets/interest_picker_sheet.dart';
-import 'package:frontend/modules/twitter/widgets/twitter_post_card.dart';
+import 'package:frontend/modules/feed/compose_screen.dart';
+import 'package:frontend/modules/feed/feed_screen.dart';
+import 'package:frontend/modules/feed/post_screen.dart';
+import 'package:frontend/modules/feed/widgets/interest_picker_sheet.dart';
+import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/diagnostics/diagnostics_store.dart';
 import 'package:frontend/shared/providers/backfill_status_provider.dart';
 import 'package:frontend/shared/providers/pinned_tags_provider.dart';
 import 'package:frontend/shared/theme/hyfae_tokens.dart';
-import 'package:frontend/shared/widgets/improve_sheet.dart';
 import 'package:frontend/shared/widgets/compass_grid.dart';
 import 'package:frontend/shared/widgets/menu_sheet.dart';
 import 'package:frontend/src/app/first_run_tour.dart';
@@ -961,7 +960,7 @@ Future<void> _pumpFeed(
   });
   await pumpLocalizedApp(
     tester,
-    const TwitterFeedScreen(),
+    const FeedScreen(),
     responses: responses,
     appTheme: true,
     onSend: (EngineRequest request) =>
@@ -1467,11 +1466,11 @@ void main() {
     // what it drew. A shot of an empty feed is only trustworthy once
     // the request path is proven.
     final ProviderContainer probe = ProviderScope.containerOf(
-      tester.element(find.byType(TwitterFeedScreen)),
+      tester.element(find.byType(FeedScreen)),
     );
     // ignore: avoid_print
     print(
-      'PROBE ops=${sentOps.join(",")} cards=${find.byType(TwitterPostCard).evaluate().length} pinned=${probe.read(pinnedTagsProvider).join("|")} '
+      'PROBE ops=${sentOps.join(",")} cards=${find.byType(PostCard).evaluate().length} pinned=${probe.read(pinnedTagsProvider).join("|")} '
       'prefs=${(await SharedPreferences.getInstance()).getKeys().join(",")}',
     );
     await _capture(tester, 'feed_home_tailored');
@@ -1517,80 +1516,35 @@ void main() {
     await _capture(tester, 'feed_scrolled');
   });
 
-  testWidgets('interaction state: own attachment removal', (tester) async {
-    final Map<String, Object?> context = <String, Object?>{
-      'contexts': <Object>[
-        <String, Object?>{
-          'context': <String, Object?>{
-            'revisionId': 'rev-own-context',
-            'authorPubkey': _authorPubkey,
-            'dTag': 'field-evidence',
-            'attacherPubkey': _namelessPubkey,
-            'revision': <String, Object?>{
-              'title': 'Field evidence',
-              'content': 'The photograph and the field notes belong together.',
-              'tags': <Object>['mycology', 'evidence'],
-            },
-          },
-          'wotScore': 0.8,
-          'tally': 0.4,
-          'tier': 'plain',
-          // This is deliberately visible on somebody else's collapsed card:
-          // attribution and the viewer's own removable slot are separate.
-          'attachedByViewer': true,
-        },
-      ],
-    };
+  testWidgets('flag prompt: the verdict row on a flagged post', (tester) async {
+    // The cutover (2026-12-02) retired the Improve sheet and its own-
+    // attachment affordances; the surviving in-feed moderation ask is the
+    // flag prompt row: the WoT-weighted question with its two verdict
+    // buttons, answered by a canned label from the engine.
     await _pumpFeed(
       tester,
       prefs: <String, Object>{
         'pinned_feed_tags': <String>['mycology'],
       },
-      posts: <Object>[
-        _postRow('post-own-context', 'A field claim to check', <String>[
-          'mycology',
-        ]),
-      ],
       responseOverrides: <String, Map<String, Object?>>{
-        'post.getContext': context,
-        'post.detachContext': <String, Object?>{
-          'detached': true,
-          'published': false,
+        'post.labels': <String, Object?>{
+          'labels': <Object>[
+            <String, Object?>{
+              'target': 'post-1',
+              'namespace': 'ugc',
+              'value': 'spam',
+              'flagCount': 2,
+              'disagreeCount': 0,
+              'labelerPubkey': _authorPubkey,
+            },
+          ],
         },
       },
     );
-    await tester.tap(find.text('Improve').first);
-    await _settle(tester);
-    expect(find.byType(ImproveSheet), findsOneWidget);
-    final Finder removeButton = find.ancestor(
-      of: find.text('Remove my attachment'),
-      matching: find.byWidgetPredicate((widget) => widget is TextButton),
-    );
-    await tester.ensureVisible(removeButton);
-    await _settle(tester);
-    await _capture(tester, 'own_context_removal');
-
-    await tester.tap(removeButton);
-    await _settle(tester);
-    expect(find.text('Remove my attachment?'), findsOneWidget);
-    await _capture(tester, 'own_context_removal_confirmation');
-
-    // While confirmation is open, change what the renderer's canned read
-    // returns. The command's local-success response then invalidates the
-    // provider and draws the empty own slot. Storage behavior itself is
-    // exercised with real SQL in backend/pkg/v3/modules/post.
-    context['contexts'] = <Object>[];
-    await tester.tap(
-      find.descendant(of: find.byType(AlertDialog), matching: removeButton),
-    );
-    await _settle(tester);
-    expect(
-      find.text(
-        'Your attachment was removed on this device, but the deletion request was not published.',
-      ),
-      findsOneWidget,
-    );
-    await _capture(tester, 'own_context_removal_local_only');
+    await _capture(tester, 'feed_flag_prompt');
+    // The row's verbs: Agree and Disagree, both visible, both tap-armed.
+    expect(find.text('Agree'), findsWidgets);
+    expect(find.text('Disagree'), findsWidgets);
   });
 
   testWidgets('thread: commenter agreement, reply mean, required compass', (
@@ -1629,7 +1583,7 @@ void main() {
     responses['follow.list'] = <String, Object?>{'pubkeys': <String>[]};
     await pumpLocalizedApp(
       tester,
-      const TwitterPostScreen(postId: 'p1'),
+      const PostScreen(postId: 'p1'),
       appTheme: true,
       outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
       responses: responses,
@@ -1700,7 +1654,7 @@ void main() {
     // exact lying artifact this tier exists to catch.
     final Finder chip = find
         .descendant(
-          of: find.byType(TwitterPostCard).first,
+          of: find.byType(PostCard).first,
           matching: find.text('#cultivation'),
         )
         .first;
@@ -1734,12 +1688,12 @@ void main() {
       reason: 'the rail must report the cultivation slice as the active one',
     );
     expect(
-      find.byType(TwitterPostCard),
+      find.byType(PostCard),
       findsWidgets,
       reason: 'the slice must show the tag posts, not an empty page',
     );
-    for (final TwitterPostCard card in tester.widgetList<TwitterPostCard>(
-      find.byType(TwitterPostCard),
+    for (final PostCard card in tester.widgetList<PostCard>(
+      find.byType(PostCard),
     )) {
       expect(
         card.post.tags,
@@ -1825,7 +1779,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 600));
     await tester.pump();
     final ProviderContainer probe = ProviderScope.containerOf(
-      tester.element(find.byType(TwitterFeedScreen)),
+      tester.element(find.byType(FeedScreen)),
     );
     expect(
       probe
@@ -1954,7 +1908,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.add));
     await _settle(tester);
     expect(
-      find.byType(TwitterComposeScreen),
+      find.byType(ComposeScreen),
       findsOneWidget,
       reason: 'the compose shot must be the compose screen',
     );
@@ -2009,7 +1963,7 @@ void main() {
     // observed/adopted pair across two tags.
     await pumpLocalizedApp(
       tester,
-      const RelayMapScreen(),
+      const RelayMapView(),
       outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
       responses: <String, Map<String, Object?>>{
         'relay.map': <String, Object?>{
@@ -2105,7 +2059,7 @@ void main() {
     // State before capture: the scope note and every tile present — an
     // empty or error map under this name would be the lying artifact.
     final AppLocalizations l10n = AppLocalizations.of(
-      tester.element(find.byType(RelayMapScreen)),
+      tester.element(find.byType(RelayMapView)),
     );
     expect(find.text(l10n.relayMapScopeNote), findsOneWidget);
     expect(find.text('relay-one.example'), findsOneWidget);
@@ -2172,7 +2126,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     await pumpLocalizedApp(
       tester,
-      const TwitterFeedScreen(),
+      const FeedScreen(),
       responses: _responses(posts: _feedPosts()),
       appTheme: true,
       outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
@@ -2208,7 +2162,7 @@ void main() {
     await tester.tap(
       find
           .descendant(
-            of: find.byType(TwitterPostCard).first,
+            of: find.byType(PostCard).first,
             matching: find.text('#cultivation'),
           )
           .first,
@@ -2238,7 +2192,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     await pumpLocalizedApp(
       tester,
-      const TwitterFeedScreen(),
+      const FeedScreen(),
       responses: _responses(posts: <Object>[]),
       appTheme: true,
       outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
@@ -2268,7 +2222,7 @@ void main() {
     await tester.tap(
       find
           .descendant(
-            of: find.byType(TwitterPostCard).first,
+            of: find.byType(PostCard).first,
             matching: find.text('#cultivation'),
           )
           .first,
@@ -3130,7 +3084,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     await pumpLocalizedApp(
       tester,
-      const TwitterFeedScreen(),
+      const FeedScreen(),
       responses: _responses(
         posts: _authorPage(_selfPubkey),
         // This screen is SELF's, opened from the menu — so the one kind-0
@@ -3307,20 +3261,20 @@ void main() {
     // used to claim it; post_card_open_tap_test.dart pins the fix).
     await tester.tap(
       find.descendant(
-        of: find.byType(TwitterPostCard).first,
+        of: find.byType(PostCard).first,
         matching: find.textContaining('First oyster pins'),
       ),
     );
     await _settle(tester);
     expect(
-      find.byType(TwitterPostScreen),
+      find.byType(PostScreen),
       findsOneWidget,
       reason: 'the feed card must have opened its post screen',
     );
     await tester.tap(
       find
           .descendant(
-            of: find.byType(TwitterPostCard).first,
+            of: find.byType(PostCard).first,
             matching: find.text(_authorName),
           )
           .first,
@@ -3383,16 +3337,16 @@ void main() {
     // Same honest body tap as the English route above.
     await tester.tap(
       find.descendant(
-        of: find.byType(TwitterPostCard).first,
+        of: find.byType(PostCard).first,
         matching: find.textContaining('First oyster pins'),
       ),
     );
     await _settle(tester);
-    expect(find.byType(TwitterPostScreen), findsOneWidget);
+    expect(find.byType(PostScreen), findsOneWidget);
     await tester.tap(
       find
           .descendant(
-            of: find.byType(TwitterPostCard).first,
+            of: find.byType(PostCard).first,
             matching: find.text(_authorName),
           )
           .first,

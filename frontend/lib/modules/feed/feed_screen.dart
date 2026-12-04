@@ -2503,9 +2503,12 @@ class _PersonFlagPromptCard extends ConsumerWidget {
                     onPressed: () => _vote(context, item, true),
                     child: Text(
                       l10n.compassAxisAgree,
-                      style: const TextStyle(
-                        color: HyfaeColors.accent,
-                        fontSize: 12,
+                      // Same pair as the suggest card's agree button: the
+                      // tonal fill is the accent wash, so the label wears
+                      // the on-color. Accent-on-accent was invisible
+                      // (the live review's empty green pill).
+                      style: HyfaeText.label.copyWith(
+                        color: HyfaeColors.bg,
                       ),
                     ),
                   ),
@@ -2618,9 +2621,13 @@ class _AliasPromptCard extends ConsumerWidget {
                 onPressed: () => _decide(context, ref, suggestion, true),
                 child: Text(
                   l10n.compassAxisAgree,
-                  style: const TextStyle(
-                    color: HyfaeColors.accent,
-                    fontSize: 12,
+                  // The tonal fill IS the accent wash; a label painted in
+                  // the same accent vanished into it (the live review:
+                  // the feed's agree button read as an empty green pill).
+                  // A filled control carries its on-color, not its own
+                  // accent back on itself.
+                  style: HyfaeText.label.copyWith(
+                    color: HyfaeColors.bg,
                   ),
                 ),
               ),
