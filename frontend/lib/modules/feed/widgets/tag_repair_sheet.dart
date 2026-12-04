@@ -15,21 +15,31 @@ class TagRepairSheet extends ConsumerStatefulWidget {
     super.key,
     required this.postId,
     required this.currentTags,
+    this.postContent = '',
   });
 
   final String postId;
   final List<String> currentTags;
+  /// The post's own content, the input the content-based suggester
+  /// ranks against (ADR 0029's under-tagged repair). Empty on callers
+  /// that have no body — the suggest entry point then stays hidden.
+  final String postContent;
 
   static Future<void> show(
     BuildContext context, {
     required String postId,
     required List<String> currentTags,
+    String postContent = '',
   }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => TagRepairSheet(postId: postId, currentTags: currentTags),
+      builder: (_) => TagRepairSheet(
+        postId: postId,
+        currentTags: currentTags,
+        postContent: postContent,
+      ),
     );
   }
 
@@ -42,11 +52,54 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
   final List<String> _suggestedTags = [];
   bool _submitting = false;
   bool _showSearch = false;
+  // The content-based suggester's answer (ADR 0029's under-tagged
+  // repair): fetched once on the explicit ask, never a standing
+  // provider — the sheet is transient and its subject is one post.
+  List<String> _rankedSuggestions = const <String>[];
+  bool _suggesting = false;
 
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  /// Runs post.suggestTags against the post's own content and offers
+  /// the ranked tags as attachable community candidates. Every
+  /// absence is empty, never an error — the same contract the
+  /// composer's suggest flow renders as nothing.
+  Future<void> _suggestFromContent() async {
+    if (_suggesting) return;
+    setState(() => _suggesting = true);
+    try {
+      final payload = await ref.read(engineProvider).query(
+        module: BackendEndpoints.postModule,
+        operation: BackendEndpoints.postSuggestTags,
+        payload: <String, Object?>{
+          'content': widget.postContent,
+          'tags': widget.currentTags,
+          'limit': 6,
+        },
+      );
+      final rows = payload['suggestions'];
+      if (!mounted) return;
+      setState(() {
+        _rankedSuggestions = (rows is List)
+            ? rows
+                  .whereType<Map>()
+                  .map((row) => row['tag'])
+                  .whereType<String>()
+                  .where((tag) => tag.isNotEmpty)
+                  .toList(growable: false)
+            : const <String>[];
+      });
+    } catch (_) {
+      // The op's every-absence-is-empty contract; silence, not a
+      // surfaced error.
+      if (mounted) setState(() => _rankedSuggestions = const <String>[]);
+    } finally {
+      if (mounted) setState(() => _suggesting = false);
+    }
   }
 
   void _addTag(String tag) {
@@ -78,11 +131,12 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     setState(() => _submitting = true);
     try {
-      // Dispute means removing a tag that was actually carried, and is
-      // what rating.dispute's must-carry trust-penalty guard enforces.
-      // A new tag is a suggestion, regardless of whether it came from
-      // free text or the community candidates; its namespace/value is
-      // the existing ordinary post-label channel, with no new wire kind.
+      // A new tag attaches through the community-tag write path
+      // (moderation.tagPost → annotation:tag/<name>): the ordinary
+      // per-viewer trust evaluation decides when it applies, the same
+      // rule every community candidate follows. A carried tag's
+      // removal is a dispute — what rating.dispute's must-carry
+      // trust-penalty guard enforces. No new wire kind on either leg.
       final Set<String> current = widget.currentTags
           .map((String tag) => tag.trim().toLowerCase())
           .toSet();
@@ -93,14 +147,10 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
               ? BackendEndpoints.moderationModule
               : BackendEndpoints.ratingModule,
           operation: newSuggestion
-              ? BackendEndpoints.moderationFlag
+              ? BackendEndpoints.moderationTagPost
               : BackendEndpoints.ratingDispute,
           payload: newSuggestion
-              ? <String, Object?>{
-                  'postId': widget.postId,
-                  'namespace': 'annotation',
-                  'value': 'suggest/$tag',
-                }
+              ? <String, Object?>{'postId': widget.postId, 'tag': tag}
               : <String, Object?>{'postId': widget.postId, 'tag': tag},
         );
       }
@@ -236,6 +286,58 @@ class _TagRepairSheetState extends ConsumerState<TagRepairSheet> {
               }).toList(),
             ),
             const SizedBox(height: 12),
+          ],
+
+          // The content-based suggester's answer (ADR 0029's
+          // under-tagged repair): an explicit ask per sheet — the
+          // ranked tags attach as community candidates like any other.
+          if (widget.postContent.trim().isNotEmpty &&
+              visibleCommunitySuggestions.isEmpty) ...[
+            TextButton.icon(
+              onPressed: _suggesting ? null : _suggestFromContent,
+              icon: _suggesting
+                  ? const SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.auto_awesome, size: 14),
+              label: Text(
+                l10n.tagRepairSuggestFromContent,
+                style: const TextStyle(fontSize: 11),
+              ),
+            ),
+            if (_rankedSuggestions.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: _rankedSuggestions
+                    .where(
+                      (tag) =>
+                          !current.contains(tag) &&
+                          !_suggestedTags.contains(tag),
+                    )
+                    .map((tag) {
+                      return Semantics(
+                        button: true,
+                        label: l10n.tagRepairAcceptCommunitySuggestion(tag),
+                        child: ActionChip(
+                          label: Text('#$tag'),
+                          avatar: const Icon(Icons.add, size: 14),
+                          onPressed: () => _acceptCommunityTag(tag),
+                          backgroundColor: HyfaeColors.accentDim,
+                          side: BorderSide(
+                            color: HyfaeColors.accent.withValues(alpha: 0.3),
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      );
+                    })
+                    .toList(),
+              ),
+            ],
+            const SizedBox(height: 8),
           ],
 
           // Suggested tags

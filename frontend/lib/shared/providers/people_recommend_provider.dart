@@ -6,13 +6,20 @@ import '../engine_provider.dart';
 
 /// One recommended person: the backend ranks by local evidence only
 /// (mutual connections and shared-tag activity); [mutuals] and [tags]
-/// are the two reasons the UI can show honestly.
+/// are the two reasons the UI can show honestly. [vouches],
+/// [vouchedByViewer] and [trust] are the network trust context: how
+/// many of the viewer's own vouches also vouch them, whether the
+/// viewer themselves vouches them, and the viewer's overall-axis
+/// standing (null = unevidenced — never a fabricated 0 rating).
 class RecommendedPerson {
   const RecommendedPerson({
     required this.pubkey,
     required this.score,
     required this.mutuals,
     required this.tags,
+    this.vouches = 0,
+    this.vouchedByViewer = false,
+    this.trust,
     this.name,
     this.avatarUrl,
   });
@@ -29,6 +36,11 @@ class RecommendedPerson {
       score: (row['score'] as num?)?.toDouble() ?? 0,
       mutuals: ((row['mutuals'] ?? row['Mutuals']) as num?)?.toInt() ?? 0,
       tags: tags,
+      vouches: ((row['vouches'] ?? row['Vouches']) as num?)?.toInt() ?? 0,
+      vouchedByViewer: row['vouchedByViewer'] == true,
+      trust: (row['trust'] ?? row['Trust']) is num
+          ? ((row['trust'] ?? row['Trust']) as num).toDouble()
+          : null,
       name: row['name']?.toString(),
       avatarUrl: row['avatarUrl']?.toString(),
     );
@@ -38,6 +50,9 @@ class RecommendedPerson {
   final double score;
   final int mutuals;
   final List<String> tags;
+  final int vouches;
+  final bool vouchedByViewer;
+  final double? trust;
   final String? name;
   final String? avatarUrl;
 

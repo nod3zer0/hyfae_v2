@@ -28,6 +28,7 @@ import '../../shared/utils/npub.dart' as npub;
 import '../../shared/widgets/avatar_widget.dart';
 import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/network_ask_consent.dart';
+import '../../shared/widgets/wot_score_badge.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/network_provider.dart';
@@ -44,17 +45,32 @@ class PersonHit {
     required this.pubkey,
     required this.name,
     required this.avatarUrl,
+    this.mutuals,
+    this.vouches,
+    this.trust,
   });
 
-  factory PersonHit.fromWire(Map<String, Object?> m) => PersonHit(
-    pubkey: m['pubkey']?.toString() ?? '',
-    name: m['name']?.toString() ?? '',
-    avatarUrl: m['avatarUrl']?.toString() ?? '',
-  );
+  factory PersonHit.fromWire(Map<String, Object?> m) {
+    final Object? trust = m['trust'];
+    return PersonHit(
+      pubkey: m['pubkey']?.toString() ?? '',
+      name: m['name']?.toString() ?? '',
+      avatarUrl: m['avatarUrl']?.toString() ?? '',
+      // Optional trust context (friend-suggest trust ticket): present
+      // only when the backend carries a follow graph / vouch store;
+      // null keeps the old flat render.
+      mutuals: (m['mutuals'] as num?)?.toInt(),
+      vouches: (m['vouches'] as num?)?.toInt(),
+      trust: trust is num ? trust.toDouble() : null,
+    );
+  }
 
   final String pubkey;
   final String name;
   final String avatarUrl;
+  final int? mutuals;
+  final int? vouches;
+  final double? trust;
 }
 
 /// One tags-section row: the tag and its held-post count.
@@ -651,6 +667,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Widget _personTile(PersonHit hit) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return ListTile(
       // The literal 'U' — one letter for every person in the result list —
       // stood beside a title line that holds the actual name two lines below.
@@ -669,10 +686,28 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
       ),
       subtitle: Text(
-        npub.shortPubkey(hit.pubkey),
+        <String>[
+          npub.shortPubkey(hit.pubkey),
+          // Trust context (friend-suggest trust ticket): only when the
+          // backend enriched the hit — an un-enriched engine keeps the
+          // flat render.
+          if (hit.mutuals case final int m when m > 0)
+            l10n.personSearchMutuals(m),
+          if (hit.vouches case final int v when v > 0)
+            l10n.personSearchVouches(v),
+        ].join(' · '),
         style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
       ),
-      trailing: _SearchFollowButton(pubkey: hit.pubkey),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (hit.trust != null) ...<Widget>[
+            WotScoreBadge(score: hit.trust),
+            const SizedBox(width: HyfaeTokens.space2),
+          ],
+          _SearchFollowButton(pubkey: hit.pubkey),
+        ],
+      ),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => ProfileScreen(authorPubkey: hit.pubkey),

@@ -1,5 +1,7 @@
 {
   "cs": [
+    "quoteTagHint",
+    "quoteTagMissing",
     "dataSaverTitle",
     "dataSaverIntro",
     "dataSaverMeteredTitle",

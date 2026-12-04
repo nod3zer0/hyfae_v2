@@ -617,6 +617,12 @@ class AppLocalizationsCs extends AppLocalizations {
   String get quoteCommentaryHint => 'Přidej vlastní komentář (volitelné)';
 
   @override
+  String get quoteTagHint => 'Tag this quote (required)';
+
+  @override
+  String get quoteTagMissing => 'Add at least one tag to quote';
+
+  @override
   String get quoteBoost => 'Přeposlat';
 
   @override
@@ -4371,6 +4377,55 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String peopleRecommendVouches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zaručených doporučením',
+      many: '$count zaručených doporučením',
+      few: '$count zaručení doporučením',
+      one: '1 zaručený doporučením',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String personSearchVouches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zaručených doporučením',
+      many: '$count zaručených doporučením',
+      few: '$count zaručení doporučením',
+      one: '1 zaručený doporučením',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String personSearchMutuals(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count z vaší sítě',
+      many: '$count z vaší sítě',
+      few: '$count z vaší sítě',
+      one: '1 z vaší sítě',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get composeSuggestTagsPrompt =>
+      'Štítky pomáhají síti tento příspěvek najít.';
+
+  @override
+  String get composeSuggestTagsAction => 'Navrhnout nové štítky?';
+
+  @override
+  String get tagRepairSuggestFromContent => 'Navrhnout štítky z příspěvku';
+
+  @override
   String get feedAddTagTooltip => 'Přidat štítek ke sledování';
 
   @override
@@ -7153,4 +7208,14 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get standingStandardNote =>
       'Jeho příznaky se počítají jako příznaky každého jiného.';
+
+  @override
+  String get quotePosted => 'Citát zveřejněn';
+
+  @override
+  String get boostDone => 'Boostováno';
+
+  @override
+  String get boostQueuedOffline =>
+      'Boostováno (offline — zveřejní se po připojení)';
 }

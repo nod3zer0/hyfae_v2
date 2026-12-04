@@ -13,6 +13,7 @@ import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/modules/active_modules_provider.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
+import '../../src/core/contracts/backend_contracts.dart';
 import '../models/post.dart';
 import '../models/trust_compass_result.dart';
 import '../theme/app_theme.dart';
@@ -216,6 +217,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     String? content, {
     double? intentX,
     double? intentY,
+    List<String>? tags,
   }) async {
     // Captured before the awaits; the catch-side snackbar runs afterwards.
     final AppLocalizations l10n = AppLocalizations.of(context);
@@ -224,24 +226,59 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         // NIP-18 quote: an ordinary kind-1 post carrying the source's
         // q tag. A thread comment would put it in the source's replies
         // and omit the embedded-original reading surface entirely.
-        await ref.read(engineProvider).command(
+        // ADR 0029 applies to the quote's own post: an untagged source
+        // cannot donate topics, so the dialog's tag field supplies them
+        // ([tags]); inheriting the source's own tags stays the default.
+        final List<String> quoteTags =
+            tags ??
+            (ratingSubject.tags.isNotEmpty
+                ? ratingSubject.tags
+                : const <String>['general']);
+        final EngineEvent event = await ref.read(engineProvider).request(
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.postCreate,
+          type: EngineOperationType.command,
           payload: <String, Object?>{
             'content': content,
             'quoteId': ratingSubject.id,
-            // Every post needs at least one author-declared topic. The
-            // existing quote-affordance offers no picker; inherit the
-            // source's own topics, not trusted readers' suggestions.
-            'tags': ratingSubject.tags,
+            'tags': quoteTags,
           },
         );
+        if (event.type == 'error') {
+          throw Exception(event.payload['message'] ?? 'quote failed');
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(l10n.quotePosted),
+              backgroundColor: HyfaeColors.surface,
+            ),
+          );
+        }
       } else {
-        await ref.read(engineProvider).command(
+        final EngineEvent event = await ref.read(engineProvider).request(
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.postRepost,
+          type: EngineOperationType.command,
           payload: <String, Object?>{'postId': ratingSubject.id},
         );
+        if (event.type == 'error') {
+          throw Exception(event.payload['message'] ?? 'repost failed');
+        }
+        // The op distinguishes "stored and signed" from "signed but the
+        // wire refused" (Published:false, the handleFlag split): a boost
+        // that never left the device must say so, not vanish.
+        final bool published = event.payload['published'] == true;
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                published ? l10n.boostDone : l10n.boostQueuedOffline,
+              ),
+              backgroundColor: HyfaeColors.surface,
+            ),
+          );
+        }
       }
       // Quoting/reposting with the compass set is also an evaluation of the
       // original post, not just tone-tagging the new one — same signal the
@@ -271,6 +308,11 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     bool showIntent = false;
     double intentX = 0.0;
     double intentY = 0.0;
+    // ADR 0029 applies to the quote's own post: an untagged subject
+    // (a nostr user's untagged note) cannot donate its topics, so the
+    // dialog grows a tag input the author must fill before submit.
+    final List<String> inheritedTags = ratingSubject.tags;
+    final List<String> quoteTags = List<String>.of(inheritedTags);
 
     // QuoteCommentaryField owns the controller until the actual widget
     // is destroyed, after the exit animation, not at route completion.
@@ -312,6 +354,28 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                   ),
                 ),
                 const SizedBox(height: HyfaeTokens.space2),
+                if (inheritedTags.isEmpty) ...[
+                  TextField(
+                    onChanged: (String value) => setSheetState(() {
+                      quoteTags
+                        ..clear()
+                        ..addAll(
+                          value
+                              .split(',')
+                              .map((String t) => t.trim().toLowerCase())
+                              .where((String t) => t.isNotEmpty),
+                        );
+                    }),
+                    decoration: InputDecoration(
+                      hintText: AppLocalizations.of(ctx).quoteTagHint,
+                      hintStyle: HyfaeText.caption.copyWith(
+                        color: HyfaeTokens.textTertiary,
+                      ),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: HyfaeTokens.space2),
+                ],
                 QuoteCommentaryField(
                   onChanged: (String value) => commentary = value,
                   style: HyfaeText.body,
@@ -373,10 +437,23 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                           onPressed: () {
                             Navigator.pop(ctx);
                             final text = commentary.trim();
+                            if (inheritedTags.isEmpty && quoteTags.isEmpty) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    AppLocalizations.of(
+                                      ctx,
+                                    ).quoteTagMissing,
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
                             submitRepost(
                               text.isEmpty ? null : text,
                               intentX: showIntent ? intentX : null,
                               intentY: showIntent ? intentY : null,
+                              tags: quoteTags.isNotEmpty ? quoteTags : null,
                             );
                           },
                           child: Text(AppLocalizations.of(ctx).quoteSubmit),

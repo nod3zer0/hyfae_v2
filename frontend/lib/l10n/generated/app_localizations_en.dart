@@ -595,6 +595,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quoteCommentaryHint => 'Add your commentary (optional)';
 
   @override
+  String get quoteTagHint => 'Tag this quote (required)';
+
+  @override
+  String get quoteTagMissing => 'Add at least one tag to quote';
+
+  @override
   String get quoteBoost => 'Boost';
 
   @override
@@ -4240,6 +4246,49 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String peopleRecommendVouches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count vouches',
+      one: '1 vouch',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String personSearchVouches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count vouches',
+      one: '1 vouch',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String personSearchMutuals(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count in your network',
+      one: '1 in your network',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get composeSuggestTagsPrompt =>
+      'Tags help the network find this post.';
+
+  @override
+  String get composeSuggestTagsAction => 'Suggest new tags?';
+
+  @override
+  String get tagRepairSuggestFromContent => 'Suggest tags from the post';
+
+  @override
   String get feedAddTagTooltip => 'Add a tag to follow';
 
   @override
@@ -6932,4 +6981,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get standingStandardNote =>
       'Their flags count like anyone else you follow.';
+
+  @override
+  String get quotePosted => 'Quote posted';
+
+  @override
+  String get boostDone => 'Boosted';
+
+  @override
+  String get boostQueuedOffline =>
+      'Boosted (offline — will publish when back online)';
 }

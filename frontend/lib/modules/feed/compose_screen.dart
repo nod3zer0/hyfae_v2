@@ -94,6 +94,10 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   final PersonMentionsController _personMentions = PersonMentionsController();
   final FocusNode _composerFocusNode = FocusNode();
   bool _posting = false;
+  // The "suggest new tags?" nudge (ADR 0029's every-post-needs-a-tag
+  // rule): true once the user asked, until a suggestion batch is in —
+  // then the chips row itself is the answer and the banner hides.
+  bool _askedForSuggestions = false;
   bool _showIntent = false;
   double _intentX = 0.0;
   double _intentY = 0.0;
@@ -251,6 +255,17 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
           .read(tagSuggestProvider.notifier)
           .suggest(_contentController.text, List<String>.of(_selectedTags)),
     );
+  }
+
+  /// The nudge's button (ADR 0029's under-tagged nudge): the user
+  /// explicitly asked, so the debounce is bypassed — the ask rides the
+  /// wire immediately, the same call the settled draft would make.
+  Future<void> _askForSuggestions() async {
+    setState(() => _askedForSuggestions = true);
+    await ref
+        .read(tagSuggestProvider.notifier)
+        .suggest(_contentController.text, List<String>.of(_selectedTags));
+    if (mounted) setState(() {});
   }
 
   /// A suggested tag was tapped: add it to the draft and tell the
@@ -1066,6 +1081,65 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
               const SizedBox(height: 12),
 
               // Selected tags as chips
+              // The under-tagged nudge (ADR 0029): a non-empty draft
+              // with fewer than two tags gets one line asking whether
+              // the network's suggester should take a pass. Hidden
+              // once two tags are aboard or suggestions are showing —
+              // the chips row is then the answer, not the ask.
+              if (_contentController.text.trim().isNotEmpty &&
+                  _selectedTags.length < 2 &&
+                  suggestions.isEmpty &&
+                  !_askedForSuggestions) ...[
+                Container(
+                  margin: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: HyfaeColors.card,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: HyfaeColors.border, width: 0.5),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        l10n.composeSuggestTagsPrompt,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: HyfaeColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        onTap: _askForSuggestions,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: HyfaeColors.accentDim,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: HyfaeColors.accent.withValues(alpha: 0.4),
+                            ),
+                          ),
+                          child: Text(
+                            l10n.composeSuggestTagsAction,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: HyfaeColors.accent,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
               if (_selectedTags.isNotEmpty) ...[
                 Wrap(
                   spacing: 6,

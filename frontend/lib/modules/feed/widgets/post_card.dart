@@ -1084,6 +1084,7 @@ class _PostCardState extends ConsumerState<PostCard>
                       context,
                       postId: widget.post.id,
                       currentTags: widget.post.tags,
+                      postContent: _displayPost.content,
                     ),
                   ),
                 ],

@@ -64,6 +64,7 @@ import 'widgets/tag_subscriptions_sheet.dart';
 import 'widgets/tag_alias_sheet.dart';
 import 'widgets/tag_browser_sheet.dart';
 import 'widgets/post_card.dart';
+import '../../shared/widgets/wot_score_badge.dart';
 import 'widgets/block_mute_sheet.dart';
 import '../../../src/core/contracts/backend_endpoints.dart';
 import '../../../shared/engine/engine_helper.dart';
@@ -1600,7 +1601,30 @@ class _PeopleRecommendations extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Text(person.label, style: HyfaeText.label),
+                          Row(
+                            children: <Widget>[
+                              Flexible(
+                                child: Text(
+                                  person.label,
+                                  style: HyfaeText.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              // The reader's own vouch — the reason a
+                              // row can appear at all (trust-context
+                              // enrichment): named beside the label,
+                              // never as a pictograph.
+                              if (person.vouchedByViewer) ...<Widget>[
+                                const SizedBox(width: HyfaeTokens.space2),
+                                Icon(
+                                  Icons.verified_outlined,
+                                  size: 13,
+                                  color: HyfaeColors.accent,
+                                ),
+                              ],
+                            ],
+                          ),
                           Text(
                             _reason(context, person),
                             style: HyfaeText.caption.copyWith(
@@ -1609,6 +1633,13 @@ class _PeopleRecommendations extends ConsumerWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
+                          if (person.trust != null)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                top: HyfaeTokens.space1,
+                              ),
+                              child: WotScoreBadge(score: person.trust),
+                            ),
                         ],
                       ),
                     ),
@@ -1631,6 +1662,7 @@ class _PeopleRecommendations extends ConsumerWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final List<String> reasons = <String>[
       if (person.mutuals > 0) l10n.peopleRecommendMutuals(person.mutuals),
+      if (person.vouches > 0) l10n.peopleRecommendVouches(person.vouches),
       if (person.tags.isNotEmpty)
         l10n.peopleRecommendTags(
           person.tags.take(3).map((String tag) => '#$tag').join(' '),

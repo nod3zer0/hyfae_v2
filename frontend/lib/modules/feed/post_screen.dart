@@ -1092,6 +1092,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
                               context,
                               postId: widget.postId,
                               currentTags: _rootPost!.tags,
+                              postContent: _rootPost!.content,
                             ),
                             child: Text(
                               l10n.threadSuggestTagRepair,

@@ -1422,6 +1422,12 @@
   "peopleRecommendTitle": "Lidé, které můžeš sledovat",
   "peopleRecommendMutuals": "{count, plural, one{1 společné spojení} few{{count} společná spojení} many{{count} společných spojení} other{{count} společných spojení}}",
   "peopleRecommendTags": "příspěvky v {tags}",
+  "peopleRecommendVouches": "{count, plural, =1{1 zaručený doporučením} few{{count} zaručení doporučením} many{{count} zaručených doporučením} other{{count} zaručených doporučením}}",
+  "personSearchVouches": "{count, plural, =1{1 zaručený doporučením} few{{count} zaručení doporučením} many{{count} zaručených doporučením} other{{count} zaručených doporučením}}",
+  "personSearchMutuals": "{count, plural, =1{1 z vaší sítě} few{{count} z vaší sítě} many{{count} z vaší sítě} other{{count} z vaší sítě}}",
+  "composeSuggestTagsPrompt": "Štítky pomáhají síti tento příspěvek najít.",
+  "composeSuggestTagsAction": "Navrhnout nové štítky?",
+  "tagRepairSuggestFromContent": "Navrhnout štítky z příspěvku",
   "feedEmptyAggregate": "Zatím nic - příspěvky se štítky agregace {name} se tu shromáždí.",
   "wikiAutocompleteHeading": "Odkaz na článek",
   "@wikiAutocompleteHeading": {
@@ -3010,5 +3016,17 @@
   "standingStandardNote": "Jeho příznaky se počítají jako příznaky každého jiného.",
   "@standingStandardNote": {
     "description": "Vysvětlení u akcí postavení, když účet nemá žádnou zvláštní roli."
+  },
+  "quotePosted": "Citát zveřejněn",
+  "@quotePosted": {
+    "description": "Confirmation when a boost was signed and stored but the wire refused delivery; the local row is authoritative and the retry loop owns publication."
+  },
+  "boostDone": "Boostováno",
+  "@boostDone": {
+    "description": "Confirmation when a boost was signed and stored but the wire refused delivery; the local row is authoritative and the retry loop owns publication."
+  },
+  "boostQueuedOffline": "Boostováno (offline — zveřejní se po připojení)",
+  "@boostQueuedOffline": {
+    "description": "Confirmation when a boost was signed and stored but the wire refused delivery; the local row is authoritative and the retry loop owns publication."
   }
 }

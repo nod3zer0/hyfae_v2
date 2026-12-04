@@ -1051,6 +1051,18 @@ abstract class AppLocalizations {
   /// **'Add your commentary (optional)'**
   String get quoteCommentaryHint;
 
+  /// Field hint in the quote dialog when the quoted post carries no tags of its own: the quote is its own post and every post needs at least one tag.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag this quote (required)'**
+  String get quoteTagHint;
+
+  /// Submit-time validation message shown when the quoted post is untagged and the author has not tagged the quote yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Add at least one tag to quote'**
+  String get quoteTagMissing;
+
   /// Button in the quote sheet that reposts without commentary.
   ///
   /// In en, this message translates to:
@@ -6655,6 +6667,42 @@ abstract class AppLocalizations {
   /// **'posts in {tags}'**
   String peopleRecommendTags(String tags);
 
+  /// Reason line for a recommended person: how many of the viewer's own vouches also vouch this candidate.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 vouch} other{{count} vouches}}'**
+  String peopleRecommendVouches(int count);
+
+  /// Trust-context line on a search people row: how many of the viewer's own vouches also vouch this person.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 vouch} other{{count} vouches}}'**
+  String personSearchVouches(int count);
+
+  /// Trust-context line on a search people row: how many people from the viewer's network follow this person.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 in your network} other{{count} in your network}}'**
+  String personSearchMutuals(int count);
+
+  /// The under-tagged nudge's text: the draft has fewer than two tags, tag suggestions would help discovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags help the network find this post.'**
+  String get composeSuggestTagsPrompt;
+
+  /// The under-tagged nudge's button: runs the tag suggester against the draft immediately.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggest new tags?'**
+  String get composeSuggestTagsAction;
+
+  /// The tag repair sheet's entry point that runs the content-based tag suggester against the post and offers the ranked tags as attachable community candidates.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggest tags from the post'**
+  String get tagRepairSuggestFromContent;
+
   /// Tooltip of the add-tag button at the end of the feed's tag rail; opens the tag browser.
   ///
   /// In en, this message translates to:
@@ -10652,6 +10700,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Their flags count like anyone else you follow.'**
   String get standingStandardNote;
+
+  /// Confirmation after a quote publishes successfully.
+  ///
+  /// In en, this message translates to:
+  /// **'Quote posted'**
+  String get quotePosted;
+
+  /// Confirmation after a plain boost is stored and signed.
+  ///
+  /// In en, this message translates to:
+  /// **'Boosted'**
+  String get boostDone;
+
+  /// Confirmation when a boost was signed and stored but the wire refused delivery; the local row is authoritative and the retry loop owns publication.
+  ///
+  /// In en, this message translates to:
+  /// **'Boosted (offline — will publish when back online)'**
+  String get boostQueuedOffline;
 }
 
 class _AppLocalizationsDelegate

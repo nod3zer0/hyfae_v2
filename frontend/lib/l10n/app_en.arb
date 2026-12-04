@@ -664,6 +664,14 @@
   "@quoteCommentaryHint": {
     "description": "Input hint of the quote commentary field."
   },
+  "quoteTagHint": "Tag this quote (required)",
+  "@quoteTagHint": {
+    "description": "Field hint in the quote dialog when the quoted post carries no tags of its own: the quote is its own post and every post needs at least one tag."
+  },
+  "quoteTagMissing": "Add at least one tag to quote",
+  "@quoteTagMissing": {
+    "description": "Submit-time validation message shown when the quoted post is untagged and the author has not tagged the quote yet."
+  },
   "quoteBoost": "Boost",
   "@quoteBoost": {
     "description": "Button in the quote sheet that reposts without commentary."
@@ -5539,6 +5547,45 @@
     }
   },
   "peopleRecommendTags": "posts in {tags}",
+  "peopleRecommendVouches": "{count, plural, =1{1 vouch} other{{count} vouches}}",
+  "@peopleRecommendVouches": {
+    "description": "Reason line for a recommended person: how many of the viewer's own vouches also vouch this candidate.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "personSearchVouches": "{count, plural, =1{1 vouch} other{{count} vouches}}",
+  "@personSearchVouches": {
+    "description": "Trust-context line on a search people row: how many of the viewer's own vouches also vouch this person.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "personSearchMutuals": "{count, plural, =1{1 in your network} other{{count} in your network}}",
+  "composeSuggestTagsPrompt": "Tags help the network find this post.",
+  "@composeSuggestTagsPrompt": {
+    "description": "The under-tagged nudge's text: the draft has fewer than two tags, tag suggestions would help discovery."
+  },
+  "composeSuggestTagsAction": "Suggest new tags?",
+  "tagRepairSuggestFromContent": "Suggest tags from the post",
+  "@tagRepairSuggestFromContent": {
+    "description": "The tag repair sheet's entry point that runs the content-based tag suggester against the post and offers the ranked tags as attachable community candidates."
+  },
+  "@composeSuggestTagsAction": {
+    "description": "The under-tagged nudge's button: runs the tag suggester against the draft immediately."
+  },
+  "@personSearchMutuals": {
+    "description": "Trust-context line on a search people row: how many people from the viewer's network follow this person.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@peopleRecommendTags": {
     "description": "Reason line for a recommended person: the shared tags the candidate is active in.",
     "placeholders": {
@@ -8750,87 +8797,87 @@
   "@surfaceGatheringContext": {},
   "@surfaceGatheringHint": {},
   "@surfaceGatheringTitle": {},
- "dataSaverTitle": "Data & battery",
- "@dataSaverTitle": {
-   "description": "Data saver settings screen title."
- },
- "dataSaverIntro": "The node spends this device''s battery and data plan on background work. Choose how much it may use: serving other people from what you already hold is cheap and keeps the network alive; fetching ahead is the expensive part.",
- "@dataSaverIntro": {
-   "description": "The screen's opening sentence: the useful-vs-expensive split."
- },
- "dataSaverMeteredTitle": "On a metered network",
- "@dataSaverMeteredTitle": {
-   "description": "Section header for the cellular-data-plan posture."
- },
- "dataSaverMeteredSubtitle": "Mobile data and hotspots you pay by the byte for.",
- "@dataSaverMeteredSubtitle": {
-   "description": "What 'metered' covers."
- },
- "dataSaverPostureFull": "Full",
- "@dataSaverPostureFull": {
-   "description": "Posture choice: everything runs."
- },
- "dataSaverPostureServeOnly": "Serve only",
- "@dataSaverPostureServeOnly": {
-   "description": "Posture choice: answer peers, no background fetching."
- },
- "dataSaverPostureQuiet": "Quiet",
- "@dataSaverPostureQuiet": {
-   "description": "Posture choice: serve only, and slow the background ingest."
- },
- "dataSaverBatteryTitle": "On battery",
- "@dataSaverBatteryTitle": {
-   "description": "Section header for the battery rule."
- },
- "dataSaverBatterySubtitle": "When the phone is not charging and the level drops to the threshold, the node steps down. Charging returns it to full.",
- "@dataSaverBatterySubtitle": {
-   "description": "How the battery rule behaves."
- },
- "dataSaverBatteryRule": "Step down on low battery",
- "@dataSaverBatteryRule": {
-   "description": "The switch that arms the battery rule."
- },
- "dataSaverBatteryThreshold": "Threshold: {pct}%",
- "@dataSaverBatteryThreshold": {
-   "description": "The slider's current value.",
-   "placeholders": {
-     "pct": {
-       "type": "int"
-     }
-   }
- },
- "dataSaverCapTitle": "Daily data cap",
- "@dataSaverCapTitle": {
-   "description": "Section header for the daily cap."
- },
- "dataSaverCapSubtitle": "Once today''s wire traffic reaches the cap, background fetching pauses until midnight. Leave empty for no cap.",
- "@dataSaverCapSubtitle": {
-   "description": "What the cap does and how to turn it off."
- },
- "dataSaverCapHint": "No cap",
- "@dataSaverCapHint": {
-   "description": "Empty cap field's placeholder."
- },
- "dataSaverUsageToday": "Today:",
- "@dataSaverUsageToday": {
-   "description": "Label before the usage figure."
- },
- "dataSaverNoCap": "No daily cap is set.",
- "@dataSaverNoCap": {
-   "description": "Usage row's honest empty state."
- },
- "dataSaverServeTitle": "Serve other people",
- "@dataSaverServeTitle": {
-   "description": "The serve-participation switch's title."
- },
- "dataSaverServeSubtitle": "Answer other people''s content requests from what this device holds. Off stops that entirely - the network loses this node as a source.",
- "@dataSaverServeSubtitle": {
-   "description": "What turning serving off costs the network."
- },
- "dataSaverUnavailable": "Data-saver settings are not available on this tier.",
- "@dataSaverUnavailable": {
-   "description": "The screen's error state when the engine cannot answer."
- },
+  "dataSaverTitle": "Data & battery",
+  "@dataSaverTitle": {
+    "description": "Data saver settings screen title."
+  },
+  "dataSaverIntro": "The node spends this device''s battery and data plan on background work. Choose how much it may use: serving other people from what you already hold is cheap and keeps the network alive; fetching ahead is the expensive part.",
+  "@dataSaverIntro": {
+    "description": "The screen's opening sentence: the useful-vs-expensive split."
+  },
+  "dataSaverMeteredTitle": "On a metered network",
+  "@dataSaverMeteredTitle": {
+    "description": "Section header for the cellular-data-plan posture."
+  },
+  "dataSaverMeteredSubtitle": "Mobile data and hotspots you pay by the byte for.",
+  "@dataSaverMeteredSubtitle": {
+    "description": "What 'metered' covers."
+  },
+  "dataSaverPostureFull": "Full",
+  "@dataSaverPostureFull": {
+    "description": "Posture choice: everything runs."
+  },
+  "dataSaverPostureServeOnly": "Serve only",
+  "@dataSaverPostureServeOnly": {
+    "description": "Posture choice: answer peers, no background fetching."
+  },
+  "dataSaverPostureQuiet": "Quiet",
+  "@dataSaverPostureQuiet": {
+    "description": "Posture choice: serve only, and slow the background ingest."
+  },
+  "dataSaverBatteryTitle": "On battery",
+  "@dataSaverBatteryTitle": {
+    "description": "Section header for the battery rule."
+  },
+  "dataSaverBatterySubtitle": "When the phone is not charging and the level drops to the threshold, the node steps down. Charging returns it to full.",
+  "@dataSaverBatterySubtitle": {
+    "description": "How the battery rule behaves."
+  },
+  "dataSaverBatteryRule": "Step down on low battery",
+  "@dataSaverBatteryRule": {
+    "description": "The switch that arms the battery rule."
+  },
+  "dataSaverBatteryThreshold": "Threshold: {pct}%",
+  "@dataSaverBatteryThreshold": {
+    "description": "The slider's current value.",
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "dataSaverCapTitle": "Daily data cap",
+  "@dataSaverCapTitle": {
+    "description": "Section header for the daily cap."
+  },
+  "dataSaverCapSubtitle": "Once today''s wire traffic reaches the cap, background fetching pauses until midnight. Leave empty for no cap.",
+  "@dataSaverCapSubtitle": {
+    "description": "What the cap does and how to turn it off."
+  },
+  "dataSaverCapHint": "No cap",
+  "@dataSaverCapHint": {
+    "description": "Empty cap field's placeholder."
+  },
+  "dataSaverUsageToday": "Today:",
+  "@dataSaverUsageToday": {
+    "description": "Label before the usage figure."
+  },
+  "dataSaverNoCap": "No daily cap is set.",
+  "@dataSaverNoCap": {
+    "description": "Usage row's honest empty state."
+  },
+  "dataSaverServeTitle": "Serve other people",
+  "@dataSaverServeTitle": {
+    "description": "The serve-participation switch's title."
+  },
+  "dataSaverServeSubtitle": "Answer other people''s content requests from what this device holds. Off stops that entirely - the network loses this node as a source.",
+  "@dataSaverServeSubtitle": {
+    "description": "What turning serving off costs the network."
+  },
+  "dataSaverUnavailable": "Data-saver settings are not available on this tier.",
+  "@dataSaverUnavailable": {
+    "description": "The screen's error state when the engine cannot answer."
+  },
   "standingVouchAction": "Vouch",
   "@standingVouchAction": {
     "description": "Profile action: publicly vouch for this flagger so their flags always count for you."
@@ -8911,5 +8958,17 @@
   "standingStandardNote": "Their flags count like anyone else you follow.",
   "@standingStandardNote": {
     "description": "Copy beside the standing actions when the flagger holds no special role."
+  },
+  "quotePosted": "Quote posted",
+  "@quotePosted": {
+    "description": "Confirmation after a quote publishes successfully."
+  },
+  "boostDone": "Boosted",
+  "@boostDone": {
+    "description": "Confirmation after a plain boost is stored and signed."
+  },
+  "boostQueuedOffline": "Boosted (offline — will publish when back online)",
+  "@boostQueuedOffline": {
+    "description": "Confirmation when a boost was signed and stored but the wire refused delivery; the local row is authoritative and the retry loop owns publication."
   }
 }
