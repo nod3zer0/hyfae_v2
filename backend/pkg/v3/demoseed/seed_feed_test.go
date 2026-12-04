@@ -4,7 +4,11 @@ package demoseed
 // ordering — everything a feed card renders, read back through the
 // same ops the app uses.
 
-import "testing"
+import (
+	"context"
+	"strings"
+	"testing"
+)
 
 func TestSeededFeedShowsEngagementTrustAndCheck(t *testing.T) {
 	demo, _ := seedAndBoot(t)
@@ -70,4 +74,51 @@ func TestSeededFeedShowsEngagementTrustAndCheck(t *testing.T) {
 			showIdx, cayIdx)
 	}
 
+}
+
+// TestSeededHomeTagsBranchExcludesDiscoveryRing pins the home-union's
+// tag branch against the ring: the discovery-sampled strangers' posts
+// (SaveDiscoveryNote, discovered=1) are the Discovery tab's material and
+// must not surface in a Home tag read — the owner's "seed posts leak to
+// home" report, guarded at the exact boundary the tags branch owns.
+// The authors branch's inclusion of discovered rows is deliberate (the
+// profile-page rationale, ListNotesByAuthor's comment) and is NOT this
+// test's subject.
+func TestSeededHomeTagsBranchExcludesDiscoveryRing(t *testing.T) {
+	demo, _ := seedAndBoot(t)
+	ctx := context.Background()
+	// The ring's own rows: discovered=1.
+	ring, err := demo.store.Notes().ListDiscoveryNotes(ctx)
+	if err != nil {
+		t.Fatalf("ListDiscoveryNotes: %v", err)
+	}
+	if len(ring) == 0 {
+		t.Fatalf("discovery ring empty; the seed's ring half did not run")
+	}
+	ringIDs := make(map[string]struct{}, len(ring))
+	for _, n := range ring {
+		ringIDs[n.ID] = struct{}{}
+	}
+	// The tags branch as the home union issues it: the scenario's tag
+	// set, one read per tag (the same ListNotesByTag the backend runs).
+	tags := ScenarioTags()
+	for _, tag := range tags {
+		notes, err := demo.store.Notes().ListByTag(ctx, tag, 1)
+		if err != nil {
+			t.Fatalf("ListByTag %q: %v", tag, err)
+		}
+		for _, n := range notes {
+			if _, leaked := ringIDs[n.ID]; leaked {
+				t.Fatalf("tag %q feed leaked a discovery-ring row (%s, %q)", tag, n.ID[:min(8, len(n.ID))], n.Content[:min(40, len(n.Content))])
+			}
+		}
+	}
+	// The ring stays visible where it belongs.
+	disc, err := demo.eng.Handle(ctx, "post", "discoveryFeed", []byte(`{}`))
+	if err != nil {
+		t.Fatalf("discoveryFeed: %v", err)
+	}
+	if !strings.Contains(string(disc), ring[0].ID[:min(8, len(ring[0].ID))]) {
+		t.Fatalf("discoveryFeed did not render the ring's own rows")
+	}
 }
