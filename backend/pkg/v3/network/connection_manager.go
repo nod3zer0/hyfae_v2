@@ -458,6 +458,33 @@ func errRateLimited(relayID string) error {
 	return fmt.Errorf("relay %s: rate-limited, backing off", relayID)
 }
 
+// publishRejected classifies one wire-publish error as a relay-side
+// REJECTION — a rate-limit or block answer, not a transport failure.
+// These are the AIMD pressure signals: the relay is telling us to slow
+// down, and the allowance must tighten. Transport failures (dial
+// errors, dead connections) are liveness's domain, not pressure's.
+func publishRejected(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	for _, marker := range []string{
+		"rate-limited",
+		"rate limited",
+		"temporarily blocked",
+		"blocked:",
+		"restricted:",
+		"auth-required",
+		"pow:",
+		"too much", // "you are noting too much", damus's phrasing
+	} {
+		if strings.Contains(msg, marker) {
+			return true
+		}
+	}
+	return false
+}
+
 // RelayPressureSnapshot reads one relay's AIMD state for reporting (the
 // relay detail page): the current allowance in requests per second, the
 // consecutive failure count, and whether the state has ever left the
@@ -630,9 +657,21 @@ func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string
 		}
 		if err := conn.Publish(note); err != nil {
 			c.view.RecordDial(ep, err) // mark unhealthy so Rendezvous deprioritises it
+			// A wire rejection is pressure the AIMD state must SEE
+			// (the owner's relay-detail report: "no backoff, 64 rps"
+			// while the relay answered "your IP has been temporarily
+			// blocked" — the publish path's rejection never reached
+			// relayRateFailure, so the allowance never tightened and
+			// the queue kept hammering a relay that had blocked us).
+			// The AIMD gate itself stays off the publish path (the
+			// delivery queue owns pacing); only the ACCOUNTING moves.
+			if publishRejected(err) {
+				c.relayRateFailure(ep.Relay.ID)
+			}
 			lastErr = err
 			continue
 		}
+		c.relayRateSuccess(ep.Relay.ID)
 		sent++
 		c.markResponseAccepted(note, ep.Relay.ID)
 		// The canary's probe input (main-functions ticket 06): this

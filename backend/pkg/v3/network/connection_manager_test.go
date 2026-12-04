@@ -982,3 +982,25 @@ func TestSubscribe_CancelDropsSubCountSynchronously(t *testing.T) {
 	mgr.ForgetIdle(target)
 	assert.NotContains(t, mgr.ConnectedRelayIDs(), target)
 }
+
+func TestPublishRejected_ClassifiesRelayRejections(t *testing.T) {
+	cases := []struct {
+		err  string
+		want bool
+	}{
+		{"network: wss publish: msg: rejected: your IP has been temporarily blocked", true},
+		{"network: wss publish: msg: rate-limited: you are noting too much", true},
+		{"network: wss publish: msg: blocked: not authorized", true},
+		{"network: wss publish: msg: auth-required: registration required", true},
+		{"network: wss publish: msg: pow: difficulty 30 not met", true},
+		{"network: wss publish: dial tcp: connection refused", false},
+		{"network: wss publish: context deadline exceeded", false},
+		{"network: cannot publish a note with no signed Raw form", false},
+		{"", false},
+	}
+	for _, tc := range cases {
+		if got := publishRejected(errors.New(tc.err)); got != tc.want {
+			t.Errorf("publishRejected(%q) = %v, want %v", tc.err, got, tc.want)
+		}
+	}
+}
