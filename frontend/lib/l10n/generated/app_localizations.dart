@@ -4531,12 +4531,6 @@ abstract class AppLocalizations {
   /// **'Subscribed'**
   String get subscriptionsSubscribed;
 
-  /// Label shown for a tag with an active resolved-content subscription.
-  ///
-  /// In en, this message translates to:
-  /// **'Subscribed'**
-  String get tagsSubscribed;
-
   /// Subscriptions sheet (pinned-tags overhaul ticket 11).
   ///
   /// In en, this message translates to:

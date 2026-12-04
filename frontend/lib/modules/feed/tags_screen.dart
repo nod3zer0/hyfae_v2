@@ -222,11 +222,12 @@ class _SubscriptionRow extends ConsumerWidget {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          if (plan != null)
-            Text(
-              l10n.tagsSubscribed,
-              style: const TextStyle(color: HyfaeTokens.accent, fontSize: 12),
-            ),
+          // The per-row "Subscribed" state label went with the sections
+          // change: every row carrying a plan now sits inside the
+          // Subscribed section whose header already names the state, so
+          // the label repeated the header on every row (the live review's
+          // triple-'Subscribed' screen). The row keeps only the
+          // differentiating line: the qualitative new-since count.
           if (newLine != null)
             Text(
               newLine,

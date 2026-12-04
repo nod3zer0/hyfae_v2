@@ -2836,9 +2836,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subscriptionsSubscribed => 'Subscribed';
 
   @override
-  String get tagsSubscribed => 'Subscribed';
-
-  @override
   String subscriptionsPostCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

@@ -1375,10 +1375,6 @@
   "@subscriptionsSubscribed": {
     "description": "Label shown for a tag with an active resolved-content subscription."
   },
-  "tagsSubscribed": "Odebíráno",
-  "@tagsSubscribed": {
-    "description": "Label shown for a tag with an active resolved-content subscription."
-  },
   "subscriptionsPostCount": "{count, plural, =1{{count} příspěvek} few{{count} příspěvky} other{{count} příspěvků}}",
   "subscriptionsOpenTag": "Otevřít",
   "subscriptionsUnpin": "Odepnout",

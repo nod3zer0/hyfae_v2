@@ -37,36 +37,50 @@ class _RelayMapBodyState extends ConsumerState<RelayMapView> {
     final mapAsync = ref.watch(relayMapProvider);
 
     return mapAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => _MapError(message: '$e'),
-        data: (map) {
-          // The map is for live routing, not an inventory of every host
-          // the node once heard about. Unconnected relays froze dense
-          // maps and answered no reader question, so they never render.
-          final connectedRelays = map.relays
-              .where((RelayMapRelay relay) => relay.connected)
-              .toList(growable: false);
-          if (connectedRelays.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  l10n.relayMapEmpty,
-                  style: HyfaeText.body,
-                  textAlign: TextAlign.center,
-                ),
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => _MapError(message: '$e'),
+      data: (map) {
+        // The map is for live routing, not an inventory of every host
+        // the node once heard about. Unconnected relays froze dense
+        // maps and answered no reader question, so they never render.
+        final connectedRelays = map.relays
+            .where((RelayMapRelay relay) => relay.connected)
+            .toList(growable: false);
+        if (connectedRelays.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                l10n.relayMapEmpty,
+                style: HyfaeText.body,
+                textAlign: TextAlign.center,
               ),
-            );
-          }
-          final relays = _relaysForSelectedTag(map, connectedRelays);
-          // Every held, non-blocked census tag joins the relay atlas's
-          // own rows: a tag the node holds activity for is in the rail
-          // even when no relay has been tied to it yet.
-          final List<String> tagChips = relayMapTagChips(
-            map,
-            ref.watch(tagCountsProvider('')).value ?? const <TagCountView>[],
+            ),
           );
-          return Column(
+        }
+        final relays = _relaysForSelectedTag(map, connectedRelays);
+        // Every held, non-blocked census tag joins the relay atlas's
+        // own rows: a tag the node holds activity for is in the rail
+        // even when no relay has been tied to it yet.
+        final List<String> tagChips = relayMapTagChips(
+          map,
+          ref.watch(tagCountsProvider('')).value ?? const <TagCountView>[],
+        );
+        // Self-sufficient surface: the body is pushed as its own route
+        // and hosted inside other screens, so it carries its own
+        // Scaffold — the tag chips' FilterChips need a Material
+        // ancestor, and a bare Column under a host without one throws
+        // (the harness caught this when the wrapper screen went away).
+        // Self-sufficient surface: the body is pushed as its own route
+        // AND hosted inside the merged network map's Scaffold, so it
+        // carries its own Material (the tag chips' FilterChips need a
+        // Material ancestor; a bare Column under a host without one
+        // throws — the harness caught this when the wrapper screen went
+        // away). Not a nested Scaffold: the host's app bar stays in
+        // charge when embedded.
+        return Material(
+          color: HyfaeTokens.bg,
+          child: Column(
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -125,9 +139,10 @@ class _RelayMapBodyState extends ConsumerState<RelayMapView> {
                 ),
               ),
             ],
-          );
-        },
-      );
+          ),
+        );
+      },
+    );
   }
 
   List<RelayMapRelay> _relaysForSelectedTag(

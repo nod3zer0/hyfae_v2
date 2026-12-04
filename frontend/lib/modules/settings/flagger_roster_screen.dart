@@ -205,23 +205,29 @@ class _FlaggerRosterCard extends ConsumerWidget {
                 HyfaeTokens.space2,
                 HyfaeTokens.space2,
               ),
-              child: Row(
+              // Stacked, not side-by-side: the role picker's three
+              // icon+label segments are the row's widest child, and at
+              // the roster's phone width sharing one line squeezed the
+              // identity to an 11px column (the harness's overflow
+              // stripes). The identity reads on its own line; the
+              // picker sits under it, full width.
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              ProfileScreen(authorPubkey: item.labelerPubkey),
-                        ),
-                      ),
-                      borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
-                      child: Padding(
-                        padding: const EdgeInsets.all(HyfaeTokens.space1),
-                        child: FlaggerIdentity(labeler: item.labelerPubkey),
+                  InkWell(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            ProfileScreen(authorPubkey: item.labelerPubkey),
                       ),
                     ),
+                    borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
+                    child: Padding(
+                      padding: const EdgeInsets.all(HyfaeTokens.space1),
+                      child: FlaggerIdentity(labeler: item.labelerPubkey),
+                    ),
                   ),
+                  const SizedBox(height: HyfaeTokens.space1),
                   FlaggerRolePicker(
                     labeler: item.labelerPubkey,
                     compact: true,
