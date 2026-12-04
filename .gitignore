@@ -6,6 +6,9 @@ frontend/native/lib/libhyfae.so
 frontend/build/
 frontend/.dart_tool/
 
+# testbench CLI binary (go build output, regenerable)
+/backend/testbench-cli
+
 # dist testbuilds: APKs/bundles produced by `make testbuild-*`, regenerable,
 # hundreds of MB each
 /dist/

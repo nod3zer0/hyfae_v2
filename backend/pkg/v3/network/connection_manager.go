@@ -319,6 +319,16 @@ const defaultSeedAnswerBudget = 5 * time.Second
 type queryRound struct {
 	notes []Note
 	err   error
+	// rateLimited marks a round the AIMD gate skipped before any wire
+	// traffic: a pacing decision of our own, not the relay's answer.
+	// Health recording (RecordDial, the failover ring, the lease
+	// outcome) skips it — a denial must not read as the relay
+	// misbehaving, and with the sweep's per-author gap demand running
+	// thousands of asks per second through one relay's 64 rps budget,
+	// every denied round used to append a failure-ring entry (the
+	// window's whole ring copied per append: 118 GB of allocation in
+	// the profiled 80s run) and mark the relay's liveness stale.
+	rateLimited bool
 }
 
 // queryAll runs the read phase concurrently. The case it exists for is the one
@@ -355,7 +365,7 @@ func (c *ConnectionManager) queryAll(endpoints []Endpoint, dials []dialResult, f
 		// our own pacing decision - the difference between "try again
 		// later" and "there is nothing there".
 		if !c.relayRateAllow(ep.Relay.ID) {
-			rounds[i] = queryRound{err: errRateLimited(ep.Relay.ID)}
+			rounds[i] = queryRound{err: errRateLimited(ep.Relay.ID), rateLimited: true}
 			return
 		}
 		// Network-pooling ticket 01: a relay whose fetched NIP-11 facts
@@ -762,6 +772,15 @@ func (c *ConnectionManager) runQueryRound(role RelayRole, endpoints []Endpoint, 
 		}
 		notes, err := rounds[di].notes, rounds[di].err
 		if err != nil {
+			// A pacing denial never touched the wire: not a relay
+			// failure (no rate punishment, no lease penalty, no
+			// liveness write, no failover ring append), not evidence
+			// for the caller's retry either — its error still fails
+			// the round, but the relay's health record stays honest.
+			if rounds[di].rateLimited {
+				lastErr = err
+				continue
+			}
 			c.relayRateFailure(ep.Relay.ID)
 			c.leases.recordOutcome(err)
 			c.view.RecordDial(ep, err)

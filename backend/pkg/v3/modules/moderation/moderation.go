@@ -71,6 +71,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -314,6 +315,21 @@ type Moderation struct {
 	// pre-seam direct write then applies, and accrual still works,
 	// it just travels with whatever broadcast comes next.
 	trust trustSharer
+
+	// graphCache memoizes followGraph's two-degree walk. The walk is
+	// 1 + |follows| SQL queries per call, and the posts ingest leg calls
+	// FeedAuthorsFlagBlocked once per delivered note — at a 1,000-author
+	// roster that is 1,001 queries per note, ~1.5M in the world-scale
+	// run's 80s profile. The cache invalidates on the follow module's
+	// OnFollowsChanged (self's edges moved: the graph is stale) and
+	// ages out on its own after graphCacheTTL, covering the path the
+	// hook does not fire on: ingested other-party follow editions,
+	// which change second-degree reach without a local add/remove.
+	// Two fields under graphMu; a zero graphBuilt marks it empty.
+	graphMu     sync.Mutex
+	graphCache  map[string]int
+	graphBuilt  time.Time
+	followHooks []func()
 }
 
 // trustSharer is rating's exported cross-module write path (its
@@ -376,6 +392,21 @@ func (m *Moderation) Provision(ctx module.Context) error {
 	if anyMod, err := ctx.Module("rating"); err == nil {
 		if t, ok := anyMod.(trustSharer); ok {
 			m.trust = t
+		}
+	}
+	// The follow-graph cache's invalidation hook, resolved the same
+	// sibling way: a follow add/remove moves the two-degree graph the
+	// flagging tally reads, and the cached walk must not outlive the
+	// edges it was built from. Optional-by-design (a harness without
+	// the follow module just ages the cache on its TTL).
+	m.invalidateFollowGraph()
+	if anyMod, err := ctx.Module("follow"); err == nil {
+		type followsChanged interface {
+			OnFollowsChanged(func()) (unregister func())
+		}
+		if f, ok := anyMod.(followsChanged); ok {
+			unregister := f.OnFollowsChanged(m.invalidateFollowGraph)
+			m.followHooks = append(m.followHooks, unregister)
 		}
 	}
 	return nil
@@ -1571,10 +1602,54 @@ func carriesBelief(engine *wot.WoTEngine, nodeID string) bool {
 // benefit-of-the-doubt term's whole world — beyond two hops the weight
 // (0.03/3) is below anything the prompt tier could ever see from
 // realistic flag counts, so the walk stops there.
+// graphCacheTTL bounds the followGraph cache's freshness on the path the
+// OnFollowsChanged hook does not fire on: an ingested other-party follow
+// edition changes second-degree reach without a local add/remove. One
+// rebuild per window costs 1 + |follows| queries instead of that per
+// note; a live flag arriving mid-window may see the graph one window
+// stale, the same staleness every trust read's snapshot already carries.
+var graphCacheTTL = 15 * time.Second
+
+// followGraph returns the two-degree follow graph (self's follows at
+// distance 1, their follows at distance 2) that the flagging-tally's
+// benefit-of-the-doubt term and person-flag leg weight by. Memoized:
+// the walk is 1 + |follows| SQL queries per call, and the posts ingest
+// leg reaches it once per delivered note — uncached, a 1,000-author
+// roster turns every ingested post into 1,001 queries (the world-scale
+// run's profile: followGraph 6.5s CPU, ListFollowing 6.6s, on the
+// ingest hot path). The cache invalidates on the follow module's
+// OnFollowsChanged (wired in Provision) and ages out on graphCacheTTL.
 func (m *Moderation) followGraph(ctx context.Context) map[string]int {
 	if m.follows == nil {
 		return nil
 	}
+	m.graphMu.Lock()
+	if m.graphCache != nil && m.now().Sub(m.graphBuilt) < graphCacheTTL {
+		g := m.graphCache
+		m.graphMu.Unlock()
+		return g
+	}
+	m.graphMu.Unlock()
+
+	graph := m.buildFollowGraph(ctx)
+
+	m.graphMu.Lock()
+	// Store only if no invalidation landed while the walk ran: a
+	// follow change mid-walk means the graph we just built is already
+	// stale — leaving the cache empty makes the next caller rebuild
+	// against the new edges.
+	if m.graphCache == nil || m.graphBuilt.IsZero() || m.now().Sub(m.graphBuilt) < graphCacheTTL {
+		m.graphCache = graph
+		m.graphBuilt = m.now()
+	}
+	m.graphMu.Unlock()
+	return graph
+}
+
+// buildFollowGraph is followGraph's uncached walk, the original shape:
+// one List per first-degree edge, one per second-degree candidate, one
+// failing read never fails the graph.
+func (m *Moderation) buildFollowGraph(ctx context.Context) map[string]int {
 	graph := map[string]int{}
 	first, err := m.follows.List(ctx, m.self)
 	if err != nil {
@@ -1595,6 +1670,16 @@ func (m *Moderation) followGraph(ctx context.Context) map[string]int {
 		}
 	}
 	return graph
+}
+
+// invalidateFollowGraph drops the cached two-degree graph: the follow
+// module's OnFollowsChanged listener and Provision's teardown both call
+// it, so the next flag read rebuilds against the current edges.
+func (m *Moderation) invalidateFollowGraph() {
+	m.graphMu.Lock()
+	m.graphCache = nil
+	m.graphBuilt = time.Time{}
+	m.graphMu.Unlock()
 }
 
 // handleFriendFlags lists flags on followed authors' posts by labelers this

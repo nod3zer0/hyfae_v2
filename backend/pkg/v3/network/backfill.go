@@ -379,6 +379,23 @@ type Backfill struct {
 	// emission so live subscriptions and later regrouping are both honored.
 	tagExpander func(context.Context, string) ([]string, error)
 
+	// authorGapFloors remembers, per author, how deep the automatic
+	// author-gap pagination has already read: the Until cursor of the
+	// last page walk that found nothing older. DetectGaps re-emits an
+	// author gap on every sweep (its oldest map has an entry per held
+	// author), so without this memory a roster of N authors costs N
+	// historical queries per sweep — at the sim's 200ms sweep that is
+	// thousands of AIMD-denied asks per second against one relay, and
+	// at the app's 2-minute sweep an hourly roster walk re-reads
+	// history nobody asked to extend. A page walk that DID find older
+	// material clears the floor (it moved the boundary down; the next
+	// sweep may find more), and a floor older than the store's own
+	// oldest note for that author likewise re-opens the gap: new
+	// material below the floor means there is something left to read.
+	// Nil map (tests constructing Backfill directly) keeps the legacy
+	// re-ask-every-sweep shape.
+	authorGapFloors map[string]time.Time
+
 	mu sync.Mutex
 	// wanted are ids peers have announced (via Have) that we do not yet hold; the
 	// next sweep issues a fetch for them. Value is when the id was first
@@ -578,6 +595,7 @@ func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, se
 		wantAnswered:           make(map[string]struct{}),
 		deliveredPeers:         make(map[string]struct{}),
 		pendingClaims:          make(map[string]pendingClaim),
+		authorGapFloors:        make(map[string]time.Time),
 		intake:                 NewIntakeLimiter(BudgetIntakePerSenderMinute, 1024),
 		haveDedup:              newConsumerDedup(1024),
 		wantTargetPending:      make(map[string]struct{}),
@@ -686,14 +704,43 @@ func (b *Backfill) sweep() {
 	b.retractSatisfiedWants()
 	b.RefreshSubscriptionWants()
 	b.reconcileFollowBatchIfDue()
-	for _, gap := range DetectGaps(b.store) {
-		b.fill(gap)
-	}
+	b.fillGaps()
 	b.fillSavedArticleGaps()
 	b.rotateAuthorFreshness()
 	b.rotateTagFreshness()
 	b.fetchWanted()
 	b.checkRepliesReady()
+}
+
+// fillGaps detects and fills the store's gaps, with one memory the raw
+// DetectGaps walk cannot keep: the author-gap floor. DetectGaps emits
+// one author gap per held author on every sweep (its oldest map covers
+// the whole store), and a page walk whose relay answers "nothing older
+// than the cursor" has by definition read that author to the floor —
+// re-asking every sweep spends a historical query per author per tick
+// for an answer the last tick already got. The floor remembers the
+// cursor of the last exhausted walk; the gap re-opens only when the
+// store's own oldest note for the author moves below it (new material
+// arrived under the floor) or the walk itself found something (it
+// cleared the floor in paginateLiteral). IDs/ref gaps are unaffected:
+// a dangling ref is a specific missing object, not a walk to a floor.
+// Nil authorGapFloors (Backfill built without NewBackfill) keeps the
+// legacy every-sweep re-ask.
+func (b *Backfill) fillGaps() {
+	for _, gap := range DetectGaps(b.store) {
+		if len(gap.Authors) == 1 && gap.IDs == nil && b.authorGapFloors != nil {
+			b.mu.Lock()
+			floor, walked := b.authorGapFloors[gap.Authors[0]]
+			b.mu.Unlock()
+			if walked && !gap.Until.Before(floor) {
+				// The store's oldest note is at or above the recorded
+				// floor: nothing arrived below it since the last walk
+				// read to the floor. Skip the re-ask.
+				continue
+			}
+		}
+		b.fill(gap)
+	}
 }
 
 // reconcileFollowBatchIfDue runs the follow-roster hub batch at most once
@@ -1446,6 +1493,12 @@ func (b *Backfill) paginateLiteral(gap Gap) {
 		}
 		notes, err := b.conn.Query(filter)
 		if err != nil || len(notes) == 0 {
+			// The relay answered nothing older than the cursor (or the
+			// read failed — conservative: leave any prior floor, the
+			// next sweep re-asks). An empty page at `until` is the
+			// walk's floor: remember it so fillGaps stops re-emitting
+			// this author's gap until new material lands below it.
+			b.recordAuthorGapFloor(gap.Authors, until, false)
 			return
 		}
 		advanced := false
@@ -1472,9 +1525,37 @@ func (b *Backfill) paginateLiteral(gap Gap) {
 			}
 		}
 		if !advanced {
-			return // no older notes than the cursor: history exhausted
+			// no older notes than the cursor: history exhausted
+			b.recordAuthorGapFloor(gap.Authors, until, false)
+			return
 		}
+		// The walk moved the boundary down: whatever floor an earlier
+		// exhausted walk left is stale — this page found material the
+		// floor said was absent. Clear it so the next sweep re-asks
+		// rather than trusting a boundary this page just disproved.
+		b.recordAuthorGapFloor(gap.Authors, time.Time{}, true)
 	}
+}
+
+// recordAuthorGapFloor maintains fillGaps' per-author floor: on exhausted
+// (found=false) it records the Until cursor the walk stopped at; on a
+// walk that advanced it clears the author's floor. Authors-shaped gaps
+// only — every other gap shape (ids, tags, explicit Shelf asks) has no
+// walk-to-floor semantics. No-op when the map is nil (legacy shape).
+func (b *Backfill) recordAuthorGapFloor(authors []string, until time.Time, advanced bool) {
+	if b.authorGapFloors == nil || len(authors) != 1 {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if advanced {
+		delete(b.authorGapFloors, authors[0])
+		return
+	}
+	if until.IsZero() {
+		return
+	}
+	b.authorGapFloors[authors[0]] = until
 }
 
 // recordRelayServing credits every relay that handed over a note this node did

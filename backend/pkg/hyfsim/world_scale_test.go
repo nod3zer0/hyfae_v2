@@ -509,7 +509,34 @@ func TestWorldScaleMaintenanceRoster(t *testing.T) {
 	}
 
 	// The ledger: every watched root's want published (a handle), no
-	// orphan rows.
+	// orphan rows. Waited, not read once: want publication rides the
+	// delivery queue's paced emission (2/s, burst 4), and the coverage
+	// wait above can complete well inside the drain of 100 paced
+	// publishes — the roster gate no longer implies the ledger gate.
+	// The oracle is the same; the wait just stops assuming the two
+	// finish together.
+	if !waitFor(scaleBatch, func() bool {
+		rows := ledgerRows()
+		if len(rows) < scaleRoots {
+			return false
+		}
+		for _, root := range rootIDs {
+			published, ok := rows[network.WatchScopeThread+":"+root]
+			if !ok || !published {
+				return false
+			}
+		}
+		return true
+	}) {
+		rows := ledgerRows()
+		missing := 0
+		for _, root := range rootIDs {
+			if published, ok := rows[network.WatchScopeThread+":"+root]; !ok || !published {
+				missing++
+			}
+		}
+		t.Fatalf("want ledger never completed: %d scopes held, %d roots unpublished within %v", len(rows), missing, scaleBatch)
+	}
 	rows := ledgerRows()
 	if len(rows) < scaleRoots {
 		t.Fatalf("want ledger holds %d scopes, want >= %d watched roots", len(rows), scaleRoots)
