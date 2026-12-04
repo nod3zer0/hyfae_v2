@@ -169,6 +169,11 @@ var (
 	// replan's standPump call reads the package var because
 	// noticeforwardMod is local to InitEngine.
 	netObserveServeRead func(string)
+	// netRetentionTags is the tag plane's maintenance-turn roster (the
+	// pinned tags), captured at InitEngine like the other cycle handles
+	// and niled at teardown with them. The replan's standPump call reads
+	// the package var because the retention module is local to InitEngine.
+	netRetentionTags func() []string
 	// pumpForgetNote is the local-loss recovery seam (the relay-amnesia
 	// scenario's app-side debt): a row deletion must clear the pump's
 	// seen-dedup entry with it — a dedup entry that outlives its row
@@ -908,8 +913,12 @@ func InitEngine(configJSON string) error {
 	netSurfaceOriginsFor = func(ref string) ([]string, error) {
 		return store.Notes().OriginsFor(context.Background(), ref)
 	}
+	// The tag plane's maintenance turn's roster (subscription-liveness
+	// ticket 06): the pinned tags, read fresh at each sweep — the same
+	// live-read contract netObserveServeRead keeps for its own roster.
+	netRetentionTags = retentionMod.SubscribedTags
 
-	standPump(pumpGenClaimed, done, e, netConn, e.SubscriptionFilters(), id.Signer.Pubkey(), netFollows, store, netPumpMarks, netServeRead, noticeforwardMod.ObserveServeRead)
+	standPump(pumpGenClaimed, done, e, netConn, e.SubscriptionFilters(), id.Signer.Pubkey(), netFollows, store, netPumpMarks, netServeRead, noticeforwardMod.ObserveServeRead, netRetentionTags)
 	// Network-pooling ticket 11: the day-zero network-map backfill — one
 	// query on the fallback fleet for the knowledge kinds strangers
 	// published this month, delivered through the engine so every module
@@ -2109,12 +2118,13 @@ func replanNetPump() {
 	}
 	selfRef, followsRef, storeRef, marksRef, doneRef := selfPubkey, netFollows, store, netPumpMarks, done
 	serveReadRef := netServeRead
+	tagsRef := netRetentionTags
 	lifecycleMu.Unlock()
 	if engRef == nil || connRef == nil || doneRef == nil {
 		return // torn down (or never started); nothing to replan
 	}
 
-	standPump(gen, doneRef, engRef, connRef, kinds, selfRef, followsRef, storeRef, marksRef, serveReadRef, netObserveServeRead)
+	standPump(gen, doneRef, engRef, connRef, kinds, selfRef, followsRef, storeRef, marksRef, serveReadRef, netObserveServeRead, tagsRef)
 }
 
 // replanQuietPeriod is the minimum spacing between convergence-triggered
@@ -2236,6 +2246,7 @@ func standPump(
 	marksRef *pumpWatermarkSet,
 	serveReadRef func() []string,
 	observeServeRead func(string),
+	retentionTags func() []string,
 ) {
 	go func() {
 		startMu.Lock()
@@ -2302,6 +2313,12 @@ func standPump(
 		// who the reader follows.
 		if netBackfill != nil {
 			netBackfill.SetFollowSource(func() []string { return followsRef.Following(selfRef) })
+			// The tag plane's maintenance turn (subscription-liveness
+			// ticket 06): the pinned tags read fresh at each sweep from
+			// the retention module — the same live-read contract the
+			// follow source keeps, and the leg that re-fetches material
+			// reaching a selected relay after the tags REQ stood.
+			netBackfill.SetTagSource(retentionTags)
 		}
 		if len(kinds) > 0 {
 			stop, dialed = startEventPump(connRef, engRef, kinds, selfRef, followsRef, pumpDone, discoverySink{store: storeRef}, marksRef, subscribedTags, noticeClaimantsRef, serveReadRef, observeServeRead, storeRef)
@@ -3422,6 +3439,7 @@ func shutdownLocked() {
 	netPumpMarks = nil
 	netServeRead = nil
 	netObserveServeRead = nil
+	netRetentionTags = nil
 	if netSurfaceRelayListUnregister != nil {
 		netSurfaceRelayListUnregister()
 		netSurfaceRelayListUnregister = nil

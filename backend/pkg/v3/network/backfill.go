@@ -147,6 +147,17 @@ type Backfill struct {
 	// In-memory by design: a boot restarts the rotation from the top,
 	// which only re-orders whose ask fires first.
 	freshnessCursor int
+	// tagSource reads the pinned tags fresh at each sweep — the tag
+	// plane's maintenance turn (subscription-liveness ticket 06): the
+	// tags REQ is a standing replay at stand time, so material that
+	// reaches a selected relay after the subscription stood is invisible
+	// to it forever. Nil keeps the tag rotation off (the pre-feature
+	// shape: the live tags leg only).
+	tagSource func() []string
+	// tagCursor is the tag rotation's position in the pinned list — the
+	// same fair-turn shape the freshness rotation gives the follow
+	// roster. In-memory by the same reasoning.
+	tagCursor int
 	// coFollowers is the follow-roster reconciliation batch's peer
 	// source (subscription-liveness ticket 09): the mutual follow
 	// edges, supplied by the composition root from its live graph. Nil
@@ -680,6 +691,7 @@ func (b *Backfill) sweep() {
 	}
 	b.fillSavedArticleGaps()
 	b.rotateAuthorFreshness()
+	b.rotateTagFreshness()
 	b.fetchWanted()
 	b.checkRepliesReady()
 }
@@ -833,6 +845,81 @@ func (b *Backfill) rotateAuthorFreshness() {
 		}
 	}
 	b.freshnessCursor = (b.freshnessCursor + batch) % len(follows)
+}
+
+// TagFreshnessBatch bounds how many pinned tags one sweep's tag turn asks
+// about — the tags plane's fair-turn shape, mirroring AuthorFreshnessBatch.
+// The budget spreads a large pin set over the hour instead of bursting one
+// sweep's worth of direct reads at the selected relays.
+var TagFreshnessBatch = 8
+
+// rotateTagFreshness gives every pinned tag a bounded maintenance turn: one
+// direct relay query per visited tag since its newest held note (or a
+// bounded day-zero ask), the same replay-first shape the author rotation
+// uses. The tags REQ is a standing replay at stand time — material that
+// reaches a selected relay after the subscription stood never reaches the
+// live leg — so this turn is what keeps each pinned tag fresh within the
+// spec's one-hour ceiling. Tags visited, not successful responses, bound
+// the loop: an empty pin set and a set smaller than the batch both
+// terminate without repeats.
+func (b *Backfill) rotateTagFreshness() {
+	if b.tagSource == nil || b.conn == nil {
+		return
+	}
+	tags := b.tagSource()
+	if len(tags) == 0 {
+		return
+	}
+	if b.tagCursor >= len(tags) {
+		b.tagCursor = 0 // the roster shrank; restart from the top
+	}
+	batch := min(TagFreshnessBatch, len(tags))
+	for visited := 0; visited < batch; visited++ {
+		tag := tags[(b.tagCursor+visited)%len(tags)]
+		// The turn's since bound is the newest held note carrying the
+		// tag: the ask carries exactly what the reader missed. A tag
+		// with nothing held gets the bounded day-zero ask — one recent
+		// candidate, not an archive replay.
+		since := time.Time{}
+		for _, n := range b.store.Snapshot() {
+			if n.Kind != KindTextNote || !slices.Contains(n.Tags, tag) {
+				continue
+			}
+			if since.IsZero() || n.Timestamp.After(since) {
+				since = n.Timestamp
+			}
+		}
+		if !since.IsZero() && b.now().Sub(since) <= time.Hour {
+			continue // fresh material already held; no ask this turn
+		}
+		notes, err := b.conn.QueryRole(RoleMaintenance, Filter{
+			Kinds: []int{KindTextNote}, Tags: []string{tag}, Since: since,
+			Mode: QueryRecent, Limit: 1, FallbackToBootstrap: true,
+		})
+		if err != nil {
+			continue // failed, not fresh: this tag must appear in a later turn
+		}
+		for _, n := range notes {
+			if n.Kind != KindTextNote || n.Timestamp.Before(since) || b.held(n.ID) {
+				continue
+			}
+			b.sink.Put(n)
+			b.recordRelayServing(n)
+		}
+	}
+	b.tagCursor = (b.tagCursor + batch) % len(tags)
+}
+
+// SetTagSource wires the pinned-tag read for the tag plane's maintenance
+// turn — subscription-liveness ticket 06's "direct bounded replay on each
+// selected relay" leg. Nil keeps the tag rotation off; the live tags REQ
+// remains the only tag check. The composition root supplies the retention
+// module's subscribed-tag read, fresh at each sweep like the follow
+// source.
+func (b *Backfill) SetTagSource(src func() []string) {
+	b.mu.Lock()
+	b.tagSource = src
+	b.mu.Unlock()
 }
 
 // SetSavedArticles wires the wiki library's saved-articles read (relays-

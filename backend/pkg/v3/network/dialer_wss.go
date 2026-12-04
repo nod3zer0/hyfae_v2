@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"slices"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -109,18 +110,94 @@ func (c *wssConn) Publish(note Note) error {
 	return nil
 }
 
+// Query runs one REQ+EOSE round trip on the pooled connection.
+//
+// The subscription's lifecycle is owned HERE rather than delegated to
+// go-nostr's QueryEvents: QueryEvents' watcher goroutine races the
+// caller's range loop on EOSE, and whoever loses stops reading — with
+// the watcher unsubscribing the moment it wins, a live event dispatched
+// in the same window is dropped silently. Owning the lifecycle makes
+// the boundary explicit: everything sent before EOSE is collected
+// (go-nostr's storedwg orders the EOSE send after every stored
+// dispatch's send completes, so a stored event cannot be lost), then
+// the subscription ends before late live events can inflate the
+// stored answer.
 func (c *wssConn) Query(filter Filter) ([]Note, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), defaultWSSTimeout)
 	defer cancel()
-	events, err := c.relay.QuerySync(ctx, toNostrFilter(filter))
+	sub, err := c.relay.Subscribe(ctx, nostr.Filters{toNostrFilter(filter)})
 	if err != nil {
 		return nil, fmt.Errorf("network: wss query: %w", err)
+	}
+	var events []*nostr.Event
+	for {
+		select {
+		case evt, open := <-sub.Events:
+			if !open {
+				return finishQuery(sub, events, filter.Limit), nil
+			}
+			events = append(events, evt)
+		case <-sub.EndOfStoredEvents:
+			// EOSE is the stored-set boundary. Drain Events to quiescence
+			// (anything queued there was dispatched before EOSE), then
+			// end the subscription — a live event that arrives later
+			// belongs to the next subscription, not to a "newest edition
+			// of this author" query whose stored answer is complete.
+			// Unsub releases a still-blocked dispatcher through its
+			// context-done arm instead of leaking it.
+			for {
+				select {
+				case evt, open := <-sub.Events:
+					if !open {
+						return finishQuery(sub, events, filter.Limit), nil
+					}
+					events = append(events, evt)
+				case <-ctx.Done():
+					sub.Unsub()
+					return nil, fmt.Errorf("network: wss query: %w", ctx.Err())
+				default:
+					sub.Unsub()
+					return finishQuery(sub, events, filter.Limit), nil
+				}
+			}
+		case <-ctx.Done():
+			sub.Unsub()
+			return nil, fmt.Errorf("network: wss query: %w", ctx.Err())
+		}
+	}
+}
+
+// finishQuery unsubscribes (idempotent), caps the result to the filter's
+// limit keeping the newest events (the hub clamps only its stored replay;
+// a live event that slipped in before the unsubscribe is dropped here, not
+// returned as an overshoot), and converts the collected wire events into
+// the storage representation. Stable on ties: earlier arrival wins, and
+// arrival order is preserved.
+func finishQuery(sub *nostr.Subscription, events []*nostr.Event, limit int) []Note {
+	sub.Unsub()
+	if limit > 0 && len(events) > limit {
+		sorted := make([]*nostr.Event, len(events))
+		copy(sorted, events)
+		sort.SliceStable(sorted, func(a, b int) bool {
+			return sorted[a].CreatedAt > sorted[b].CreatedAt
+		})
+		sorted = sorted[:limit]
+		kept := make([]*nostr.Event, 0, limit)
+		for _, e := range events {
+			for _, s := range sorted {
+				if s == e {
+					kept = append(kept, e)
+					break
+				}
+			}
+		}
+		events = kept
 	}
 	notes := make([]Note, len(events))
 	for i, evt := range events {
 		notes[i] = NoteFromEvent(*evt)
 	}
-	return notes, nil
+	return notes
 }
 
 // Subscribe's forwarding goroutine guards its send on out against done, not

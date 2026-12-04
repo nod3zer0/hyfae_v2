@@ -298,15 +298,17 @@ func TestWSSDialer_AuthorQueriesWorkAlongsideAStandingSub(t *testing.T) {
 }
 
 // TestWSSDialer_QuerySyncUnderLoadDoesNotDropStoredEvents drives the
-// world-scale gate's wedge hypothesis (ticket 06, finding 5) directly:
-// go-nostr's QuerySync orders nothing between an event's dispatch
-// goroutine and the EOSE dispatch goroutine (both are `go func()` off
-// the shared reader loop), and the QueryEvents watcher unsubscribes on
-// EOSE — an event whose dispatch lost the race is dropped through the
-// context-done arm and QuerySync returns FEWER events than the hub
-// holds, with nil error. Under scheduler pressure (thousands of parked
-// goroutines, the gate's shape) the race window widens. The hub here
-// holds exactly 2 posts per author; every author query must return 2.
+// world-scale gate's intermittent single-author query behavior (ticket
+// 06, finding 5) directly: a "newest edition of this author" query
+// (Authors+Limit:1, the maintenance rotation's exact Filter) must
+// return exactly one event even while the hub is under live write
+// traffic — never zero (a lost stored event) and never two (a live
+// writer's post inflating the stored answer). The owned-lifecycle
+// Query keeps the two sides apart: EOSE is the stored-set boundary,
+// and the limit clamp discards any live event that slipped in before
+// the unsubscribe. The hub here holds exactly 2 posts per author at
+// query time (the wait block below proves it); under load the newest
+// may be a live post — still exactly one answer.
 func TestWSSDialer_QuerySyncUnderLoadDoesNotDropStoredEvents(t *testing.T) {
 	url := startTestRelay(t)
 
@@ -429,6 +431,7 @@ func TestWSSDialer_QuerySyncUnderLoadDoesNotDropStoredEvents(t *testing.T) {
 	}
 
 	drops := 0
+	zeroDrops := 0
 	for round := 0; round < 50; round++ {
 		for i, priv := range privs {
 			pub, err := nostr.GetPublicKey(priv)
@@ -443,6 +446,9 @@ func TestWSSDialer_QuerySyncUnderLoadDoesNotDropStoredEvents(t *testing.T) {
 			}
 			if len(notes) != 1 {
 				drops++
+				if len(notes) == 0 {
+					zeroDrops++
+				}
 			}
 		}
 	}
@@ -452,7 +458,8 @@ func TestWSSDialer_QuerySyncUnderLoadDoesNotDropStoredEvents(t *testing.T) {
 	if ld > 0 {
 		t.Logf("load writers dropped %d publishes (hub backpressure observed)", ld)
 	}
+	t.Logf("drops=%d zeroDrops=%d (len!=1; zero means a lost stored event, >1 means a live writer post raced in)", drops, zeroDrops)
 	if drops > 0 {
-		t.Fatalf("%d of %d single-author queries returned fewer events than the hub holds — the QuerySync EOSE race drops stored events under load", drops, 50*authors)
+		t.Fatalf("%d of %d single-author queries returned the wrong count — a lost stored event (len=0) or a live post inflating a Limit:1 answer (len>1)", drops, 50*authors)
 	}
 }

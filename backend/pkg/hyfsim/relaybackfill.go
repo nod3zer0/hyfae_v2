@@ -14,6 +14,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticetrust"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
+	v3retention "nod3zer0/hyfae-v2/backend/pkg/v3/modules/retention"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -280,7 +281,7 @@ type simCatchup struct {
 // the fulfiller and backfill count into the same accounting, and it is
 // the struct appendNetState exports, so a run reads one number set for
 // the whole persona.
-func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Store, self string, signer network.SignerOfEvents, cfg *Config, state *network.NetState, noticeforwardMod *noticeforward.Module, noticeTrustMod *noticetrust.NoticeTrust, followMod *follow.Follow, profileMod *profile.Profile, rendezvousMod *rendezvous.Rendezvous) (*simCatchup, error) {
+func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Store, self string, signer network.SignerOfEvents, cfg *Config, state *network.NetState, noticeforwardMod *noticeforward.Module, noticeTrustMod *noticetrust.NoticeTrust, followMod *follow.Follow, profileMod *profile.Profile, rendezvousMod *rendezvous.Rendezvous, retentionMod *v3retention.Retention) (*simCatchup, error) {
 	source := network.NewMultiSource(repobridge.New(store), ingest.cache)
 	selfContact := social.Contact{Node: social.NewNode(self, "")}
 
@@ -396,6 +397,13 @@ func standSimCatchup(ingest *simIngest, stack *relayStack, store repository.Stor
 	// at each sweep, so a follow added mid-session joins the rotation
 	// without a boot (the same live-read contract the ffi root keeps).
 	b.SetFollowSource(func() []string { return stack.follows.Following(self) })
+	// The tag plane's maintenance turn (subscription-liveness ticket 06):
+	// the pinned tags read fresh at each sweep from the retention module —
+	// the same live-read contract the follow source keeps. Nil retention
+	// (--no-backfill shapes) keeps the tag rotation off.
+	if retentionMod != nil {
+		b.SetTagSource(retentionMod.SubscribedTags)
+	}
 	if noticeTrustMod != nil {
 		noticeTrustMod.SetDeliveryRecorder(stack.view.RecordNoticeDelivery)
 	}
