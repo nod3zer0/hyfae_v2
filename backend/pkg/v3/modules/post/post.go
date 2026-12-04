@@ -2230,6 +2230,14 @@ func (p *Post) handleFetchById(ctx context.Context, req FetchByIdRequest) (Fetch
 		if err := json.Unmarshal(note.Raw, &evt); err == nil {
 			note = noteFromEvent(evt)
 		}
+	} else {
+		// A fetched note without a signed wire form can never be
+		// re-served or reposted verifiably (handleRepost refuses
+		// Raw-less targets), and saving it produced the "Raw Event:
+		// (no raw event stored)" debug screen the owner reported.
+		// An unverifiable fetch is an honest failure: report it
+		// instead of holding a half-note.
+		return FetchByIdResponse{}, fmt.Errorf("post: fetch by id %q: the fetched event carries no signed wire form — the source cannot be verified", req.ID)
 	}
 	// The explicit fetch outranks the standing verdict: SaveIgnoringBlock
 	// stores the note past the gate (the user asked for it by name),

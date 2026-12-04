@@ -2,8 +2,10 @@ package post_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
@@ -14,6 +16,8 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
@@ -204,5 +208,41 @@ func TestPost_CampaignWallCollapsesInTheSpread(t *testing.T) {
 	// first four.
 	if distinctIndex < 0 || distinctIndex > 3 {
 		t.Fatalf("the distinct voice landed at %d; the campaign wall should not have filled the head slots", distinctIndex)
+	}
+}
+
+// TestFetchById_RefusesRawlessResult pins the raw-event fix: a fetched
+// note without a signed wire form is an honest failure, not a held
+// half-note. The "Raw Event: (no raw event stored)" screen and the
+// repost refusal both came from raw-less rows saved by the fetch path.
+func TestFetchById_RefusesRawlessResult(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	// The scripted conn answers the fetch with a Raw-less note — the
+	// cache/legacy shape the widen paths already tolerate, but which
+	// fetchById must refuse: a raw-less row can never be re-served or
+	// reposted verifiably.
+	rawless := network.Note{
+		ID:        "rawless-fetch-target",
+		Kind:      post.Kind,
+		Content:   "a fetched note with no signed wire form",
+		Timestamp: time.Now(),
+		Author:    social.Contact{Node: social.NewNode("remote-author", "")},
+	}
+	alice, dialer := newRoutingUser(t, net, []network.Note{rawless})
+	dialer.conn.queryNotes = []network.Note{rawless}
+
+	// handle fatals on a returned error, so the fetch's honest failure
+	// is asserted through the engine directly: the error IS the pass,
+	// and nothing may be held afterwards.
+	payload, err := json.Marshal(post.FetchByIdRequest{ID: rawless.ID})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	_, handleErr := alice.engine.Handle(context.Background(), "post", "fetchById", payload)
+	if handleErr == nil {
+		t.Fatal("fetchById accepted a Raw-less fetched note, want the unverifiable-source failure")
+	}
+	if _, getErr := alice.store.Notes().Get(context.Background(), rawless.ID); getErr == nil {
+		t.Fatal("the Raw-less fetched note was saved; want no held half-note")
 	}
 }
