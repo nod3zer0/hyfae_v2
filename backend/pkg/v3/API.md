@@ -2736,6 +2736,18 @@ _None._
 | `articles` | `[]search.ArticleHit` |
 | `posts` | `[]search.PostHit` |
 
+### search.standingQueries
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `queries` | `[]search.StandingQueryGathered` |
+
 ## storage
 
 ### storage.categories

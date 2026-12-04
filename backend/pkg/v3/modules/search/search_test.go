@@ -34,6 +34,16 @@ func (h *searchNetworkHost) HyfaeModule() module.ModuleInfo {
 
 func (h *searchNetworkHost) Backfill() *network.Backfill { return h.backfill }
 
+// SearchWants satisfies the search module's standing-queries seam (the
+// search-visibility ticket) by delegating to the Backfill it already
+// carries — the same shape the production relayhost's accessor keeps.
+func (h *searchNetworkHost) SearchWants() []network.SearchWantReadout {
+	if h.backfill == nil {
+		return nil
+	}
+	return h.backfill.SearchWants()
+}
+
 func newSetup(t *testing.T) (*engine.Engine, *sqlstore.SQLStore) {
 	t.Helper()
 	id, err := identity.Generate()
@@ -389,3 +399,116 @@ func (h *followsHost) HyfaeModule() module.ModuleInfo {
 }
 
 func (h *followsHost) Follows() *social.FollowGraph { return h.graph }
+
+// TestStandingQueries_GathersNewNotes is the search-visibility ticket's
+// read half: for a live standing search want, the gathered candidates are
+// the notes whose row arrived AFTER the want was published — notes held
+// before the ask are not an answer to it, whatever their text says.
+// Run against the default-build store (SQLite FTS), like the other
+// posts-scope tests.
+func TestStandingQueries_GathersNewNotes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires SQLite FTS5 (the default build)")
+	}
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+	var published []network.Note
+	backfill := network.NewBackfill(
+		nil, nil, nil,
+		social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")},
+		network.NewDeliveryQueueFunc(func(note network.Note) error {
+			published = append(published, note)
+			return nil
+		}),
+	)
+	// A compressed clock is unnecessary: seedPost stamps its rows in
+	// 1970, so the pre-seeded post's Timestamp sits before any real
+	// want's PublishedAt and the since-bound is observable without
+	// injecting a clock.
+
+	host := &searchNetworkHost{backfill: backfill}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"search":     (&search.Search{}).HyfaeModule(),
+		relay.HostID: host.HyfaeModule(),
+	}, engine.WithSigner(id.Signer), engine.WithStore(store))
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+
+	// Pre-seed a matching post that PREDATES the want: held before the
+	// ask, so it is not part of what the ask gathered.
+	seedPost(t, store, "p-old", "author-1", "lichen network old growth")
+
+	// The want goes out at the real now.
+	query(t, e, search.QueryRequest{Query: "lichen network", Scopes: []string{"posts"}, AskNetwork: true})
+	if len(published) != 1 {
+		t.Fatalf("published wants = %d, want 1", len(published))
+	}
+	want, ok := network.ParseWantList(published[0])
+	if !ok {
+		t.Fatal("published note is not a want-list")
+	}
+
+	// Nothing gathered yet.
+	before := standingQueries(t, e)
+	if len(before.Queries) != 1 || before.Queries[0].GatheredCount != 0 {
+		t.Fatalf("before ingest = %+v, want one row with zero gathered", before)
+	}
+	if before.Queries[0].Handle != want.Handle {
+		t.Fatalf("row handle = %s, want %s", before.Queries[0].Handle, want.Handle)
+	}
+
+	// A peer answers and the fetched note lands (ordinary ingest), its
+	// row stamped after PublishedAt.
+	seedPostAt(t, store, "p-new", "peer-a", "lichen network fresh growth", time.Now().Add(time.Minute))
+
+	after := standingQueries(t, e)
+	if len(after.Queries) != 1 {
+		t.Fatalf("after ingest rows = %d, want 1", len(after.Queries))
+	}
+	row := after.Queries[0]
+	if row.GatheredCount != 1 {
+		t.Fatalf("gatheredCount = %d, want 1 (only the post held after PublishedAt)", row.GatheredCount)
+	}
+	if len(row.Samples) != 1 || row.Samples[0].ID != "p-new" {
+		t.Fatalf("samples = %+v, want exactly p-new", row.Samples)
+	}
+	if row.Query != "lichen network" {
+		t.Fatalf("row query = %q", row.Query)
+	}
+}
+
+// seedPostAt is seedPost with an explicit event timestamp — the since-bound
+// tests need a row stamped AFTER the want's publication.
+func seedPostAt(t *testing.T, store *sqlstore.SQLStore, id, author, content string, at time.Time) {
+	t.Helper()
+	if err := store.Notes().Save(context.Background(), network.Note{
+		ID: id, Kind: 1, Content: content,
+		Author:    social.Contact{Node: social.NewNode(author, "")},
+		Timestamp: at,
+	}); err != nil {
+		t.Fatalf("seed post %s: %v", id, err)
+	}
+}
+
+// standingQueries is the test's op helper, query's standing sibling.
+func standingQueries(t *testing.T, e *engine.Engine) search.StandingQueriesResponse {
+	t.Helper()
+	out, err := e.Handle(context.Background(), "search", "standingQueries", []byte("{}"))
+	if err != nil {
+		t.Fatalf("search.standingQueries: %v", err)
+	}
+	var resp search.StandingQueriesResponse
+	if err := json.Unmarshal(out, &resp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	return resp
+}

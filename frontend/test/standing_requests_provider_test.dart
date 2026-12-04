@@ -197,6 +197,151 @@ void main() {
     );
   });
 
+  test(
+    'standing search queries parse into their own cancelable rows',
+    () async {
+      final engine = _NetStateEngine(<String, Object?>{
+        'reading': <String, Object?>{
+          'pending': <String, Object?>{
+            'searchWants': <Object?>[
+              <String, Object?>{
+                'handle': 'want-1',
+                'query': 'lichen network',
+                'kinds': <Object?>[1],
+                'publishedAt': '2026-11-05T10:00:00.000Z',
+                'responderCount': 2,
+                'responders': <Object?>['pk-b', 'pk-a'],
+                'haveCount': 5,
+              },
+              // A tags-only row (a tag-search want): no query, still a row.
+              <String, Object?>{
+                'handle': 'want-2',
+                'tags': <Object?>['mycology'],
+                'publishedAt': '2026-11-05T09:00:00.000Z',
+                'responderCount': 0,
+                'haveCount': 0,
+              },
+              // No handle = not a row.
+              <String, Object?>{'query': 'orphan'},
+            ],
+          },
+        },
+      });
+      final container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
+
+      final snapshot = await container.read(standingRequestsProvider.future);
+
+      expect(snapshot.searchWants, hasLength(2));
+      // Oldest first.
+      expect(snapshot.searchWants.map((e) => e.handle), [
+        'want-2',
+        'want-1',
+      ]);
+      final queryRow = snapshot.searchWants[1];
+      expect(queryRow.query, 'lichen network');
+      expect(queryRow.kinds, [1]);
+      expect(queryRow.responderCount, 2);
+      expect(queryRow.responders, ['pk-b', 'pk-a']);
+      expect(queryRow.haveCount, 5);
+      final tagRow = snapshot.searchWants[0];
+      expect(tagRow.query, isNull);
+      expect(tagRow.tags, ['mycology']);
+
+      // Snapshot emptiness now includes the search rows.
+      expect(snapshot.isEmpty, isFalse);
+    },
+  );
+
+  test(
+    'cancelSearchStandingQuery sends kind search with handle and query',
+    () async {
+      final engine = _NetStateEngine(<String, Object?>{
+        'reading': <String, Object?>{'pending': <String, Object?>{}},
+      });
+      var cancelledCount = 0;
+
+      await cancelSearchStandingQuery(
+        engine: engine,
+        entry: SearchStandingEntry(
+          handle: 'want-1',
+          query: 'lichen network',
+          publishedAt: DateTime(2026, 11, 5),
+          responderCount: 1,
+          haveCount: 1,
+        ),
+        onCancelled: () => cancelledCount++,
+      );
+      expect(engine.cancelCalls, [
+        {'kind': 'search', 'id': 'want-1', 'query': 'lichen network'},
+      ]);
+      expect(cancelledCount, 1);
+
+      // A tags-only row carries no query field at all.
+      await cancelSearchStandingQuery(
+        engine: engine,
+        entry: SearchStandingEntry(
+          handle: 'want-2',
+          publishedAt: DateTime(2026, 11, 5),
+          responderCount: 0,
+          haveCount: 0,
+        ),
+        onCancelled: () => cancelledCount++,
+      );
+      expect(engine.cancelCalls, hasLength(2));
+      expect(engine.cancelCalls[1], {'kind': 'search', 'id': 'want-2'});
+    },
+  );
+
+  testWidgets('Search queries section renders query, responders, cancel', (
+    tester,
+  ) async {
+    final previousRefresh = standingRequestsRefresh;
+    standingRequestsRefresh = const Duration(days: 1);
+    addTearDown(() => standingRequestsRefresh = previousRefresh);
+    final engine = _NetStateEngine(<String, Object?>{
+      'reading': <String, Object?>{
+        'pending': <String, Object?>{
+          'searchWants': <Object?>[
+            <String, Object?>{
+              'handle': 'want-1',
+              'query': 'lichen network',
+              'publishedAt': '2026-11-05T10:00:00.000Z',
+              'responderCount': 2,
+              'responders': <Object?>[
+                '3b590e1a9b7e8c1a2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c',
+                'aa00000000000000000000000000000000000000000000000000000000000000',
+              ],
+              'haveCount': 3,
+            },
+          ],
+        },
+      },
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [engineProvider.overrideWithValue(engine)],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: StandingRequestsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Search queries'), findsOneWidget);
+    expect(find.text('lichen network'), findsOneWidget);
+    // The responder chips render through the shared npub shortening —
+    // raw hex never appears on a status row.
+    expect(find.textContaining('npub1'), findsNWidgets(2));
+    expect(find.text('2 peers answered'), findsOneWidget);
+    expect(find.text('Stop waiting'), findsOneWidget);
+  });
+
   testWidgets('History renders both timestamps without changing the live tab', (
     tester,
   ) async {

@@ -130,6 +130,16 @@ type PendingReadout struct {
 	// due" the panel renders. A store read failure degrades only this
 	// field.
 	SubscriptionWants []SubscriptionWant `json:"subscriptionWants,omitempty"`
+	// SearchWants is the standing-query ledger's own read (the
+	// search-visibility ticket): one row per user-initiated explicit
+	// search want still live — what was asked, when, and who has
+	// answered so far. User-initiated by construction (only
+	// RequestContentSearch/RequestTagSearch emissions enter the
+	// ledger), so every row is cancelable; the requests screen's
+	// Search-queries section renders these. Excluded rows age out with
+	// every other want (prunePending); a cancelled row leaves at the
+	// cancel itself.
+	SearchWants []SearchWantReadout `json:"searchWants,omitempty"`
 	// WantOutcomes is the silence-cost measurement (media-webrtc
 	// ticket 11, report-only): what fraction of this node's published
 	// wants ever heard a peer, how many aged out silent, how long
@@ -178,6 +188,34 @@ type CompletedRequest struct {
 type RequestReadout struct {
 	ID          string    `json:"id"`
 	RequestedAt time.Time `json:"requestedAt"`
+}
+
+// SearchWantReadout is one live user-initiated search want (the
+// search-visibility ticket). The query and tags ARE the payload here —
+// the user's own words, mirrored back for the row that asked for them —
+// which is the one deliberate departure from the snapshot's no-payload
+// rule and is covered below (TestSnapshot_SearchWantsCarryOnlyTheRow).
+type SearchWantReadout struct {
+	// Handle is the want-list correlation handle; the cancel op keys off it.
+	Handle string `json:"handle"`
+	// Query is the free-text ask (a content-search want); empty for a
+	// tags-only row.
+	Query string `json:"query,omitempty"`
+	// Kinds are the local FTS indexes the want selects (1 posts,
+	// 8818 wiki revisions).
+	Kinds []int `json:"kinds,omitempty"`
+	// Tags are the topic tags of a tag-search row; empty for a
+	// query-only row.
+	Tags []string `json:"tags,omitempty"`
+	// PublishedAt is when the want went out; the age is the row's clock.
+	PublishedAt time.Time `json:"publishedAt"`
+	// ResponderCount is how many distinct peers have answered so far.
+	ResponderCount int `json:"responderCount"`
+	// Responders names up to [SearchWantResponderCap] of them (sorted
+	// pubkeys), the "is anyone listening" evidence.
+	Responders []string `json:"responders,omitempty"`
+	// HaveCount is every Have the want has heard, repeats included.
+	HaveCount int `json:"haveCount"`
 }
 
 // ProvidingPanel is "what did we answer, what did we refuse, and why".

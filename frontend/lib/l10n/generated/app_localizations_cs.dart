@@ -5116,6 +5116,46 @@ class AppLocalizationsCs extends AppLocalizations {
   String get standingRequestsSatisfied => 'Doplněno';
 
   @override
+  String get standingRequestsSearchQueriesHeader => 'Vyhledávání';
+
+  @override
+  String get standingRequestsSearchQueriesIntro =>
+      'Hledání, o které jsi požádal(a) celou síť. Chvíli zůstávají aktivní, aby je mohli zodpovědět i vrstevníci, kteří se připojí později; zrušení sítí říká, že odpověď už nechceš.';
+
+  @override
+  String standingRequestsSearchResponders(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count vrstevníků odpovědělo',
+      few: '$count vrstevníci odpověděli',
+      one: '1 vrstevník odpověděl',
+      zero: 'Zatím žádné odpovědi',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String standingRequestsSearchGathered(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nových příspěvků',
+      few: '$count nové příspěvky',
+      one: '1 nový příspěvek',
+      zero: 'Zatím nic nesebráno',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get standingRequestsSearchShowGathered => 'Co se sebralo';
+
+  @override
+  String get standingRequestsSearchGatheredEmpty =>
+      'Zatím nedorazil žádný odpovídající příspěvek. Dotaz je pořád aktivní - zkus to později.';
+
+  @override
   String get diagnosticsTitle => 'Diagnostika';
 
   @override

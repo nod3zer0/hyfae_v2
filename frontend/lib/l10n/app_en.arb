@@ -6411,6 +6411,30 @@
   "@standingRequestsSatisfied": {
     "description": "Label before the localized relative completion timestamp on a completed history row."
   },
+  "standingRequestsSearchQueriesHeader": "Search queries",
+  "@standingRequestsSearchQueriesHeader": {
+    "description": "Section header over the standing search queries the user asked the network for (the ask-network wants still out)."
+  },
+  "standingRequestsSearchQueriesIntro": "Searches you asked the whole network for. They stay out for a while so peers that come online later can still answer; cancelling tells the network you no longer want an answer.",
+  "@standingRequestsSearchQueriesIntro": {
+    "description": "Intro paragraph for the search-queries section: why the ask stands, and what cancelling does."
+  },
+  "standingRequestsSearchResponders": "{count, plural, =0{No answers yet} =1{1 peer answered} other{{count} peers answered}}",
+  "@standingRequestsSearchResponders": {
+    "description": "Per-row responder summary on a standing search query: how many distinct peers have answered so far."
+  },
+  "standingRequestsSearchGathered": "{count, plural, =0{Nothing gathered yet} =1{1 new post} other{{count} new posts}}",
+  "@standingRequestsSearchGathered": {
+    "description": "Per-row gathered summary: how many matching notes arrived after the ask went out."
+  },
+  "standingRequestsSearchShowGathered": "What it gathered",
+  "@standingRequestsSearchShowGathered": {
+    "description": "Expander label on a standing search query row, revealing the gathered posts."
+  },
+  "standingRequestsSearchGatheredEmpty": "No matching posts have arrived yet. The ask is still out - check again later.",
+  "@standingRequestsSearchGatheredEmpty": {
+    "description": "Empty state inside an expanded gathered list: the want is out but nothing matching arrived yet."
+  },
   "diagnosticsTitle": "Diagnostics",
   "@diagnosticsTitle": {
     "description": "App bar title of the diagnostics screen (Settings - Diagnostics)."

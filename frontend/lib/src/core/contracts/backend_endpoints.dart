@@ -271,6 +271,12 @@ abstract final class BackendEndpoints {
   static const String previewGet = 'get';
   static const String searchQuery = 'query';
 
+  // The standing-queries read (the search-visibility ticket): the live
+  // user-initiated search wants the network layer tracks, each with what
+  // it has gathered so far. The requests screen's Search-queries section
+  // and its per-row "what it gathered" expansion read through it.
+  static const String searchStandingQueries = 'standingQueries';
+
   // ── media (the v3 media plane, ticket 21 — the old engine's
   // media.config.get/set Blossom-toggle ops are gone; the plane's source
   // walk is the fixed policy, not a user preference) ─────────────────────
@@ -698,7 +704,7 @@ abstract final class BackendEndpoints {
       identityChangePassword,
     ],
     profileModule: [profileGet, profileSet, profileFetch],
-    searchModule: [searchQuery],
+    searchModule: [searchQuery, searchStandingQueries],
     previewModule: [previewGet],
     topicModule: [topicSignal, topicCandidates, topicRetract, topicAutoSignals],
     dmModule: [dmSend, dmHistory, dmConversations],

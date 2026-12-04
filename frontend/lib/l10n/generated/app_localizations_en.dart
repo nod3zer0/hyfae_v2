@@ -4969,6 +4969,44 @@ class AppLocalizationsEn extends AppLocalizations {
   String get standingRequestsSatisfied => 'Satisfied';
 
   @override
+  String get standingRequestsSearchQueriesHeader => 'Search queries';
+
+  @override
+  String get standingRequestsSearchQueriesIntro =>
+      'Searches you asked the whole network for. They stay out for a while so peers that come online later can still answer; cancelling tells the network you no longer want an answer.';
+
+  @override
+  String standingRequestsSearchResponders(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count peers answered',
+      one: '1 peer answered',
+      zero: 'No answers yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String standingRequestsSearchGathered(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new posts',
+      one: '1 new post',
+      zero: 'Nothing gathered yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get standingRequestsSearchShowGathered => 'What it gathered';
+
+  @override
+  String get standingRequestsSearchGatheredEmpty =>
+      'No matching posts have arrived yet. The ask is still out - check again later.';
+
+  @override
   String get diagnosticsTitle => 'Diagnostics';
 
   @override

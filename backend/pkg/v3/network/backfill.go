@@ -181,11 +181,23 @@ type Backfill struct {
 	wantTrackPublished map[string]wantTrack // handle -> target key + published-at
 	wantAnswered       map[string]struct{}  // handles that received at least one Have
 	wantTargetPending  map[string]struct{}  // target key with an unanswered want outstanding
-	wantDeadEnd        int                  // aged out with zero Haves (cumulative)
-	wantDeadEndWait    time.Duration        // total publish→dead-end time burned (cumulative)
-	wantReissued       int                  // emissions that replaced an unanswered want for the same target
-	wantTotalPublished int                  // every emitted want, cumulative (ticket 11)
-	wantTotalAnswered  int                  // every want that ever heard a Have, cumulative (ticket 11)
+	// searchWants is the standing-query ledger (the search-visibility
+	// ticket): one row per user-initiated explicit search want
+	// (RequestContentSearch's Query shape, RequestTagSearch's
+	// tags+search-kind shape) that is still out on the network. It is
+	// NOT wantTrackPublished re-used — that map is ticket 11's
+	// measurement over every emission including the automatic ones, and
+	// overloading it would entangle the two lifecycles. Automatic wants
+	// never enter this map: a row exists only because a user asked,
+	// which is also why every row is cancelable by construction.
+	// Responders records who actually answered (Have), first-observation
+	// wins per pubkey.
+	searchWants        map[string]searchWant // handle -> live user-initiated search want
+	wantDeadEnd        int                   // aged out with zero Haves (cumulative)
+	wantDeadEndWait    time.Duration         // total publish→dead-end time burned (cumulative)
+	wantReissued       int                   // emissions that replaced an unanswered want for the same target
+	wantTotalPublished int                   // every emitted want, cumulative (ticket 11)
+	wantTotalAnswered  int                   // every want that ever heard a Have, cumulative (ticket 11)
 	// onWantRetracted fires after a Retracted edition for one of this
 	// node's own published handles leaves the queue (the response lease's
 	// release half, subscription-liveness ticket 08): the composition root
@@ -517,6 +529,20 @@ type wantTrack struct {
 	publishedAt time.Time
 }
 
+// searchWant is one user-initiated search want's live row (the
+// search-visibility ticket): the query or tags it asked, when it went
+// out, and which peers have answered it so far.
+type searchWant struct {
+	query       string
+	kinds       []int
+	tags        []string
+	publishedAt time.Time
+	// responders maps each answering peer to the moment it was first
+	// seen answering this handle; the readout caps the rendered list.
+	responders map[string]time.Time
+	haveCount  int
+}
+
 // replyWait is one outstanding RequestReplies ask's baseline: how many
 // replies to Parent this node already held at RequestedAt, so a later
 // count above that is unambiguously new content, not a re-count of the
@@ -612,6 +638,7 @@ func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, se
 		intake:                 NewIntakeLimiter(BudgetIntakePerSenderMinute, 1024),
 		haveDedup:              newConsumerDedup(1024),
 		wantTargetPending:      make(map[string]struct{}),
+		searchWants:            make(map[string]searchWant),
 		wanted:                 make(map[string]time.Time),
 		closedWants:            make(map[string]closedWant),
 		noticeAcks:             make(map[string]map[string]time.Time),
@@ -1186,6 +1213,17 @@ func (b *Backfill) prunePending() {
 			delete(b.pendingIDs, id)
 		}
 	}
+	// The standing-query ledger ages the same way: a want past the
+	// horizon is no longer live. It leaves with no history row and no
+	// state beyond the counters — the same honest disposal
+	// prunePending already applies to every other aged-out want (the
+	// dead-end counters are ticket 11's tally; the history table
+	// records satisfactions only, and a timeout is not one).
+	for handle, sw := range b.searchWants {
+		if now.Sub(sw.publishedAt) >= b.PendingTTL {
+			delete(b.searchWants, handle)
+		}
+	}
 	for pubkey, requestedAt := range b.pendingProfiles {
 		if now.Sub(requestedAt) >= b.PendingTTL {
 			delete(b.pendingProfiles, pubkey)
@@ -1383,6 +1421,18 @@ func (b *Backfill) RecordHave(note Note) {
 		// path profile.fetch established.
 		if b.onNameSearchProfiles != nil && h.Query != "" && len(h.Authors) > 0 {
 			go b.onNameSearchProfiles(h.Query, append([]string(nil), h.Authors...))
+		}
+		// The standing-query ledger (the search-visibility ticket): the
+		// same Have that flips wantAnswered records WHICH peer answered
+		// a tracked search want — the row's "who responded" evidence —
+		// and counts the Have itself. First observation wins per
+		// pubkey; the count includes repeats.
+		if sw, tracked := b.searchWants[h.Request]; tracked {
+			if note.Author.Node.Pubkey != "" && sw.responders[note.Author.Node.Pubkey].IsZero() {
+				sw.responders[note.Author.Node.Pubkey] = b.now()
+			}
+			sw.haveCount++
+			b.searchWants[h.Request] = sw
 		}
 		// People-discovery ticket 01: answering our tag-shaped want is the
 		// serve half of "active in tag" — the scarcer cooperation signal
@@ -1987,8 +2037,133 @@ func (b *Backfill) emitWantLiteral(w WantList) {
 			}
 			b.wantTargetPending[target] = struct{}{}
 		}
+		// The standing-query ledger (the search-visibility ticket): the
+		// two explicit-search shapes the USER initiates — a Query want,
+		// or a tag want over a search kind (RequestTagSearch). Only
+		// these enter searchWants: a want not in this map is not
+		// cancelable, because nothing the user asked for stands behind
+		// it (the sweep's automatic tag wants carry no kind). First
+		// write wins; a re-issued handle only ever re-enters via
+		// expandAcceptedTagWants' sibling handles, which are fresh.
+		if w.Query != "" || (len(w.Tags) > 0 && searchWantKinds(w.Kinds)) {
+			if _, exists := b.searchWants[w.Handle]; !exists {
+				b.searchWants[w.Handle] = searchWant{
+					query:       w.Query,
+					kinds:       append([]int(nil), w.Kinds...),
+					tags:        append([]string(nil), w.Tags...),
+					publishedAt: b.now(),
+					responders:  make(map[string]time.Time),
+				}
+			}
+		}
 		b.mu.Unlock()
 	}
+}
+
+// searchWantKinds reports whether any of kinds is a content-search kind
+// (the local FTS indexes a query want selects) — the discriminant that
+// separates RequestTagSearch's explicit search wants (tracked, cancelable)
+// from the sweep's automatic tag wants (untracked, kindless).
+func searchWantKinds(kinds []int) bool {
+	for _, k := range kinds {
+		if k == KindTextNote || k == KindWikiRevision {
+			return true
+		}
+	}
+	return false
+}
+
+// SearchWantResponderCap is the number of responder pubkeys one
+// SearchWantReadout carries. The list is evidence of "someone is
+// answering", not a roster: every peer that ever answered bumps the
+// responder count, and eight names answer that question for any human
+// reading the row while keeping the snapshot bounded.
+const SearchWantResponderCap = 8
+
+// RetractSearchWant withdraws a user-initiated search want (the
+// standing-requests screen's cancel for a query): it publishes a
+// Retracted edition at the same Handle so fulfillers that query a relay
+// after the fact stop spending effort on a withdrawn ask, and drops the
+// local ledger row so the readout stops listing it. The Retracted flag
+// is what makes the edition valid despite otherwise looking like a
+// non-closed want (see WantList.Retracted and ParseWantList): a
+// retraction is a supersede marker, not a serveable filter.
+//
+// Cancel is a no-op, not an error, for an unknown or already-cancelled
+// handle — the same posture CancelOnDemand* keeps. Only a handle still
+// carrying the named query cancels, so a stale screen cannot retract a
+// different want that re-used the row.
+func (b *Backfill) RetractSearchWant(handle, query string) {
+	if b == nil || b.queue == nil || handle == "" {
+		return
+	}
+	b.mu.Lock()
+	sw, ok := b.searchWants[handle]
+	if !ok || sw.query != query {
+		b.mu.Unlock()
+		return
+	}
+	delete(b.searchWants, handle)
+	b.mu.Unlock()
+	// The wire half mirrors retractSatisfiedWants' emission: a Retracted
+	// edition at the same handle, plus the response lease's release half
+	// (subscription-liveness ticket 08) — the want no longer stands, so
+	// its journal rows and listener interest go with it regardless of
+	// whether this edition signed.
+	retraction := WantList{Handle: handle, Retracted: true}
+	if signed, ok := b.signEmit(retraction.ToNote(b.self)); ok {
+		b.coord.RecordEmitted("discovery-retraction")
+		b.queue.Enqueue(signed)
+	}
+	if b.onWantRetracted != nil {
+		b.onWantRetracted(handle)
+	}
+}
+
+// SearchWants answers the live user-initiated search wants (the
+// search-visibility ticket), oldest first. Read-only: like Pending, a
+// screen being polled must not change what the next sweep decides.
+func (b *Backfill) SearchWants() []SearchWantReadout {
+	if b == nil {
+		return nil
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]SearchWantReadout, 0, len(b.searchWants))
+	for handle, sw := range b.searchWants {
+		row := SearchWantReadout{
+			Handle:         handle,
+			Kinds:          append([]int(nil), sw.kinds...),
+			Tags:           append([]string(nil), sw.tags...),
+			PublishedAt:    sw.publishedAt,
+			ResponderCount: len(sw.responders),
+			HaveCount:      sw.haveCount,
+		}
+		if len(sw.responders) > 0 {
+			row.Responders = make([]string, 0, len(sw.responders))
+			for pk := range sw.responders {
+				row.Responders = append(row.Responders, pk)
+			}
+			slices.Sort(row.Responders)
+			if len(row.Responders) > SearchWantResponderCap {
+				row.Responders = row.Responders[:SearchWantResponderCap]
+			}
+		}
+		// A kindless Query want keeps the legacy profile-name meaning
+		// (WantList.contentSearchKind's rule); it still carries its
+		// query, so the row renders.
+		if sw.query != "" {
+			row.Query = sw.query
+		}
+		out = append(out, row)
+	}
+	slices.SortFunc(out, func(a, c SearchWantReadout) int {
+		if !a.PublishedAt.Equal(c.PublishedAt) {
+			return a.PublishedAt.Compare(c.PublishedAt)
+		}
+		return strings.Compare(a.Handle, c.Handle)
+	})
+	return out
 }
 
 // signEmit routes one outgoing request through SignNote; see
@@ -2481,6 +2656,39 @@ func (b *Backfill) PendingContext(ctx context.Context) PendingReadout {
 	slices.SortFunc(out.OnDemandReplies, byAge)
 	slices.SortFunc(out.WantedIDList, byAge)
 	slices.SortFunc(out.ClosedDiscoveryWants, byAge)
+	// The standing-query rows assemble here under the already-held lock
+	// (the search-visibility ticket) — SearchWants() takes b.mu itself,
+	// so calling it inside PendingContext would self-deadlock. Same
+	// oldest-first discipline as the rows above.
+	for handle, sw := range b.searchWants {
+		row := SearchWantReadout{
+			Handle:         handle,
+			Query:          sw.query,
+			Kinds:          append([]int(nil), sw.kinds...),
+			Tags:           append([]string(nil), sw.tags...),
+			PublishedAt:    sw.publishedAt,
+			ResponderCount: len(sw.responders),
+			HaveCount:      sw.haveCount,
+		}
+		if len(sw.responders) > 0 {
+			names := make([]string, 0, len(sw.responders))
+			for pk := range sw.responders {
+				names = append(names, pk)
+			}
+			slices.Sort(names)
+			if len(names) > SearchWantResponderCap {
+				names = names[:SearchWantResponderCap]
+			}
+			row.Responders = names
+		}
+		out.SearchWants = append(out.SearchWants, row)
+	}
+	slices.SortFunc(out.SearchWants, func(a, c SearchWantReadout) int {
+		if !a.PublishedAt.Equal(c.PublishedAt) {
+			return a.PublishedAt.Compare(c.PublishedAt)
+		}
+		return strings.Compare(a.Handle, c.Handle)
+	})
 	b.mu.Unlock()
 
 	// A missing or failing history store costs only history. The outstanding

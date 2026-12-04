@@ -7837,6 +7837,42 @@ abstract class AppLocalizations {
   /// **'Satisfied'**
   String get standingRequestsSatisfied;
 
+  /// Section header over the standing search queries the user asked the network for (the ask-network wants still out).
+  ///
+  /// In en, this message translates to:
+  /// **'Search queries'**
+  String get standingRequestsSearchQueriesHeader;
+
+  /// Intro paragraph for the search-queries section: why the ask stands, and what cancelling does.
+  ///
+  /// In en, this message translates to:
+  /// **'Searches you asked the whole network for. They stay out for a while so peers that come online later can still answer; cancelling tells the network you no longer want an answer.'**
+  String get standingRequestsSearchQueriesIntro;
+
+  /// Per-row responder summary on a standing search query: how many distinct peers have answered so far.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No answers yet} =1{1 peer answered} other{{count} peers answered}}'**
+  String standingRequestsSearchResponders(num count);
+
+  /// Per-row gathered summary: how many matching notes arrived after the ask went out.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Nothing gathered yet} =1{1 new post} other{{count} new posts}}'**
+  String standingRequestsSearchGathered(num count);
+
+  /// Expander label on a standing search query row, revealing the gathered posts.
+  ///
+  /// In en, this message translates to:
+  /// **'What it gathered'**
+  String get standingRequestsSearchShowGathered;
+
+  /// Empty state inside an expanded gathered list: the want is out but nothing matching arrived yet.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching posts have arrived yet. The ask is still out - check again later.'**
+  String get standingRequestsSearchGatheredEmpty;
+
   /// App bar title of the diagnostics screen (Settings - Diagnostics).
   ///
   /// In en, this message translates to:

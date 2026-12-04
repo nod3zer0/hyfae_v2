@@ -1,0 +1,157 @@
+package network
+
+// The standing-queries ticket's ledger tests: a user-initiated search want
+// becomes a visible, cancelable row; a Have records who answered; a cancel
+// retracts on the wire and drops the row.
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// TestSearchWant_TrackedAndAnswered pins the ledger's core half: a
+// RequestContentSearch emission becomes a Pending row carrying the query,
+// and a Have answering that handle records WHICH peer answered — the
+// "who responded" evidence the row exists to show.
+func TestSearchWant_TrackedAndAnswered(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	b.RequestContentSearch("lichen network", KindTextNote, 7)
+	require.Len(t, published, 1)
+	want, ok := ParseWantList(published[0])
+	require.True(t, ok)
+	require.NotEmpty(t, want.Handle)
+
+	pending := b.Pending()
+	require.Len(t, pending.SearchWants, 1, "the user-initiated query want is a visible standing row")
+	row := pending.SearchWants[0]
+	assert.Equal(t, want.Handle, row.Handle)
+	assert.Equal(t, "lichen network", row.Query)
+	assert.Equal(t, []int{KindTextNote}, row.Kinds)
+	assert.Equal(t, 0, row.ResponderCount, "nothing answered yet")
+	assert.Zero(t, row.HaveCount)
+
+	// A peer answers the handle. The Have reaches RecordHave the way a
+	// real coordination session delivers it — parsed from a signed-shape
+	// note authored by the responder.
+	have := Have{Request: want.Handle, IDs: []string{"held-1"}}.ToNote(contact("peer-a"))
+	b.RecordHave(have)
+
+	pending = b.Pending()
+	require.Len(t, pending.SearchWants, 1)
+	row = pending.SearchWants[0]
+	assert.Equal(t, 1, row.ResponderCount, "the Have recorded which peer answered")
+	require.Len(t, row.Responders, 1)
+	assert.Equal(t, "peer-a", row.Responders[0])
+	assert.Equal(t, 1, row.HaveCount)
+
+	// A second Have from the same peer: the responder count stays one
+	// distinct peer, the Have count counts events.
+	b.RecordHave(Have{Request: want.Handle, IDs: []string{"held-2"}}.ToNote(contact("peer-a")))
+	pending = b.Pending()
+	assert.Equal(t, 1, pending.SearchWants[0].ResponderCount)
+	assert.Equal(t, 2, pending.SearchWants[0].HaveCount)
+
+	// Automatic emissions never enter the ledger: a sweep-shaped kindless
+	// tag want and a RefEvents want are not cancelable rows.
+	b.emitWant(WantList{Tags: []string{"lichen"}})
+	b.emitWant(WantList{RefEvents: []string{"E"}})
+	assert.Len(t, b.Pending().SearchWants, 1, "only user-initiated search shapes are standing rows")
+}
+
+// TestSearchWant_TagSearchTracked pins RequestTagSearch's half: a
+// tags-over-search-kind want is a standing row; an automatic kindless tag
+// want is not.
+func TestSearchWant_TagSearchTracked(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	b.RequestTagSearch([]string{"mycology"}, KindTextNote, 5)
+	require.Len(t, published, 1)
+	want, ok := ParseWantList(published[0])
+	require.True(t, ok)
+
+	pending := b.Pending()
+	require.Len(t, pending.SearchWants, 1)
+	assert.Equal(t, want.Handle, pending.SearchWants[0].Handle)
+	assert.Equal(t, []string{"mycology"}, pending.SearchWants[0].Tags)
+	assert.Equal(t, []int{KindTextNote}, pending.SearchWants[0].Kinds)
+}
+
+// TestSearchWant_Cancel is the cancel half: RetractSearchWant removes the
+// row and the emitted want carries Retracted — and parses back, because
+// the retraction shape (Handle + Retracted, no other constraint) is valid
+// on Retracted alone. Only the matching query cancels.
+func TestSearchWant_Cancel(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	b.RequestContentSearch("lichen network", KindTextNote, 7)
+	require.Len(t, published, 1)
+	want, ok := ParseWantList(published[0])
+	require.True(t, ok)
+	handle := want.Handle
+
+	// A wrong query does not retract: a stale screen must not cancel a
+	// different want that came to sit at the same handle.
+	b.RetractSearchWant(handle, "different query")
+	assert.Len(t, b.Pending().SearchWants, 1, "a mismatched query cancels nothing")
+	assert.Len(t, published, 1)
+
+	b.RetractSearchWant(handle, "lichen network")
+	assert.Empty(t, b.Pending().SearchWants, "the cancelled row leaves the readout")
+
+	require.Len(t, published, 2)
+	retraction, ok := ParseWantList(published[1])
+	require.True(t, ok, "an open-search-want retraction parses back — valid on Retracted alone")
+	assert.True(t, retraction.Retracted)
+	assert.Equal(t, handle, retraction.Handle)
+	assert.Empty(t, retraction.Query, "a retraction carries no other constraint")
+	assert.Equal(t, published[0].DTag, published[1].DTag, "the retraction supersedes the original at the same d-tag")
+
+	// Cancelling again is a no-op, not a second wire emission.
+	b.RetractSearchWant(handle, "lichen network")
+	assert.Len(t, published, 2)
+}
+
+// TestSearchWant_ExpiresWithPendingTTL pins the lifecycle's exit: a want
+// past PendingTTL leaves the readout — the same aging-out every other
+// want gets, with no history row (a timeout is not a satisfaction).
+func TestSearchWant_ExpiresWithPendingTTL(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+	defer b.Stop()
+
+	base := time.Unix(1700000000, 0)
+	b.now = func() time.Time { return base }
+	b.RequestContentSearch("lichen", KindTextNote, 7)
+	require.Len(t, b.Pending().SearchWants, 1)
+
+	b.now = func() time.Time { return base.Add(b.PendingTTL + time.Second) }
+	b.prunePending()
+	assert.Empty(t, b.Pending().SearchWants, "an aged-out want is no longer a standing row")
+}

@@ -56,9 +56,11 @@ const (
 	// multiple concurrent wants per author stay addressable individually — unlike
 	// plain replaceable, which would collapse to one outstanding want per node.
 	// A closed want (IDs populated) retracts itself once satisfied (see
-	// WantList.Retracted); an open want (RefEvents/RefPubkeys/Query/broad filters)
-	// never does — there is no "complete" state for "replies to post X," so it is
-	// simply superseded by the next sweep's updated want.
+	// WantList.Retracted); other open wants never do — there is no "complete"
+	// state for "replies to post X," so they are simply superseded by the next
+	// sweep's updated want. The standing-queries ticket's explicit-search wants
+	// are the open-want exception, withdrawn by an explicit retraction when
+	// the user cancels.
 	KindWantList = 30008
 	// KindFulfillmentMarker announces "I am delivering the content for request R" so
 	// responders can coordinate a cap on how many of them serve the same fetch.
@@ -287,12 +289,14 @@ type WantList struct {
 	// publishes one once every id a CLOSED want (IDs populated) named is held,
 	// so a fulfiller that queries the relay after the fact — the exact
 	// offline-catch-up read the parameterized-replaceable move exists for —
-	// does not spend effort answering a stale claim. Never set for an OPEN
-	// want (RefEvents/RefPubkeys/Query/broad filters with no specific IDs):
-	// those have no "satisfied" state and are left standing, superseded only
-	// by the next sweep's updated want. A retracted want carries no other
-	// constraint — Retracted alone is what makes it valid despite otherwise
-	// looking empty (see isEmpty/ParseWantList).
+	// does not spend effort answering a stale claim. The standing-queries
+	// ticket extends the rule to OPEN wants of the two explicit-search shapes
+	// (Query, or Tags over a content-search kind): the user who asked can
+	// withdraw the ask, and the retraction is the withdrawal — the only
+	// mechanism that reaches a fulfiller holding a relay's stored copy after
+	// the fact. A retracted want carries no other constraint — Retracted
+	// alone is what makes it valid despite otherwise looking empty (see
+	// isEmpty/ParseWantList).
 	Retracted bool `json:"retracted,omitempty"`
 }
 

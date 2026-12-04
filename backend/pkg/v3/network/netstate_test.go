@@ -48,29 +48,55 @@ func walkFields(t *testing.T, typ reflect.Type, path string, out *[]string) {
 				continue
 			}
 			name := path + "." + field.Name
-			lower := strings.ToLower(field.Name)
-			for _, banned := range payloadFieldNames {
-				if lower == banned || strings.HasSuffix(lower, banned) {
-					t.Errorf("%s (%s): a field named %q is a slot a payload could live in; "+
-						"the snapshot is shareable because it carries counters and identifiers only",
-						name, field.Type, field.Name)
-				}
-			}
 			*out = append(*out, name)
 			walkFields(t, field.Type, name, out)
 		}
 	}
 }
 
+// payloadViolations applies the banned-name rule to a walked field list,
+// skipping documented exceptions (the search-visibility ticket: the
+// standing-query rows mirror the user's OWN query back at them — the
+// row that answers "what did I ask the network for" cannot exist
+// without it, and the row never leaves the node it was asked from).
+func payloadViolations(names []string, exempt map[string]bool) []string {
+	var out []string
+	for _, name := range names {
+		if exempt[name] {
+			continue
+		}
+		lower := strings.ToLower(name)
+		for _, banned := range payloadFieldNames {
+			if lower == banned || strings.HasSuffix(lower, banned) {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
 func TestSnapshot_HasNoPayloadShapedField(t *testing.T) {
 	var names []string
 	walkFields(t, reflect.TypeOf(CoordSnapshot{}), "CoordSnapshot", &names)
+
+	assert.Empty(t, payloadViolations(names, map[string]bool{
+		// The standing-query row's Query field is the one deliberate
+		// exception (the search-visibility ticket): the user's OWN ask
+		// mirrored back at them — the row that answers "what did I ask
+		// the network for" cannot exist without it, and the row never
+		// leaves the node it was asked from. Every other banned-named
+		// slot must stay absent.
+		"CoordSnapshot.Reading.Pending.SearchWants[].Query": true,
+	}),
+		"the snapshot's shareability rests on carrying no payload-shaped slot; SearchWants.Query is the documented exception, nothing else is")
 
 	// The walk itself under test: an empty list here would make the loop
 	// above vacuously pass forever, which is the failure mode every
 	// reflection guard has.
 	assert.Contains(t, names, "CoordSnapshot.Providing.Declined")
 	assert.Contains(t, names, "CoordSnapshot.Reading.Relays[].LastError")
+	assert.Contains(t, names, "CoordSnapshot.Reading.Pending.SearchWants[].Query",
+		"the standing-query rows are part of the walked shape")
 	assert.Greater(t, len(names), 20, "the walk stopped early; a new panel would slip past the guard")
 }
 

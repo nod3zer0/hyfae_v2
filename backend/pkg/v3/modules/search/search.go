@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
@@ -45,6 +46,12 @@ type Search struct {
 	wiki     repository.WikiRepository
 	backfill *network.Backfill
 	aliases  acceptedAliasSearchResolver
+	// searchWants is the standing-queries read's narrow source (the
+	// search-visibility ticket): the live user-initiated search wants
+	// the network layer is still tracking. Optional — an engine without
+	// a network layer answers the op with an empty list, the same
+	// degrade the AskNetwork emission keeps.
+	searchWants searchWantHost
 	// Trust-context handles (friend-suggest trust ticket): the people
 	// scope enriches each hit with the same network evidence the
 	// people-recommend read carries. Optional — a host without a
@@ -69,6 +76,15 @@ type backfillHost interface {
 	Backfill() *network.Backfill
 }
 
+// searchWantHost is the narrower seam the standing-queries read needs (the
+// search-visibility ticket): the live user-initiated search wants. A
+// Backfill already implements it; declaring it keeps the module's
+// dependency the accessor's shape rather than the whole requester, the
+// same narrowing followsSearchHost practices.
+type searchWantHost interface {
+	SearchWants() []network.SearchWantReadout
+}
+
 var (
 	_ module.Provisioner = (*Search)(nil)
 	_ module.Validator   = (*Search)(nil)
@@ -85,6 +101,7 @@ func (*Search) HyfaeModule() module.ModuleInfo {
 func (s *Search) Provision(ctx module.Context) error {
 	s.nodes, s.notes, s.wiki = nil, nil, nil
 	s.backfill = nil
+	s.searchWants = nil
 	s.aliases = nil
 	s.follows = nil
 	s.wot, s.vouches = nil, nil
@@ -107,6 +124,13 @@ func (s *Search) Provision(ctx module.Context) error {
 	if host, err := ctx.Module(relay.HostID); err == nil {
 		if h, ok := host.(backfillHost); ok {
 			s.backfill = h.Backfill()
+		}
+		// The standing-queries read (the search-visibility ticket): the
+		// narrow want-ledger accessor, satisfied by the same host that
+		// exposes the Backfill. A host carrying the requester but not
+		// the accessor shape keeps everything else working.
+		if h, ok := host.(searchWantHost); ok {
+			s.searchWants = h
 		}
 		if h, ok := host.(followsSearchHost); ok {
 			s.follows = h.Follows()
@@ -291,6 +315,7 @@ type QueryResponse struct {
 func (s *Search) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("query", s.handleQuery),
+		module.Op("standingQueries", s.handleStandingQueries),
 	}
 }
 
@@ -440,5 +465,94 @@ func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryRespon
 		}
 	}
 
+	return out, nil
+}
+
+// StandingQueriesRequest is the standing-queries read's only input; empty
+// by design — the ledger is shared state, not a per-query ask.
+type StandingQueriesRequest struct{}
+
+// StandingQueryGathered is one standing want's "what it gathered" read
+// (the search-visibility ticket): the ledger row the network layer holds,
+// plus the notes the node gathered BECAUSE of this want — local FTS hits
+// whose row arrived after the want's PublishedAt. That since-bound is the
+// whole definition: notes held before the ask are not an answer to it,
+// whatever their text says.
+type StandingQueryGathered struct {
+	Handle         string    `json:"handle"`
+	Query          string    `json:"query,omitempty"`
+	Kinds          []int     `json:"kinds,omitempty"`
+	Tags           []string  `json:"tags,omitempty"`
+	PublishedAt    time.Time `json:"publishedAt"`
+	ResponderCount int       `json:"responderCount"`
+	// Responders names up to the network layer's own cap of answering
+	// peers (already bounded there; passed through as the row's roster).
+	Responders []string `json:"responders,omitempty"`
+	// GatheredCount is every matching note held after PublishedAt — the
+	// untruncated answer to "did this ask find anything".
+	GatheredCount int      `json:"gatheredCount"`
+	// Samples are the top [standingQueriesSampleCap] gathered posts,
+	// the ordinary posts-scope query path's shape.
+	Samples []PostHit `json:"samples,omitempty"`
+}
+
+// StandingQueriesResponse is one row per live search want, oldest first
+// (the network layer sorts them; this read keeps that order).
+type StandingQueriesResponse struct {
+	Queries []StandingQueryGathered `json:"queries"`
+}
+
+// standingQueriesSampleCap is how many gathered posts one row carries.
+// The count field is the real answer; the samples exist so the row can
+// show its work, and five hits answer "what turned up" for a human the
+// way the ordinary search page's first screen does.
+const standingQueriesSampleCap = 5
+
+// handleStandingQueries answers the standing-queries read: for each live
+// user-initiated search want, the same local FTS query the ordinary
+// search runs, restricted to notes held after the want was published.
+// Only the posts scope runs here — the gathered-wiki leg has no
+// timestamp-qualified read yet and would need one to answer the same
+// question honestly, so it stays out rather than mixing an unbounded
+// claim into a since-bound one.
+func (s *Search) handleStandingQueries(ctx context.Context, _ StandingQueriesRequest) (StandingQueriesResponse, error) {
+	if s.searchWants == nil {
+		return StandingQueriesResponse{Queries: []StandingQueryGathered{}}, nil
+	}
+	wants := s.searchWants.SearchWants()
+	out := StandingQueriesResponse{Queries: make([]StandingQueryGathered, 0, len(wants))}
+	for _, w := range wants {
+		row := StandingQueryGathered{
+			Handle:         w.Handle,
+			Query:          w.Query,
+			Kinds:          w.Kinds,
+			Tags:           w.Tags,
+			PublishedAt:    w.PublishedAt,
+			ResponderCount: w.ResponderCount,
+			Responders:     w.Responders,
+		}
+		if s.notes != nil && w.Query != "" {
+			posts, err := s.notes.SearchPosts(ctx, w.Query, standingQueriesSampleCap)
+			if err != nil {
+				return StandingQueriesResponse{}, err
+			}
+			for _, post := range posts {
+				if !post.Timestamp.Before(w.PublishedAt) {
+					row.GatheredCount++
+					if len(row.Samples) < standingQueriesSampleCap {
+						row.Samples = append(row.Samples, PostHit{
+							ID:           post.ID,
+							AuthorPubkey: post.Author.Node.Pubkey,
+							Content:      post.Content,
+							Tags:         post.Tags,
+							URLs:         post.URLs,
+							CreatedAt:    post.Timestamp.Unix(),
+						})
+					}
+				}
+			}
+		}
+		out.Queries = append(out.Queries, row)
+	}
 	return out, nil
 }

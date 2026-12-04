@@ -95,12 +95,20 @@ func handleModuleList(_ context.Context, _ struct{}) ([]string, error) {
 // cancelRequestArgs names one outstanding on-demand request from
 // PendingReadout's OnDemandIDs/OnDemandProfiles/OnDemandReplies — the
 // standing-requests screen's "stop waiting on this" action (relays-as-
-// trackers ticket 14). Kind picks which of Backfill's three pending maps ID
+// trackers ticket 14). Kind picks which of Backfill's pending maps ID
 // is looked up in; an unrecognized Kind is a no-op, the same as an ID that
 // was never pending (CancelOnDemand* already answers both cases alike).
+//
+// Kind "search" (the standing-queries ticket) names a live user-initiated
+// search want instead: ID is the want handle and Query is the query text
+// the readout row the frontend holds carries. The query rides along so a
+// stale screen cannot retract a different want that came to sit at the
+// same handle — RetractSearchWant cancels only when both match; Query is
+// empty for every other kind.
 type cancelRequestArgs struct {
-	Kind string `json:"kind"`
-	ID   string `json:"id"`
+	Kind  string `json:"kind"`
+	ID    string `json:"id"`
+	Query string `json:"query,omitempty"`
 }
 
 // handleCancelRequest answers an empty ack rather than an error for every
@@ -119,6 +127,8 @@ func handleCancelRequest(_ context.Context, req cancelRequestArgs) (struct{}, er
 		netBackfill.CancelOnDemandProfile(req.ID)
 	case "replies":
 		netBackfill.CancelOnDemandReplies(req.ID)
+	case "search":
+		netBackfill.RetractSearchWant(req.ID, req.Query)
 	}
 	return struct{}{}, nil
 }
