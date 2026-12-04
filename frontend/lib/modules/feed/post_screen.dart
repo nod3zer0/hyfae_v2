@@ -72,6 +72,13 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   ProviderSubscription<Map<String, BackfillQueryStatus>>? _backfillStatusSub;
   final TextEditingController _replyController = TextEditingController();
   final FocusNode _replyFocusNode = FocusNode();
+
+  // The compass is required for submission but visually overwhelming
+  // before the reader has started writing (the reply field is small,
+  // the 160px grid + education card pushed it offscreen). It renders
+  // only once the composer is active — focused or non-empty — and
+  // submission still enforces a placed mark.
+  bool _composerActive = false;
   final PersonMentionsController _personMentions = PersonMentionsController();
   bool _submitting = false;
   Post? _rootPost;
@@ -117,9 +124,13 @@ class _PostScreenState extends ConsumerState<PostScreen> {
     );
     _fetchPostAndReplies();
     _standContextLeg();
+    _replyFocusNode.addListener(_onComposerFocus);
     if (widget.autoFocusReply) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _replyFocusNode.requestFocus();
+        if (mounted) {
+          _replyFocusNode.requestFocus();
+          _composerActive = true;
+        }
       });
     }
   }
@@ -558,6 +569,18 @@ class _PostScreenState extends ConsumerState<PostScreen> {
           : (target.author.nickname ?? 'anon');
     });
     FocusScope.of(context).requestFocus(_replyFocusNode);
+    _onComposerFocus();
+  }
+
+  // The composer becomes active on focus or non-empty text; losing
+  // focus while text remains keeps the compass visible — the reader
+  // is mid-draft, hiding it would read as the mark being optional.
+  void _onComposerFocus() {
+    final bool active =
+        _replyFocusNode.hasFocus || _replyController.text.trim().isNotEmpty;
+    if (active != _composerActive && mounted) {
+      setState(() => _composerActive = active);
+    }
   }
 
   void _clearReplyTarget() {
@@ -666,6 +689,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
     _backfillStatusSub?.close();
     _contextPoll?.cancel();
     _dropContextLeg();
+    _replyFocusNode.removeListener(_onComposerFocus);
     _replyController.dispose();
     _replyFocusNode.dispose();
     _personMentions.dispose();
@@ -1186,8 +1210,10 @@ class _PostScreenState extends ConsumerState<PostScreen> {
             focusNode: _replyFocusNode,
           ),
 
-          // Required compass: its axes are submitted atomically with the reply.
-          ...[
+          // Required compass: its axes are submitted atomically with the
+          // reply. Hidden behind composer activity — see _composerActive.
+          if (_composerActive)
+            ...[
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: const BoxDecoration(
