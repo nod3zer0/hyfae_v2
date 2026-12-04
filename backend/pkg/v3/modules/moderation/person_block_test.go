@@ -120,3 +120,66 @@ func TestPersonFlag_ViewersOwnFlagActsOutright(t *testing.T) {
 		t.Fatalf("the viewer's own person flag did not act outright: %v", ids)
 	}
 }
+
+// TestPersonFlag_NonePrefDemotesToBadge pins the person half of the
+// "What verdicts do" panel (the owner's report: the panel showed only
+// spam/nsfw while person values acted invisibly): a viewer who sets
+// harassment=none demotes an applied harassment verdict to a badge —
+// the flagged author stays in the feed, the evidence stays visible,
+// nothing acts. The default (no pref row) keeps the acting behavior.
+func TestPersonFlag_NonePrefDemotesToBadge(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+	carol := newUser(t, net, true, true)
+
+	var carolPost post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "carol's post", Tags: []string{"golang"}}, &carolPost)
+	var alicePost post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "alice's post", Tags: []string{"golang"}}, &alicePost)
+
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	bob.handle(t, "moderation", "flagPerson", moderation.FlagPersonRequest{
+		Pubkey: carol.pubkey(), Namespace: "ugc", Value: "harassment", Reason: "pile-on",
+	}, nil)
+
+	// Default (no pref row): the acting behavior — carol is out of
+	// alice's feed.
+	ids := blockPage(t, alice, "golang")
+	if len(ids) != 1 || ids[0] != alicePost.Note.ID {
+		t.Fatalf("default acting behavior lost: %v, want carol hidden", ids)
+	}
+
+	// The panel's dial: harassment=none. blockPage returns VISIBLE ids,
+	// so the demoted behavior means carol's post IS back in the feed.
+	alice.handle(t, "moderation", "effectPrefs.set", moderation.EffectPrefsRequest{
+		Prefs: map[string]string{"harassment": "none"},
+	}, nil)
+
+	ids = blockPage(t, alice, "golang")
+	visible := false
+	for _, id := range ids {
+		if id == carolPost.Note.ID {
+			visible = true
+		}
+	}
+	if !visible {
+		t.Fatalf("harassment=none did not demote the verdict: %v, want carol visible as a badge-only row", ids)
+	}
+
+	// The dial is reversible: removing the pref restores acting — carol
+	// leaves the feed again.
+	alice.handle(t, "moderation", "effectPrefs.set", moderation.EffectPrefsRequest{
+		Prefs: map[string]string{},
+	}, nil)
+	ids = blockPage(t, alice, "golang")
+	visible = false
+	for _, id := range ids {
+		if id == carolPost.Note.ID {
+			visible = true
+		}
+	}
+	if visible {
+		t.Fatalf("clearing the pref did not restore acting: %v, want carol hidden again", ids)
+	}
+}

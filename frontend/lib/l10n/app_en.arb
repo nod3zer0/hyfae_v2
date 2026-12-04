@@ -9006,5 +9006,21 @@
   "searchStandingQueriesTitle": "Standing queries",
   "@searchStandingQueriesTitle": {
     "description": "Search screen section header: the standing network queries this viewer has outstanding."
+  },
+  "settingsSectionModeration": "Moderation & safety",
+  "@settingsSectionModeration": {
+    "description": "Settings section title grouping the moderation controls: effects kill-switch, per-value verdict effects, CW blur selection, hidden-content log, flagger roster."
+  },
+  "postOptionsAddCw": "Add content warning",
+  "@postOptionsAddCw": {
+    "description": "Post options row: opens the moderation sheet directly on the content-warning category chooser — attaching a warning as a separate intent from reporting."
+  },
+  "moderationReasonBot": "Bot",
+  "@moderationReasonBot": {
+    "description": "Flag vocabulary label: a bot account (coordinated-ring shape)."
+  },
+  "moderationReasonImpersonation": "Impersonation",
+  "@moderationReasonImpersonation": {
+    "description": "Flag vocabulary label: impersonation (catfish/squatting shape)."
   }
 }

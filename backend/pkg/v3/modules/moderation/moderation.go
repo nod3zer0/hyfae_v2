@@ -265,9 +265,28 @@ func effectFor(value string) string {
 	}
 }
 
-// Moderation is the module. All state is captured once, at Provision,
-// from module.Context — nothing here is constructed or resolved on its
-// own.
+// personEffectFor resolves one person value's viewer effect: the
+// acting set (harassment/spam/bot/impersonation) hides by default, and
+// the viewer's effectPrefs override wins exactly as the post path's
+// effectFor-over-prefOverrides composition does — hide, blur, or none.
+// Values outside the acting set stay badges whatever the prefs say.
+func (m *Moderation) personEffectFor(ctx context.Context, value string) string {
+	base := effectFor(value)
+	if base != EffectHide {
+		return base
+	}
+	switch pref := m.effectPrefs(ctx)[value]; pref {
+	case prefHide:
+		return EffectHide
+	case prefBlur:
+		return EffectBlur
+	case prefNone:
+		return EffectBadge
+	default:
+		return EffectHide
+	}
+}
+
 type Moderation struct {
 	identity identity.Signer
 	publish  messaging.Publisher

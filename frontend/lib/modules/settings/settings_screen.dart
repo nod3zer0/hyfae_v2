@@ -39,12 +39,18 @@ class SettingsScreen extends StatelessWidget {
       appBar: AppBar(title: Text(l10n.settingsTitle)),
       body: ListView(
         children: <Widget>[
-          const _TelemetryTile(),
-          const _FlaggerRosterTile(),
-          const _HiddenContentLogTile(),
-          _ModerationEffectsTile(),
-          const _AutoSignalsTile(),
-          _EffectPrefsTile(),
+          _SettingsSection(
+            title: l10n.settingsSectionModeration,
+            children: <Widget>[
+              const _TelemetryTile(),
+              const _FlaggerRosterTile(),
+              const _HiddenContentLogTile(),
+              _ModerationEffectsTile(),
+              const _AutoSignalsTile(),
+              _EffectPrefsTile(),
+              _CwBlurTile(),
+            ],
+          ),
           // The standing group (moderation-standing ticket 06): the
           // roles this viewer holds over the people who label for them
           // — vouch (published), exclude (private) — and the roster
@@ -59,7 +65,6 @@ class SettingsScreen extends StatelessWidget {
             title: l10n.settingsRelayTitle,
             children: const <Widget>[_RelayBudgetTile()],
           ),
-          _CwBlurTile(),
           // Ticket 01 localized only this section, to prove the machinery
           // end to end (ARB → delegate → widget → rebuild on change); ticket
           // 02's sweep converted the rest. The leftover-literal guard test
@@ -1071,7 +1076,19 @@ class _EffectPrefsTile extends ConsumerStatefulWidget {
 }
 
 class _EffectPrefsTileState extends ConsumerState<_EffectPrefsTile> {
-  static const List<String> _values = <String>['spam', 'nsfw'];
+  // The acting values across BOTH tallies: the post set (spam, nsfw)
+  // and the person set (harassment, bot, impersonation — the person
+  // values' hide default demotes to badge with 'none'). The owner's
+  // "there are always only these 2" report was this list, not the
+  // wire: the person values existed and acted, the panel just never
+  // showed them.
+  static const List<String> _values = <String>[
+    'spam',
+    'nsfw',
+    'harassment',
+    'bot',
+    'impersonation',
+  ];
   static const List<String> _choices = <String>[
     'default',
     'hide',
@@ -1145,6 +1162,12 @@ class _EffectPrefsTileState extends ConsumerState<_EffectPrefsTile> {
         return l10n.moderationReasonSpam;
       case 'nsfw':
         return l10n.moderationReasonNsfw;
+      case 'harassment':
+        return l10n.moderationReasonHarassment;
+      case 'bot':
+        return l10n.moderationReasonBot;
+      case 'impersonation':
+        return l10n.moderationReasonImpersonation;
     }
     return value;
   }

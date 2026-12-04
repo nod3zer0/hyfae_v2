@@ -46,6 +46,7 @@ class ModerationSheet extends ConsumerStatefulWidget {
     this.postTags = const <String>[],
     this.postAuthorPubkey,
     this.media = const <MediaAttachment>[],
+    this.preselectCw = false,
   }) : assert(
          (postId == null) != (subjectPubkey == null),
          'exactly one target: postId (a post report) or subjectPubkey (a person report)',
@@ -69,6 +70,12 @@ class ModerationSheet extends ConsumerStatefulWidget {
   final String? postAuthorPubkey;
   final List<MediaAttachment> media;
 
+  /// Opens the sheet with the CW picker preselected (the owner's
+  /// "add content warning" entry point: a separate intent from
+  /// reporting, one that skips the reason vocabulary and lands on the
+  /// category chooser).
+  final bool preselectCw;
+
   static Future<void> show(
     BuildContext context, {
     String? postId,
@@ -77,6 +84,7 @@ class ModerationSheet extends ConsumerStatefulWidget {
     List<String> postTags = const <String>[],
     String? postAuthorPubkey,
     List<MediaAttachment> media = const <MediaAttachment>[],
+    bool preselectCw = false,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -89,6 +97,7 @@ class ModerationSheet extends ConsumerStatefulWidget {
         postTags: postTags,
         postAuthorPubkey: postAuthorPubkey,
         media: media,
+        preselectCw: preselectCw,
       ),
     );
   }
@@ -180,6 +189,23 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
   final TextEditingController _customValueController = TextEditingController();
   bool _submitting = false;
   bool _blocking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // The "add content warning" entry point (the owner's separate
+    // intent from reporting): the sheet opens on the CW picker with no
+    // reason option selected, so the submit button reads as "attach
+    // this warning" rather than "report".
+    if (widget.preselectCw) {
+      _reportPost = widget.postId != null;
+      _reportAuthor = false;
+      _reportMedia = false;
+      // A pending CW selection is what keeps the submit enabled; the
+      // picker itself renders because the reason vocabulary stays
+      // collapsed behind it.
+    }
+  }
 
   // Post mode permits any combination of the three targets. Starting with the
   // post selected preserves the old one-reason/one-post flow; media attachments

@@ -10772,6 +10772,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Standing queries'**
   String get searchStandingQueriesTitle;
+
+  /// Settings section title grouping the moderation controls: effects kill-switch, per-value verdict effects, CW blur selection, hidden-content log, flagger roster.
+  ///
+  /// In en, this message translates to:
+  /// **'Moderation & safety'**
+  String get settingsSectionModeration;
+
+  /// Post options row: opens the moderation sheet directly on the content-warning category chooser — attaching a warning as a separate intent from reporting.
+  ///
+  /// In en, this message translates to:
+  /// **'Add content warning'**
+  String get postOptionsAddCw;
+
+  /// Flag vocabulary label: a bot account (coordinated-ring shape).
+  ///
+  /// In en, this message translates to:
+  /// **'Bot'**
+  String get moderationReasonBot;
+
+  /// Flag vocabulary label: impersonation (catfish/squatting shape).
+  ///
+  /// In en, this message translates to:
+  /// **'Impersonation'**
+  String get moderationReasonImpersonation;
 }
 
 class _AppLocalizationsDelegate

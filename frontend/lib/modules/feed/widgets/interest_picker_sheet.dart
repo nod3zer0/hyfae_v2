@@ -39,6 +39,29 @@ class _InterestPickerSheetState extends ConsumerState<InterestPickerSheet> {
     final Set<String> pinned = ref.watch(pinnedTagsProvider).toSet();
     final Set<String> blocked = ref.watch(blockedTagsProvider).toSet();
 
+    // The curated starters (the owner's cold-start fix, 2026-12-04): a
+    // hand-picked vocabulary that ALWAYS rides the picker, ahead of the
+    // observed data. Trending over held notes is what the discovery pump
+    // happened to sample, and on a fresh node that sample is whatever the
+    // public relays carried — a single spam account's ninety blobs under
+    // one hashtag can be the whole trending list. Starters make the
+    // questionnaire answerable on day one; the observed tags join them
+    // rather than replace them.
+    const List<String> starterTags = <String>[
+      'nostr',
+      'introductions',
+      'photography',
+      'cooking',
+      'programming',
+      'music',
+      'art',
+      'gaming',
+      'books',
+      'gardening',
+      'cycling',
+      'coffee',
+    ];
+
     // Trending first (the now-signal), census as the fallback when the
     // network is quiet — a cold node still deserves a cold-start
     // questionnaire. Both are local truths over held posts.
@@ -62,6 +85,18 @@ class _InterestPickerSheetState extends ConsumerState<InterestPickerSheet> {
             )
             .take(_maxOptions - trending.length)
             .toList(growable: false);
+    // Starters merge last-wins-visibility: they lead the chip row (a
+    // reader picking from a cold corpus should see real topics first),
+    // deduped against everything the observed reads produced.
+    final List<String> starters = starterTags
+        .where(
+          (String tag) =>
+              !blocked.contains(tag) &&
+              !pinned.contains(tag) &&
+              !trending.contains(tag) &&
+              !census.contains(tag),
+        )
+        .toList(growable: false);
 
     return Padding(
       padding: const EdgeInsets.all(HyfaeTokens.space4),
@@ -81,7 +116,11 @@ class _InterestPickerSheetState extends ConsumerState<InterestPickerSheet> {
               spacing: HyfaeTokens.space2,
               runSpacing: HyfaeTokens.space2,
               children: <Widget>[
-                for (final String tag in <String>[...trending, ...census])
+                for (final String tag in <String>[
+                  ...starters,
+                  ...trending,
+                  ...census,
+                ])
                   FilterChip(
                     label: Text('#$tag'),
                     selected: _selected.contains(tag),

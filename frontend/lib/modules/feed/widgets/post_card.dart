@@ -1488,6 +1488,36 @@ class _PostCardState extends ConsumerState<PostCard>
                     );
                   },
                 ),
+                // The separate "add content warning" entry (the owner's
+                // ask: attaching a warning is a different intent from
+                // reporting — the sheet opens straight on the category
+                // chooser, and a CW is annotation-namespace vocabulary
+                // that never hides by tally alone).
+                ListTile(
+                  leading: const Icon(
+                    Icons.warning_amber_outlined,
+                    color: HyfaeColors.textMuted,
+                  ),
+                  title: Text(
+                    l10n.postOptionsAddCw,
+                    style: const TextStyle(
+                      color: HyfaeColors.text,
+                      fontSize: 13,
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    ModerationSheet.show(
+                      context,
+                      postId: widget.post.id,
+                      authorNickname: widget.post.author.nickname ?? 'anon',
+                      postTags: widget.post.tags,
+                      postAuthorPubkey: widget.post.author.pubkey,
+                      media: widget.post.media,
+                      preselectCw: true,
+                    );
+                  },
+                ),
                 // The block/mute sheet (block-and-report ticket 03): two
                 // rows, one per tier. The sheet asks which scope the
                 // verdict names — this author, one of the post's tags,

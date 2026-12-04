@@ -72,6 +72,10 @@ func (m *Moderation) FeedAuthorsFlagBlocked(ctx context.Context, pubkeys []strin
 	m.loadStructuralFacts(ctx, engine, pubkeys)
 	graph := m.followGraph(ctx)
 	policy := m.loadFlaggerPolicy(ctx)
+	// The per-value prefs ride the same one-read-per-pass hoist: the
+	// person values' 'none' demotes acting verdicts to badges, the same
+	// dial the "What verdicts do" panel renders for post values.
+	prefs := m.effectPrefs(ctx)
 	for _, pk := range pubkeys {
 		if pk == "" || pk == m.self || hidden[pk] {
 			continue
@@ -81,7 +85,7 @@ func (m *Moderation) FeedAuthorsFlagBlocked(ctx context.Context, pubkeys []strin
 			m.log.Warn("moderation: person labels unreadable, author stays visible", "err", err, "pubkey", pk)
 			continue
 		}
-		if personTallyApplies(engine, graph, labels, m.self, policy) {
+		if personTallyApplies(engine, graph, labels, m.self, policy, prefs) {
 			hidden[pk] = true
 		}
 	}
@@ -95,7 +99,7 @@ func (m *Moderation) FeedAuthorsFlagBlocked(ctx context.Context, pubkeys []strin
 // ugc is the warning namespace and the acting set lives inside it by
 // convention; annotation/appreciation values are never in the acting
 // set, so a foreign client's colliding value cannot act here).
-func personTallyApplies(engine *wot.WoTEngine, graph map[string]int, labels []repository.PersonLabel, self string, policy flaggerPolicy) bool {
+func personTallyApplies(engine *wot.WoTEngine, graph map[string]int, labels []repository.PersonLabel, self string, policy flaggerPolicy, prefs map[string]string) bool {
 	tallies := map[string]wot.Evidence{}
 	for _, l := range labels {
 		if !PersonBlockValues[l.Value] {
@@ -107,7 +111,7 @@ func personTallyApplies(engine *wot.WoTEngine, graph map[string]int, labels []re
 		if !PersonBlockValues[l.Value] {
 			continue
 		}
-		if personRowActs(engine, graph, labels, l, self, policy, tallies[l.Value]) {
+		if personRowActs(engine, graph, labels, l, self, policy, prefs, tallies[l.Value]) {
 			return true
 		}
 	}
@@ -135,7 +139,15 @@ func personTallyApplies(engine *wot.WoTEngine, graph map[string]int, labels []re
 //     IS the max (a person vote's evidence lives in the flagger's
 //     contribution through the shared accrual axes; person rows here
 //     count labels only, so the label is the only contribution).
-func personRowActs(engine *wot.WoTEngine, graph map[string]int, labels []repository.PersonLabel, l repository.PersonLabel, self string, policy flaggerPolicy, rowEvidence wot.Evidence) bool {
+func personRowActs(engine *wot.WoTEngine, graph map[string]int, labels []repository.PersonLabel, l repository.PersonLabel, self string, policy flaggerPolicy, prefs map[string]string, rowEvidence wot.Evidence) bool {
+	// The viewer's per-value pref (moderation ticket 14's map, the
+	// person half of the "What verdicts do" panel): 'none' demotes this
+	// value's verdict to a badge — the row's evidence stays visible in
+	// the badge and the inbox, nothing acts. The default (absent) keeps
+	// the acting behavior every branch below implements.
+	if prefs[l.Value] == prefNone {
+		return false
+	}
 	if l.LabelerPubkey == self {
 		return rowEvidence.P() >= labelApplyP
 	}

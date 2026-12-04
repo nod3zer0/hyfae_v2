@@ -7267,4 +7267,16 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get searchStandingQueriesTitle => 'Běžící dotazy';
+
+  @override
+  String get settingsSectionModeration => 'Moderace a bezpečnost';
+
+  @override
+  String get postOptionsAddCw => 'Přidat varování obsahu';
+
+  @override
+  String get moderationReasonBot => 'Bot';
+
+  @override
+  String get moderationReasonImpersonation => 'Zosobnění';
 }

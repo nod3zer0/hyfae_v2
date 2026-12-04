@@ -7038,4 +7038,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get searchStandingQueriesTitle => 'Standing queries';
+
+  @override
+  String get settingsSectionModeration => 'Moderation & safety';
+
+  @override
+  String get postOptionsAddCw => 'Add content warning';
+
+  @override
+  String get moderationReasonBot => 'Bot';
+
+  @override
+  String get moderationReasonImpersonation => 'Impersonation';
 }
