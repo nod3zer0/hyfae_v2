@@ -1763,24 +1763,29 @@ func TestPost_TrendingTagsWindowKindScopeAndLimit(t *testing.T) {
 		t.Fatalf("SaveDiscoveryNote: %v", err)
 	}
 
-	// Default window: golang x2 and nostr x1, the old post and the
-	// ring's sample out.
+	// Default window: golang x1 and nostr x1 — the census is
+	// AUTHOR-DIVERSE now (the xvd-stat fix): two posts under golang by
+	// the same author count as one VOICE, because a tag is only as
+	// trending as the number of different people talking in it. The
+	// old post and the ring's sample are still excluded.
 	var trending post.TrendingTagsResponse
 	alice.handle(t, "trendingTags", post.TrendingTagsRequest{}, &trending)
 	if len(trending.Tags) != 2 {
 		t.Fatalf("trending = %+v, want 2 tags (old post and ring sample excluded)", trending.Tags)
 	}
-	if trending.Tags[0].Tag != "golang" || trending.Tags[0].Count != 2 {
-		t.Fatalf("trending[0] = %+v, want golang x2", trending.Tags[0])
+	if trending.Tags[0].Tag != "golang" || trending.Tags[0].Count != 1 {
+		t.Fatalf("trending[0] = %+v, want golang x1 (one voice: both posts are alice's)", trending.Tags[0])
 	}
 	if trending.Tags[1].Tag != "nostr" || trending.Tags[1].Count != 1 {
 		t.Fatalf("trending[1] = %+v, want nostr x1", trending.Tags[1])
 	}
 
-	// A wider window reaches the old post: golang x3.
+	// A wider window reaches the old post: golang x1 — still one voice
+	// (the old post is alice's too; a diverse count never grows with
+	// one author's volume, only with a second author joining).
 	alice.handle(t, "trendingTags", post.TrendingTagsRequest{WindowHours: 200}, &trending)
-	if len(trending.Tags) != 2 || trending.Tags[0].Tag != "golang" || trending.Tags[0].Count != 3 {
-		t.Fatalf("wide-window trending = %+v, want golang x3 first", trending.Tags)
+	if len(trending.Tags) != 2 || trending.Tags[0].Tag != "golang" || trending.Tags[0].Count != 1 {
+		t.Fatalf("wide-window trending = %+v, want golang x1 (one voice)", trending.Tags)
 	}
 
 	// The row cap: one row keeps only the busiest tag.

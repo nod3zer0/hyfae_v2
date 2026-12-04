@@ -997,7 +997,37 @@ func (r *sqlNoteRepo) DeleteByKindOutsideAuthors(ctx context.Context, kind int, 
 // the same notes table as ordinary ingests (spec Q22 — existing
 // rating/compass read paths evaluate strangers) while feeds and the
 // retention pass exclude them by that flag.
+// discoveryAuthorRingCap is the per-author share of the discovery ring
+// (the xvd-stat fix, 2026-12-04): a stranger holds at most this many of
+// the ring's rows no matter how loudly they post. The FFI layer's
+// discoveryRingSize (150) is the ring's total budget; a quarter of it
+// per voice means a flood can own a share but never the sample, and the
+// picker's trending read keeps at least three other voices on offer.
+// Mirrored in cmd/hyfae_ffi at the ring-size constant — the module layer
+// cannot import cmd.
+const discoveryAuthorRingCap = 37
+
 func (r *sqlNoteRepo) SaveDiscoveryNote(ctx context.Context, note network.Note) error {
+	// The per-author ring budget (the xvd-stat fix, 2026-12-04): one
+	// account posting 90 near-identical blobs took 90 of the 150 ring
+	// slots, and the interest picker's trending read — drawn from the
+	// held corpus — then offered that one hashtag as the only choice.
+	// The ring is a SAMPLE of the network's voices, not a volume
+	// contest: once an author holds the per-author cap of ring rows,
+	// their next post is skipped (not tombstoned, not an error — the
+	// sample already carries this voice). The cap clears naturally as
+	// older rows trim out, so a genuinely prolific-but-real author
+	// re-enters as their old rows age past the ring window. Followed
+	// authors never reach this path with the flag set (the follow flip
+	// clears it), so this budgets strangers only — exactly the posture
+	// the owner asked for.
+	ringRows, countErr := r.q.CountDiscoveryRingByAuthor(ctx, note.Author.Node.Pubkey)
+	if countErr != nil {
+		return fmt.Errorf("ring budget count: %w", countErr)
+	}
+	if ringRows >= discoveryAuthorRingCap {
+		return nil
+	}
 	// discovered records arrival provenance only. Pool membership derives from
 	// the author's current relationship, exactly as for an ordinary Save.
 	// The same gate as Save: a blocked tag excludes a stranger's sampled

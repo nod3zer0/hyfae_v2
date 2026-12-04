@@ -127,9 +127,13 @@ func TestPost_FeedBuilderQualityRanksWithinTheWindow(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
 
-	low := mustCreateAt(t, alice, "low quality", "golang")
+	// Explicit timestamps 2s apart: two same-second creates tie on the
+	// ORDER BY timestamp key and the id tiebreak is a random hex — the
+	// 50% flake the createAtTime comment documents. The quality ranking
+	// this test pins needs a deterministic storage order first.
+	low := createAtTime(t, alice, "low quality", int64(nostr.Now())-10, "golang")
 	rateFor(t, alice, low, "r1", 0.5, 0.0)
-	high := mustCreateAt(t, alice, "high quality", "golang")
+	high := createAtTime(t, alice, "high quality", int64(nostr.Now()), "golang")
 	rateFor(t, alice, high, "r1", 0.9, 0.0)
 
 	var feed post.FeedResponse

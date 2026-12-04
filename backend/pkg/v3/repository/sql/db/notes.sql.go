@@ -61,6 +61,23 @@ func (q *Queries) CountCommentsByRootAuthor(ctx context.Context, arg CountCommen
 	return n, err
 }
 
+const countDiscoveryRingByAuthor = `-- name: CountDiscoveryRingByAuthor :one
+SELECT COUNT(*) AS n
+FROM notes
+WHERE author_pubkey = ? AND discovered = 1
+`
+
+// The per-author ring budget's counter (the xvd-stat fix): how many of
+// this node's live discovery-ring rows one author already holds. The
+// save path skips an author at the cap, so a flooding account cannot
+// dominate the sample the interest picker and the Discovery tab read.
+func (q *Queries) CountDiscoveryRingByAuthor(ctx context.Context, authorPubkey string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countDiscoveryRingByAuthor, authorPubkey)
+	var n int64
+	err := row.Scan(&n)
+	return n, err
+}
+
 const countPostsPerTag = `-- name: CountPostsPerTag :many
 SELECT t.tag AS tag, COUNT(*) AS n
 FROM note_tags t
@@ -112,7 +129,7 @@ func (q *Queries) CountPostsPerTag(ctx context.Context, arg CountPostsPerTagPara
 }
 
 const countPostsPerTagSince = `-- name: CountPostsPerTagSince :many
-SELECT t.tag AS tag, COUNT(*) AS n
+SELECT t.tag AS tag, COUNT(DISTINCT n.author_pubkey) AS n
 FROM note_tags t
 JOIN notes n ON n.id = t.note_id
 WHERE n.kind = ? AND n.discovered = 0 AND n.timestamp >= ?
@@ -141,6 +158,11 @@ type CountPostsPerTagSinceRow struct {
 // never a global one (the node has no global view, and the UI must
 // not claim one). NOTE: keep this comment ASCII only - sqlc's SQLite
 // lexer mis-parses non-ASCII and emits a truncated query.
+// Author-diverse ranking (the xvd-stat fix): the count is DISTINCT
+// voices, not posts. One account flooding ninety blobs under one tag
+// made that tag the entire trending list; a tag is only as trending as
+// the number of different people talking in it. A flood of N posts by
+// one author counts 1.
 func (q *Queries) CountPostsPerTagSince(ctx context.Context, arg CountPostsPerTagSinceParams) ([]CountPostsPerTagSinceRow, error) {
 	rows, err := q.db.QueryContext(ctx, countPostsPerTagSince, arg.Kind, arg.Timestamp, arg.Limit)
 	if err != nil {

@@ -265,7 +265,12 @@ ORDER BY n DESC, t.tag ASC;
 -- not claim one). NOTE: keep this comment ASCII only - sqlc's SQLite
 -- lexer mis-parses non-ASCII and emits a truncated query.
 -- name: CountPostsPerTagSince :many
-SELECT t.tag AS tag, COUNT(*) AS n
+-- Author-diverse ranking (the xvd-stat fix): the count is DISTINCT
+-- voices, not posts. One account flooding ninety blobs under one tag
+-- made that tag the entire trending list; a tag is only as trending as
+-- the number of different people talking in it. A flood of N posts by
+-- one author counts 1.
+SELECT t.tag AS tag, COUNT(DISTINCT n.author_pubkey) AS n
 FROM note_tags t
 JOIN notes n ON n.id = t.note_id
 WHERE n.kind = ? AND n.discovered = 0 AND n.timestamp >= ?
@@ -428,5 +433,14 @@ WHERE post_id = ?;
 SELECT post_id, namespace, value, suppressed_at
 FROM label_suppressions
 ORDER BY suppressed_at DESC
-LIMIT ?
+LIMIT ?;
 
+
+-- name: CountDiscoveryRingByAuthor :one
+-- The per-author ring budget's counter (the xvd-stat fix): how many of
+-- this node's live discovery-ring rows one author already holds. The
+-- save path skips an author at the cap, so a flooding account cannot
+-- dominate the sample the interest picker and the Discovery tab read.
+SELECT COUNT(*) AS n
+FROM notes
+WHERE author_pubkey = ? AND discovered = 1;

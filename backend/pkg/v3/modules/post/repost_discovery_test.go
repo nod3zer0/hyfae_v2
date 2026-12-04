@@ -99,22 +99,24 @@ func TestRepost_TrimEvictionIsTheHonestNotFound(t *testing.T) {
 	// evicts it by construction. The trim orders by ARRIVAL
 	// (ingested_at, stamped here through the save path) since the
 	// arrival-vs-claim fix — the ring's "oldest" is the first-arrived,
-	// not the oldest claim.
-	id, err := identity.Generate()
-	if err != nil {
-		t.Fatalf("identity.Generate: %v", err)
-	}
+	// not the oldest claim. Fillers come from DISTINCT authors: the
+	// per-author budget (the xvd-stat fix) stops one voice from filling
+	// the ring, so a full ring needs many voices.
 	var seedID string
 	now := time.Now()
 	for i := range discoveryTestRingSize + 1 {
+		author, err := identity.Generate()
+		if err != nil {
+			t.Fatalf("identity.Generate filler %d: %v", i, err)
+		}
 		evt := nostr.Event{
-			PubKey:    id.Signer.Pubkey(),
+			PubKey:    author.Signer.Pubkey(),
 			Kind:      post.Kind,
 			Content:   fmt.Sprintf("ring filler %d", i),
 			CreatedAt: nostr.Timestamp(1000 + i),
 		}
-		if err := id.Signer.Sign(&evt); err != nil {
-			t.Fatalf("sign ring filler: %v", err)
+		if err := author.Signer.Sign(&evt); err != nil {
+			t.Fatalf("sign ring filler %d: %v", i, err)
 		}
 		note := network.NoteFromEvent(evt)
 		// The first filler ARRIVES first (the card the user rendered
@@ -160,14 +162,18 @@ func TestRepost_TrimKeepsOldClaimedFreshArrival(t *testing.T) {
 	now := time.Now()
 	var ancientID string
 	for i := range discoveryTestRingSize {
+		author, err := identity.Generate()
+		if err != nil {
+			t.Fatalf("identity.Generate filler %d: %v", i, err)
+		}
 		evt := nostr.Event{
-			PubKey:    id.Signer.Pubkey(),
+			PubKey:    author.Signer.Pubkey(),
 			Kind:      post.Kind,
 			Content:   fmt.Sprintf("ring filler %d", i),
 			CreatedAt: nostr.Timestamp(now.Add(-24 * time.Hour).Unix()),
 		}
-		if err := id.Signer.Sign(&evt); err != nil {
-			t.Fatalf("sign ring filler: %v", err)
+		if err := author.Signer.Sign(&evt); err != nil {
+			t.Fatalf("sign ring filler %d: %v", i, err)
 		}
 		note := network.NoteFromEvent(evt)
 		arrived := now.Add(-time.Duration(discoveryTestRingSize-i) * time.Second)
@@ -211,3 +217,93 @@ func TestRepost_TrimKeepsOldClaimedFreshArrival(t *testing.T) {
 // FFI layer's own budget): the module layer cannot import the cmd
 // package, so the constant is restated here with a same-value reason.
 const discoveryTestRingSize = 150
+
+// discoveryTestAuthorCap mirrors repository/sql's
+// discoveryTestAuthorCap (the per-author share of the ring): same
+// restatement reason as the size constant above.
+const discoveryTestAuthorCap = 37
+
+// TestDiscoveryRing_PerAuthorBudgetCapsFlood pins the xvd-stat fix: one
+// account flooding 91 near-identical posts cannot hold more than the
+// per-author cap of ring rows — the picker's trending read and the
+// Discovery tab keep the other voices on offer. The cap clears as old
+// rows trim out (trim is arrival-ordered), so a real author re-enters.
+func TestDiscoveryRing_PerAuthorBudgetCapsFlood(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	ctx := context.Background()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	now := time.Now()
+	flooded := 0
+	for i := range discoveryTestRingSize + 10 {
+		evt := nostr.Event{
+			PubKey:    id.Signer.Pubkey(),
+			Kind:      post.Kind,
+			Content:   fmt.Sprintf("flood blob %d", i),
+			CreatedAt: nostr.Timestamp(now.Add(time.Duration(i) * time.Second).Unix()),
+		}
+		if err := id.Signer.Sign(&evt); err != nil {
+			t.Fatalf("sign flood %d: %v", i, err)
+		}
+		note := network.NoteFromEvent(evt)
+		arrived := now.Add(time.Duration(i) * time.Second)
+		note.ArrivedAt = &arrived
+		if err := alice.store.Notes().SaveDiscoveryNote(ctx, note); err != nil {
+			t.Fatalf("SaveDiscoveryNote %d: %v", i, err)
+		}
+		flooded++
+	}
+	held, err := alice.store.Notes().ListDiscoveryNotes(ctx)
+	if err != nil {
+		t.Fatalf("ListDiscoveryNotes: %v", err)
+	}
+	byAuthor := 0
+	for _, n := range held {
+		if n.Author.Node.Pubkey == id.Signer.Pubkey() {
+			byAuthor++
+		}
+	}
+	if byAuthor > discoveryTestAuthorCap {
+		t.Fatalf("flood holds %d ring rows, want at most the per-author cap %d", byAuthor, discoveryTestAuthorCap)
+	}
+	if flooded > discoveryTestRingSize+1 && byAuthor == flooded {
+		t.Fatalf("the budget never engaged: %d rows all held by the flooder", byAuthor)
+	}
+	// A different voice still lands beside the flood — the sample keeps
+	// other authors on offer.
+	other, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	evt := nostr.Event{
+		PubKey:    other.Signer.Pubkey(),
+		Kind:      post.Kind,
+		Content:   "a distinct voice",
+		CreatedAt: nostr.Timestamp(now.Add(time.Hour).Unix()),
+	}
+	if err := other.Signer.Sign(&evt); err != nil {
+		t.Fatalf("sign distinct: %v", err)
+	}
+	note := network.NoteFromEvent(evt)
+	arrived := now.Add(time.Hour)
+	note.ArrivedAt = &arrived
+	if err := alice.store.Notes().SaveDiscoveryNote(ctx, note); err != nil {
+		t.Fatalf("SaveDiscoveryNote distinct: %v", err)
+	}
+	held, err = alice.store.Notes().ListDiscoveryNotes(ctx)
+	if err != nil {
+		t.Fatalf("ListDiscoveryNotes after distinct: %v", err)
+	}
+	found := false
+	for _, n := range held {
+		if n.ID == note.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the distinct voice's post did not land beside the flood")
+	}
+}
