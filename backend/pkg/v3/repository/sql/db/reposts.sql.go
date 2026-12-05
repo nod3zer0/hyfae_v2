@@ -89,6 +89,103 @@ func (q *Queries) HotRepostedPosts(ctx context.Context, arg HotRepostedPostsPara
 	return items, nil
 }
 
+const listRepostsByReposter = `-- name: ListRepostsByReposter :many
+SELECT post_id, reposter_pubkey, repost_event_id, created_at
+FROM post_reposts WHERE reposter_pubkey = ?
+ORDER BY created_at DESC, post_id DESC LIMIT ?
+`
+
+type ListRepostsByReposterParams struct {
+	ReposterPubkey string
+	Limit          int64
+}
+
+// One reposter's boosts, newest first: the own-profile (or peer profile)
+// "Boosts" surface's read. Pagination rides the same (createdAt, postId)
+// cursor tuple the feeds use; the event id tie-break keeps a
+// same-second cohort stable across older pages. The repost row is the
+// act's record; the note join happens in Go (a boost of a note this node
+// no longer holds is a dead reference the op skips, not an error).
+func (q *Queries) ListRepostsByReposter(ctx context.Context, arg ListRepostsByReposterParams) ([]PostRepost, error) {
+	rows, err := q.db.QueryContext(ctx, listRepostsByReposter, arg.ReposterPubkey, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PostRepost{}
+	for rows.Next() {
+		var i PostRepost
+		if err := rows.Scan(
+			&i.PostID,
+			&i.ReposterPubkey,
+			&i.RepostEventID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRepostsByReposterBefore = `-- name: ListRepostsByReposterBefore :many
+SELECT post_id, reposter_pubkey, repost_event_id, created_at
+FROM post_reposts
+WHERE reposter_pubkey = ?
+  AND (created_at < ? OR (created_at = ? AND post_id < ?))
+ORDER BY created_at DESC, post_id DESC LIMIT ?
+`
+
+type ListRepostsByReposterBeforeParams struct {
+	ReposterPubkey string
+	CreatedAt      int64
+	CreatedAt_2    int64
+	PostID         string
+	Limit          int64
+}
+
+// The older page half: rows strictly past the (createdAt, postId)
+// boundary.
+func (q *Queries) ListRepostsByReposterBefore(ctx context.Context, arg ListRepostsByReposterBeforeParams) ([]PostRepost, error) {
+	rows, err := q.db.QueryContext(ctx, listRepostsByReposterBefore,
+		arg.ReposterPubkey,
+		arg.CreatedAt,
+		arg.CreatedAt_2,
+		arg.PostID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PostRepost{}
+	for rows.Next() {
+		var i PostRepost
+		if err := rows.Scan(
+			&i.PostID,
+			&i.ReposterPubkey,
+			&i.RepostEventID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveRepost = `-- name: SaveRepost :exec
 INSERT INTO post_reposts (post_id, reposter_pubkey, repost_event_id, created_at)
 VALUES (?, ?, ?, ?)

@@ -215,6 +215,16 @@ Map<String, Map<String, Object?>> _responses({
       ],
     },
     'post.feed': <String, Object?>{'posts': posts ?? <Object>[]},
+    // The boosts read (feed-integrity ticket 06): the profile's Boosts
+    // section photographs the read back of the repost acts. One row, so
+    // the section header and a card both render; empty fixtures answer
+    // with an empty page (the section renders nothing, by design).
+    'post.boosts': <String, Object?>{
+      'posts': posts == null || (posts as List<Object?>).isEmpty
+          ? <Object>[]
+          : <Object>[posts.first],
+      'hasMore': false,
+    },
     // The watched-thread row on the subscription home resolves its label
     // through post.get (notification-forwarding ticket 09). Canned with
     // the feed's first row so the fixture thread id matches what the

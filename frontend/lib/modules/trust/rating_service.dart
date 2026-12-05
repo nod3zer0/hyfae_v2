@@ -1,5 +1,6 @@
 import 'rating_source.dart';
 import '../../shared/engine/engine_helper.dart';
+import '../../shared/services/post_pin_service.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
@@ -205,6 +206,11 @@ class RatingService {
     required double agreement,
     required double quality,
   }) async {
+    // Pin-then-act (implicit-endorsement ticket 08): a discovery-ring
+    // sample can be trimmed between the card and this call, and the
+    // op's notes.Get has no transient fallback — the "post does not
+    // exist" report. One fetchById stores the note if it slipped.
+    await ensurePostHeld(engine, postId);
     // rate is a command with a real result payload: updatedTrust is the
     // server's causality, not tags inferred from the post being rated.
     final response = await engine.request(

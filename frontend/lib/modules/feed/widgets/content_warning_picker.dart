@@ -74,6 +74,17 @@ class _ContentWarningPickerState extends ConsumerState<ContentWarningPicker> {
       if (normalized.isNotEmpty) names[normalized] = true;
       if (names.length == 8) break;
     }
+    // The pending selection the typed category names is part of the
+    // display set even before any label exists to be "seen": _add
+    // selects it, but a category this device has never held would then
+    // vanish from the Wrap (the seen list only carries held labels) —
+    // the user taps +, types, and the chip they just picked is nowhere
+    // on screen (the owner's "custom warning is not shown"). Merge the
+    // pending selection in first so it renders selected.
+    final String? pending = widget.selected;
+    if (pending != null && !names.containsKey(pending)) {
+      names[pending] = true;
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[

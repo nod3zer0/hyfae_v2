@@ -1429,6 +1429,18 @@
   "@moderationSubmitReport": {
     "description": "Submit button of the report sheet."
   },
+  "moderationCwTitle": "Add content warning",
+  "@moderationCwTitle": {
+    "description": "Title of the report sheet when opened as the add-content-warning entry: the frame is the warning picker, not a report form."
+  },
+  "moderationCwIntro": "A content warning blurs this post for you and anyone whose trust reaches it — the post stays visible, never removed.",
+  "@moderationCwIntro": {
+    "description": "Intro line of the add-content-warning sheet: what attaching a warning does, in one sentence."
+  },
+  "moderationCwSubmit": "Attach warning",
+  "@moderationCwSubmit": {
+    "description": "Submit button of the add-content-warning sheet."
+  },
   "moderationPickOffTopicTag": "Pick which tag the post is off-topic for",
   "@moderationPickOffTopicTag": {
     "description": "Snack-bar validation error when submitting the off-topic reason without picking a tag."
@@ -2474,6 +2486,18 @@
   "profileTabPosts": "Posts",
   "@profileTabPosts": {
     "description": "Profile tab: the author's posts."
+  },
+  "profileBoostsTitle": "Boosts",
+  "@profileBoostsTitle": {
+    "description": "Profile section header above the author's boosted posts (the read back of the repost acts)."
+  },
+  "profileBoostsLoadFailed": "Could not load boosts.",
+  "@profileBoostsLoadFailed": {
+    "description": "Boosts section's load-failure line, deliberately without error detail: the round trip is not actionable, copyable detail lives in diagnostics."
+  },
+  "profileBoostsLoadingOlder": "Loading older boosts…",
+  "@profileBoostsLoadingOlder": {
+    "description": "Boosts section's in-progress label while the next older page loads."
   },
   "profileTabCorrections": "Corrections",
   "@profileTabCorrections": {

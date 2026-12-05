@@ -1849,6 +1849,24 @@ abstract class AppLocalizations {
   /// **'Submit report'**
   String get moderationSubmitReport;
 
+  /// Title of the report sheet when opened as the add-content-warning entry: the frame is the warning picker, not a report form.
+  ///
+  /// In en, this message translates to:
+  /// **'Add content warning'**
+  String get moderationCwTitle;
+
+  /// Intro line of the add-content-warning sheet: what attaching a warning does, in one sentence.
+  ///
+  /// In en, this message translates to:
+  /// **'A content warning blurs this post for you and anyone whose trust reaches it — the post stays visible, never removed.'**
+  String get moderationCwIntro;
+
+  /// Submit button of the add-content-warning sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach warning'**
+  String get moderationCwSubmit;
+
   /// Snack-bar validation error when submitting the off-topic reason without picking a tag.
   ///
   /// In en, this message translates to:
@@ -3054,6 +3072,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Posts'**
   String get profileTabPosts;
+
+  /// Profile section header above the author's boosted posts (the read back of the repost acts).
+  ///
+  /// In en, this message translates to:
+  /// **'Boosts'**
+  String get profileBoostsTitle;
+
+  /// Boosts section's load-failure line, deliberately without error detail: the round trip is not actionable, copyable detail lives in diagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load boosts.'**
+  String get profileBoostsLoadFailed;
+
+  /// Boosts section's in-progress label while the next older page loads.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading older boosts…'**
+  String get profileBoostsLoadingOlder;
 
   /// Profile tab: corrections shared on the author's posts.
   ///

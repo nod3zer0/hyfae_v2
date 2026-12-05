@@ -102,4 +102,84 @@ void main() {
     expect(selected, 'elephants');
     expect(find.text('elephants'), findsOneWidget);
   });
+
+  testWidgets('a never-held custom category stays visible once picked', (
+    WidgetTester tester,
+  ) async {
+    final AppLocalizations l10n = await AppLocalizations.delegate.load(
+      const Locale('en'),
+    );
+    String? selected;
+    await pumpLocalizedApp(
+      tester,
+      StatefulBuilder(
+        builder: (BuildContext context, StateSetter setState) => Scaffold(
+          body: ContentWarningPicker(
+            selected: selected,
+            onSelected: (String? category) =>
+                setState(() => selected = category),
+          ),
+        ),
+      ),
+      // No held labels at all: the seen list carries nothing, so the
+      // typed category exists only in the pending selection. This is
+      // where it used to vanish — picked, then rendered nowhere.
+      responses: <String, Map<String, Object?>>{
+        'moderation.cwCategories': <String, Object?>{
+          'categories': <Object?>[],
+        },
+      },
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.moderationCwAdd));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'Chemical Burns');
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+    expect(selected, 'chemical-burns');
+    // The chip the user just picked must be on screen, selected — not
+    // only in the state the submit reads.
+    expect(find.text('chemical-burns'), findsOneWidget);
+  });
+
+  testWidgets('the add-content-warning entry shows no report form', (
+    WidgetTester tester,
+  ) async {
+    final AppLocalizations l10n = await AppLocalizations.delegate.load(
+      const Locale('en'),
+    );
+    final List<EngineRequest> requests = <EngineRequest>[];
+    await pumpLocalizedApp(
+      tester,
+      const Scaffold(
+        body: ModerationSheet(
+          postId: 'root',
+          authorNickname: 'Alice',
+          preselectCw: true,
+        ),
+      ),
+      responses: <String, Map<String, Object?>>{
+        'moderation.cwCategories': <String, Object?>{'categories': <Object?>[]},
+      },
+      onSend: requests.add,
+    );
+    await tester.pumpAndSettle();
+
+    // Its own frame, named for its intent: not "Report post".
+    expect(find.text(l10n.moderationCwTitle), findsOneWidget);
+    expect(find.text(l10n.moderationReportPost), findsNothing);
+    // The report form's parts stay out: target checkboxes, reason
+    // groups, custom-value field, block section.
+    expect(find.text(l10n.moderationTargetAuthor), findsNothing);
+    expect(find.text(l10n.moderationTargetPost), findsNothing);
+    expect(find.text(l10n.moderationTargetMedia), findsNothing);
+    expect(find.text(l10n.moderationReasonSpam), findsNothing);
+    expect(find.text(l10n.moderationCustomValueHint), findsNothing);
+    expect(find.text(l10n.moderationBlockTagSection), findsNothing);
+    // The picker itself is the vocabulary, and the submit speaks the
+    // attach verb with its warning glyph.
+    expect(find.text(l10n.moderationCwSection), findsOneWidget);
+    expect(find.text(l10n.moderationCwSubmit), findsOneWidget);
+  });
 }
+

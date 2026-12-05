@@ -83,6 +83,29 @@ class AppTheme {
       useMaterial3: true,
       brightness: Brightness.dark,
       colorScheme: colorScheme,
+      // Checkbox got no theme for the app's whole life, so the default
+      // Material pairing stood in: unselected boxes paint
+      // `unselectedWidgetColor` (white70 — 2px on the sheet's #161814
+      // fill, invisible: the report sheet's Author/Post/Media boxes
+      // photographed as near-transparent outlines) and the selected box
+      // fills `_colors.secondary` = amber, the warning hue, as a
+      // CHECKMARK'S resting state. The theme routes the two states to
+      // pairs the app already measures: the selected fill is the accent
+      // (the selected chip's ground, 6.60 with bg ink — the check), the
+      // unselected side rides textDim (textSecondary, the tier captions
+      // clear AA on every dark fill, 4.84 on the worst). Not a const
+      // entry: the selected state needs a resolveWith, and a method
+      // invocation cannot sit inside a const constructor.
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith((Set<WidgetState> states) {
+          if (states.contains(WidgetState.selected)) {
+            return HyfaeColors.accent;
+          }
+          return Colors.transparent;
+        }),
+        checkColor: const WidgetStatePropertyAll<Color>(HyfaeColors.bg),
+        side: const BorderSide(color: HyfaeColors.textDim, width: 2),
+      ),
       // This line reaches `textTheme` — and nothing else.
       //
       // A component theme's own text style is applied by that widget AS the

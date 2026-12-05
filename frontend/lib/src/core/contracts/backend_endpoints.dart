@@ -46,6 +46,9 @@ abstract final class BackendEndpoints {
   static const String postDiscoveryFeed = 'discoveryFeed';
   static const String postCreate = 'create';
   static const String postRepost = 'repost';
+  // feed-integrity ticket 06: one reposter's boost acts joined back to
+  // held notes — the profile's Boosts section read.
+  static const String postBoosts = 'boosts';
   static const String postGet = 'get';
 
   // Cross-module (post module's wiki-context pair, ticket 27)
@@ -600,6 +603,7 @@ abstract final class BackendEndpoints {
       postDiscoveryFeed,
       postCreate,
       postRepost,
+      postBoosts,
       postGet,
       postAttachWikiContext,
       postDetachWikiContext,

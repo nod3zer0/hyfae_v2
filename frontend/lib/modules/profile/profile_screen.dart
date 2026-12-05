@@ -21,6 +21,7 @@ import '../settings/settings_screen.dart';
 import '../settings/storage_scope_screen.dart';
 import '../trust/rating_source.dart';
 import '../trust/rating_service.dart';
+import 'boosts_provider.dart';
 import 'expertise_provider.dart';
 import '../../shared/models/profile.dart';
 import 'profile_service.dart';
@@ -1016,6 +1017,12 @@ class _PostsTab extends ConsumerWidget {
           // expertise cloud's chip tap (sketch-gaps ticket 02) narrows
           // this list to one tag.
           _AuthorPostsSection(authorPubkey: authorPubkey),
+
+          // Boosts section (feed-integrity ticket 06): the read back of
+          // the repost acts, own profile first. A stranger's profile
+          // shows their boosts too — the act list is public knowledge
+          // (the kind:6 events ride the wire like the posts do).
+          _BoostsSection(authorPubkey: authorPubkey),
 
           const SizedBox(height: 80), // FAB clearance
         ],
@@ -2128,6 +2135,127 @@ class _ShelfNetworkControls extends ConsumerWidget {
                     : l10n.networkLoadOlderPosts,
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Boosts (feed-integrity ticket 06)
+// ════════════════════════════════════════════════════════════════════════════
+
+/// The viewed profile's boosts: the read back of the repost acts
+/// (`post.boosts`), rendered with the same cards the posts section
+/// uses. Null pubkey renders self's boosts (the backend resolves the
+/// empty key), so the own profile needs no whoami round trip first.
+/// The section renders nothing at all while empty-and-loaded — a
+/// profile with no boosts shows no empty-state block; the posts above
+/// are the page's substance.
+class _BoostsSection extends ConsumerWidget {
+  const _BoostsSection({required this.authorPubkey});
+
+  final String? authorPubkey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final BoostsState boosts = ref.watch(boostsProvider(authorPubkey));
+
+    // Load failure: one honest sentence, not a stack trace. The act
+    // list is a nice-to-have beside the posts section; a failed read
+    // must not take the tab down with it.
+    if (boosts.error != null) {
+      return _BoostsShell(
+        title: l10n.profileBoostsTitle,
+        child: Text(
+          l10n.profileBoostsLoadFailed,
+          style: HyfaeText.bodySmall.copyWith(color: HyfaeTokens.textSecondary),
+        ),
+      );
+    }
+    if (boosts.loading && boosts.posts.isEmpty) {
+      return _BoostsShell(
+        title: l10n.profileBoostsTitle,
+        child: const Center(
+          child: SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: HyfaeColors.textDim,
+            ),
+          ),
+        ),
+      );
+    }
+    if (boosts.posts.isEmpty) return const SizedBox.shrink();
+
+    return _BoostsShell(
+      title: l10n.profileBoostsTitle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          for (final post in boosts.posts)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: PostCard(
+                post: post,
+                onOpen: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PostScreen(postId: post.id),
+                  ),
+                ),
+              ),
+            ),
+          if (boosts.hasMore)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: boosts.loadingMore
+                    ? null
+                    : () => ref.read(boostsProvider(authorPubkey).notifier).loadMore(),
+                child: Text(
+                  boosts.loadingMore
+                      ? l10n.profileBoostsLoadingOlder
+                      : l10n.networkLoadOlderPosts,
+                  style: HyfaeText.bodySmall,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The section's shared chrome: the header row and the card fill every
+/// state renders inside of, so the four states differ only in body.
+class _BoostsShell extends StatelessWidget {
+  const _BoostsShell({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              title,
+              style: HyfaeText.title,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: child,
           ),
         ],
       ),

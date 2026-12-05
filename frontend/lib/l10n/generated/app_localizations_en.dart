@@ -1143,6 +1143,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get moderationSubmitReport => 'Submit report';
 
   @override
+  String get moderationCwTitle => 'Add content warning';
+
+  @override
+  String get moderationCwIntro =>
+      'A content warning blurs this post for you and anyone whose trust reaches it — the post stays visible, never removed.';
+
+  @override
+  String get moderationCwSubmit => 'Attach warning';
+
+  @override
   String get moderationPickOffTopicTag =>
       'Pick which tag the post is off-topic for';
 
@@ -1905,6 +1915,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileTabPosts => 'Posts';
+
+  @override
+  String get profileBoostsTitle => 'Boosts';
+
+  @override
+  String get profileBoostsLoadFailed => 'Could not load boosts.';
+
+  @override
+  String get profileBoostsLoadingOlder => 'Loading older boosts…';
 
   @override
   String get profileTabCorrections => 'Corrections';

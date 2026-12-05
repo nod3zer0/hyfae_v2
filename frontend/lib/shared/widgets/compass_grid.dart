@@ -12,6 +12,7 @@ class CompassGrid extends StatefulWidget {
     required this.y,
     required this.onPositionChanged,
     this.onDragEnd,
+    this.onFirstTouch,
     this.size = 240.0,
     this.axisLabels,
   });
@@ -20,6 +21,11 @@ class CompassGrid extends StatefulWidget {
   final double y;
   final void Function(double x, double y) onPositionChanged;
   final VoidCallback? onDragEnd;
+
+  /// Fires once, on the user's first pan or tap of this grid instance.
+  /// The quote sheet gates its implicit rating on this: an untouched
+  /// compass sits at (0, 0), a real coordinate but not an opinion.
+  final VoidCallback? onFirstTouch;
   final double size;
 
   /// The four axis labels drawn by the painter (top, bottom, left,
@@ -51,6 +57,13 @@ class CompassAxisLabels {
 class _CompassGridState extends State<CompassGrid> {
   static const double _markerRadius = 10.0;
 
+  /// Whether the user has moved the marker since this grid mounted.
+  /// `onPositionChanged` only fires from user input (pan or tap), so
+  /// the first callback IS the first expression of intent — the quote
+  /// sheet gates its implicit rating on exactly this (an untouched
+  /// compass sits at (0, 0), a real coordinate, not an opinion).
+  bool _touched = false;
+
   // Convert normalised [-1, 1] → pixel offset within the grid.
   Offset _normToPixel(double x, double y) {
     final double cx = widget.size / 2;
@@ -79,6 +92,10 @@ class _CompassGridState extends State<CompassGrid> {
       localPosition.dy.clamp(0.0, widget.size),
     );
     final Offset norm = _pixelToNorm(clamped);
+    if (!_touched) {
+      _touched = true;
+      widget.onFirstTouch?.call();
+    }
     widget.onPositionChanged(norm.dx, norm.dy);
   }
 

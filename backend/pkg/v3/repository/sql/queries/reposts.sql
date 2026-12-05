@@ -24,3 +24,23 @@ GROUP BY post_id
 HAVING COUNT(*) >= ?
 ORDER BY n DESC
 LIMIT ?;
+
+-- name: ListRepostsByReposter :many
+-- One reposter's boosts, newest first: the own-profile (or peer profile)
+-- "Boosts" surface's read. Pagination rides the same (createdAt, postId)
+-- cursor tuple the feeds use; the event id tie-break keeps a
+-- same-second cohort stable across older pages. The repost row is the
+-- act's record; the note join happens in Go (a boost of a note this node
+-- no longer holds is a dead reference the op skips, not an error).
+SELECT post_id, reposter_pubkey, repost_event_id, created_at
+FROM post_reposts WHERE reposter_pubkey = ?
+ORDER BY created_at DESC, post_id DESC LIMIT ?;
+
+-- name: ListRepostsByReposterBefore :many
+-- The older page half: rows strictly past the (createdAt, postId)
+-- boundary.
+SELECT post_id, reposter_pubkey, repost_event_id, created_at
+FROM post_reposts
+WHERE reposter_pubkey = ?
+  AND (created_at < ? OR (created_at = ? AND post_id < ?))
+ORDER BY created_at DESC, post_id DESC LIMIT ?;

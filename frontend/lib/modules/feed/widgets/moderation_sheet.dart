@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/engine/engine_helper.dart';
 import '../../../shared/engine_provider.dart';
+import '../../../shared/services/post_pin_service.dart';
 import '../../../shared/models/post.dart';
 import '../../../shared/providers/blocked_tags_provider.dart';
 import '../../../shared/providers/pinned_tags_provider.dart';
@@ -357,6 +358,14 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
     final String value = _resolvedValue;
     setState(() => _submitting = true);
     try {
+      // Pin-then-act (implicit-endorsement ticket 08): a discovery-ring
+      // sample can be trimmed between the card and this submit, and
+      // moderation.flag's rootExists check has no transient fallback —
+      // the "post does not exist" report. One fetchById stores the
+      // note if it slipped; a post already held answers instantly.
+      if (!personReport && _reportPost) {
+        await ensurePostHeld(ref.read(engineProvider), widget.postId!);
+      }
       final requests = <({String operation, Map<String, Object?> payload})>[];
       if (personReport) {
         requests.add((
@@ -502,6 +511,14 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
           .toList(growable: false);
     }
     final double keyboard = MediaQuery.of(context).viewInsets.bottom;
+    // The "add content warning" entry's own layout (owner report: the
+    // menu should not contain the report flags and options): the sheet
+    // opens FROM a post's options with the intent already known — the
+    // target is that post, the vocabulary is the CW picker — so the
+    // report form's target checkboxes, reason groups, custom-value
+    // field, and block-a-tag section all stay out of the frame. The
+    // ordinary Report entry keeps the full form.
+    final bool cwMode = widget.preselectCw && !personReport;
 
     // No self-painted surface: the sheet's color and top radius come
     // from the theme's bottomSheetTheme (surface, radius 14). Painting
@@ -530,7 +547,9 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    personReport
+                    cwMode
+                        ? l10n.moderationCwTitle
+                        : personReport
                         ? l10n.moderationReportPerson
                         : l10n.moderationReportPost,
                     style: HyfaeText.title,
@@ -547,14 +566,16 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
               ],
             ),
             Text(
-              personReport
+              cwMode
+                  ? l10n.moderationCwIntro
+                  : personReport
                   ? l10n.moderationFlagPersonIntro(widget.authorNickname)
                   : l10n.moderationFlagIntro(widget.authorNickname),
               style: HyfaeText.caption,
             ),
             const SizedBox(height: HyfaeTokens.space3),
 
-            if (!personReport) ...<Widget>[
+            if (!personReport && !cwMode) ...<Widget>[
               CheckboxListTile(
                 value: _reportAuthor,
                 onChanged: widget.postAuthorPubkey == null
@@ -678,7 +699,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
               const SizedBox(height: HyfaeTokens.space2),
             ],
             for (final (String group, List<_ReasonOption> options)
-                in vocabulary) ...<Widget>[
+                in cwMode ? const <(String, List<_ReasonOption>)>[] : vocabulary) ...<Widget>[
               Padding(
                 padding: const EdgeInsets.only(bottom: HyfaeTokens.space1),
                 child: Text(group, style: HyfaeText.label),
@@ -729,7 +750,10 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
             ],
 
             // Custom value: the vocabulary is open, not a closed enum.
-            if (personReport || !_reportMedia)
+            // Hidden in CW mode: the category IS the value (the picker's
+            // own + control covers custom categories), and the bare text
+            // field made the CW frame read like a report form.
+            if ((personReport || !_reportMedia) && !cwMode)
               TextField(
                 controller: _customValueController,
                 style: HyfaeText.body,
@@ -757,8 +781,10 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
             // — the strongest personal action available here, one per
             // tag, reversible from the tag browser.
             // Tag blocks are post-context actions (a tag the post
-            // carries); person mode has none.
-            if (!personReport && widget.postTags.isNotEmpty) ...<Widget>[
+            // carries); person mode has none. Hidden in CW mode too: the
+            // entry's intent is a warning, not a verdict, and the block
+            // chips made the frame read as a report form.
+            if (!personReport && !cwMode && widget.postTags.isNotEmpty) ...<Widget>[
               Text(l10n.moderationBlockTagSection, style: HyfaeText.label),
               const SizedBox(height: HyfaeTokens.space1),
               Text(
@@ -801,8 +827,15 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
                           color: HyfaeTokens.accent,
                         ),
                       )
-                    : const Icon(Icons.flag_outlined, size: 16),
-                label: Text(l10n.moderationSubmitReport),
+                    : Icon(
+                        cwMode ? Icons.warning_amber_outlined : Icons.flag_outlined,
+                        size: 16,
+                      ),
+                label: Text(
+                  cwMode
+                      ? l10n.moderationCwSubmit
+                      : l10n.moderationSubmitReport,
+                ),
               ),
             ),
           ],

@@ -1104,6 +1104,7 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("tombstone", p.handleTombstone),
 		module.Op("get", p.handleGet),
 		module.Op("repost", p.handleRepost),
+		module.Op("boosts", p.handleBoosts),
 		module.Op("attachContext", p.handleAttachContext),
 		module.Op("detachContext", p.handleDetachContext),
 		module.Op("getContext", p.handleGetContext),

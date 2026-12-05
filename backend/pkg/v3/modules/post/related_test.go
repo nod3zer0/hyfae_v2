@@ -3,6 +3,7 @@ package post_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -422,5 +423,146 @@ func TestPost_MentionsBacklinksListsEveryMentioningPost(t *testing.T) {
 	if resp.Posts[0].Note.ID != "mention-new" || resp.Posts[1].Note.ID != "mention-old" {
 		t.Fatalf("mentions order = %s,%s, want most-recent-mention first",
 			resp.Posts[0].Note.ID, resp.Posts[1].Note.ID)
+	}
+}
+
+// The boosts read (feed-integrity ticket 06): one reposter's kind:6
+// acts joined back to held notes, newest first — the profile "Boosts"
+// surface's read. Covers the three shapes the surface must survive:
+// the happy list, the dead reference (the note the ring trimmed or
+// retention dropped out from under the act), and pagination.
+func TestPost_BoostsListsOwnActsNewestFirst(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	var first, second post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "older boost target", Tags: []string{"golang"}}, &first)
+	alice.handle(t, "create", post.CreateRequest{Content: "newer boost target", Tags: []string{"golang"}}, &second)
+
+	// bob boosts both, older post first — the list must come back
+	// newest-act-first regardless of boost order.
+	var r1, r2 post.RepostResponse
+	bob.handle(t, "repost", post.RepostRequest{PostID: first.Note.ID}, &r1)
+	bob.handle(t, "repost", post.RepostRequest{PostID: second.Note.ID}, &r2)
+	if r1.Repost.CreatedAt >= r2.Repost.CreatedAt {
+		// Same-second rows ride the post-id tie-break; either order is
+		// honest, so only assert the set below.
+		t.Logf("same-second reposts: tie-break order governs")
+	}
+
+	var boosts post.BoostsResponse
+	bob.handle(t, "boosts", post.BoostsRequest{}, &boosts)
+	if len(boosts.Posts) != 2 {
+		t.Fatalf("bob's boosts = %d rows, want 2", len(boosts.Posts))
+	}
+	got := map[string]bool{}
+	for _, row := range boosts.Posts {
+		got[row.Note.ID] = true
+		if row.RepostedBySelf != true {
+			t.Errorf("boost row %s repostedBySelf = false, want true (the viewer is the reposter)", row.Note.ID)
+		}
+	}
+	if !got[first.Note.ID] || !got[second.Note.ID] {
+		t.Fatalf("boosts = %v, want both boosted posts", got)
+	}
+	if boosts.HasMore {
+		t.Error("boosts.HasMore = true on a two-row page with default limit")
+	}
+	if boosts.NextCursor != nil {
+		t.Errorf("boosts.NextCursor = %+v, want nil on the tail page", boosts.NextCursor)
+	}
+
+	// alice's own list is empty — she boosted nothing.
+	var aliceBoosts post.BoostsResponse
+	alice.handle(t, "boosts", post.BoostsRequest{}, &aliceBoosts)
+	if len(aliceBoosts.Posts) != 0 {
+		t.Fatalf("alice's boosts = %d rows, want 0", len(aliceBoosts.Posts))
+	}
+}
+
+// A boost whose note the store no longer holds is a dead reference the
+// read skips, not an error: the ring's trim and retention delete notes
+// out from under a stored act, and one vanished post must not take the
+// whole section down.
+func TestPost_BoostsSkipsDeadReferences(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "doomed", Tags: []string{"golang"}}, &created)
+	var reposted post.RepostResponse
+	alice.handle(t, "repost", post.RepostRequest{PostID: created.Note.ID}, &reposted)
+
+	// The note vanishes (trim/retention stand-in); the repost row stays.
+	if err := alice.store.Notes().Delete(context.Background(), created.Note.ID); err != nil {
+		t.Fatalf("delete note: %v", err)
+	}
+
+	var boosts post.BoostsResponse
+	alice.handle(t, "boosts", post.BoostsRequest{}, &boosts)
+	if len(boosts.Posts) != 0 {
+		t.Fatalf("boosts after note delete = %d rows, want 0 (dead reference skipped)", len(boosts.Posts))
+	}
+}
+
+// Pagination: a page smaller than the act list reports HasMore with the
+// tail cursor, and the older page resumes strictly past the boundary.
+func TestPost_BoostsPagesOlderWithCursor(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+
+	var created post.CreateResponse
+	alice.handle(t, "create", post.CreateRequest{Content: "target", Tags: []string{"golang"}}, &created)
+
+	// Three distinct acts: the page bound is 1, so each read surfaces
+	// one row and the cursor walks the rest. Posts must differ in
+	// content — NIP-01 event ids are content-addressed, so identical
+	// prose at the same second collapses into one note and one act.
+	var ids []string
+	ids = append(ids, created.Note.ID)
+	for i := range 2 {
+		var next post.CreateResponse
+		alice.handle(t, "create", post.CreateRequest{
+			Content: fmt.Sprintf("target %d", i),
+			Tags:    []string{"golang"},
+		}, &next)
+		ids = append(ids, next.Note.ID)
+	}
+	for _, id := range ids {
+		var r post.RepostResponse
+		alice.handle(t, "repost", post.RepostRequest{PostID: id}, &r)
+	}
+
+	var page1 post.BoostsResponse
+	alice.handle(t, "boosts", post.BoostsRequest{Limit: 1}, &page1)
+	if len(page1.Posts) != 1 || !page1.HasMore || page1.NextCursor == nil {
+		t.Fatalf("page1 = %d rows, hasMore=%v, cursor=%+v; want 1/true/non-nil", len(page1.Posts), page1.HasMore, page1.NextCursor)
+	}
+	seen := map[string]bool{page1.Posts[0].Note.ID: true}
+
+	var page2 post.BoostsResponse
+	alice.handle(t, "boosts", post.BoostsRequest{Limit: 1, Before: &post.BoostCursor{
+		CreatedAt: page1.NextCursor.CreatedAt,
+		PostID:    page1.NextCursor.PostID,
+	}}, &page2)
+	if len(page2.Posts) != 1 {
+		t.Fatalf("page2 = %d rows, want 1", len(page2.Posts))
+	}
+	if seen[page2.Posts[0].Note.ID] {
+		t.Fatalf("page2 repeated page1's row %s", page2.Posts[0].Note.ID)
+	}
+	seen[page2.Posts[0].Note.ID] = true
+
+	var page3 post.BoostsResponse
+	alice.handle(t, "boosts", post.BoostsRequest{Limit: 1, Before: &post.BoostCursor{
+		CreatedAt: page2.NextCursor.CreatedAt,
+		PostID:    page2.NextCursor.PostID,
+	}}, &page3)
+	if len(page3.Posts) != 1 || page3.HasMore || page3.NextCursor != nil {
+		t.Fatalf("page3 = %d rows, hasMore=%v, cursor=%+v; want 1/false/nil (tail)", len(page3.Posts), page3.HasMore, page3.NextCursor)
+	}
+	if seen[page3.Posts[0].Note.ID] {
+		t.Fatalf("page3 repeated an earlier row %s", page3.Posts[0].Note.ID)
 	}
 }

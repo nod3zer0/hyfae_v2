@@ -38,6 +38,55 @@ func (r *sqlRepostRepo) Get(ctx context.Context, postID, reposter string) (repos
 	}, nil
 }
 
+// ListByReposter returns one reposter's boost rows, newest first,
+// bounded by limit — the boosts surface's base page. Post ids no longer
+// held by the notes store are the caller's dead references to skip, not
+// errors here: the row is the act's record.
+func (r *sqlRepostRepo) ListByReposter(ctx context.Context, reposter string, limit int) ([]repository.Repost, error) {
+	rows, err := r.q.ListRepostsByReposter(ctx, db.ListRepostsByReposterParams{
+		ReposterPubkey: reposter,
+		Limit:          int64(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.Repost, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.Repost{
+			PostID:         row.PostID,
+			ReposterPubkey: row.ReposterPubkey,
+			RepostEventID:  row.RepostEventID,
+			CreatedAt:      row.CreatedAt,
+		})
+	}
+	return out, nil
+}
+
+// ListByReposterBefore is the older-page half: rows strictly past the
+// (createdAt, postId) cursor tuple.
+func (r *sqlRepostRepo) ListByReposterBefore(ctx context.Context, reposter string, limit int, beforeCreated int64, beforePostID string) ([]repository.Repost, error) {
+	rows, err := r.q.ListRepostsByReposterBefore(ctx, db.ListRepostsByReposterBeforeParams{
+		ReposterPubkey: reposter,
+		Limit:          int64(limit),
+		CreatedAt:      beforeCreated,
+		CreatedAt_2:    beforeCreated,
+		PostID:         beforePostID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.Repost, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.Repost{
+			PostID:         row.PostID,
+			ReposterPubkey: row.ReposterPubkey,
+			RepostEventID:  row.RepostEventID,
+			CreatedAt:      row.CreatedAt,
+		})
+	}
+	return out, nil
+}
+
 // CountForPosts loops CountRepostsForPost per id rather than taking a
 // slice-shaped query: sqlc's sqlite engine has no IN-list codegen, and at
 // the scale of a single local user's feed a per-id COUNT against the

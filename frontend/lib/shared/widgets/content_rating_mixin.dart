@@ -10,8 +10,8 @@ import '../../modules/feed/feed_tuning_provider.dart';
 import '../../modules/feed/interest_profile_provider.dart';
 import '../../modules/feed/post_screen.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
-import '../../src/core/modules/active_modules_provider.dart';
 import '../engine/engine_helper.dart';
+import '../services/post_pin_service.dart';
 import '../engine_provider.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../models/post.dart';
@@ -256,6 +256,11 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           );
         }
       } else {
+        // Pin-then-act (implicit-endorsement ticket 08): the boost's
+        // own op verifies the target with notes.Get — a discovery
+        // sample trimmed between card and press failed as "post does
+        // not exist". The fetch stores the note if it slipped.
+        await ensurePostHeld(ref.read(engineProvider), ratingSubject.id);
         final EngineEvent event = await ref.read(engineProvider).request(
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.postRepost,
@@ -280,9 +285,11 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           );
         }
       }
-      // Quoting/reposting with the compass set is also an evaluation of the
-      // original post, not just tone-tagging the new one — same signal the
-      // rating panel sends, so the algorithm hears it either way.
+      // Quoting/reposting with a TOUCHED compass is also an evaluation
+      // of the original post, not just tone-tagging the new one — same
+      // signal the rating panel sends, so the algorithm hears it either
+      // way. An opened-but-untouched compass passes nulls: (0, 0) is
+      // the grid's resting coordinate, not an opinion the user gave.
       if (intentX != null && intentY != null) {
         await RatingService.rate(
           engine: ref.read(engineProvider),
@@ -308,6 +315,13 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     bool showIntent = false;
     double intentX = 0.0;
     double intentY = 0.0;
+    // The compass expresses an opinion only after the user has moved
+    // it. An opened-but-untouched grid sits at (0, 0) — a real
+    // coordinate, not a rating — and rating from it stored
+    // `agreement 0, quality 0.5` the moment the toggle was opened
+    // (the "auto-rates with no opinion" report). onFirstTouch fires
+    // on the user's first pan or tap; intentTouched is the gate.
+    bool intentTouched = false;
     // ADR 0029 applies to the quote's own post: an untagged subject
     // (a nostr user's untagged note) cannot donate its topics, so the
     // dialog grows a tag input the author must fill before submit.
@@ -416,6 +430,9 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                       intentX = x;
                       intentY = y;
                     }),
+                    onFirstTouch: () => setSheetState(() {
+                      intentTouched = true;
+                    }),
                   ),
                 ],
                 const SizedBox(height: HyfaeTokens.space3),
@@ -426,7 +443,20 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                         child: OutlinedButton(
                           onPressed: () {
                             Navigator.pop(ctx);
-                            submitRepost(null);
+                            // The compass verdict rides the plain boost
+                            // too: the sheet's toggle opened the grid,
+                            // and a touched grid is an opinion about the
+                            // original post whichever submit carries it.
+                            // The touched gate is what keeps the
+                            // opened-but-untouched (0, 0) resting state
+                            // from being stored as a neutral rating.
+                            submitRepost(
+                              null,
+                              intentX:
+                                  showIntent && intentTouched ? intentX : null,
+                              intentY:
+                                  showIntent && intentTouched ? intentY : null,
+                            );
                           },
                           child: Text(AppLocalizations.of(ctx).quoteBoost),
                         ),
@@ -451,8 +481,12 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                             }
                             submitRepost(
                               text.isEmpty ? null : text,
-                              intentX: showIntent ? intentX : null,
-                              intentY: showIntent ? intentY : null,
+                              intentX: showIntent && intentTouched
+                                  ? intentX
+                                  : null,
+                              intentY: showIntent && intentTouched
+                                  ? intentY
+                                  : null,
                               tags: quoteTags.isNotEmpty ? quoteTags : null,
                             );
                           },

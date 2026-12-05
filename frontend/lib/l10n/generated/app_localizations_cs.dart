@@ -1186,6 +1186,16 @@ class AppLocalizationsCs extends AppLocalizations {
   String get moderationSubmitReport => 'Odeslat hlášení';
 
   @override
+  String get moderationCwTitle => 'Přidat varování o obsahu';
+
+  @override
+  String get moderationCwIntro =>
+      'Varování o obsahu rozmaže tento příspěvek pro tebe i pro všechny, ke kterým se důvěra dostane — příspěvek zůstane viditelný, nic se nemaže.';
+
+  @override
+  String get moderationCwSubmit => 'Připojit varování';
+
+  @override
   String get moderationPickOffTopicTag =>
       'Vyber, ke kterému štítku je příspěvek mimo téma';
 
@@ -1960,6 +1970,15 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get profileTabPosts => 'Příspěvky';
+
+  @override
+  String get profileBoostsTitle => 'Boosty';
+
+  @override
+  String get profileBoostsLoadFailed => 'Boosty se nepodařilo načíst.';
+
+  @override
+  String get profileBoostsLoadingOlder => 'Načítání starších boostů…';
 
   @override
   String get profileTabCorrections => 'Opravy';

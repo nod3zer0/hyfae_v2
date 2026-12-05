@@ -32,3 +32,13 @@ discovery (05), frontend page size (06), history visibility (07).
 - [07] Derived rows visible in history with source icons (Q5/Q11b).
 - Deferred: emitting kind:7 ourselves, per-person supports-view UI,
   per-scope retention UI, sentiment inference on arbitrary reactions.
+- [08, 2026-12-05] Acting on a Discovery post (flag/rate/repost) fails
+  "post does not exist": the ring trims ~150 after every ingest and has
+  a per-author cap, so the note can vanish between card and action, and
+  moderation/rating have no transient-note fallback (only post.get's
+  fetchById rescue does). Fix: pin-then-act via fetchById (mechanical),
+  promotion of engaged rows out of the trim set (correctness follow-up).
+- [08, 2026-12-05, resolved] Fix (a) shipped: ensurePostHeld preflight
+  (fetchById) wired into rating.rate, the moderation sheet's post-flag
+  submit, and the boost op call. Fix (b) — trim-set promotion of
+  engaged rows — remains open follow-up.

@@ -7,6 +7,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
@@ -158,6 +159,102 @@ func (p *Post) handleShelf(ctx context.Context, req ShelfRequest) (ShelfResponse
 	}
 	markBlurred(engaged, blurred)
 	return ShelfResponse{Posts: engaged}, nil
+}
+
+// BoostsRequest names one reposter's boost list: the profile surface's
+// "Boosts" section, the read back of the kind:6 acts handleRepost
+// stores. Empty Reposter resolves to self — the own profile's default,
+// resolved here so the frontend needs no whoami round trip first.
+type BoostsRequest struct {
+	Reposter string `json:"reposter"`
+	// Limit is the page bound; 0 takes the default page size.
+	Limit int `json:"limit"`
+	// Before is the older-page cursor: the last row of the previous
+	// page, (createdAt, postId). Nil on the first page.
+	Before *BoostCursor `json:"before,omitempty"`
+}
+
+// BoostCursor is the (createdAt, postId) tuple the repost rows order
+// by — the same tie-break shape the feed cursor uses, keyed on the
+// repost act instead of the note.
+type BoostCursor struct {
+	CreatedAt int64  `json:"createdAt"`
+	PostID    string `json:"postId"`
+}
+
+// BoostsResponse lists the reposter's boosts, newest first, as the same
+// per-post rows the shelf returns (engagement attached), so a boost row
+// renders with the compass/repost readouts a feed card carries. Rows
+// whose note this node no longer holds are dropped, not errored: the
+// ring's trim and retention both delete notes out from under a stored
+// boost act, and a dead reference must not take the section down.
+type BoostsResponse struct {
+	Posts   []PostWithEngagement `json:"posts"`
+	HasMore bool                 `json:"hasMore"`
+	// NextCursor is the last returned row's cursor tuple; nil when the
+	// page is the tail (HasMore false).
+	NextCursor *BoostCursor `json:"nextCursor,omitempty"`
+}
+
+// handleBoosts lists one reposter's boosts joined back to held notes:
+// the repost row is the act's record, the note join is what renders.
+// The over-fetch (+1) is the hasMore probe, the feed's own pagination
+// shape — one extra row read instead of a count per page.
+func (p *Post) handleBoosts(ctx context.Context, req BoostsRequest) (BoostsResponse, error) {
+	reposter := req.Reposter
+	if reposter == "" {
+		reposter = p.self
+	}
+	if reposter == "" {
+		return BoostsResponse{}, fmt.Errorf("post: reposter is required")
+	}
+	const defaultBoostsPage = 20
+	limit := req.Limit
+	if limit <= 0 {
+		limit = defaultBoostsPage
+	}
+	var (
+		rows []repository.Repost
+		err  error
+	)
+	if req.Before != nil {
+		rows, err = p.reposts.ListByReposterBefore(ctx, reposter, limit+1, req.Before.CreatedAt, req.Before.PostID)
+	} else {
+		rows, err = p.reposts.ListByReposter(ctx, reposter, limit+1)
+	}
+	if err != nil {
+		return BoostsResponse{}, fmt.Errorf("post: list boosts: %w", err)
+	}
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+	notes := make([]network.Note, 0, len(rows))
+	seen := map[string]bool{}
+	for _, row := range rows {
+		if seen[row.PostID] {
+			continue
+		}
+		seen[row.PostID] = true
+		note, err := p.notes.Get(ctx, row.PostID)
+		if err != nil {
+			continue // dead reference: the act outlived the note
+		}
+		if note.Kind != Kind {
+			continue
+		}
+		notes = append(notes, note)
+	}
+	engaged, err := p.attachEngagement(ctx, notes)
+	if err != nil {
+		return BoostsResponse{}, err
+	}
+	out := BoostsResponse{Posts: engaged, HasMore: hasMore}
+	if hasMore && len(rows) > 0 {
+		last := rows[len(rows)-1]
+		out.NextCursor = &BoostCursor{CreatedAt: last.CreatedAt, PostID: last.PostID}
+	}
+	return out, nil
 }
 
 // handleRelated ranks the rail: posts by people the viewer follows that

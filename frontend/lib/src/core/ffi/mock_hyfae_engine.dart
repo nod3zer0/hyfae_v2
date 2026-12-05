@@ -113,7 +113,13 @@ class MockHyfaeEngine implements HyfaeEngine {
     }
 
     Map<String, Object?>? response = _responses[key];
-    if (key == 'retention.interest.set') {
+    // The pin-then-act preflight (post_pin_service): the honest mock
+    // default is "not held here" — a canned found:true note shape would
+    // fabricate content no test seeded. Tests that need a found note
+    // can their own can this key.
+    if (key == 'post.fetchById') {
+      response ??= const <String, Object?>{'found': false};
+    } else if (key == 'retention.interest.set') {
       _activeInterests
         ..clear()
         ..addAll(

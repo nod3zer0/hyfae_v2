@@ -1797,6 +1797,14 @@ type RepostRepository interface {
 	// reposts axis of ADR 0032's hot list. One grouped query per feed
 	// call, never a per-id loop.
 	HotReposted(ctx context.Context, since int64, minCount, limit int) ([]EngagementCount, error)
+	// ListByReposter returns one reposter's boost rows, newest first,
+	// bounded by limit — the boosts surface's base page. The caller joins
+	// the rows back to held notes and skips ids the store no longer
+	// holds; the row itself is the act's record.
+	ListByReposter(ctx context.Context, reposter string, limit int) ([]Repost, error)
+	// ListByReposterBefore is the older-page half: rows strictly past
+	// the (beforeCreated, beforePostID) cursor tuple, same order.
+	ListByReposterBefore(ctx context.Context, reposter string, limit int, beforeCreated int64, beforePostID string) ([]Repost, error)
 }
 
 // DisputeStatus is where a tag-repair dispute stands.
