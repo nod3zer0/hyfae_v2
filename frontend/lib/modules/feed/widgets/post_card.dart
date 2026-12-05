@@ -1250,11 +1250,18 @@ class _PostCardState extends ConsumerState<PostCard>
         height: height ?? 300,
       );
     }
+    // webHtmlElementStrategy.fallback: imeta urls are arbitrary hosts that
+    // mostly send no Access-Control-Allow-Origin — the byte fetch's XHR
+    // then dies in preflight even where the URL serves fine (an <img>
+    // tag needs no such header). Bytes-first keeps decode+cacheWidth for
+    // CORS-friendly hosts; a fetch failure re-resolves through an <img>
+    // element (a platform view under the wasm renderer).
     return Image.network(
       primaryUrl,
       fit: BoxFit.cover,
       width: width ?? double.infinity,
       height: height,
+      webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
       errorBuilder: (_, __, ___) {
         final fallback = media.fallbackUrl;
         if (fallback != null && fallback != primaryUrl) {
@@ -1263,6 +1270,7 @@ class _PostCardState extends ConsumerState<PostCard>
             fit: BoxFit.cover,
             width: width ?? double.infinity,
             height: height,
+            webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
             errorBuilder: (_, __, ___) => const SizedBox.shrink(),
           );
         }

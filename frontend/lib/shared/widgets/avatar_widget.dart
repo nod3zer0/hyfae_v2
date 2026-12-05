@@ -164,11 +164,22 @@ class AvatarWidget extends StatelessWidget {
               // decoration variant has no error hook: an unreachable URL
               // would paint nothing where a person stands. errorBuilder draws
               // the same fallback the unset case does.
+              //
+              // webHtmlElementStrategy.fallback: most avatar hosts send no
+              // Access-Control-Allow-Origin, so the byte fetch's
+              // XMLHttpRequest dies in preflight with a CORS error even
+              // where the URL itself serves fine (an <img> tag needs no
+              // such header). The strategy keeps bytes-first for hosts
+              // that do send it, and on a CORS (or any fetch) failure
+              // re-resolves through an <img> element — a platform view
+              // under the wasm renderer — so a working picture still
+              // shows instead of the fallback mark.
               child: Image.network(
                 url!,
                 width: radius * 2,
                 height: radius * 2,
                 fit: BoxFit.cover,
+                webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                 // Feed rows are small circles; decoding the source image at
                 // full resolution only spends memory on pixels never painted.
                 cacheWidth: _decodeWidth(context, radius),

@@ -649,6 +649,10 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
                               : Image.network(
                                   item.url!,
                                   fit: BoxFit.cover,
+                                  // CORS-blocked hosts fail the byte fetch;
+                                  // the <img> element fallback still renders.
+                                  webHtmlElementStrategy:
+                                      WebHtmlElementStrategy.fallback,
                                   errorBuilder: (_, _, _) =>
                                       const Icon(Icons.attachment),
                                 ),

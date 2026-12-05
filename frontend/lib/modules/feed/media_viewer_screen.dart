@@ -237,6 +237,9 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
           child: Image.network(
             primaryUrl,
             fit: BoxFit.contain,
+            // CORS-blocked hosts (no Access-Control-Allow-Origin) fail the
+            // byte fetch; the <img> element fallback still renders them.
+            webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
             loadingBuilder: (context, child, progress) {
               if (progress == null) return child;
               return const Center(
