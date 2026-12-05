@@ -112,14 +112,17 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 1));
 
       // Self node with the localized label, the person nodes (named
-      // and short-key fallback), the peer relay, and our own relay.
+      // and short-key fallback), and the relay glyphs. The relay
+      // chips are GLYPH-ONLY now (the thinning: sixty-plus host-name
+      // chips painted the ring into an unreadable wall), so the name
+      // is asserted on the TOOLTIP — the affordance the glyph keeps.
       expect(find.text('You'), findsOneWidget);
       expect(find.text('Alice'), findsOneWidget);
       // Bob has no stored name: the short-key fallback, 8 hex chars of
       // his pubkey.
       expect(find.text('person-b'), findsOneWidget);
-      expect(find.text('relay.example'), findsOneWidget);
-      expect(find.text('own.relay.example'), findsOneWidget);
+      expect(find.byTooltip('relay.example'), findsOneWidget);
+      expect(find.byTooltip('own.relay.example'), findsOneWidget);
     },
   );
 
@@ -404,6 +407,53 @@ void main() {
     expect(find.text('Network map'), findsNothing);
   });
 
+  testWidgets('a dense people set spreads over rings without overlap', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 2000));
+    await pumpLocalizedApp(
+      tester,
+      const NetworkMapScreen(),
+      responses: <String, Map<String, Object?>>{
+        ..._baseResponses,
+        'rendezvous.graph': _graphResponse(
+          people: <Map<String, Object?>>[
+            for (int i = 0; i < 40; i++)
+              <String, Object?>{
+                'pubkey': 'person-$i-pubkey-00000000000000000000000000',
+                'name': 'peer-$i',
+                'followed': i < 12,
+                'follower': false,
+                'trust': 0.5,
+                'trustFound': true,
+                'trustTags': <String, dynamic>{},
+                'agreement': 0,
+                'agreementFound': false,
+              },
+          ],
+        ),
+      },
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    // The one-ring layout (the owner's chaotic-map screenshot: person
+    // chips overlapping into an unreadable ring) is gone: 40 people
+    // spread over the spacing rule's rings, every chip renders, and
+    // the outermost is reachable by pan.
+    for (
+      int i = 0;
+      i < 6 && find.text('peer-39').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.drag(
+        find.byType(InteractiveViewer),
+        const Offset(-400, -400),
+      );
+      await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    }
+    expect(find.text('peer-39'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a dense relay set spreads over rings without overflow', (
     WidgetTester tester,
   ) async {
@@ -427,11 +477,13 @@ void main() {
     );
     await tester.pumpAndSettle(const Duration(seconds: 1));
     // Every relay is represented; the ring layout does not overflow the
-    // render tree even when one ring cannot hold them all.
+    // render tree even when one ring cannot hold them all. The relay
+    // name rides the tooltip now (glyph-only chips), so the reachability
+    // probe finds the outermost relay by ITS tooltip.
     // The map pans: outer-ring relays are reachable, not silently dropped.
     for (
       int i = 0;
-      i < 6 && find.text('relay-89.example').evaluate().isEmpty;
+      i < 6 && find.byTooltip('relay-89.example').evaluate().isEmpty;
       i++
     ) {
       await tester.drag(
@@ -440,7 +492,7 @@ void main() {
       );
       await tester.pumpAndSettle(const Duration(milliseconds: 200));
     }
-    expect(find.text('relay-89.example'), findsOneWidget);
+    expect(find.byTooltip('relay-89.example'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

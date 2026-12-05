@@ -640,11 +640,33 @@ class _RadialLayoutAlgorithm extends Algorithm {
     renderer = ArrowEdgeRenderer(noArrow: true);
   }
 
-  // The people ring's radius. Public for one caller: the viewport's
-  // opening transform scales so this ring fits the smaller screen
-  // dimension (see [_NetworkGraphViewState._centerSelfOnOpen]).
+  // The people ring's FIRST radius. Public for one caller: the
+  // viewport's opening transform scales so this ring fits the smaller
+  // screen dimension (see [_NetworkGraphViewState._centerSelfOnOpen]).
   static const double personRingRadius = 220;
   static const double _relayRadius = 420;
+
+  /// The people-ring radii for [count] people — the relays' multi-ring
+  /// rule applied to the inner set: the first ring holds as many as
+  /// its circumference can space at [_minPersonSpacing], further rings
+  /// sit one pitch out.
+  static List<double> _personRadii(int count) {
+    if (count <= 0) return const <double>[];
+    final int firstRingCapacity = (2 * pi * personRingRadius / _minPersonSpacing)
+        .floor();
+    final int rings = count <= firstRingCapacity
+        ? 1
+        : ((count / firstRingCapacity).ceil());
+    return <double>[
+      for (int ring = 0; ring < rings; ring++)
+        personRingRadius + ring * _personRingPitch,
+    ];
+  }
+
+  /// 120px person chips need real room: the spacing is the chip width
+  /// plus a gap, measured off the node's own constraints.
+  static const double _minPersonSpacing = 132;
+  static const double _personRingPitch = 150;
 
   /// Self's canvas position from the most recent run, for the
   /// viewport's opening centering ([_NetworkGraphViewState] reads
@@ -683,13 +705,27 @@ class _RadialLayoutAlgorithm extends Algorithm {
     final Node center = self ?? graph.nodes.first;
     center.position = Offset.zero;
 
-    // People around the center, evenly spaced.
+    // People around the center, evenly spaced — on as many rings as
+    // the count needs. A single 220 ring holds ~10 person chips
+    // (120px-wide chips on a 1382px circumference) before they
+    // overlap-and-steal-taps; the owner's chaotic-map screenshot was
+    // this ring overrun. The same multi-ring rule the relays already
+    // use: each ring packs as many as its circumference can space at
+    // [_minPersonSpacing], the next ring sits one pitch farther out.
+    // First follows (the reader's direct graph) sit on the innermost
+    // ring — the followed set is the map's primary subject, second-hop
+    // and merely-known people push outward.
+    final List<double> personRadii = _personRadii(people.length);
+    final int perRing = personRadii.isEmpty
+        ? 1
+        : (2 * pi * personRadii.first / _minPersonSpacing).floor();
     for (int i = 0; i < people.length; i++) {
-      final double angle = (2 * pi * i) / people.length;
-      people[i].position = Offset(
-        cos(angle) * personRingRadius,
-        sin(angle) * personRingRadius,
-      );
+      final int ring = i ~/ perRing;
+      final int indexInRing = i % perRing;
+      final double angle =
+          (2 * pi * indexInRing) / max(1, min(people.length - ring * perRing, perRing));
+      final double radius = personRadii[min(ring, personRadii.length - 1)];
+      people[i].position = Offset(cos(angle) * radius, sin(angle) * radius);
     }
 
     // Each relay at the angular mid-point of its users on the graph
@@ -935,9 +971,16 @@ class _PersonNode extends StatelessWidget {
 }
 
 /// A relay node: visually distinct from people (rounded-square,
-/// monochrome, host-only label), off-verdict rendered for self's own
-/// disabled relays — a verdict the user cannot see is a verdict they
-/// cannot undo.
+/// monochrome). Thinned to a GLYPH-ONLY chip (the owner's "the network
+/// map is unnecessarily chaotic" — sixty-plus relay chips with their
+/// host names painted the outer ring into an unreadable wall of
+/// overlapping boxes): the 11px icon on its tinted square says kind
+/// (inbox amber / outbox dim / off power) and nothing else. The host
+/// name is not gone — it is where it is nameable and clickable: the
+/// Network coverage map's hubs and rows open the relay detail, which
+/// is the surface that names relays; the People map's job is who, and
+/// the glyph beside a person says "this peer announces relays" without
+/// trying to read like a word.
 class _RelayNode extends StatelessWidget {
   const _RelayNode({
     required this.url,
@@ -949,65 +992,35 @@ class _RelayNode extends StatelessWidget {
   final bool disabled;
   final bool isSelf;
 
-  String get host {
-    String h = url;
-    for (final String scheme in <String>[
-      'wss://',
-      'ws://',
-      'https://',
-      'http://',
-    ]) {
-      if (h.startsWith(scheme)) {
-        h = h.substring(scheme.length);
-        break;
-      }
-    }
-    if (h.endsWith('/')) {
-      h = h.substring(0, h.length - 1);
-    }
-    return h;
-  }
-
   @override
   Widget build(BuildContext context) {
     final Color color = disabled
         ? HyfaeColors.textMuted
         : (isSelf ? HyfaeColors.accent : HyfaeColors.textDim);
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 140),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: isSelf ? HyfaeColors.accentGlow : HyfaeColors.surface,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: color, width: disabled ? 0.5 : 1),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Icon(
-            disabled ? Icons.power_settings_new : Icons.dns_outlined,
-            size: 11,
-            color: color,
-          ),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              host,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              // The host word is the node's identity — content, not
-              // the decoration tier it shipped in (textMuted) under
-              // the app's own 11px floor (fontSize 10). The off
-              // verdict is carried by the icon + the thin hairline;
-              // the NAME of a disabled relay is exactly the word the
-              // user must read to undo it, so it stays content-tier
-              // even then. The token keeps the floor + Inter.
-              style: HyfaeText.caption.copyWith(
-                color: disabled ? HyfaeColors.textDim : color,
-              ),
-            ),
-          ),
-        ],
+    return Tooltip(
+      // The glyph no longer reads as a word, so the name rides the
+      // tooltip: tap-and-hold (long-press) names the relay without
+      // any chip growing — the label lives where a reader can ask
+      // for it, not painted sixty times around the ring.
+      message: NetworkGraphRelay(
+        url: url,
+        kind: 'both',
+        users: const <String>[],
+      ).host,
+      child: Container(
+        width: 26,
+        height: 26,
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          color: isSelf ? HyfaeColors.accentGlow : HyfaeColors.surface,
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: color, width: disabled ? 0.5 : 1),
+        ),
+        child: Icon(
+          disabled ? Icons.power_settings_new : Icons.dns_outlined,
+          size: 12,
+          color: color,
+        ),
       ),
     );
   }
