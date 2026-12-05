@@ -131,9 +131,16 @@ func initResourcePolicy(store repository.SettingsRepository) {
 		ingestByteMeter = nil
 	}
 
-	withResource(func(r *resourcePolicyHost) {
-		*r = *host
-	})
+	// The init path's swap: THE one writer that must land even when the
+	// global is nil — withResource guards on resourceState != nil, so on
+	// a cold process the guarded callback never ran and the global
+	// stayed nil forever; every dataSaver.get answered "net: data saver
+	// not initialized" (the owner's toast, 2026-12-05). The assignment
+	// therefore happens under the mutex directly, not through the guard:
+	// this IS the initialization, not an update of an initialized state.
+	resourceMu <- struct{}{}
+	resourceState = host
+	<-resourceMu
 	applyResourcePolicy()
 }
 
