@@ -13,6 +13,7 @@ import 'shared/telemetry/telemetry_service.dart';
 import 'shared/engine_provider.dart';
 import 'shared/l10n/locale_provider.dart';
 import 'shared/providers/first_run_tour_provider.dart';
+import 'shared/providers/device_condition_bridge.dart';
 import 'shared/theme/app_theme.dart';
 import 'src/app/account_gate.dart';
 import 'src/app/account_name_screen.dart';
@@ -410,6 +411,13 @@ class _HyfaeMaterialApp extends ConsumerWidget {
     // long as whichever screen happened to be open.
     if (initFailure == null) {
       ref.watch(followsChangedBridgeProvider);
+      // The device-condition bridge (the data-saver spec's push
+      // contract, now wired): the host's own battery/connectivity
+      // readings push through net.hostState on change and on resume,
+      // so the battery rule and the metered profile fire on the
+      // platforms whose readings exist. Same lifetime rule as the
+      // follows bridge: as long as the engine does.
+      ref.watch(deviceConditionBridgeProvider);
     }
     // One locale mechanism, deliberately: `locale:` is driven by the provider
     // (System → platform language when we ship strings for it, else English)

@@ -80,6 +80,15 @@ dependencies:
   mobile_scanner: ^7.5.0
   file_selector: ^1.1.0
 
+  # The data-saver policy's device condition (the spec's "push on
+  # change + on resume" contract): the host's own readings of metered
+  # network and battery state, streamed into net.hostState. The engine
+  # never guesses these; absent signals fall open (the fail-open
+  # default), so these two are the difference between the battery rule
+  # and the metered profile rendering and actually firing.
+  battery_plus: ^7.1.2
+  connectivity_plus: ^6.1.5
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

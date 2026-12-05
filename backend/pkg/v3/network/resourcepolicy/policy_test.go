@@ -140,7 +140,13 @@ func TestDayMeterRollsAtLocalMidnight(t *testing.T) {
 	m := NewDayMeter(zone, func(day time.Time, used int64) {
 		savedDay, savedUsed = day, used
 	})
-	day1 := time.Date(2026, 12, 4, 10, 0, 0, 0, zone)
+	// Dates relative to the real clock (NewDayMeter seeds its day from
+	// time.Now()): hardcoded dates rotted once the real Dec 5 arrived —
+	// the constructor's day was TODAY, and a fixture day at-or-before
+	// it could never trigger the roll. today0 = this machine's local
+	// midnight; day1 = the current day, day2 = the next.
+	today0 := startOfDay(time.Now(), zone)
+	day1 := today0.Add(10 * time.Hour)
 	if got := m.Add(500, day1); got != 500 {
 		t.Fatalf("first add: got %d", got)
 	}
@@ -149,7 +155,7 @@ func TestDayMeterRollsAtLocalMidnight(t *testing.T) {
 		t.Fatalf("same-day add: got %d", got)
 	}
 	// Next day: rolls to zero plus the new charge.
-	day2 := time.Date(2026, 12, 5, 0, 0, 1, 0, zone)
+	day2 := today0.AddDate(0, 0, 1)
 	if got := m.Add(100, day2); got != 100 {
 		t.Fatalf("post-midnight add: got %d, want 100 (reset)", got)
 	}
@@ -160,7 +166,7 @@ func TestDayMeterRollsAtLocalMidnight(t *testing.T) {
 	if got := m.Used(day2.Add(time.Hour)); got != 100 {
 		t.Fatalf("used same day: got %d", got)
 	}
-	if got := m.Used(time.Date(2026, 12, 6, 0, 0, 0, 0, zone)); got != 0 {
+	if got := m.Used(day2.AddDate(0, 0, 1)); got != 0 {
 		t.Fatalf("used next day without adds: got %d", got)
 	}
 }
@@ -168,14 +174,17 @@ func TestDayMeterRollsAtLocalMidnight(t *testing.T) {
 func TestDayMeterRestoreSameDayOnly(t *testing.T) {
 	zone := time.FixedZone("test", 0)
 	m := NewDayMeter(zone, nil)
-	day1 := time.Date(2026, 12, 4, 8, 0, 0, 0, zone)
+	// Clock-relative, same reason as the roll test above: a hardcoded
+	// fixture date went stale the day the real clock reached it.
+	today0 := startOfDay(time.Now(), zone)
+	day1 := today0.Add(8 * time.Hour)
 	m.Restore(day1, 700)
 	if got := m.Used(day1); got != 700 {
 		t.Fatalf("restored usage: got %d", got)
 	}
 	// A checkpoint from another day is dead on arrival.
 	m2 := NewDayMeter(zone, nil)
-	m2.Restore(time.Date(2026, 12, 3, 8, 0, 0, 0, zone), 700)
+	m2.Restore(today0.AddDate(0, 0, -1).Add(8*time.Hour), 700)
 	if got := m2.Used(day1); got != 0 {
 		t.Fatalf("stale-day restore must be ignored: got %d", got)
 	}
