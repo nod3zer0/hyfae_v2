@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
@@ -211,7 +212,11 @@ type state struct {
 	// quarantine is moderation's frozen-vouching predicate, resolved as a
 	// sibling seam (see quarantine.go). Nil in an engine without moderation,
 	// where the freeze is inert.
-	quarantine    quarantineChecker
+	quarantine quarantineChecker
+	// appliedTags is moderation's per-viewer applied community-tag read,
+	// resolved as a sibling seam (see applied_tags.go). Nil in an engine
+	// without moderation: ratings credit author tags only.
+	appliedTags    appliedTagSource
 	aliasBackfill *network.Backfill
 }
 
@@ -347,6 +352,7 @@ func (r *Rating) Provision(ctx module.Context) error {
 	}
 
 	st.quarantine = resolveQuarantine(ctx)
+	st.appliedTags = resolveAppliedTags(ctx)
 	st.emission = network.NewEmissionLimiter(func() time.Time { return Now() })
 	st.shareEmission = network.NewEmissionLimiter(func() time.Time { return Now() })
 	// askEmission meters this node's OWN trust-refresh asks (ticket 06's
@@ -1224,6 +1230,23 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 	if err != nil {
 		return RateResponse{}, fmt.Errorf("rating: look up post %q: %w", req.PostID, err)
 	}
+	// The community tag's rating leg (the owner's unification ask): the
+	// credited set is the post's author tags PLUS this viewer's applied
+	// community tags — the same cut the feed's amber chips render, so a
+	// community tag is rateable exactly like an author tag and a rating
+	// credits the author's trust under it. Nil seam (no moderation) or a
+	// derivation failure degrade to author tags only: the rating never
+	// fails because its tag enrichment did.
+	credited := post.Tags
+	if st.appliedTags != nil {
+		applied, tagErr := st.appliedTags.AppliedTagsForPosts(ctx, []string{post.ID})
+		if tagErr != nil {
+			slog.Warn("rating: applied tag read failed; rating credits author tags only",
+				"post", post.ID, "error", tagErr)
+		} else if extra := applied[post.ID]; len(extra) > 0 {
+			credited = creditedTags(post.Tags, extra)
+		}
+	}
 
 	payload, err := json.Marshal(wireRating{Agreement: req.Agreement, Quality: req.Quality})
 	if err != nil {
@@ -1242,7 +1265,7 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 		CreatedAt: nostr.Timestamp(Now().Unix()),
 	}
 	evt.Tags = append(evt.Tags, nostr.Tag{"e", post.ID}, nostr.Tag{"p", post.Author.Node.Pubkey})
-	for _, tag := range post.Tags {
+	for _, tag := range credited {
 		evt.Tags = append(evt.Tags, nostr.Tag{"t", tag})
 	}
 	if err := st.identity.Sign(&evt); err != nil {
@@ -1267,9 +1290,9 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 			return nil, fmt.Errorf("rating: save: %w", err)
 		}
 
-		updated := make(map[string]float64, len(post.Tags))
+		updated := make(map[string]float64, len(credited))
 		now := Now()
-		for _, tag := range post.Tags {
+		for _, tag := range credited {
 			compass, err := st.ratings.QualityHistoryForAuthorTag(ctx, st.self, post.Author.Node.Pubkey, tag)
 			if err != nil {
 				return nil, fmt.Errorf("rating: recompute trust for tag %q: %w", tag, err)
@@ -1316,7 +1339,7 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 	// endorsement-derived trust needs recomputing. Logged-not-failed on
 	// error (see recomputeAfterOwnRating) so maintenance can never fail
 	// the user-facing rating op that triggered it.
-	r.recomputeAfterOwnRating(ctx, req.PostID, post.Tags)
+	r.recomputeAfterOwnRating(ctx, req.PostID, credited)
 
 	if err := st.publish.Publish(ctx, evt); err != nil {
 		return RateResponse{Rating: rt, UpdatedTrust: updated, Published: false}, nil
@@ -2178,7 +2201,21 @@ func (r *Rating) ingestRating(ctx module.Context, evt *nostr.Event) error {
 	if err != nil {
 		return nil // post unknown here: no tag scope to recompute under
 	}
-	if err := r.recomputeEndorserTrust(ctx, st, evt.PubKey, note.Tags); err != nil {
+	// The community tag's rating leg (the owner's unification ask): a
+	// remote rater's t-tags name the set THEY credited — which now
+	// includes their own applied community tags. The recompute here
+	// unions the post's author tags with those event tags so a
+	// community tag a peer rated under still moves mechanism-A
+	// alignment material for this viewer (the credited set is
+	// per-viewer; the union is the honest superset of scopes the two
+	// derivations can name).
+	tagScope := creditedTags(note.Tags, nil)
+	for _, tag := range evt.Tags {
+		if len(tag) >= 2 && tag[0] == "t" && tag[1] != "" {
+			tagScope = creditedTags(tagScope, []string{tag[1]})
+		}
+	}
+	if err := r.recomputeEndorserTrust(ctx, st, evt.PubKey, tagScope); err != nil {
 		ctx.Log.Error("rating: endorser recompute after ingest", "rater", evt.PubKey, "error", err)
 	}
 	return nil

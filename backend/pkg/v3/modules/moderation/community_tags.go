@@ -3,6 +3,7 @@ package moderation
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -45,9 +46,62 @@ func (m *Moderation) handleTagPost(ctx context.Context, req TagPostRequest) (Fla
 // Tags below the ordinary fused apply cut are absent. Store or trust failures
 // degrade to an empty enrichment rather than failing an otherwise valid feed.
 func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []network.Note, engine *wot.WoTEngine) map[string]map[string]string {
-	out := make(map[string]map[string]string, len(notes))
+	out, _, err := m.deriveAppliedTags(ctx, notes, engine)
+	if err != nil {
+		return make(map[string]map[string]string, 0)
+	}
+	return out
+}
+
+// AppliedTagsForPosts is the rating seam's read (the community tag's
+// rating leg): one post id batch mapped to the per-viewer applied
+// community tags — the same derivation CommunityTagContributors runs,
+// without the contributor attribution rating has no use for. An error
+// is returned, not swallowed: the rating op wants to know its credited
+// set is partial rather than silently rating author tags only.
+func (m *Moderation) AppliedTagsForPosts(ctx context.Context, postIDs []string) (map[string][]string, error) {
+	if len(postIDs) == 0 {
+		return map[string][]string{}, nil
+	}
+	// The rating path's whole batch is one post; a sequential fetch
+	// stays within the NoteRepository shape (Get is the per-id read
+	// with tags attached). Missing ids simply contribute nothing.
+	notes := make([]network.Note, 0, len(postIDs))
+	for _, id := range postIDs {
+		note, err := m.notes.Get(ctx, id)
+		if err != nil {
+			continue
+		}
+		notes = append(notes, note)
+	}
 	if len(notes) == 0 {
-		return out
+		return map[string][]string{}, nil
+	}
+	_, byPost, err := m.deriveAppliedTags(ctx, notes, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]string, len(byPost))
+	for id, tags := range byPost {
+		keys := make([]string, 0, len(tags))
+		for tag := range tags {
+			keys = append(keys, tag)
+		}
+		sort.Strings(keys)
+		out[id] = keys
+	}
+	return out, nil
+}
+
+// deriveAppliedTags is the shared cut behind both reads: the feed
+// enrichment wants post -> tag -> strongest contributor; the rating
+// seam wants post -> tag set. Notes nil in the engine rehydrate; the
+// contributor map is nil when attribution was not derivable.
+func (m *Moderation) deriveAppliedTags(ctx context.Context, notes []network.Note, engine *wot.WoTEngine) (map[string]map[string]string, map[string]map[string]string, error) {
+	out := make(map[string]map[string]string, len(notes))
+	applied := make(map[string]map[string]string, len(notes))
+	if len(notes) == 0 {
+		return out, applied, nil
 	}
 	ids := make([]string, 0, len(notes))
 	for _, note := range notes {
@@ -55,7 +109,7 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 	}
 	rows, err := m.notes.ListLabelsForPosts(ctx, ids)
 	if err != nil {
-		return out
+		return out, nil, fmt.Errorf("moderation: applied tag labels: %w", err)
 	}
 	// The caller-supplied engine (the sweep's performance M4): nil
 	// rehydrates here, the pre-threading shape.
@@ -63,7 +117,7 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 		var err error
 		engine, err = wot.Rehydrate(ctx, m.wotStore)
 		if err != nil {
-			return out
+			return out, nil, fmt.Errorf("moderation: applied tag engine: %w", err)
 		}
 	}
 	graph := m.followGraph(ctx)
@@ -161,9 +215,13 @@ func (m *Moderation) CommunityTagContributors(ctx context.Context, notes []netwo
 				out[note.ID] = map[string]string{}
 			}
 			out[note.ID][tag] = strongest
+			if applied[note.ID] == nil {
+				applied[note.ID] = map[string]string{}
+			}
+			applied[note.ID][tag] = strongest
 		}
 	}
-	return out
+	return out, applied, nil
 }
 
 // HeldNotesWithAnnotationTags is the tag feed's by-value read

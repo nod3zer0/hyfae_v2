@@ -44,8 +44,16 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// plain cards (not hosted in a refreshing screen) leave this null.
   VoidCallback? get onRatedSelf => null;
 
-  List<String> get ratingTags =>
-      ratingSubject.tags.isNotEmpty ? ratingSubject.tags : const ['general'];
+  /// The tag set a rating speaks about: the post's author tags plus
+  /// its applied community tags (the owner's unification — a community
+  /// tag is rateable like any other tag, and the backend credits the
+  /// author's trust under it; the interest bump here mirrors that
+  /// credited set). Empty inherits the `general` fallback as before.
+  List<String> get ratingTags => <String>[
+        ...ratingSubject.tags,
+        for (final CommunityTag community in ratingSubject.communityTags)
+          community.tag,
+      ];
 
   /// Opens/closes the compass panel. Opening reads this node's own
   /// stored rating back at full precision (rating.get) so the marker
@@ -113,15 +121,17 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         // low-quality one also counts toward the "show less?" prompt's
         // candidate counter. Raw tags, not the 'general' fallback: a
         // synthetic interest in "general" would be noise. Both signals
-        // are device-local and ordering-only.
-        if (ratingSubject.tags.isNotEmpty) {
+        // are device-local and ordering-only. The set is [ratingTags] —
+        // author tags plus applied community tags, the same set the
+        // backend's rate credited trust under.
+        if (ratingTags.isNotEmpty) {
           ref
               .read(interestProfileProvider.notifier)
-              .notedRated(ratingSubject.tags);
+              .notedRated(ratingTags);
           if (weight < lowQualityThreshold) {
             ref
                 .read(feedTuningProvider.notifier)
-                .notedLowRated(ratingSubject.tags);
+                .notedLowRated(ratingTags);
           }
         }
         showRatingNudges(
@@ -228,10 +238,19 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         // ADR 0029 applies to the quote's own post: an untagged source
         // cannot donate topics, so the dialog's tag field supplies them
         // ([tags]); inheriting the source's own tags stays the default.
+        // The inherited set INCLUDES the post's community tags (the
+        // owner's unification: a community tag behaves as any other
+        // tag — a repost carries it like a real tag, not just the
+        // author's claim).
+        final List<String> inherited = <String>[
+          ...ratingSubject.tags,
+          for (final CommunityTag community in ratingSubject.communityTags)
+            community.tag,
+        ];
         final List<String> quoteTags =
             tags ??
-            (ratingSubject.tags.isNotEmpty
-                ? ratingSubject.tags
+            (inherited.isNotEmpty
+                ? inherited
                 : const <String>['general']);
         final EngineEvent event = await ref.read(engineProvider).request(
           module: BackendEndpoints.postModule,
@@ -323,7 +342,15 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     // ADR 0029 applies to the quote's own post: an untagged subject
     // (a nostr user's untagged note) cannot donate its topics, so the
     // dialog grows a tag input the author must fill before submit.
-    final List<String> inheritedTags = ratingSubject.tags;
+    // The inherited set INCLUDES the post's community tags (the owner's
+    // unification: a community tag behaves as any other tag). An
+    // author-tagged post donates both; a community-only post counts as
+    // tagged and donates its applied tags instead of demanding input.
+    final List<String> inheritedTags = <String>[
+      ...ratingSubject.tags,
+      for (final CommunityTag community in ratingSubject.communityTags)
+        community.tag,
+    ];
     final List<String> quoteTags = List<String>.of(inheritedTags);
 
     // QuoteCommentaryField owns the controller until the actual widget
