@@ -3121,12 +3121,6 @@ abstract class AppLocalizations {
   /// **'Loading older boosts…'**
   String get profileBoostsLoadingOlder;
 
-  /// Profile tab: corrections shared on the author's posts.
-  ///
-  /// In en, this message translates to:
-  /// **'Corrections'**
-  String get profileTabCorrections;
-
   /// Profile tab: trust reputation.
   ///
   /// In en, this message translates to:
@@ -3432,12 +3426,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'local node'**
   String get profileLocalNode;
-
-  /// Empty state of the Corrections tab.
-  ///
-  /// In en, this message translates to:
-  /// **'No corrections shared yet.'**
-  String get profileNoCorrections;
 
   /// Section header of the Reputation tab.
   ///

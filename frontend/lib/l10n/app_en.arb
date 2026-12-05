@@ -2519,10 +2519,6 @@
   "@profileBoostsLoadingOlder": {
     "description": "Boosts section's in-progress label while the next older page loads."
   },
-  "profileTabCorrections": "Corrections",
-  "@profileTabCorrections": {
-    "description": "Profile tab: corrections shared on the author's posts."
-  },
   "profileTabReputation": "Reputation",
   "@profileTabReputation": {
     "description": "Profile tab: trust reputation."
@@ -2741,10 +2737,6 @@
   "profileLocalNode": "local node",
   "@profileLocalNode": {
     "description": "Subtitle under the own profile header."
-  },
-  "profileNoCorrections": "No corrections shared yet.",
-  "@profileNoCorrections": {
-    "description": "Empty state of the Corrections tab."
   },
   "profileTrustReputation": "Trust Reputation",
   "@profileTrustReputation": {

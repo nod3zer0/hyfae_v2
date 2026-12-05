@@ -2006,9 +2006,6 @@ class AppLocalizationsCs extends AppLocalizations {
   String get profileBoostsLoadingOlder => 'Načítání starších boostů…';
 
   @override
-  String get profileTabCorrections => 'Opravy';
-
-  @override
   String get profileTabReputation => 'Reputace';
 
   @override
@@ -2206,9 +2203,6 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get profileLocalNode => 'lokální uzel';
-
-  @override
-  String get profileNoCorrections => 'Zatím žádné sdílené opravy.';
 
   @override
   String get profileTrustReputation => 'Reputace důvěry';

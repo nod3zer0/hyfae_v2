@@ -1950,9 +1950,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileBoostsLoadingOlder => 'Loading older boosts…';
 
   @override
-  String get profileTabCorrections => 'Corrections';
-
-  @override
   String get profileTabReputation => 'Reputation';
 
   @override
@@ -2141,9 +2138,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileLocalNode => 'local node';
-
-  @override
-  String get profileNoCorrections => 'No corrections shared yet.';
 
   @override
   String get profileTrustReputation => 'Trust Reputation';

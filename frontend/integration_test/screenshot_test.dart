@@ -2318,24 +2318,7 @@ void main() {
     _expectTabLabelsReadable(tester, where: 'profile, 390dp');
     await _capture(tester, 'profile_own');
 
-    // Tab 2: the disagreements the viewer has stated.
-    await tester.tap(find.text('Corrections'));
-    await _settle(tester);
-    expect(
-      find.textContaining('First oyster pins'),
-      findsOneWidget,
-      reason:
-          'a row with negative agreement is a correction; if this is '
-          'empty the tab was fed nothing and the shot judges an empty state',
-    );
-    expect(
-      tester.takeException(),
-      isNull,
-      reason: 'correction rows must lay out at phone width',
-    );
-    await _capture(tester, 'profile_corrections');
-
-    // Tab 3: trust. The radar's own card is the assertion — it renders
+    // Tab 2: trust. The radar's own card is the assertion — it renders
     // `SizedBox.shrink()` on loading, on error AND on empty axes, so a
     // shot without it is a title over an empty page.
     await tester.tap(find.text('Reputation'));
