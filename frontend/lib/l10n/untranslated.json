@@ -1,1 +1,8 @@
-{}
+{
+  "cs": [
+    "hiddenContentDetails",
+    "hiddenContentDetailsTitle",
+    "hiddenContentDetailsCarriers",
+    "hiddenContentDetailsNoCarriers"
+  ]
+}

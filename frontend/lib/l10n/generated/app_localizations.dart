@@ -9294,6 +9294,30 @@ abstract class AppLocalizations {
   /// **'Your trusted flaggers verdict, applied by the tally.'**
   String get hiddenContentAppliedReason;
 
+  /// Applied-verdict row action: opens the verdict details sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get hiddenContentDetails;
+
+  /// Verdict details sheet title; {value} is the label value that acts.
+  ///
+  /// In en, this message translates to:
+  /// **'Why \"{value}\" hides this post'**
+  String hiddenContentDetailsTitle(Object value);
+
+  /// Details sheet section header above the carrier rows.
+  ///
+  /// In en, this message translates to:
+  /// **'Who carries this verdict'**
+  String get hiddenContentDetailsCarriers;
+
+  /// Details sheet empty state when the labels read carries no carrier rows.
+  ///
+  /// In en, this message translates to:
+  /// **'No carrier rows are held right now — the tally stands on votes only.'**
+  String get hiddenContentDetailsNoCarriers;
+
   /// Hidden-log section title (moderation ticket 12): the viewer's own standing show-anyaway overrides.
   ///
   /// In en, this message translates to:

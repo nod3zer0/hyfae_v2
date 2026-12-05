@@ -8,6 +8,11 @@ import '../../shared/widgets/copyable_error_text.dart';
 import '../feed/post_screen.dart';
 import '../../shared/widgets/relative_timestamp.dart';
 import 'hidden_content_log_provider.dart';
+import '../../shared/providers/author_profiles_provider.dart';
+import '../../shared/providers/post_labels_provider.dart';
+import '../../shared/providers/standing_roles_provider.dart';
+import '../../shared/widgets/avatar_widget.dart';
+import '../../shared/widgets/wot_score_badge.dart';
 
 enum HiddenContentLogSection {
   mutedAuthors,
@@ -99,6 +104,21 @@ class _HiddenContentLogScreenState
                 ),
               ),
               const SizedBox(height: HyfaeTokens.space4),
+              // The applied verdicts lead (the owner's "hidden posts are
+              // at the bottom but we should show it at the top"): the
+              // section answering "why am I not seeing this" is the one
+              // a reader opens the log FOR, and its rows are the ones
+              // with per-row actions.
+              _SectionHeader(
+                key: _appliedKey,
+                title: l10n.hiddenContentAppliedTitle,
+              ),
+              if (value.applied.isEmpty)
+                _EmptySection(message: l10n.hiddenContentNoApplied)
+              else
+                for (final HiddenAppliedVerdict row in value.applied)
+                  _AppliedVerdictRow(row: row),
+              const SizedBox(height: HyfaeTokens.space4),
               _SectionHeader(
                 key: _mutedKey,
                 title: l10n.hiddenContentMutedAuthors,
@@ -119,19 +139,8 @@ class _HiddenContentLogScreenState
                 for (final HiddenBlockedTag row in value.blockedTags)
                   _BlockedTagRow(row: row),
               const SizedBox(height: HyfaeTokens.space4),
-              // Ticket 12: the applied verdicts currently acting on this
-              // viewer — the applied hide's "why am I not seeing this"
-              // answer — and the viewer's own show-anyaway overrides.
-              _SectionHeader(
-                key: _appliedKey,
-                title: l10n.hiddenContentAppliedTitle,
-              ),
-              if (value.applied.isEmpty)
-                _EmptySection(message: l10n.hiddenContentNoApplied)
-              else
-                for (final HiddenAppliedVerdict row in value.applied)
-                  _AppliedVerdictRow(row: row),
-              const SizedBox(height: HyfaeTokens.space4),
+              // Ticket 12: the viewer's own standing show-anyway
+              // overrides, with their undo.
               _SectionHeader(
                 key: _suppressionsKey,
                 title: l10n.hiddenContentSuppressedTitle,
@@ -185,15 +194,21 @@ class _VerdictCard extends StatelessWidget {
     required this.title,
     required this.reason,
     required this.decidedAt,
-    required this.action,
-    required this.onUndo,
+    this.action,
+    this.onUndo,
+    this.actions,
   });
 
   final String title;
   final String reason;
   final int decidedAt;
-  final String action;
-  final Future<void> Function() onUndo;
+  final String? action;
+  final Future<void> Function()? onUndo;
+
+  /// The multi-action form (the applied verdict row's
+  /// view/restore/details). When present it replaces the single
+  /// [action] button entirely — the two forms never mix.
+  final List<Widget>? actions;
 
   @override
   Widget build(BuildContext context) {
@@ -230,25 +245,34 @@ class _VerdictCard extends StatelessWidget {
               ],
             ),
           ),
-          TextButton(
-            onPressed: () async {
-              final ScaffoldMessengerState messenger = ScaffoldMessenger.of(
-                context,
-              );
-              final AppLocalizations l10n = AppLocalizations.of(context);
-              try {
-                await onUndo();
-              } catch (_) {
-                if (!context.mounted) return;
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: CopyableErrorText(l10n.hiddenContentUndoFailed),
-                  ),
+          if (actions != null)
+            // Three actions cannot share the title's row at the
+            // doctrine's narrowest width (the row overflowed 119px);
+            // they stack under the text.
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: actions!,
+            )
+          else
+            TextButton(
+              onPressed: () async {
+                final ScaffoldMessengerState messenger = ScaffoldMessenger.of(
+                  context,
                 );
-              }
-            },
-            child: Text(action),
-          ),
+                final AppLocalizations l10n = AppLocalizations.of(context);
+                try {
+                  await onUndo!();
+                } catch (_) {
+                  if (!context.mounted) return;
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: CopyableErrorText(l10n.hiddenContentUndoFailed),
+                    ),
+                  );
+                }
+              },
+              child: Text(action!),
+            ),
         ],
       ),
     );
@@ -299,26 +323,263 @@ class _AppliedVerdictRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    // The owner's restructure: one row, three actions. VIEW opens the
+    // post (the suppression that lifts the verdict lands first, then
+    // the screen opens it directly — the reader asked to see THIS
+    // post, not to be sent back to the feed to hunt for it; the
+    // old "Show anyway then it vanishes" report). RESTORE re-arms the
+    // verdict (undo the standing show-anyway, in the direction the
+    // suppression row's undo used to carry). DETAILS opens the sheet
+    // with the why and the direct flagger actions.
     return _VerdictCard(
       title: l10n.hiddenContentAppliedRow(row.value, row.flagCount),
       reason: l10n.hiddenContentAppliedReason,
       decidedAt: 0,
-      action: l10n.postHiddenShowAnyway,
-      // "Show anyway" shows the post: the suppression that lifts the
-      // verdict from this post lands first, then the screen opens it
-      // directly - the reader asked to see THIS post, not to be sent
-      // back to the feed to find it (the log's one action that named a
-      // post and then made the reader hunt for it).
-      onUndo: () async {
-        await ref.read(hiddenContentLogProvider.notifier).suppress(row);
-        if (context.mounted) {
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => PostScreen(postId: row.postId),
+      actions: <Widget>[
+        TextButton.icon(
+          onPressed: () async {
+            final ScaffoldMessengerState messenger = ScaffoldMessenger.of(
+              context,
+            );
+            try {
+              await ref.read(
+                hiddenContentLogProvider.notifier,
+              ).suppress(row);
+              if (!context.mounted) return;
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PostScreen(postId: row.postId),
+                ),
+              );
+            } catch (_) {
+              if (!context.mounted) return;
+              messenger.showSnackBar(
+                SnackBar(content: CopyableErrorText(
+                  l10n.hiddenContentUndoFailed,
+                )),
+              );
+            }
+          },
+          icon: const Icon(
+            Icons.visibility_outlined,
+            size: 14,
+            color: HyfaeColors.accent,
+          ),
+          label: Text(l10n.postHiddenShowAnyway),
+        ),
+        TextButton(
+          onPressed: () async {
+            final ScaffoldMessengerState messenger = ScaffoldMessenger.of(
+              context,
+            );
+            try {
+              // Re-arm: clearing the viewer's own suppression restores
+              // the verdict's acting state for this post (the same
+              // write the suppression row's undo carries — from the
+              // applied row it is "restore", not "show anyway").
+              await ref.read(
+                hiddenContentLogProvider.notifier,
+              ).unsetSuppression(HiddenSuppression(
+                postId: row.postId,
+                namespace: row.namespace,
+                value: row.value,
+                suppressedAt: 0,
+                undoAction: '',
+              ));
+            } catch (_) {
+              if (!context.mounted) return;
+              messenger.showSnackBar(
+                SnackBar(content: CopyableErrorText(
+                  l10n.hiddenContentUndoFailed,
+                )),
+              );
+            }
+          },
+          child: Text(l10n.hiddenContentRestoreVerdict),
+        ),
+        TextButton(
+          onPressed: () => showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            backgroundColor: HyfaeTokens.surface,
+            builder: (_) => _VerdictDetailsSheet(verdict: row),
+          ),
+          child: Text(l10n.hiddenContentDetails),
+        ),
+      ],
+    );
+  }
+}
+
+/// The verdict's details sheet: the why (the value's acting effect and
+/// the carriers behind the tally, resolved through the post's own
+/// labels read), and the direct standing actions on those carriers —
+/// exclude (their labels count for nothing here) or vouch (their voice
+/// counts for me). The sheet reads its own labels read; the log row
+/// carries only the summary.
+class _VerdictDetailsSheet extends ConsumerWidget {
+  const _VerdictDetailsSheet({required this.verdict});
+
+  final HiddenAppliedVerdict verdict;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final AuthorProfiles profiles = ref.watch(authorProfilesProvider);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(HyfaeTokens.space4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    l10n.hiddenContentDetailsTitle(verdict.value),
+                    style: HyfaeText.title,
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(
+                    Icons.close,
+                    size: 18,
+                    color: HyfaeTokens.textSecondary,
+                  ),
+                ),
+              ],
             ),
-          );
-        }
-      },
+            const SizedBox(height: HyfaeTokens.space2),
+            Text(l10n.hiddenContentAppliedReason, style: HyfaeText.bodySmall),
+            const SizedBox(height: HyfaeTokens.space3),
+            Text(l10n.hiddenContentDetailsCarriers, style: HyfaeText.label),
+            const SizedBox(height: HyfaeTokens.space1),
+            ref.watch(postLabelsProvider(verdict.postId)).maybeWhen(
+                  data: (PostLabelsView view) {
+                    final List<PostLabelView> carriers =
+                        view.carriersFor(AppliedLabelView(
+                      namespace: verdict.namespace,
+                      value: verdict.value,
+                      tally: verdict.tally,
+                      flagCount: verdict.flagCount,
+                      selfLabel: false,
+                    ));
+                    if (carriers.isEmpty) {
+                      return Text(
+                        l10n.hiddenContentDetailsNoCarriers,
+                        style: HyfaeText.bodySmall,
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        for (final PostLabelView carrier in carriers)
+                          _CarrierActionRow(
+                            pubkey: carrier.labelerPubkey,
+                            name: profiles
+                                    .of(carrier.labelerPubkey)
+                                    .name ??
+                                carrier.labelerPubkey,
+                            trust: carrier.flaggerTrust,
+                            reason: carrier.reason,
+                          ),
+                      ],
+                    );
+                  },
+                  orElse: () => const Padding(
+                    padding: EdgeInsets.symmetric(
+                      vertical: HyfaeTokens.space2,
+                    ),
+                    child: SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One carrier's row in the details sheet: the name (the author
+/// profile cache resolves; the pubkey when no kind-0 is held), their
+/// trust, and the two standing actions.
+class _CarrierActionRow extends ConsumerWidget {
+  const _CarrierActionRow({
+    required this.pubkey,
+    required this.name,
+    required this.trust,
+    required this.reason,
+  });
+
+  final String pubkey;
+  final String name;
+  final double trust;
+  final String reason;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final StandingRoles roles = ref.watch(standingRolesProvider);
+    final bool excluded = roles.excluded.contains(pubkey);
+    final bool vouched = roles.vouched.contains(pubkey);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
+      child: Row(
+        children: <Widget>[
+          AvatarWidget(radius: 16, name: name, url: null),
+          const SizedBox(width: HyfaeTokens.space2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(name, style: HyfaeText.label),
+                if (reason.isNotEmpty)
+                  Text(
+                    reason,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: HyfaeText.caption.copyWith(
+                      color: HyfaeTokens.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          WotScoreBadge(score: trust),
+          // The direct standing actions (the owner's ask: "direct
+          // options to exclude the people vouching for this or vouch
+          // for them").
+          IconButton(
+            tooltip: l10n.standingRoleExcluded,
+            icon: Icon(
+              excluded ? Icons.block : Icons.block_outlined,
+              size: 18,
+              color: excluded ? HyfaeColors.red : HyfaeTokens.textSecondary,
+            ),
+            onPressed: () => ref
+                .read(standingRolesProvider.notifier)
+                .setExcluded(pubkey, !excluded),
+          ),
+          IconButton(
+            tooltip: l10n.standingRoleVouched,
+            icon: Icon(
+              vouched ? Icons.verified : Icons.verified_outlined,
+              size: 18,
+              color: vouched ? HyfaeColors.accent : HyfaeTokens.textSecondary,
+            ),
+            onPressed: () => ref
+                .read(standingRolesProvider.notifier)
+                .setVouch(pubkey, !vouched),
+          ),
+        ],
+      ),
     );
   }
 }

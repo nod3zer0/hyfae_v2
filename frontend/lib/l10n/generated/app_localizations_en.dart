@@ -6077,6 +6077,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your trusted flaggers verdict, applied by the tally.';
 
   @override
+  String get hiddenContentDetails => 'Details';
+
+  @override
+  String hiddenContentDetailsTitle(Object value) {
+    return 'Why \"$value\" hides this post';
+  }
+
+  @override
+  String get hiddenContentDetailsCarriers => 'Who carries this verdict';
+
+  @override
+  String get hiddenContentDetailsNoCarriers =>
+      'No carrier rows are held right now — the tally stands on votes only.';
+
+  @override
   String get hiddenContentSuppressedTitle => 'Shown anyway';
 
   @override

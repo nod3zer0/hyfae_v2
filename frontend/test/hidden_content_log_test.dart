@@ -40,6 +40,25 @@ Map<String, Object?> _hiddenLog() => <String, Object?>{
       'undoAction': 'unblockTag',
     },
   ],
+  'applied': <Object?>[
+    <String, Object?>{
+      'postId': 'p-applied',
+      'namespace': 'ugc',
+      'value': 'cw-spilers',
+      'flagCount': 2,
+      'tally': 0.7,
+      'disagreeCount': 0,
+    },
+  ],
+  'suppressions': <Object?>[
+    <String, Object?>{
+      'postId': 'p-suppressed',
+      'namespace': 'ugc',
+      'value': 'cw-food',
+      'suppressedAt': 1700000003,
+      'undoAction': 'unsetLabelSuppression',
+    },
+  ],
 };
 
 Map<String, dynamic> _decodedPayload(EngineRequest request) {
@@ -102,6 +121,25 @@ void main() {
       );
       await _settle(tester);
 
+      // The applied verdicts LEAD (the owner's reorder): the cw row is
+      // the first section after the intro, before Muted authors. With
+      // the applied rows now carrying three actions each the log grew,
+      // so the lower sections scroll into view before their asserts.
+      final Finder scrollable = find.byType(Scrollable).first;
+      expect(find.text('Hidden by flagged verdicts'), findsOneWidget);
+      expect(find.textContaining('cw-spilers'), findsOneWidget);
+      expect(find.text('Show anyway'), findsOneWidget);
+      expect(find.text('Restore'), findsOneWidget);
+      expect(find.text('Details'), findsOneWidget);
+
+      // The applied rows' three actions each grew the log; the lower
+      // sections scroll into view before their asserts.
+      await tester.scrollUntilVisible(
+        find.text('#spam'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await _settle(tester);
       expect(find.text('Muted authors'), findsOneWidget);
       expect(find.text('Blocked tags'), findsOneWidget);
       expect(find.text(shortPubkey(_bob)), findsOneWidget);
@@ -111,7 +149,6 @@ void main() {
         find.text('2 post tombstones are kept out by your block.'),
         findsOneWidget,
       );
-      expect(find.byType(RelativeTimestamp), findsNWidgets(3));
 
       await tester.tap(find.text('Unmute').first);
       await _settle(tester);

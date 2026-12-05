@@ -7730,6 +7730,22 @@
   "@hiddenContentAppliedReason": {
     "description": "Explanation under an applied-verdict log row. Worded to avoid apostrophes: the arb is ICU-parsed."
   },
+  "hiddenContentDetails": "Details",
+  "@hiddenContentDetails": {
+    "description": "Applied-verdict row action: opens the verdict details sheet."
+  },
+  "hiddenContentDetailsTitle": "Why \"{value}\" hides this post",
+  "@hiddenContentDetailsTitle": {
+    "description": "Verdict details sheet title; {value} is the label value that acts."
+  },
+  "hiddenContentDetailsCarriers": "Who carries this verdict",
+  "@hiddenContentDetailsCarriers": {
+    "description": "Details sheet section header above the carrier rows."
+  },
+  "hiddenContentDetailsNoCarriers": "No carrier rows are held right now — the tally stands on votes only.",
+  "@hiddenContentDetailsNoCarriers": {
+    "description": "Details sheet empty state when the labels read carries no carrier rows."
+  },
   "hiddenContentSuppressedTitle": "Shown anyway",
   "@hiddenContentSuppressedTitle": {
     "description": "Hidden-log section title (moderation ticket 12): the viewer's own standing show-anyaway overrides."
