@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/providers/backfill_status_provider.dart';
+import '../../shared/providers/author_profiles_provider.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/notification_provider.dart';
 import '../../shared/providers/saved_posts_provider.dart';
@@ -551,14 +552,14 @@ class _FlagInboxRow extends ConsumerWidget {
   }
 }
 
-class _NotificationTile extends StatelessWidget {
+class _NotificationTile extends ConsumerWidget {
   const _NotificationTile({required this.notification});
 
   final AppNotification notification;
 
   @override
-  Widget build(BuildContext context) {
-    final spec = _specFor(notification, AppLocalizations.of(context));
+  Widget build(BuildContext context, WidgetRef ref) {
+    final spec = _specFor(notification, AppLocalizations.of(context), ref);
     return Container(
       // No unread fill: the screenshot pass measured what the
       // `accentGlow` band cost. Computed over `surface` it darkens the
@@ -686,6 +687,14 @@ String? _targetPostId(AppNotification n) {
     case 'post.personMentioned':
     case 'post.rated':
       return n.payload['postId'] as String?;
+    case 'pin.deletionAsk':
+      // The pinned post the ask is about (the owner's report): the row
+      // must reach the post in question, not dead-end. The post may no
+      // longer be held (the ask's delete branch removed it) — the
+      // PostScreen's own fetch-then-render handles the empty read the
+      // same way a trimmed thread link does.
+      final String noteId = n.payload['noteId']?.toString() ?? '';
+      return noteId.isEmpty ? null : noteId;
     case 'notice.post':
       // The backend's subscription notice (notification-forwarding, the
       // resolve-before-notify cutover): it is only emitted after the
@@ -765,6 +774,24 @@ class _DeletionAskActionsState extends ConsumerState<_DeletionAskActions> {
       child: Row(
         children: <Widget>[
           TextButton(
+            // The owner's second half: the row must reach the post the
+            // ask is about, not only keep/delete it. The whole row is
+            // tappable too; the explicit button makes it discoverable.
+            onPressed: _answering
+                ? null
+                : () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PostScreen(
+                        postId:
+                            widget.notification.payload['noteId']?.toString() ??
+                            '',
+                      ),
+                    ),
+                  ),
+            child: Text(l10n.pinDeletionAskView),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
             onPressed: _answering ? null : () => _answer('delete'),
             child: Text(l10n.pinDeletionAskDelete),
           ),
@@ -808,7 +835,7 @@ Object? _tapTarget(AppNotification n) {
   return null;
 }
 
-_NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
+_NotificationSpec _specFor(AppNotification n, AppLocalizations l10n, WidgetRef ref) {
   final p = n.payload;
   switch (n.type) {
     case 'follow.received':
@@ -820,10 +847,18 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
         name.isNotEmpty ? name : npub.shortPubkey(pubkey),
       );
     case 'pin.deletionAsk':
-      final askAuthor = npub.shortPubkey(p['author']?.toString() ?? '');
+      // The asker's KIND-0 name, not a bare npub (the owner's report):
+      // the profile cache is the same read every avatar-bearing surface
+      // uses; a peer with no kind-0 yet falls back to the short pubkey.
+      final String asker = p['author']?.toString() ?? '';
+      final AuthorProfile askerProfile = asker.isEmpty
+          ? const AuthorProfile(pubkey: '')
+          : ref.watch(avatarAwareAuthorProvider(asker));
+      final String askerName =
+          askerProfile.name ?? npub.shortPubkey(asker);
       return _NotificationSpec(
         Icons.bookmark_border,
-        l10n.pinDeletionAskTitle(askAuthor),
+        l10n.pinDeletionAskTitle(askerName),
         null,
       );
     case 'dm.message.received':

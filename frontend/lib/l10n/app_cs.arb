@@ -1978,6 +1978,10 @@
   "@pinDeletionAskKeep": {
     "description": "Keep-pinned action on a held deletion ask."
   },
+  "pinDeletionAskView": "Zobrazit příspěvek",
+  "@pinDeletionAskView": {
+    "description": "Button on the pin-deletion-ask notification row: opens the pinned post the ask is about."
+  },
   "pinDeletionAskDelete": "Smazat",
   "@pinDeletionAskDelete": {
     "description": "Delete action on a held deletion ask."

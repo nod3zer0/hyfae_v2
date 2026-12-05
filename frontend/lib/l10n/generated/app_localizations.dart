@@ -9507,6 +9507,12 @@ abstract class AppLocalizations {
   /// **'Keep pinned'**
   String get pinDeletionAskKeep;
 
+  /// Button on the pin-deletion-ask notification row: opens the pinned post the ask is about.
+  ///
+  /// In en, this message translates to:
+  /// **'View post'**
+  String get pinDeletionAskView;
+
   /// Delete action on a held deletion ask.
   ///
   /// In en, this message translates to:

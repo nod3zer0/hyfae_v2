@@ -72,7 +72,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 class _ProfileScreenState extends ConsumerState<ProfileScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController = TabController(
-    length: widget.authorPubkey == null ? 3 : 4,
+    length: widget.authorPubkey == null ? 2 : 3,
     vsync: this,
   );
 

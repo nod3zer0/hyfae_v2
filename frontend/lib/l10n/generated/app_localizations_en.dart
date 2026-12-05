@@ -6222,6 +6222,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pinDeletionAskKeep => 'Keep pinned';
 
   @override
+  String get pinDeletionAskView => 'View post';
+
+  @override
   String get pinDeletionAskDelete => 'Delete';
 
   @override

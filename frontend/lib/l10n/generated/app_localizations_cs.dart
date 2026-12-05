@@ -6443,6 +6443,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get pinDeletionAskKeep => 'Ponechat uložené';
 
   @override
+  String get pinDeletionAskView => 'Zobrazit příspěvek';
+
+  @override
   String get pinDeletionAskDelete => 'Smazat';
 
   @override
