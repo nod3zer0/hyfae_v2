@@ -363,8 +363,11 @@ void main() {
       find.textContaining('You: 40 served (0 B), 20 taken (0 B), ratio 200%'),
       findsOneWidget,
     );
-    expect(find.textContaining('(seed)'), findsOneWidget);
-    expect(find.textContaining('(leech)'), findsOneWidget);
+    // The classification rides the line as " · seed" — its own
+    // separator, so an empty verdict (the honest little-evidence
+    // default) renders no punctuation instead of a dangling ", ".
+    expect(find.textContaining('· seed'), findsOneWidget);
+    expect(find.textContaining('· leech'), findsOneWidget);
 
     // A fresh ledger: the empty state is a true statement, not zeros
     // reading as activity.

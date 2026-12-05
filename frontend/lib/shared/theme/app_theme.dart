@@ -51,6 +51,20 @@ class AppTheme {
       onPrimaryContainer: HyfaeColors.bg,
       secondary: HyfaeColors.amber,
       onSecondary: HyfaeColors.bg,
+      // `SegmentedButton` paints its selected segment from
+      // `secondaryContainer` — a slot `ColorScheme.dark` never received,
+      // so the getter fell back to `secondary` itself and every selected
+      // segment painted the warning hue (amber on amber-dim ink) as the
+      // picker's resting state: the flagger roster, the rating sheet's
+      // agree/disagree, the map's layer switch all wore it.
+      // `onSecondaryContainer` falls back to `onSecondary` (bg) the same
+      // way, so the label ink was right by accident while the ground was
+      // wrong. Set to the accent pair the app already uses for a selected
+      // control (a selected chip, the Follow button): accent ground, bg
+      // ink, 6.60:1 — the same measured pair the primaryContainer comment
+      // below records.
+      secondaryContainer: HyfaeColors.accent,
+      onSecondaryContainer: HyfaeColors.bg,
       surface: HyfaeColors.surface,
       onSurface: HyfaeColors.text,
       error: HyfaeColors.red,

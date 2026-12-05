@@ -97,14 +97,14 @@ void main() {
     expect(find.text('Acting on your view'), findsOneWidget);
     // The tri-state role picker (moderation-standing ticket 06): a
     // standard flagger — no vouch, no exclusion — selects the middle
-    // segment, and the row names the role in words beside the picker.
+    // segment. The selected segment IS the role's name in words; a
+    // second copy of the word under the trust summary said the same
+    // thing twice on every row.
     final SegmentedButton<FlaggerRole> picker = tester.widget(
       find.byKey(const ValueKey<String>('flagger-role-$_labeler')),
     );
     expect(picker.selected, <FlaggerRole>{FlaggerRole.standard});
-    // The word appears twice on a standard row: the selected segment's
-    // label and the role line under the trust summary.
-    expect(find.text('Standard'), findsNWidgets(2));
+    expect(find.text('Standard'), findsOneWidget);
   });
 
   testWidgets('role picker sends vouch and exclusion writes', (

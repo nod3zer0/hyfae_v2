@@ -1505,6 +1505,15 @@
     "description": "Empty state for a tag with no alias evidence."
   },
   "tagAliasLoadFailed": "Could not load aliases: {error}",
+  "aliasVerdictActionFailed": "Verdict not saved: {error}",
+  "@aliasVerdictActionFailed": {
+    "description": "Snack-bar error when an accept/dismiss alias-declaration verdict fails to save.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "@tagAliasLoadFailed": {
     "description": "Retryable alias-overview load error.",
     "placeholders": {
@@ -3305,6 +3314,10 @@
       }
     }
   },
+  "personFlagInboxLoadFailed": "Could not load the flag inbox.",
+  "@personFlagInboxLoadFailed": {
+    "description": "Inbox section's load-failure line. Deliberately carries no error detail: the failure is an engine round trip, nothing the reader can act on, and the copyable detail lives in diagnostics."
+  },
   "notificationsHistorySection": "history",
   "@notificationsHistorySection": {
     "description": "Section header above the notification history list."
@@ -3371,12 +3384,12 @@
   "@notificationsRatingOnYourPost": {
     "description": "Notification row title for a rating on one of your posts."
   },
-  "notificationsQuality": "quality {quality}",
+  "notificationsQuality": "quality {quality}%",
   "@notificationsQuality": {
-    "description": "Preview line of a rating notification carrying the stored quality value (0-1, fractional).",
+    "description": "Preview line of a rating notification: the stored quality (0-1) shown as a whole percent.",
     "placeholders": {
       "quality": {
-        "type": "num"
+        "type": "int"
       }
     }
   },
@@ -7767,9 +7780,9 @@
   "@diagnosticsNetworkParticipation": {
     "description": "Section header for the participation readout (relays-as-trackers ticket 08): what this node and its peers give and take, per window. Local-only data; the header stays short because the counters under it carry the detail."
   },
-  "diagnosticsNetworkParticipationSelf": "You: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}, {classification}",
+  "diagnosticsNetworkParticipationSelf": "You: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}{classification}",
   "@diagnosticsNetworkParticipationSelf": {
-    "description": "The participation section self line: week-window counters, byte volumes, served ratio, classification.",
+    "description": "The participation section self line: week-window counters, byte volumes, served ratio, classification. The classification suffix carries its own separator (\" · seed\") or is empty — a hard comma in the template left a dangling \", \" whenever the blended verdict was empty.",
     "placeholders": {
       "served": {
         "type": "int"
@@ -7791,9 +7804,9 @@
       }
     }
   },
-  "diagnosticsNetworkParticipationPeer": "{pubkey}: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}, {classification}",
+  "diagnosticsNetworkParticipationPeer": "{pubkey}: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}{classification}",
   "@diagnosticsNetworkParticipationPeer": {
-    "description": "One participation peer line: week-window counters, byte volumes, served ratio, classification.",
+    "description": "One participation peer line: week-window counters, byte volumes, served ratio, classification. The classification suffix carries its own separator (\" · seed\") or is empty — a hard comma in the template left a dangling \", \" whenever the blended verdict was empty.",
     "placeholders": {
       "pubkey": {
         "type": "String"

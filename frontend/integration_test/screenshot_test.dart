@@ -574,7 +574,10 @@ List<Object> _notificationItems() => <Object>[
     id: 'n2',
     type: 'post.rated',
     secondsAgo: 3 * 60 * 60,
-    payload: <String, Object?>{'postId': 'p4', 'quality': 4.2},
+    // The API clamps quality to [0,1]; the fixture once carried 4.2,
+    // which photographed the raw fraction out of its domain as "quality
+    // 4.2" and hid the real formatting behavior.
+    payload: <String, Object?>{'postId': 'p4', 'quality': 0.42},
   ),
   _notificationRow(
     id: 'n3',
@@ -588,10 +591,18 @@ List<Object> _notificationItems() => <Object>[
     },
   ),
   _notificationRow(
+    // ADR 0050 retired friendships; the harness kept seeding the retired
+    // type, and the center's honest default case printed the raw
+    // `friendship.friendship.request.received` wire name back — an event
+    // the network can no longer produce, photographed as app copy. The
+    // retired row's slot now carries a type the network still emits.
     id: 'n4',
-    type: 'friendship.request.received',
+    type: 'post.commented',
     secondsAgo: 6 * 24 * 60 * 60,
-    payload: <String, Object?>{},
+    payload: <String, Object?>{
+      'rootId': 'p2',
+      'excerpt': 'Checked the block after the cold snap — pins are fine.',
+    },
     read: true,
   ),
 ];
@@ -1916,9 +1927,12 @@ void main() {
       findsOneWidget,
       reason: 'the center must show its history section, not its empty state',
     );
+    // Two rows carry this title (the 40-minute comment and the 6-day
+    // one the retired friendship row's slot now holds): a comment row
+    // per age bucket is what the fixture exists to exercise.
     expect(
       find.text('comment on your post'),
-      findsOneWidget,
+      findsNWidgets(2),
       reason: 'a notification row must render its own title',
     );
     expect(
@@ -2884,6 +2898,10 @@ void main() {
     await pumpLocalizedApp(
       tester,
       const NetworkViewScreen(),
+      // appTheme pins the dark theme (the harness's own rule — its
+      // absence once photographed this screen in the light system theme
+      // with the debug banner, an artifact no reader could judge).
+      appTheme: true,
       outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
       responses: networkCoverageResponses(),
     );
@@ -3643,6 +3661,18 @@ void main() {
             'actingIncomplete': false,
           },
           'moderation.mutes': <String, Object?>{'pubkeys': <String>[]},
+          // The picker's state source (standing_roles_provider): the
+          // device-local exclusion set and the published vouch set.
+          // Uncanned, the mock's bare ack fails the reads fail-open and
+          // every row photographed Standard — the excluded fixture row
+          // below never showed its role.
+          'moderation.flaggerPolicy.get': <String, Object?>{
+            'excluded': <String>[muted],
+          },
+          'moderation.vouches.get': <String, Object?>{
+            'pubkeys': <String>[active],
+            'published': true,
+          },
         };
     await pumpLocalizedApp(
       tester,

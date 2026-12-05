@@ -372,6 +372,7 @@
   "tagAliasHistoryHeader": "Historie deklarací",
   "tagAliasEmpty": "Pro tento štítek zatím nejsou žádné deklarace ani přijaté skupiny. Níže můžeš vytvořit samostatnou veřejnou deklaraci.",
   "tagAliasLoadFailed": "Aliasy se nepodařilo načíst: {error}",
+  "aliasVerdictActionFailed": "Rozhodnutí se neuložilo: {error}",
   "tagAliasActionFailed": "Akce s aliasem selhala: {error}",
   "tagAliasDeclarers": "{count, plural, one{{count} deklarant} few{{count} deklaranti} many{{count} deklaranta} other{{count} deklarantů}}",
   "tagAliasInlineSuggestion": "{count, plural, one{Jedna deklarace navrhuje, že {pair} označují stejné téma.} few{{count} deklaranti navrhují, že {pair} označují stejné téma.} many{{count} deklaranta navrhuje, že {pair} označují stejné téma.} other{{count} deklarantů navrhuje, že {pair} označují stejné téma.}}",
@@ -645,7 +646,7 @@
   "networkMapEmpty": "Zatím nikoho, koho znáte.\nZačněte sledovat lidi nebo hodnotit jejich příspěvky a mapa poroste z toho, co tento uzel skutečně drží.",
   "networkMapLoadFailed": "Mapu sítě se nepodařilo načíst: {error}",
   "networkMapLoadTimedOut": "Mapa sítě neodpověděla včas. Zkuste to znovu potažením dolů.",
-  "networkMapPeopleCount": "{count, plural, =1{1 člověk} few{{count} lidé} many{{count} lidí} other{{count} člověka}}",
+  "networkMapPeopleCount": "{count, plural, =0{nikdo} =1{1 člověk} few{{count} lidé} many{{count} lidí} other{{count} lidí}}",
   "networkMapFilterTooltip": "Filtrovat mapu",
   "networkMapFilterTitle": "Filtr mapy",
   "networkMapFilterTrust": "Minimální důvěra",
@@ -937,6 +938,7 @@
   "personFlagInboxExcluded": "jeho vliv je vypnutý",
   "personFlagAnchorMissing": "Před hlasováním znovu načti toto hlášení.",
   "personFlagInboxActionFailed": "Rozhodnutí o hlášení se neuložilo: {error}",
+  "personFlagInboxLoadFailed": "Příchozí hlášení se nepodařilo načíst.",
   "notificationsHistorySection": "historie",
   "notificationsFetchingSection": "načítání",
   "notificationsFetchingTagRange": "načítám příspěvky se štítkem #{tag} ze sítě",
@@ -949,7 +951,7 @@
   "notificationsDmTitle": "přímá zpráva",
   "notificationsCommentOnYourPost": "komentář k tvému příspěvku",
   "notificationsRatingOnYourPost": "ohodnocení tvého příspěvku",
-  "notificationsQuality": "kvalita {quality}",
+  "notificationsQuality": "kvalita {quality} %",
   "notificationsPostMentionsYours": "příspěvek zmiňuje tvůj",
   "notificationsPersonMentionsYou": "zmínili tě",
   "notificationsSubscriptionPost": "nový příspěvek z odběru",
@@ -1702,7 +1704,7 @@
   "diagnosticsNetworkStatusDegraded": "nefunkční",
   "diagnosticsNetworkStatusTemporary": "dočasný fallback",
   "diagnosticsNetworkParticipation": "Účast",
-  "diagnosticsNetworkParticipationSelf": "Ty: {served} naservírováno ({servedBytes}), {taken} staženo ({takenBytes}), poměr {ratio}, {classification}",
+  "diagnosticsNetworkParticipationSelf": "Ty: {served} naservírováno ({servedBytes}), {taken} staženo ({takenBytes}), poměr {ratio}{classification}",
   "@diagnosticsNetworkParticipationSelf": {
     "description": "The participation section self line: week-window counters, byte volumes, served ratio, classification.",
     "placeholders": {
@@ -1726,7 +1728,7 @@
       }
     }
   },
-  "diagnosticsNetworkParticipationPeer": "{pubkey}: {served} naservírováno ({servedBytes}), {taken} staženo ({takenBytes}), poměr {ratio}, {classification}",
+  "diagnosticsNetworkParticipationPeer": "{pubkey}: {served} naservírováno ({servedBytes}), {taken} staženo ({takenBytes}), poměr {ratio}{classification}",
   "@diagnosticsNetworkParticipationPeer": {
     "description": "One participation peer line: week-window counters, byte volumes, served ratio, classification.",
     "placeholders": {

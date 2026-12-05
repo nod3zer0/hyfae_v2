@@ -2662,7 +2662,10 @@ class _AliasPromptCard extends ConsumerWidget {
           await AppLocalizations.delegate.load(locale);
       messenger.showSnackBar(
         SnackBar(
-          content: Text(l10n.personFlagInboxActionFailed('$e')),
+          // This is the alias-verdict write, not a flag-inbox decision —
+          // naming the wrong surface here once made a suggestion-card
+          // failure read "Flag decision not saved".
+          content: Text(l10n.aliasVerdictActionFailed('$e')),
           backgroundColor: HyfaeColors.red,
         ),
       );

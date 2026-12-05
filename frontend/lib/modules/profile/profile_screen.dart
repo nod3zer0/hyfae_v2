@@ -100,9 +100,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   Future<void> _standSurfaceLeg() async {
     final String? author = widget.authorPubkey;
     if (author == null || author.isEmpty) return;
-    // Fire-and-forget by design (the tag feed's own rule): the send's
-    // return value carries nothing the screen needs, and awaiting would
-    // make teardown race the engine's own leg teardown.
+    // Fire-and-forget by design (the tag feed's own rule): the leg's
+    // lifetime is the screen's, and the send's return value is the
+    // enqueue status (an int), not the route report — the result arrives
+    // through the result event. Awaiting it would make teardown race
+    // the engine's own leg teardown, and reading it as the report is
+    // how this screen used to fire an "error" SnackBar on every open
+    // (send resolves 0, the map read finds no 'accepted', the SnackBar
+    // prints `0 / accepted: / fallback: false`).
     _engine = ref.read(engineProvider);
     unawaited(
       _engine!
@@ -119,36 +124,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
               },
             ),
           )
-          .then((Object? response) {
-        if (!mounted) return;
-        final Map<Object?, Object?> report = response is Map
-            ? response
-            : const <Object?, Object?>{};
-        final Object? accepted = report['accepted'];
-        _surfaceLegLive = accepted is List && accepted.isNotEmpty;
-        _surfaceRelays = accepted is List
-            ? accepted.map((Object? relay) => relay.toString()).toList()
-            : const <String>[];
-        _surfaceFallback = report['fallback'] == true;
-        final Object? failed = report['failed'];
-        final Object? sourceErrors = report['sourceErrors'];
-        if (!_surfaceLegLive ||
-            _surfaceFallback ||
-            (failed is List && failed.isNotEmpty) ||
-            (sourceErrors is List && sourceErrors.isNotEmpty)) {
-          _showSurfaceProblem(response ?? 'surfaceStand returned no route');
-        }
-      }).catchError((Object error) {
-        _surfaceLegLive = false;
-        _surfaceRelays = const <String>[];
-        if (mounted) _showSurfaceProblem(error);
-        return null;
-      }),
+          .catchError((Object _) => 0),
     );
   }
 
   Future<void> _dropSurfaceLeg() async {
-    _surfaceLegLive = false;
     final String? author = widget.authorPubkey;
     if (author == null || author.isEmpty) return;
     final HyfaeEngine? engine = _engine;
@@ -172,21 +152,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   }
 
   Timer? _contextPoll;
-  bool _surfaceLegLive = false;
-  bool _surfaceFallback = false;
-  List<String> _surfaceRelays = const <String>[];
   HyfaeEngine? _engine;
-
-  void _showSurfaceProblem(Object report) {
-    final String accepted = _surfaceRelays.join(', ');
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: CopyableErrorText(
-          '$report\naccepted: $accepted\nfallback: $_surfaceFallback',
-        ),
-      ),
-    );
-  }
 
   @override
   void dispose() {
@@ -3221,7 +3187,11 @@ class _PeerParticipationLine extends ConsumerWidget {
                 week.servedRatio < 0
                     ? '-'
                     : '${(week.exchangeRatio * 100).round()}%',
-                classification.isEmpty ? '' : ' ($classification)',
+                // The template's trailing ", {classification}" leaves a
+                // dangling comma when the blended verdict is empty (the
+                // little-evidence default); the suffix carries its own
+                // separator so an empty verdict renders no punctuation.
+                classification.isEmpty ? '' : ' · $classification',
               ),
               style: const TextStyle(
                 color: HyfaeColors.text,

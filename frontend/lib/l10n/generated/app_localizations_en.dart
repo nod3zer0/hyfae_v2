@@ -1203,6 +1203,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String aliasVerdictActionFailed(String error) {
+    return 'Verdict not saved: $error';
+  }
+
+  @override
   String tagAliasActionFailed(String error) {
     return 'Alias action failed: $error';
   }
@@ -2543,6 +2548,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get personFlagInboxLoadFailed => 'Could not load the flag inbox.';
+
+  @override
   String get notificationsHistorySection => 'history';
 
   @override
@@ -2588,8 +2596,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationsRatingOnYourPost => 'rating on your post';
 
   @override
-  String notificationsQuality(num quality) {
-    return 'quality $quality';
+  String notificationsQuality(int quality) {
+    return 'quality $quality%';
   }
 
   @override
@@ -6112,7 +6120,7 @@ class AppLocalizationsEn extends AppLocalizations {
     String ratio,
     String classification,
   ) {
-    return 'You: $served served ($servedBytes), $taken taken ($takenBytes), ratio $ratio, $classification';
+    return 'You: $served served ($servedBytes), $taken taken ($takenBytes), ratio $ratio$classification';
   }
 
   @override
@@ -6125,7 +6133,7 @@ class AppLocalizationsEn extends AppLocalizations {
     String ratio,
     String classification,
   ) {
-    return '$pubkey: $served served ($servedBytes), $taken taken ($takenBytes), ratio $ratio, $classification';
+    return '$pubkey: $served served ($servedBytes), $taken taken ($takenBytes), ratio $ratio$classification';
   }
 
   @override

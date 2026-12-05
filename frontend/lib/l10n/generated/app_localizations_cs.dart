@@ -1246,6 +1246,11 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String aliasVerdictActionFailed(String error) {
+    return 'Rozhodnutí se neuložilo: $error';
+  }
+
+  @override
   String tagAliasActionFailed(String error) {
     return 'Akce s aliasem selhala: $error';
   }
@@ -2074,10 +2079,11 @@ class AppLocalizationsCs extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count člověka',
+      other: '$count lidí',
       many: '$count lidí',
       few: '$count lidé',
       one: '1 člověk',
+      zero: 'nikdo',
     );
     return '$_temp0';
   }
@@ -2621,6 +2627,10 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String get personFlagInboxLoadFailed =>
+      'Příchozí hlášení se nepodařilo načíst.';
+
+  @override
   String get notificationsHistorySection => 'historie';
 
   @override
@@ -2665,8 +2675,8 @@ class AppLocalizationsCs extends AppLocalizations {
   String get notificationsRatingOnYourPost => 'ohodnocení tvého příspěvku';
 
   @override
-  String notificationsQuality(num quality) {
-    return 'kvalita $quality';
+  String notificationsQuality(int quality) {
+    return 'kvalita $quality %';
   }
 
   @override
@@ -6330,7 +6340,7 @@ class AppLocalizationsCs extends AppLocalizations {
     String ratio,
     String classification,
   ) {
-    return 'Ty: $served naservírováno ($servedBytes), $taken staženo ($takenBytes), poměr $ratio, $classification';
+    return 'Ty: $served naservírováno ($servedBytes), $taken staženo ($takenBytes), poměr $ratio$classification';
   }
 
   @override
@@ -6343,7 +6353,7 @@ class AppLocalizationsCs extends AppLocalizations {
     String ratio,
     String classification,
   ) {
-    return '$pubkey: $served naservírováno ($servedBytes), $taken staženo ($takenBytes), poměr $ratio, $classification';
+    return '$pubkey: $served naservírováno ($servedBytes), $taken staženo ($takenBytes), poměr $ratio$classification';
   }
 
   @override

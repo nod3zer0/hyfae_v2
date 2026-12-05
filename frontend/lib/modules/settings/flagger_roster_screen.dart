@@ -245,30 +245,6 @@ class _FlaggerRosterCard extends ConsumerWidget {
                 acting: item.actingPostFlags > 0,
               ),
             ),
-            // The role, named in the row the picker sits beside: the
-            // picker's three segments are tight, and the role word is
-            // what a screen reader or a glance gets without reading the
-            // selected segment's tooltip.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                HyfaeTokens.space3,
-                HyfaeTokens.space1,
-                HyfaeTokens.space3,
-                0,
-              ),
-              child: Text(
-                switch (ref.watch(standingRolesProvider).roleOf(
-                  item.labelerPubkey,
-                )) {
-                  FlaggerRole.vouched => l10n.standingRoleVouched,
-                  FlaggerRole.standard => l10n.standingRoleStandard,
-                  FlaggerRole.excluded => l10n.standingRoleExcluded,
-                },
-                style: HyfaeText.bodySmall.copyWith(
-                  color: HyfaeTokens.textSecondary,
-                ),
-              ),
-            ),
             ExpansionTile(
               title: Text(l10n.flaggerTagScopes, style: HyfaeText.body),
               childrenPadding: const EdgeInsets.fromLTRB(

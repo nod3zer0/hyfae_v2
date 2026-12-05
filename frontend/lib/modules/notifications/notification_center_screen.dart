@@ -335,8 +335,13 @@ class _FlagsSection extends ConsumerWidget {
         if (inbox.error != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            // A LOAD failure is not a failed decision — it wears its own
+            // sentence, and carries no exception text: the raw
+            // "Exception: moderation.personFlagInbox returned no data —
+            // is the real engine loaded?" is a diagnostics string, not
+            // UI copy.
             child: Text(
-              l10n.personFlagInboxActionFailed(inbox.error!),
+              l10n.personFlagInboxLoadFailed,
               style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
             ),
           )
@@ -838,7 +843,11 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n) {
       return _NotificationSpec(
         Icons.star_outline,
         l10n.notificationsRatingOnYourPost,
-        q == null ? null : l10n.notificationsQuality(q),
+        // The stored quality is a 0-1 fraction (the API clamps it);
+        // percentages keep the row honest about the scale, and the
+        // explicit locale keeps '0.8' from rendering '0,8' on a cs
+        // device while the surrounding sentence is English.
+        q == null ? null : l10n.notificationsQuality((q * 100).round()),
       );
     case 'post.mentioned':
       // The payload keys live on the backend's shelf-mentions ticket 04

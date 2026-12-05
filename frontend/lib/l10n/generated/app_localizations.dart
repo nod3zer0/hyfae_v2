@@ -1945,6 +1945,12 @@ abstract class AppLocalizations {
   /// **'Could not load aliases: {error}'**
   String tagAliasLoadFailed(String error);
 
+  /// Snack-bar error when an accept/dismiss alias-declaration verdict fails to save.
+  ///
+  /// In en, this message translates to:
+  /// **'Verdict not saved: {error}'**
+  String aliasVerdictActionFailed(String error);
+
   /// Error shown when a local alias mutation, trust write, or group control fails.
   ///
   /// In en, this message translates to:
@@ -4099,6 +4105,12 @@ abstract class AppLocalizations {
   /// **'Flag decision not saved: {error}'**
   String personFlagInboxActionFailed(String error);
 
+  /// Inbox section's load-failure line. Deliberately carries no error detail: the failure is an engine round trip, nothing the reader can act on, and the copyable detail lives in diagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the flag inbox.'**
+  String get personFlagInboxLoadFailed;
+
   /// Section header above the notification history list.
   ///
   /// In en, this message translates to:
@@ -4171,11 +4183,11 @@ abstract class AppLocalizations {
   /// **'rating on your post'**
   String get notificationsRatingOnYourPost;
 
-  /// Preview line of a rating notification carrying the stored quality value (0-1, fractional).
+  /// Preview line of a rating notification: the stored quality (0-1) shown as a whole percent.
   ///
   /// In en, this message translates to:
-  /// **'quality {quality}'**
-  String notificationsQuality(num quality);
+  /// **'quality {quality}%'**
+  String notificationsQuality(int quality);
 
   /// Notification row title for a mention of one of your posts.
   ///
@@ -9330,10 +9342,10 @@ abstract class AppLocalizations {
   /// **'Participation'**
   String get diagnosticsNetworkParticipation;
 
-  /// The participation section self line: week-window counters, byte volumes, served ratio, classification.
+  /// The participation section self line: week-window counters, byte volumes, served ratio, classification. The classification suffix carries its own separator (" · seed") or is empty — a hard comma in the template left a dangling ", " whenever the blended verdict was empty.
   ///
   /// In en, this message translates to:
-  /// **'You: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}, {classification}'**
+  /// **'You: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}{classification}'**
   String diagnosticsNetworkParticipationSelf(
     int served,
     String servedBytes,
@@ -9343,10 +9355,10 @@ abstract class AppLocalizations {
     String classification,
   );
 
-  /// One participation peer line: week-window counters, byte volumes, served ratio, classification.
+  /// One participation peer line: week-window counters, byte volumes, served ratio, classification. The classification suffix carries its own separator (" · seed") or is empty — a hard comma in the template left a dangling ", " whenever the blended verdict was empty.
   ///
   /// In en, this message translates to:
-  /// **'{pubkey}: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}, {classification}'**
+  /// **'{pubkey}: {served} served ({servedBytes}), {taken} taken ({takenBytes}), ratio {ratio}{classification}'**
   String diagnosticsNetworkParticipationPeer(
     String pubkey,
     int served,
