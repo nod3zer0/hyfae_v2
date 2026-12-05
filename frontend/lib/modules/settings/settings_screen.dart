@@ -31,6 +31,18 @@ import 'storage_settings_screen.dart';
 import 'data_saver_screen.dart';
 import 'trust_screens.dart';
 
+/// The build's version, read once. PackageInfo.fromPlatform resolves
+/// /proc/self/exe — a path that does not exist under the flutter_tester
+/// sandbox (the harness's full run threw a PathNotFoundException that
+/// landed after teardown, charging a random later test) — so the read
+/// failure resolves the shared future to null and the version tile
+/// renders its ellipsis; the build stamp line beside it still answers
+/// "which build is this" from the compile-time constant.
+final Future<PackageInfo?> _packageInfo = PackageInfo.fromPlatform().then(
+  (PackageInfo info) => info,
+  onError: (Object _) => null,
+);
+
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -305,12 +317,12 @@ class SettingsScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    FutureBuilder<PackageInfo>(
-                      future: PackageInfo.fromPlatform(),
+                    FutureBuilder<PackageInfo?>(
+                      future: _packageInfo,
                       builder:
                           (
                             BuildContext context,
-                            AsyncSnapshot<PackageInfo> snapshot,
+                            AsyncSnapshot<PackageInfo?> snapshot,
                           ) {
                             final PackageInfo? info = snapshot.data;
                             return Text(
