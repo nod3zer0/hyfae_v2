@@ -142,18 +142,38 @@ func waitForRequest(t *testing.T, ch chan []byte, id int, timeout time.Duration)
 }
 
 func waitForEvent(t *testing.T, ch chan []byte, timeout time.Duration) EngineEvent {
+	return waitForEventMatching(t, ch, timeout, func(EngineEvent) bool { return true })
+}
+
+// waitForEventMatching skips presentation events the own-create push
+// emits (post.post.created et al. — live-only notifications carry no
+// requestId and are not the answer to the in-flight request), returning
+// the first event that satisfies the predicate.
+func waitForEventMatching(t *testing.T, ch chan []byte, timeout time.Duration, keep func(EngineEvent) bool) EngineEvent {
 	t.Helper()
-	select {
-	case raw := <-ch:
-		var evt EngineEvent
-		if err := json.Unmarshal(raw, &evt); err != nil {
-			t.Fatalf("failed to unmarshal event: %v", err)
+	deadline := time.After(timeout)
+	for {
+		select {
+		case raw := <-ch:
+			var evt EngineEvent
+			if err := json.Unmarshal(raw, &evt); err != nil {
+				t.Fatalf("failed to unmarshal event: %v", err)
+			}
+			if keep(evt) {
+				return evt
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for event")
+			return EngineEvent{}
 		}
-		return evt
-	case <-time.After(timeout):
-		t.Fatal("timed out waiting for event")
-		return EngineEvent{}
 	}
+}
+
+// isRequestAnswer reports whether the event answers a request (result,
+// ack, or error — the three shapes a waiter for a specific requestID
+// consumes) rather than a push.
+func isRequestAnswer(evt EngineEvent) bool {
+	return evt.Type == "result" || evt.Type == "ack" || evt.Type == "error"
 }
 
 // ffiContains reports whether list holds want — the tiny membership
@@ -416,7 +436,7 @@ func TestRelayModuleFfiRoundTrip(t *testing.T) {
 	addJSON, _ := json.Marshal(add)
 	EnqueueRequest(string(addJSON))
 
-	evt := waitForEvent(t, ch, 5*time.Second)
+	evt := waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "ack" && evt.Type != "result" {
 		t.Fatalf("relay.add expected ack/result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -451,7 +471,7 @@ func TestRelayModuleFfiRoundTrip(t *testing.T) {
 	}
 	stJSON, _ := json.Marshal(setType)
 	EnqueueRequest(string(stJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "ack" && evt.Type != "result" {
 		t.Fatalf("relay.set_type expected ack/result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -462,7 +482,7 @@ func TestRelayModuleFfiRoundTrip(t *testing.T) {
 	}
 	rmJSON, _ := json.Marshal(rm)
 	EnqueueRequest(string(rmJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "ack" && evt.Type != "result" {
 		t.Fatalf("relay.remove expected ack/result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -499,7 +519,7 @@ func TestRelayPinsSurviveFfiRestart(t *testing.T) {
 	}
 	addJSON, _ := json.Marshal(add)
 	EnqueueRequest(string(addJSON))
-	evt := waitForEvent(t, ch, 5*time.Second)
+	evt := waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "ack" && evt.Type != "result" {
 		t.Fatalf("relay.add expected ack/result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -576,7 +596,7 @@ func TestPinnedRelayJoinsPumpWithoutRestart(t *testing.T) {
 	}
 	addJSON, _ := json.Marshal(add)
 	EnqueueRequest(string(addJSON))
-	evt := waitForEvent(t, ch, 5*time.Second)
+	evt := waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "ack" && evt.Type != "result" {
 		t.Fatalf("relay.add expected ack/result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -653,7 +673,7 @@ func TestRendezvousModuleFfiRoundTrip(t *testing.T) {
 	cov := EngineRequest{RequestID: 1, Module: "rendezvous", Operation: "coverage.get", Type: "query"}
 	covJSON, _ := json.Marshal(cov)
 	EnqueueRequest(string(covJSON))
-	evt := waitForEvent(t, ch, 5*time.Second)
+	evt := waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("coverage.get expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -687,7 +707,7 @@ func TestRendezvousModuleFfiRoundTrip(t *testing.T) {
 	}
 	bcastJSON, _ := json.Marshal(bcast)
 	EnqueueRequest(string(bcastJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("wantlist.broadcast expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -731,7 +751,9 @@ func engSelfPubkey(t *testing.T, ch chan []byte) string {
 	who := EngineRequest{RequestID: 90, Module: "identity", Operation: "whoami", Type: "query"}
 	whoJSON, _ := json.Marshal(who)
 	EnqueueRequest(string(whoJSON))
-	evt := waitForEvent(t, ch, 5*time.Second)
+	evt := waitForEventMatching(t, ch, 5*time.Second, func(e EngineEvent) bool {
+		return e.Module == "identity" && e.Operation == "whoami"
+	})
 	var p struct {
 		Pubkey string `json:"pubkey"`
 	}
@@ -758,7 +780,7 @@ func TestTopicModuleFfiRoundTrip(t *testing.T) {
 	}
 	sigJSON, _ := json.Marshal(sig)
 	EnqueueRequest(string(sigJSON))
-	evt := waitForEvent(t, ch, 5*time.Second)
+	evt := waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("topic.signal expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -770,6 +792,9 @@ func TestTopicModuleFfiRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(evt.Payload, &sigPayload); err != nil {
 		t.Fatalf("decode topic.signal payload: %v", err)
 	}
+	if !sigPayload.Published {
+		t.Fatalf("topic.signal published=false — the edition never committed, candidates will be empty (resp=%s)", evt.Payload)
+	}
 	if sigPayload.Tag != "mycology" || len(sigPayload.Relays) != 1 || sigPayload.Relays[0] != "wss://topic.example" {
 		t.Fatalf("topic.signal = %+v, want the mycology edition with one relay", sigPayload)
 	}
@@ -780,7 +805,7 @@ func TestTopicModuleFfiRoundTrip(t *testing.T) {
 	}
 	candJSON, _ := json.Marshal(cand)
 	EnqueueRequest(string(candJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("topic.candidates expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -796,7 +821,7 @@ func TestTopicModuleFfiRoundTrip(t *testing.T) {
 		t.Fatalf("decode topic.candidates payload: %v", err)
 	}
 	if candPayload.Tag != "mycology" || len(candPayload.Candidates) != 1 {
-		t.Fatalf("topic.candidates = %s, want one mycology candidate", evt.Payload)
+		t.Fatalf("topic.candidates = %s (self=%s), want one mycology candidate", evt.Payload, self)
 	}
 	c := candPayload.Candidates[0]
 	if c.Relay != "wss://topic.example" || c.Weight != 1.0 || len(c.Signalers) != 1 || c.Signalers[0] != self {
@@ -844,7 +869,7 @@ func TestFeedRoutingObservesTopicSignals(t *testing.T) {
 	}
 	feedJSON, _ := json.Marshal(feed)
 	EnqueueRequest(string(feedJSON))
-	evt := waitForEvent(t, ch, 5*time.Second)
+	evt := waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("post.feed expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -866,7 +891,7 @@ func TestFeedRoutingObservesTopicSignals(t *testing.T) {
 	}
 	sigJSON, _ := json.Marshal(sig)
 	EnqueueRequest(string(sigJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("topic.signal expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -878,7 +903,7 @@ func TestFeedRoutingObservesTopicSignals(t *testing.T) {
 	}
 	againJSON, _ := json.Marshal(again)
 	EnqueueRequest(string(againJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("post.feed expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -917,7 +942,7 @@ func TestModerationFlagRoundTrip(t *testing.T) {
 	}
 	createJSON, _ := json.Marshal(create)
 	EnqueueRequest(string(createJSON))
-	evt := waitForEvent(t, ch, 5*time.Second)
+	evt := waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("post.create expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -939,7 +964,7 @@ func TestModerationFlagRoundTrip(t *testing.T) {
 	}
 	flagJSON, _ := json.Marshal(flag)
 	EnqueueRequest(string(flagJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("moderation.flag expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -966,7 +991,7 @@ func TestModerationFlagRoundTrip(t *testing.T) {
 	}
 	labelsJSON, _ := json.Marshal(labels)
 	EnqueueRequest(string(labelsJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("moderation.postLabels expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -1001,7 +1026,7 @@ func TestMediaPutGetRoundTrip(t *testing.T) {
 	}
 	putJSON, _ := json.Marshal(put)
 	EnqueueRequest(string(putJSON))
-	evt := waitForEvent(t, ch, 5*time.Second)
+	evt := waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("media.put expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -1027,7 +1052,7 @@ func TestMediaPutGetRoundTrip(t *testing.T) {
 	}
 	getJSON, _ := json.Marshal(get)
 	EnqueueRequest(string(getJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("media.get expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -1067,7 +1092,7 @@ func TestFollowRoundTrip(t *testing.T) {
 	}
 	createJSON, _ := json.Marshal(create)
 	EnqueueRequest(string(createJSON))
-	evt := waitForEvent(t, ch, 5*time.Second)
+	evt := waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("post.create expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -1079,7 +1104,7 @@ func TestFollowRoundTrip(t *testing.T) {
 	}
 	addJSON, _ := json.Marshal(add)
 	EnqueueRequest(string(addJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("follow.add expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -1087,7 +1112,7 @@ func TestFollowRoundTrip(t *testing.T) {
 	list := EngineRequest{RequestID: 3, Module: "follow", Operation: "list", Type: "query"}
 	listJSON, _ := json.Marshal(list)
 	EnqueueRequest(string(listJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("follow.list expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -1110,7 +1135,7 @@ func TestFollowRoundTrip(t *testing.T) {
 	}
 	feedJSON, _ := json.Marshal(feed)
 	EnqueueRequest(string(feedJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("post.feed expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -1130,13 +1155,13 @@ func TestFollowRoundTrip(t *testing.T) {
 	}
 	removeJSON, _ := json.Marshal(remove)
 	EnqueueRequest(string(removeJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("follow.remove expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
 
 	EnqueueRequest(string(listJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("follow.list after remove expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -1188,7 +1213,7 @@ func TestDmModuleFfiRoundTrip(t *testing.T) {
 	}
 	histJSON, _ := json.Marshal(hist)
 	EnqueueRequest(string(histJSON))
-	evt := waitForEvent(t, ch, 5*time.Second)
+	evt := waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("dm.history expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
@@ -1209,7 +1234,7 @@ func TestDmModuleFfiRoundTrip(t *testing.T) {
 	convs := EngineRequest{RequestID: 3, Module: "dm", Operation: "conversations", Type: "query"}
 	convsJSON, _ := json.Marshal(convs)
 	EnqueueRequest(string(convsJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	if evt.Type != "result" {
 		t.Fatalf("dm.conversations expected result, got %s (%v)", evt.Type, evt.Payload)
 	}
