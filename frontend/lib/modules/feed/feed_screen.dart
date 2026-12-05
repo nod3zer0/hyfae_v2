@@ -60,8 +60,8 @@ import 'trending_objects_provider.dart';
 import 'object_feed_provider.dart';
 import 'widgets/object_activity_card.dart';
 import 'widgets/tag_activity_card.dart';
-import 'tags_screen.dart';
 import 'widgets/tag_alias_sheet.dart';
+import 'widgets/tag_subscriptions_sheet.dart';
 import 'widgets/tag_browser_sheet.dart';
 import 'widgets/post_card.dart';
 import '../../shared/widgets/wot_score_badge.dart';
@@ -1454,14 +1454,39 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   /// management surface now, and its rows navigate back into the
   /// feed's slices.
   void _openSubscriptions() {
-    // The tags screen IS the subscription home (the consolidation: the
-    // subscriptions sheet retired into it — aggregates, browse, alias
-    // catalogue, per-row menus all live there now). The visit marker
-    // rides the row taps inside the screen itself.
+    // The census read for the visit marker (the build's own copy is
+    // not in scope here).
+    final Map<String, int> counts = <String, int>{
+      for (final TagCountView c
+          in ref.read(tagCountsProvider('')).value ?? const <TagCountView>[])
+        c.tag: c.count,
+    };
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => const TagsScreen(),
-        settings: const RouteSettings(name: 'tags-screen'),
+        builder: (_) => TagSubscriptionsSheet(
+          onOpenTag: (tag) {
+            // Popping back into the feed with the chosen slice — the
+            // visit marker rides the same tap (the row was the entry).
+            Navigator.of(context).pop();
+            setState(() {
+              _slice = _TagSlice(tag);
+              _activeBackfillQueryId = null;
+            });
+            _recordTagVisit(tag, counts[tag] ?? 0);
+          },
+          onManageAliases: (tag) => TagAliasSheet.show(context, seedTag: tag),
+          onOpenAggregate: (TagAggregate aggregate) {
+            Navigator.of(context).pop();
+            setState(() {
+              _slice = _AggregateSlice(
+                aggregate.id,
+                aggregate.name,
+                aggregate.tags,
+              );
+              _activeBackfillQueryId = null;
+            });
+          },
+        ),
       ),
     );
   }

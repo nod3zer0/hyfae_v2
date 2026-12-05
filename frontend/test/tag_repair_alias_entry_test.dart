@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/shared/providers/media_labels_provider.dart';
-import 'package:frontend/modules/feed/tags_screen.dart';
 import 'package:frontend/modules/feed/widgets/tag_alias_sheet.dart';
 import 'package:frontend/modules/feed/widgets/tag_repair_sheet.dart';
+import 'package:frontend/modules/feed/widgets/tag_subscriptions_sheet.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -89,10 +89,15 @@ void main() {
     final AppLocalizations l10n = await AppLocalizations.delegate.load(
       const Locale('en'),
     );
+    final List<String> aliases = <String>[];
     await pumpLocalizedApp(
       tester,
       Scaffold(
-        body: TagsScreen(),
+        body: TagSubscriptionsSheet(
+          onOpenTag: (_) {},
+          onOpenAggregate: (_) {},
+          onManageAliases: aliases.add,
+        ),
       ),
       responses: <String, Map<String, Object?>>{
         'post.tagCounts': <String, Object?>{
@@ -104,18 +109,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // The per-row menu (the subscriptions sheet's menu, retired into
-    // this screen) opens the alias editor seeded with the row's tag:
-    // the sheet is on screen with the seed visible.
     await tester.tap(find.byIcon(Icons.more_vert).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text(l10n.tagAliasManageEntry));
     await tester.pumpAndSettle();
-    expect(find.byType(TagAliasSheet), findsOneWidget);
+    expect(aliases, <String>['rust']);
 
-    // The catalogue entry lists every alias: reachable without any
-    // seed-specific long press (the same guarantee the sheet's entry
-    // carried).
     await tester.tap(find.text(l10n.tagAliasAllTitle));
     await tester.pumpAndSettle();
     expect(find.byType(TagAliasSheet), findsOneWidget);

@@ -8,8 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:frontend/modules/feed/feed_screen.dart';
-import 'package:frontend/modules/feed/tags_screen.dart';
+import 'package:frontend/modules/feed/widgets/tag_subscriptions_sheet.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/shared/providers/pinned_tags_provider.dart';
 import 'package:frontend/shared/providers/tag_aggregates_provider.dart';
@@ -171,11 +170,11 @@ void main() {
     });
   });
 
-  group('TagsScreen (the subscriptions home, the sheet retired into it)', () {
-    // The screen watches tagCountsProvider, which reads the engine —
+  group('TagSubscriptionsSheet', () {
+    // The sheet watches tagCountsProvider, which reads the engine —
     // the localized harness's mock engine stands in (its census
     // answer is empty; the rows still render from the pin list).
-    testWidgets('rows render from the pin list and a tap pushes the slice', (
+    testWidgets('rows render from the pin list and a tap opens the tag', (
       tester,
     ) async {
       SharedPreferences.setMockInitialValues(<String, Object>{
@@ -188,16 +187,13 @@ void main() {
       tester.platformDispatcher.localeTestValue = const Locale('en');
       addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
+      String? openedTag;
       await pumpLocalizedApp(
         tester,
-        TagsScreen(),
-        responses: <String, Map<String, Object?>>{
-          // The census read must be canned (the screen fails its load
-          // branch on the mock's bare ack otherwise — the mock's
-          // unknown-op behavior the harness records).
-          'post.tagCounts': <String, Object?>{'tags': <Object>[]},
-          'post.tagNewest': <String, Object?>{'newest': <String, int>{}},
-        },
+        TagSubscriptionsSheet(
+          onOpenTag: (String tag) => openedTag = tag,
+          onOpenAggregate: (TagAggregate _) {},
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -205,12 +201,10 @@ void main() {
       expect(find.text('#rust'), findsOneWidget);
       await tester.tap(find.text('#go'));
       await tester.pumpAndSettle();
-      // The tap pushed the feed with the tag's slice (the screen's own
-      // routing now, not a host callback).
-      expect(find.byType(FeedScreen), findsOneWidget);
+      expect(openedTag, 'go');
     });
 
-    testWidgets('an aggregate row pushes the aggregate slice', (tester) async {
+    testWidgets('an aggregate row opens the aggregate', (tester) async {
       SharedPreferences.setMockInitialValues(<String, Object>{
         'tag_aggregates': <String>[
           '{"id":"agg-1","name":"tech","tags":["go","rust"]}',
@@ -219,23 +213,21 @@ void main() {
       tester.platformDispatcher.localeTestValue = const Locale('en');
       addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
+      TagAggregate? opened;
       await pumpLocalizedApp(
         tester,
-        TagsScreen(),
-        responses: <String, Map<String, Object?>>{
-          'post.tagCounts': <String, Object?>{'tags': <Object>[]},
-          'post.tagNewest': <String, Object?>{'newest': <String, int>{}},
-        },
+        TagSubscriptionsSheet(
+          onOpenTag: (String _) {},
+          onOpenAggregate: (TagAggregate a) => opened = a,
+        ),
       );
       await tester.pumpAndSettle();
 
       expect(find.text('tech'), findsOneWidget);
       await tester.tap(find.text('tech'));
       await tester.pumpAndSettle();
-      // The aggregate slice is showing: the feed is on the route stack,
-      // keyed by the aggregate (its id rides the slice the provider
-      // family reads).
-      expect(find.byType(FeedScreen), findsOneWidget);
+      expect(opened?.name, 'tech');
+      expect(opened?.tags, <String>['go', 'rust']);
     });
   });
 }
