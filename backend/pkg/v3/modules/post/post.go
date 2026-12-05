@@ -2233,6 +2233,17 @@ func (p *Post) handleFetchById(ctx context.Context, req FetchByIdRequest) (Fetch
 	if p.conn == nil {
 		return FetchByIdResponse{Found: false}, nil
 	}
+	// The ask joins the on-demand ledger (the owner's "one registry"):
+	// this fetch is a public request the user explicitly sent — the
+	// same class the notice resolver's RequestByID covers — so it
+	// shows on the Network requests screen's Outstanding list until
+	// the note lands or the TTL elapses, instead of being invisible
+	// for its whole flight. IsPending clears the mark lazily: a
+	// successful query below leaves the store holding the note, and
+	// the ledger entry expires on its own when the ask failed.
+	if p.backfill != nil {
+		p.backfill.RequestByID(req.ID)
+	}
 	notes, err := p.conn.Query(network.Filter{
 		IDs:                 []string{req.ID},
 		Mode:                network.QueryHistorical,

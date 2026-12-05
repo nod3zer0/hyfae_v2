@@ -2896,3 +2896,56 @@ func TestPost_AskNetworkIgnoredForMultiAuthorFeed(t *testing.T) {
 		t.Fatal("AskNetwork must be ignored for a multi-author feed: no single profile subject exists")
 	}
 }
+
+// TestPost_FetchByIdJoinsTheOutstandingLedger pins the owner's "one
+// registry" rule: a fetchById ask is a public request the user sent —
+// it must register in Backfill's pending-ID ledger so the Network
+// requests screen's Outstanding list shows it for the ask's flight,
+// the same class the notice resolver's RequestByID covers. A held id
+// asks nothing and registers nothing.
+func TestPost_FetchByIdJoinsTheOutstandingLedger(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
+	conn.RegisterDialer(&scriptedDialer{conn: &scriptedConn{}}) // nothing found: proves the ledger entry, not the fetch
+
+	noteStore := network.NewNoteStore(8)
+	queue := network.NewDeliveryQueueFunc(func(network.Note) error { return nil })
+	backfill := network.NewBackfill(conn, noteStore, noteStore, social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")}, queue)
+	defer backfill.Stop()
+
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": (&feedHost{view: view, conn: conn, backfill: backfill}).HyfaeModule(),
+		"post":      (&post.Post{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	net.Register(e)
+	u := &user{id: id, store: store, engine: e, view: view, conn: conn}
+
+	var resp post.FetchByIdResponse
+	u.handle(t, "fetchById", post.FetchByIdRequest{ID: "dead-ref"}, &resp)
+	if resp.Found {
+		t.Fatal("the scripted conn holds nothing; Found must be false")
+	}
+	if !backfill.IsPending("dead-ref") {
+		t.Fatal("a fetchById ask must register in the outstanding ledger while its fetch is in flight")
+	}
+}
