@@ -51,6 +51,18 @@ type WSSDialer struct {
 	// charging — a meter that doesn't exist costs nothing, the same
 	// nil-means-today's-shape rule every other gate follows.
 	ByteMeter func(int64)
+
+	// OnRelayPressure receives the relay's NOTICE stream (its own
+	// complaints: rate-limit lines, "your IP has been temporarily
+	// blocked", the closed/restricted prefixes). The ConnectionManager
+	// feeds matching notices into the AIMD accounting — the pressure
+	// signal's real arrival point, the fix for the "no backoff, 64 rps
+	// while the relay had blocked us" report: a relay that tells us to
+	// slow down over its NOTICE channel tightened the allowance only
+	// when a publish error happened to carry a marker substring;
+	// notices went to the library's default logger and died there.
+	// Nil skips (test harnesses).
+	OnRelayPressure func(relayID string, notice string)
 }
 
 var _ Dialer = (*WSSDialer)(nil)
@@ -68,7 +80,18 @@ func (d *WSSDialer) Dial(addr Address) (Conn, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	relay, err := nostr.RelayConnect(ctx, addr.Addr)
+	// The NOTICE handler is the pressure channel (see OnRelayPressure):
+	// the relay's own complaints flow here, and every notice that
+	// matches a rejection marker tightens the AIMD allowance — not just
+	// publish errors, which is all the old wiring saw. Every dial passes
+	// the handler, so a relay that blocked us is punished the moment it
+	// says so, before the next publish even tries.
+	relay, err := nostr.RelayConnect(ctx, addr.Addr, nostr.WithNoticeHandler(func(notice string) {
+		if d.OnRelayPressure == nil {
+			return
+		}
+		d.OnRelayPressure(addr.Addr, notice)
+	}))
 	if err != nil {
 		return nil, fmt.Errorf("network: wss dial %s: %w", addr.Addr, err)
 	}

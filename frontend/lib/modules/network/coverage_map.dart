@@ -33,13 +33,22 @@ import '../../shared/theme/app_theme.dart';
 
 /// One relay hub on the map.
 class CoverageMapRelay {
-  const CoverageMapRelay({required this.label, required this.state});
+  const CoverageMapRelay({
+    required this.label,
+    required this.state,
+    required this.url,
+  });
 
   /// The host spelling every other relay row uses (scheme and trailing
   /// slash stay off the chip).
   final String label;
 
   final CoverageRelayState state;
+
+  /// The relay's full URL — the id the detail rows and
+  /// RelayDetailScreen key on. The map's hub tap routes here too
+  /// (the clickability report); label alone cannot resolve it.
+  final String url;
 }
 
 enum CoverageRelayState { serving, degraded, idle, off }
@@ -137,6 +146,25 @@ class CoverageMapPainter extends CustomPainter {
   late final List<Offset> _personDots;
   late final List<Rect> _subjectRects;
   late final List<TextPainter> _hubLabels;
+
+  /// The relay index whose hub rect contains [position], or null. The
+  /// map's hubs are the click targets the detail rows already are: a
+  /// tap on a painted relay opens the same RelayDetailScreen the row
+  /// below opens (the owner's "the relays in the coverage map are not
+  /// clickable" report) — the rects are the painter's own layout, so
+  /// the hit test cannot drift from what is painted.
+  int? hitRelay(Offset position) {
+    for (int i = 0; i < _hubRects.length; i++) {
+      if (_hubRects[i].contains(position)) return i;
+    }
+    return null;
+  }
+
+  /// The center of relay hub [index] — where the widget test taps to
+  /// prove the tap routes (the rects are private layout, the center is
+  /// the stable fact a test needs).
+  Offset hubCenter(int index) => _hubRects[index].center;
+
   late final List<TextPainter> _personLabels;
   late final List<TextPainter> _personCaptions;
   late final List<TextPainter> _subjectLabels;

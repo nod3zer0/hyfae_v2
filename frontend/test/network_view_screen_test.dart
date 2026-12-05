@@ -260,6 +260,24 @@ void main() {
 
     // The painted map is on screen and laid out.
     expect(find.byKey(const Key('network-coverage-map')), findsOneWidget);
+    // The painted hubs are clickable: the hit test resolves a hub tap
+    // to its relay (the clickability report). The hub rects derive from
+    // the painter's own layout, so a tap cannot land on a rect nothing
+    // painted; the routing itself is the GestureDetector in the screen.
+    final CoverageMapPainter painter = CoverageMapPainter(
+      model: buildCoverageMapModel(
+        graph: NetworkGraphController.parseForTest(_graphFixture()),
+        netState: NetStateSnapshot.parseForTest(_netStateFixture()),
+        notice: NoticeCoverage.parse(_noticeFixture()),
+        l10n: l10n,
+        languageCode: 'en',
+      ),
+      width: 390,
+    );
+    expect(painter.hitRelay(painter.hubCenter(0)), 0,
+        reason: 'a hub tap must resolve to its relay');
+    expect(painter.hitRelay(const Offset(2, 2)), isNull,
+        reason: 'a tap off every hub must not route');
     expect(tester.takeException(), isNull);
   });
 

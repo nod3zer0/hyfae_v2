@@ -60,7 +60,7 @@ import 'trending_objects_provider.dart';
 import 'object_feed_provider.dart';
 import 'widgets/object_activity_card.dart';
 import 'widgets/tag_activity_card.dart';
-import 'widgets/tag_subscriptions_sheet.dart';
+import 'tags_screen.dart';
 import 'widgets/tag_alias_sheet.dart';
 import 'widgets/tag_browser_sheet.dart';
 import 'widgets/post_card.dart';
@@ -96,7 +96,12 @@ const Color _sheetFill = HyfaeTokens.surface;
 /// feed itself; pinned tags and Friends are chips in the rail. The
 /// 5-destination shell underneath is unchanged.
 class FeedScreen extends ConsumerStatefulWidget {
-  const FeedScreen({super.key, this.initialTag, this.initialObject});
+  const FeedScreen({
+    super.key,
+    this.initialTag,
+    this.initialObject,
+    this.initialAggregate,
+  });
 
   /// A tag to open directly as the feed's slice — the search screen's
   /// tag-hit rows push the feed this way instead of going dead on
@@ -108,6 +113,12 @@ class FeedScreen extends ConsumerStatefulWidget {
   /// affordance push the feed this way — an object feed is a slice of
   /// this screen, not its own route, the tag slice's own rule.
   final ObjectRef? initialObject;
+
+  /// An aggregate to open directly as the feed's slice (pinned-tags
+  /// overhaul ticket 11's change B): the tags screen's aggregate rows
+  /// push the feed this way — an aggregate feed is a slice of this
+  /// screen, not its own route, the tag slice's own rule.
+  final TagAggregate? initialAggregate;
 
   @override
   ConsumerState<FeedScreen> createState() => _FeedScreenState();
@@ -252,6 +263,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     // that object's slice.
     if (widget.initialObject != null) {
       _slice = _ObjectSlice(widget.initialObject!);
+    }
+    // The tags screen's aggregate rows land here the same way: the
+    // pushed feed opens straight into that aggregate's slice.
+    if (widget.initialAggregate != null) {
+      _slice = _AggregateSlice(
+        widget.initialAggregate!.id,
+        widget.initialAggregate!.name,
+        widget.initialAggregate!.tags,
+      );
     }
   }
 
@@ -1434,39 +1454,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   /// management surface now, and its rows navigate back into the
   /// feed's slices.
   void _openSubscriptions() {
-    // The census read for the visit marker (the build's own copy is
-    // not in scope here).
-    final Map<String, int> counts = <String, int>{
-      for (final TagCountView c
-          in ref.read(tagCountsProvider('')).value ?? const <TagCountView>[])
-        c.tag: c.count,
-    };
+    // The tags screen IS the subscription home (the consolidation: the
+    // subscriptions sheet retired into it — aggregates, browse, alias
+    // catalogue, per-row menus all live there now). The visit marker
+    // rides the row taps inside the screen itself.
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => TagSubscriptionsSheet(
-          onOpenTag: (tag) {
-            // Popping back into the feed with the chosen slice — the
-            // visit marker rides the same tap (the row was the entry).
-            Navigator.of(context).pop();
-            setState(() {
-              _slice = _TagSlice(tag);
-              _activeBackfillQueryId = null;
-            });
-            _recordTagVisit(tag, counts[tag] ?? 0);
-          },
-          onManageAliases: (tag) => TagAliasSheet.show(context, seedTag: tag),
-          onOpenAggregate: (TagAggregate aggregate) {
-            Navigator.of(context).pop();
-            setState(() {
-              _slice = _AggregateSlice(
-                aggregate.id,
-                aggregate.name,
-                aggregate.tags,
-              );
-              _activeBackfillQueryId = null;
-            });
-          },
-        ),
+        builder: (_) => const TagsScreen(),
+        settings: const RouteSettings(name: 'tags-screen'),
       ),
     );
   }

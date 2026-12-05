@@ -5,18 +5,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
+import 'package:frontend/shared/theme/app_theme.dart';
 import 'package:frontend/shared/widgets/compass_grid.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
 
-// The boost path (moderation-standing successor, owner report "boost
-// without quoting is not working"): the quote sheet's Boost button must
-// reach the post.repost op and the sheet must close; the op's success is
-// what the backend tests pin (TestPost_RepostPublishesWrappedKind6...),
-// this pins the frontend half — the button wired at all.
+// The boost path (feed-integrity ticket 06 + the owner's forced-compass
+// call): the quote sheet's Boost button must reach the post.repost op
+// and the sheet must close — and the sheet's compass is the required
+// act: Boost and Quote stay disabled until the marker is placed, so an
+// opinion always rides the submit (the "auto-rates with no opinion"
+// report fixed at the source; Boost itself is never removed).
 void main() {
-  testWidgets('boost button reaches post.repost and closes the sheet', (
+  testWidgets('boost with a placed marker reaches post.repost and rates', (
     WidgetTester tester,
   ) async {
     final List<EngineRequest> requests = <EngineRequest>[];
@@ -36,13 +38,12 @@ void main() {
       responses: <String, Map<String, Object?>>{
         'profile.get': <String, Object?>{'name': 'Author'},
         'moderation.getEffects': <String, Object?>{'enabled': true},
+        'rating.rate': <String, Object?>{
+          'updatedTrust': <String, Object?>{},
+        },
       },
       onSend: (EngineRequest request) {
         requests.add(request);
-        if ('${request.module}.${request.operation}' == 'post.repost') {
-          // The op answers the stored row shape; the sheet reads
-          // payload['published'] for the user-facing outcome.
-        }
       },
     );
     await tester.pumpAndSettle();
@@ -50,104 +51,108 @@ void main() {
     await tester.tap(find.byIcon(Icons.repeat));
     await tester.pumpAndSettle();
 
-    // The sheet is open: Boost and Quote-commentary affordances visible.
+    // The sheet is open: Boost visible but DISABLED — the compass has
+    // no placed marker yet. The disabled label renders through the
+    // disabled-color blend (onSurface at 38% opacity), not the text
+    // tier: the color is the assertion.
     expect(find.text('Boost'), findsOneWidget);
-    await tester.tap(find.text('Boost'));
+    final RichText disabledText = tester.widget<RichText>(
+      find
+          .descendant(
+            of: find.text('Boost'),
+            matching: find.byType(RichText),
+          )
+          .first,
+    );
+    expect(
+      disabledText.text.style?.color,
+      isNot(HyfaeColors.text),
+      reason: 'Boost must render disabled before the marker is placed',
+    );
+
+    // Place the marker: a tap on the grid, not a drag — the sheet is a
+    // vertical scrollable and a drag gets claimed by the scroll; the
+    // compass's own onTapDown takes the position and moves the marker
+    // just the same (the composer's test learned this first).
+    final Offset center = tester.getCenter(find.byType(CompassGrid));
+    await tester.tapAt(center + const Offset(30, -30));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Boost'), warnIfMissed: false);
     await tester.pumpAndSettle();
 
     final reposts = requests
         .where(
-          (EngineRequest r) =>
-              r.module == 'post' && r.operation == 'repost',
+          (EngineRequest r) => r.module == 'post' && r.operation == 'repost',
         )
         .toList();
     expect(reposts, hasLength(1), reason: 'Boost must reach post.repost');
     expect(_payload(reposts.single)['postId'], 'post-1');
     // The sheet closed after submit (Navigator.pop before the call).
     expect(find.text('Boost'), findsNothing);
-
-    // The untouched compass must NOT have rated: opening the "Rate this
-    // post" toggle puts the grid at (0, 0), a coordinate, not an
-    // opinion — the auto-rate report. Plain boost below rated nothing.
-    final ratings = requests
-        .where((EngineRequest r) => r.operation == 'rate')
+    // The placed marker IS the opinion: one implicit rating, agreeing
+    // and above-neutral quality — never the (0, 0) resting coordinate.
+    final rates = requests
+        .where((EngineRequest r) => r.module == 'rating')
         .toList();
-    expect(ratings, isEmpty,
-        reason: 'an untouched compass is not an opinion to store');
+    expect(rates, hasLength(1),
+        reason: 'the forced compass must rate on submit');
+    final Map<String, dynamic> ratePayload = _payload(rates.single);
+    expect((ratePayload['agreement'] as num).toDouble(), greaterThan(0));
+    expect((ratePayload['quality'] as num).toDouble(), greaterThan(0.5));
   });
 
   testWidgets(
-      'a touched compass rates; an opened-but-untouched one does not', (
+      'a placed compass rates; an unplaced one keeps the buttons dead', (
     WidgetTester tester,
   ) async {
-    // Two runs over the same sheet: toggle open + Boost without
-    // touching the grid rates nothing; toggle open + one drag + Boost
-    // rates once, with the dragged coordinates.
-    Future<List<EngineRequest>> run({required bool touch}) async {
-      final List<EngineRequest> requests = <EngineRequest>[];
-      await pumpLocalizedApp(
-        tester,
-        Scaffold(
-          body: PostCard(
-            post: Post(
-              id: 'post-touch',
-              author:
-                  const Profile(pubkey: 'author-pubkey', nickname: 'Author'),
-              content: 'A post worth boosting',
-              timestamp: DateTime.utc(2026),
-              tags: const <String>['author-tag'],
-            ),
+    final List<EngineRequest> requests = <EngineRequest>[];
+    await pumpLocalizedApp(
+      tester,
+      Scaffold(
+        body: PostCard(
+          post: Post(
+            id: 'post-touch',
+            author: const Profile(pubkey: 'author-pubkey', nickname: 'Author'),
+            content: 'A post worth boosting',
+            timestamp: DateTime.utc(2026),
+            tags: const <String>['author-tag'],
           ),
         ),
-        responses: <String, Map<String, Object?>>{
-          'profile.get': <String, Object?>{'name': 'Author'},
-          'moderation.getEffects': <String, Object?>{'enabled': true},
-          'rating.rate': <String, Object?>{
-            'updatedTrust': <String, Object?>{},
-          },
+      ),
+      responses: <String, Map<String, Object?>>{
+        'profile.get': <String, Object?>{'name': 'Author'},
+        'moderation.getEffects': <String, Object?>{'enabled': true},
+        'rating.rate': <String, Object?>{
+          'updatedTrust': <String, Object?>{},
         },
-        onSend: requests.add,
-      );
-      await tester.pumpAndSettle();
+      },
+      onSend: requests.add,
+    );
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.repeat));
-      await tester.pumpAndSettle();
-      // Open the compass: the grid mounts at (0, 0) and has NOT rated.
-      await tester.tap(find.text('Rate this post'));
-      await tester.pumpAndSettle();
-      if (touch) {
-        // A tap on the grid: the marker's first press fires
-        // onFirstTouch, the gate's whole subject. A tap, not a drag —
-        // the sheet is a vertical scrollable and a drag gets claimed
-        // by the scroll; the compass's own onTapDown takes the
-        // position and moves the marker just the same (the composer's
-        // test learned this first).
-        final Offset center = tester.getCenter(find.byType(CompassGrid));
-        await tester.tapAt(center + const Offset(30, -30));
-        await tester.pumpAndSettle();
-      }
-      await tester.tap(find.text('Boost'));
-      await tester.pumpAndSettle();
-      return requests
-          .where((EngineRequest r) => r.operation == 'rate')
-          .toList();
-    }
+    await tester.tap(find.byIcon(Icons.repeat));
+    await tester.pumpAndSettle();
 
-    final untouched = await run(touch: false);
-    expect(untouched, isEmpty,
-        reason: 'opening the compass is not rating it');
-
-    final touched = await run(touch: true);
-    expect(touched, hasLength(1),
-        reason: 'a drag IS the opinion; the implicit rating fires once');
-    final payload = _payload(touched.single);
-    expect(payload['postId'], 'post-touch');
-    final double agreement = (payload['agreement'] as num).toDouble();
-    final double quality = (payload['quality'] as num).toDouble();
-    // A tap at center+(30,-30) lands in the agree/high-quality
-    // quadrant: both axes strictly positive, nothing fabricated at 0.
-    expect(agreement, greaterThan(0));
-    expect(quality, greaterThan(0.5));
+    // No marker placed: tapping the disabled Boost must reach nothing —
+    // no repost, no rating. The disabled control refuses the tap (this
+    // is the regression that let the old open-toggle path store
+    // agreement 0 / quality 0.5 as a non-opinion). The card's ambient
+    // post reads (getContext, label batches) fire regardless and are
+    // not the subject; the repost op is.
+    await tester.tap(find.text('Boost'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(
+      requests.where(
+        (EngineRequest r) => r.module == 'post' && r.operation == 'repost',
+      ),
+      isEmpty,
+      reason: 'a disabled Boost must not reach the wire',
+    );
+    expect(
+      requests.where((EngineRequest r) => r.module == 'rating'),
+      isEmpty,
+      reason: 'a non-opinion must never be stored',
+    );
   });
 }
 

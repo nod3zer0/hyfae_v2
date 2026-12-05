@@ -76,3 +76,67 @@ func TestRelayRateSkipIsAnErrorNotAnEmptyAnswer(t *testing.T) {
 		t.Fatal("the skip is a pacing decision, not a wrapped transport failure")
 	}
 }
+
+// The NOTICE pressure channel (the "no backoff, 64 rps while blocked"
+// report): a relay's own complaints must tighten the AIMD allowance the
+// moment they arrive, not only when a publish error happens to carry a
+// marker substring. The feed is installed by RegisterDialer on the WSS
+// dialer; this pins the installed handler end to end through the
+// manager — including the unknown-address drop (a notice from an
+// address the registry never pinned has no relay to punish).
+func TestRelayNoticeFeedPunishesBlockedRelay(t *testing.T) {
+	view := NewNetworkView()
+	view.PinRelay(Relay{
+		ID: "relay-pubkey-1",
+		Addresses: []Address{
+			{Transport: TransportWSS, Addr: "wss://blocked.example"},
+		},
+	})
+	c := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	c.RegisterDialer(&WSSDialer{})
+
+	if p := c.RelayPressureSnapshot("relay-pubkey-1"); p.Punished {
+		t.Fatal("a fresh relay must not be punished")
+	}
+
+	// A dialer-less notice can only come through the installed handler:
+	// dial once to confirm the WSSDialer got it (the callback mutates
+	// the shared dialer, so grab it back out of the manager's map).
+	d, ok := c.dialers[TransportWSS]
+	if !ok {
+		t.Fatal("the wss dialer must be registered")
+	}
+	wss, ok := d.(*WSSDialer)
+	if !ok || wss.OnRelayPressure == nil {
+		t.Fatal("RegisterDialer must install the notice pressure feed on the wss dialer")
+	}
+
+	// The relay's own "you are blocked" notice, verbatim the phrasing
+	// the owner's relay answered with. Two arrivals: the AIMD halves on
+	// the second consecutive failure, and a blocked relay complains on
+	// every rejected publish, so consecutive notices are the realistic
+	// stream.
+	wss.OnRelayPressure("wss://blocked.example", "your IP has been temporarily blocked")
+	wss.OnRelayPressure("wss://blocked.example", "your IP has been temporarily blocked")
+	if p := c.RelayPressureSnapshot("relay-pubkey-1"); !p.Punished {
+		t.Fatalf("a blocked notice must punish: %+v", p)
+	}
+	if p := c.RelayPressureSnapshot("relay-pubkey-1"); p.ReqPerSec >= float64(relayRateDefault) {
+		t.Fatalf("the allowance must have tightened below the default: got %v", p.ReqPerSec)
+	}
+
+	// A benign notice (the relay's MOTD, version chatter) must not move
+	// the state: pressure is the relay saying slow down, not noise.
+	before := c.RelayPressureSnapshot("relay-pubkey-1")
+	wss.OnRelayPressure("wss://blocked.example", "Welcome to relay.example!")
+	after := c.RelayPressureSnapshot("relay-pubkey-1")
+	if before != after {
+		t.Fatalf("a benign notice must not change pressure: before %+v after %+v", before, after)
+	}
+
+	// An unknown address has no relay to punish — dropped, not guessed.
+	wss.OnRelayPressure("wss://never-pinned.example", "your IP has been temporarily blocked")
+	if p := c.RelayPressureSnapshot("wss://never-pinned.example"); p.Punished {
+		t.Fatalf("an unknown address must not punish anything: %+v", p)
+	}
+}

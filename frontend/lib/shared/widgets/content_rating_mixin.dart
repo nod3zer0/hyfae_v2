@@ -21,7 +21,6 @@ import 'copyable_error_text.dart';
 import 'quote_commentary_field.dart';
 import 'compass_education.dart';
 import 'compass_grid.dart';
-import 'compass_toggle_button.dart';
 
 /// A rating below this quality is treated as a clear enough signal to offer
 /// improving the content through the wiki - an arbitrary but reasonable default.
@@ -312,7 +311,6 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   void showQuoteDialog() {
     String commentary = '';
-    bool showIntent = false;
     double intentX = 0.0;
     double intentY = 0.0;
     // The compass expresses an opinion only after the user has moved
@@ -402,94 +400,93 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                   ),
                 ),
                 const SizedBox(height: HyfaeTokens.space2),
-                CompassToggleButton(
-                  active: showIntent,
-                  activeLabel: AppLocalizations.of(ctx).compassToggleRated,
-                  inactiveLabel: AppLocalizations.of(ctx).compassToggleRate,
-                  onTap: () => setSheetState(() => showIntent = !showIntent),
-                ),
-                if (showIntent) ...[
-                  const SizedBox(height: HyfaeTokens.space2),
-                  const CompassEducation(),
-                  const SizedBox(height: HyfaeTokens.space2),
-                  CompassGrid(
-                    x: intentX,
-                    y: intentY,
-                    size: 160,
-                    axisLabels: CompassAxisLabels(
-                      highQuality: AppLocalizations.of(
-                        ctx,
-                      ).compassAxisHighQuality,
-                      lowQuality: AppLocalizations.of(
-                        ctx,
-                      ).compassAxisLowQuality,
-                      disagree: AppLocalizations.of(ctx).compassAxisDisagree,
-                      agree: AppLocalizations.of(ctx).compassAxisAgree,
-                    ),
-                    onPositionChanged: (x, y) => setSheetState(() {
-                      intentX = x;
-                      intentY = y;
-                    }),
-                    onFirstTouch: () => setSheetState(() {
-                      intentTouched = true;
-                    }),
+                // The compass is the sheet's required act, not an
+                // optional extra (owner's call: quote and boost both
+                // evaluate the original, so the opinion is forced —
+                // visible always, no toggle). The submit buttons stay
+                // disabled until the marker is placed: an untouched
+                // grid sits at (0, 0), a coordinate, not an opinion,
+                // and the old open-toggle path stored exactly that
+                // non-opinion as a neutral rating.
+                const CompassEducation(),
+                const SizedBox(height: HyfaeTokens.space2),
+                CompassGrid(
+                  x: intentX,
+                  y: intentY,
+                  size: 160,
+                  axisLabels: CompassAxisLabels(
+                    highQuality: AppLocalizations.of(
+                      ctx,
+                    ).compassAxisHighQuality,
+                    lowQuality: AppLocalizations.of(
+                      ctx,
+                    ).compassAxisLowQuality,
+                    disagree: AppLocalizations.of(ctx).compassAxisDisagree,
+                    agree: AppLocalizations.of(ctx).compassAxisAgree,
                   ),
-                ],
+                  onPositionChanged: (x, y) => setSheetState(() {
+                    intentX = x;
+                    intentY = y;
+                  }),
+                  onFirstTouch: () => setSheetState(() {
+                    intentTouched = true;
+                  }),
+                ),
                 const SizedBox(height: HyfaeTokens.space3),
                 Builder(
                   builder: (BuildContext ctx) => Row(
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            // The compass verdict rides the plain boost
-                            // too: the sheet's toggle opened the grid,
-                            // and a touched grid is an opinion about the
-                            // original post whichever submit carries it.
-                            // The touched gate is what keeps the
-                            // opened-but-untouched (0, 0) resting state
-                            // from being stored as a neutral rating.
-                            submitRepost(
-                              null,
-                              intentX:
-                                  showIntent && intentTouched ? intentX : null,
-                              intentY:
-                                  showIntent && intentTouched ? intentY : null,
-                            );
-                          },
+                          onPressed: intentTouched
+                              ? () {
+                                  Navigator.pop(ctx);
+                                  // The compass verdict rides the plain
+                                  // boost too — quote and boost both
+                                  // evaluate the original, and the
+                                  // marker is placed (the buttons are
+                                  // disabled until it is), so the
+                                  // opinion is real.
+                                  submitRepost(
+                                    null,
+                                    intentX: intentX,
+                                    intentY: intentY,
+                                  );
+                                }
+                              : null,
                           child: Text(AppLocalizations.of(ctx).quoteBoost),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: FilledButton(
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            final text = commentary.trim();
-                            if (inheritedTags.isEmpty && quoteTags.isEmpty) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    AppLocalizations.of(
-                                      ctx,
-                                    ).quoteTagMissing,
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
-                            submitRepost(
-                              text.isEmpty ? null : text,
-                              intentX: showIntent && intentTouched
-                                  ? intentX
-                                  : null,
-                              intentY: showIntent && intentTouched
-                                  ? intentY
-                                  : null,
-                              tags: quoteTags.isNotEmpty ? quoteTags : null,
-                            );
-                          },
+                          onPressed: intentTouched
+                              ? () {
+                                  Navigator.pop(ctx);
+                                  final text = commentary.trim();
+                                  if (inheritedTags.isEmpty &&
+                                      quoteTags.isEmpty) {
+                                    ScaffoldMessenger.of(ctx).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          AppLocalizations.of(
+                                            ctx,
+                                          ).quoteTagMissing,
+                                        ),
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                  submitRepost(
+                                    text.isEmpty ? null : text,
+                                    intentX: intentX,
+                                    intentY: intentY,
+                                    tags: quoteTags.isNotEmpty
+                                        ? quoteTags
+                                        : null,
+                                  );
+                                }
+                              : null,
                           child: Text(AppLocalizations.of(ctx).quoteSubmit),
                         ),
                       ),

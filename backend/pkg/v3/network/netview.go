@@ -623,6 +623,26 @@ func (v *NetworkView) RelayByID(id string) (Relay, bool) {
 	return r, ok
 }
 
+// RelayIDForAddress resolves one dialable address back to its relay's
+// stable ID — the NOTICE pressure channel's lookup (the WSSDialer sees
+// only the URL it dialed; the AIMD accounting keys on the relay ID).
+// Linear scan over the registry: registry sizes are hundreds of relays
+// at the absolute most, notices arrive at human rates, and the map that
+// would invert this index is one more structure to keep consistent for
+// a path that fires a few times a minute.
+func (v *NetworkView) RelayIDForAddress(addr string) (string, bool) {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	for id, r := range v.registry {
+		for _, a := range r.Addresses {
+			if a.Addr == addr {
+				return id, true
+			}
+		}
+	}
+	return "", false
+}
+
 // InboxRelays returns the relays where pubkey reads mentions/DMs — the relays a
 // note addressed to pubkey must be published to.
 func (v *NetworkView) InboxRelays(pubkey string) []Relay {

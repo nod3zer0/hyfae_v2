@@ -151,7 +151,31 @@ func (c *ConnectionManager) acquireRelay(role RelayRole, relayID string, kind re
 
 // RegisterDialer adds a transport adapter. Call once per supported transport at
 // startup (yggdrasil, wss, p2p, i2p, tor).
+//
+// A WSS dialer gets the NOTICE pressure feed installed here: the relay's
+// own complaints (rate-limit lines, "your IP has been temporarily
+// blocked", the closed/restricted prefixes) flow through its notice
+// handler into relayRateFailure — the AIMD accounting's real arrival
+// point. Without this the allowance tightened only when a publish error
+// happened to carry a marker substring, while the relay's own NOTICE
+// ("we have blocked you") went to the library's default logger and died
+// there: the "no backoff, 64 rps while blocked" report. Dial failures
+// stay liveness's domain (RecordDial), not pressure's.
 func (c *ConnectionManager) RegisterDialer(d Dialer) {
+	if wss, ok := d.(*WSSDialer); ok {
+		wss.OnRelayPressure = func(addr, notice string) {
+			if !publishRejected(fmt.Errorf("%s", notice)) {
+				return
+			}
+			relayID, ok := c.view.RelayIDForAddress(addr)
+			if !ok {
+				// An address the registry never pinned: the notice has
+				// no relay to punish. Dropped, not guessed.
+				return
+			}
+			c.relayRateFailure(relayID)
+		}
+	}
 	c.dialers[d.Transport()] = d
 }
 

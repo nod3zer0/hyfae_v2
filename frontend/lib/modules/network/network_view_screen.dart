@@ -230,12 +230,31 @@ class _MapCard extends ConsumerWidget {
                     model: model,
                     width: constraints.maxWidth,
                   );
-                  return Semantics(
-                    label: l10n.networkCoverageMapSemantics,
-                    child: CustomPaint(
-                      key: const Key('network-coverage-map'),
-                      size: painter.canvasSize,
-                      painter: painter,
+                  // The painted hubs are the click targets the rows
+                  // below are: a tap on a relay opens the same
+                  // RelayDetailScreen (the clickability report). The
+                  // hit test is the painter's own layout, so a tap
+                  // cannot land on a rect nothing painted.
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (TapUpDetails details) {
+                      final int? index = painter.hitRelay(details.localPosition);
+                      if (index == null) return;
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => RelayDetailScreen(
+                            relayId: model.relays[index].url,
+                          ),
+                        ),
+                      );
+                    },
+                    child: Semantics(
+                      label: l10n.networkCoverageMapSemantics,
+                      child: CustomPaint(
+                        key: const Key('network-coverage-map'),
+                        size: painter.canvasSize,
+                        painter: painter,
+                      ),
                     ),
                   );
                 },
@@ -281,6 +300,7 @@ CoverageMapModel buildCoverageMapModel({
           users: const <String>[],
         ).host,
         state: state,
+        url: url,
       ),
     );
   }

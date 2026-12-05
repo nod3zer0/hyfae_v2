@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../src/core/modules/active_modules_provider.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../models/trust_compass_result.dart';

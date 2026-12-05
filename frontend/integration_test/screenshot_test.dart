@@ -38,7 +38,6 @@ import 'package:frontend/modules/settings/flagger_detail_screen.dart';
 import 'package:frontend/modules/settings/flagger_roster_screen.dart';
 import 'package:frontend/modules/feed/widgets/quoted_post_block.dart';
 import 'package:frontend/modules/settings/network_diagnostics_screen.dart';
-import 'package:frontend/modules/settings/relay_map_screen.dart';
 import 'package:frontend/modules/settings/settings_screen.dart';
 import 'package:frontend/modules/settings/storage_scope_screen.dart';
 import 'package:frontend/modules/settings/storage_settings_screen.dart';
@@ -2025,124 +2024,6 @@ void main() {
       reason: 'a filled composer must lay out at phone width',
     );
     await _capture(tester, 'compose_filled');
-  });
-
-  testWidgets('relay map: the local network picture, populated', (
-    WidgetTester tester,
-  ) async {
-    // Why this shot exists (network-pooling ticket 06): the map surface's
-    // whole point is composing state — node colors AND sizes, connected
-    // edges, the tag rail, the flat tile alternative. An empty map judges
-    // none of that, so the fixture spans every state class: connected and
-    // pinned, congested, alive-but-not-connected, wiped, plus an
-    // observed/adopted pair across two tags.
-    await pumpLocalizedApp(
-      tester,
-      const RelayMapView(),
-      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
-      responses: <String, Map<String, Object?>>{
-        'relay.map': <String, Object?>{
-          'self': <String, Object?>{
-            'pubkey': 'selfpubkey0000000000000000000000000000000000000000',
-            'publishTargets': <String>['wss://relay-one.example/'],
-            'pins': <String>['wss://relay-one.example/'],
-          },
-          'relays': <Object?>[
-            <String, Object?>{
-              'id': 'wss://relay-one.example/',
-              'type': 'outbox',
-              'connected': true,
-              'pinned': true,
-              'alive': true,
-              'latencyMs': 46,
-              'subCount': 3,
-            },
-            <String, Object?>{
-              'id': 'wss://relay-two.example/',
-              'type': 'inbox',
-              'connected': true,
-              'pinned': false,
-              'alive': true,
-              'latencyMs': 91,
-              'subCount': 1,
-            },
-            <String, Object?>{
-              'id': 'wss://relay-three.example/',
-              'type': 'temp',
-              'connected': false,
-              'alive': true,
-              'congested': true,
-              'latencyMs': 2600,
-            },
-            <String, Object?>{
-              'id': 'wss://relay-four.example/',
-              'type': 'temp',
-              'connected': false,
-              'alive': true,
-            },
-            <String, Object?>{
-              'id': 'wss://relay-five.example/',
-              'type': 'outbox',
-              'connected': false,
-              'alive': false,
-              'wipedForMe': true,
-              'latencyMs': 0,
-              'subCount': 0,
-            },
-            <String, Object?>{
-              'id': 'wss://relay-six.example/',
-              'type': 'outbox',
-              'connected': false,
-              'alive': true,
-              'facts': <String, Object?>{'paymentRequired': true},
-              'peerVerdicts': <String, String>{
-                'reporter0000000000000000000000000000000000000000': 'dead',
-                'reporter1111111111111111111111111111111111111111': 'dead',
-              },
-            },
-          ],
-          'tags': <Object?>[
-            <String, Object?>{
-              'tag': 'mycology',
-              'sources': <Object?>[
-                <String, Object?>{
-                  'relay': 'wss://relay-one.example/',
-                  'kind': 'observed',
-                },
-                <String, Object?>{
-                  'relay': 'wss://relay-three.example/',
-                  'kind': 'observed',
-                },
-              ],
-            },
-            <String, Object?>{
-              'tag': 'baking',
-              'sources': <Object?>[
-                <String, Object?>{
-                  'relay': 'wss://relay-six.example/',
-                  'kind': 'adopted',
-                  'adoptedVia': 'monitor000000000000000000000000000000000000',
-                },
-              ],
-            },
-          ],
-        },
-      },
-    );
-    await _settle(tester);
-
-    // State before capture: the scope note and every tile present — an
-    // empty or error map under this name would be the lying artifact.
-    final AppLocalizations l10n = AppLocalizations.of(
-      tester.element(find.byType(RelayMapView)),
-    );
-    expect(find.text(l10n.relayMapScopeNote), findsOneWidget);
-    expect(find.text('relay-one.example'), findsOneWidget);
-    expect(find.text('relay-two.example'), findsOneWidget);
-    // relay-six rides connected:false — the map body deliberately renders
-    // only live-routing relays (its own design note); the dead-peer
-    // verdicts live in the relay detail, not the atlas.
-    await _capture(tester, 'relay_map');
   });
 
   testWidgets('notification center: the empty state, named as such', (

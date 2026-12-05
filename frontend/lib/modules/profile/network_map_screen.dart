@@ -11,7 +11,6 @@ import '../../shared/providers/participation_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import 'network_expertise_matrix.dart';
 import 'network_graph_provider.dart';
-import '../settings/relay_map_screen.dart';
 import 'network_map_filter.dart';
 import 'network_map_filter_sheet.dart';
 import 'profile_screen.dart';
@@ -55,14 +54,18 @@ class NetworkMapScreen extends ConsumerStatefulWidget {
   ConsumerState<NetworkMapScreen> createState() => _NetworkMapScreenState();
 }
 
-enum _MapLayer { people, matrix, relays }
+enum _MapLayer { people, matrix }
 
 class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
-  /// People / Expertise / Relays: three views of the SAME
-  /// filter-sliced node (ticket 09 finding 7, then the merged
-  /// relay-atlas layer) - the switch changes the body, never the
-  /// data, so the filter keeps meaning what the reader set it to
-  /// mean.
+  /// People / Expertise: two views of the SAME filter-sliced node
+  /// (ticket 09 finding 7) — the switch changes the body, never the
+  /// data, so the filter keeps meaning what the reader set it to mean.
+  /// The third layer (the relay atlas) retired here: its every content
+  /// already lives on Network coverage — the held-relay rows with
+  /// health, the peer-verdict detail screen, the tag atlas with its
+  /// observed/adopted provenance — and a second surface that does
+  /// nothing the first doesn't is the "weird UX doing nothing of
+  /// usefulness" the owner called it. Coverage is where relays live.
   _MapLayer _layer = _MapLayer.people;
 
   @override
@@ -172,11 +175,7 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
         graphAsync.hasValue &&
         !(graphAsync.value?.isEmpty ?? true) &&
         !graphAsync.isRefreshing;
-    if (_layer == _MapLayer.relays) {
-      // The relay atlas (extracted from the settings screen): the
-      // routing half of the merged network map.
-      body = const RelayMapView();
-    } else if (_layer == _MapLayer.matrix) {
+    if (_layer == _MapLayer.matrix) {
       // The matrix is scrollable in every state (its empty/error
       // branches are ListViews by construction), so pull-to-refresh
       // wraps it safely - the graph's InteractiveViewer-drag reason
@@ -284,11 +283,6 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
                   value: _MapLayer.matrix,
                   icon: const Icon(Icons.grid_on),
                   label: Text(l10n.networkMapViewExpertise),
-                ),
-                ButtonSegment<_MapLayer>(
-                  value: _MapLayer.relays,
-                  icon: const Icon(Icons.lan_outlined),
-                  label: Text(l10n.networkMapViewRelays),
                 ),
               ],
               selected: <_MapLayer>{_layer},
