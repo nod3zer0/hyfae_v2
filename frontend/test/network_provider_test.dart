@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/modules/feed/friends_feed_provider.dart';
 import 'package:frontend/modules/profile/network_provider.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -151,6 +152,60 @@ void main() {
       expect(listReads, greaterThanOrEqualTo(2),
           reason: 'the bridge must invalidate the follow list on the event');
     });
+
+    test(
+      'a post.created notification invalidates the author-feed family',
+      () async {
+        int feedReads = 0;
+        final engine = MockHyfaeEngine(
+          responses: {
+            'identity.whoami': {
+              'success': true,
+              'pubkey': 'self-key',
+            },
+            'post.feed': {
+              'success': true,
+              'posts': <Object?>[],
+            },
+          },
+          onSend: (request) {
+            if (request.module == 'post' &&
+                request.operation == 'feed') {
+              feedReads++;
+            }
+          },
+        );
+
+        final container = ProviderContainer(
+          overrides: [engineProvider.overrideWithValue(engine)],
+        );
+        addTearDown(container.dispose);
+
+        // Mount the bridge, then read the own-profile author feed (the
+        // Posts tab's provider, author null = self): ONE feed read.
+        container.read(followsChangedBridgeProvider);
+        container.read(authorPostsProvider((author: null, tag: null)));
+        for (int i = 0; i < 20 && feedReads < 1; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(feedReads, 1, reason: 'the initial author read happens once');
+
+        // The own-write event: the bridge invalidates the family, the
+        // next read re-queries — the second feed read IS the observable.
+        engine.emit(const EngineEvent(
+          type: 'notification',
+          module: 'post',
+          operation: 'post.created',
+          payload: {'for': 'self', 'payload': {'postId': 'n1'}},
+        ));
+        for (int i = 0; i < 20 && feedReads < 2; i++) {
+          container.read(authorPostsProvider((author: null, tag: null)));
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(feedReads, greaterThanOrEqualTo(2),
+            reason: 'the bridge must invalidate the author feed on own create');
+      },
+    );
   });
 }
 

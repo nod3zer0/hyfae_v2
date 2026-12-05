@@ -1350,6 +1350,10 @@ var liveOnlyNotifications = map[string]bool{
 	// follow list is a row refresh on the network surfaces, not a bell
 	// ring — same presentation class as the profile patch.
 	"follow.follows.changed": true,
+	// The own-write live refresh (the staleness report, the own
+	// profile's Posts tab): self's own create is a row refresh on the
+	// author-feed surfaces, not a bell ring — you authored it.
+	"post.post.created": true,
 }
 
 func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {

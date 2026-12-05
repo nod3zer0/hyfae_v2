@@ -1242,6 +1242,25 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 	if err := p.notes.Save(ctx, note); err != nil {
 		return CreateResponse{}, fmt.Errorf("post: save: %w", err)
 	}
+	// The own-write presentation push (the staleness report): self's
+	// own create reaches the running app as a live-only notification,
+	// the follow module's follows.changed pattern — the frontend
+	// bridge invalidates the author-feed families so the own profile's
+	// Posts tab shows the just-published post immediately, without
+	// waiting for a tag-slice pass to surface it. Live-only by shape:
+	// you authored it, it is not news. A publish failure is not a
+	// create failure — the post stands.
+	if p.notify != nil {
+		if err := p.notify.Notify(ctx, module.Notification{
+			Type: "post.created",
+			For:  p.self,
+			Payload: struct {
+				PostID string `json:"postId"`
+			}{PostID: note.ID},
+		}); err != nil && p.log != nil {
+			p.log.Error("post: notify own create", "err", err)
+		}
+	}
 	// Tag-suggestion ticket 01: embed the new note into the KNN
 	// corpus on create. Best-effort by design — the post stands on
 	// its own, and a failed embed only means this one note never

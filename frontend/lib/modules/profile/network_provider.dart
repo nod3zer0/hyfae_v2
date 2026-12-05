@@ -9,6 +9,8 @@ import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import 'network_graph_provider.dart';
 import '../../shared/providers/coverage_provider.dart';
+import '../feed/friends_feed_provider.dart';
+import '../feed/home_feed_provider.dart';
 
 /// The follow list (ticket 25): who the local user follows, read
 /// through the follow module's list op. This replaces the old
@@ -48,11 +50,25 @@ final followsChangedBridgeProvider = Provider<void>((ref) {
       .events
       .listen((EngineEvent event) {
     if (event.type != 'notification') return;
-    if (event.module != BackendEndpoints.followModule) return;
-    if (event.operation != 'follows.changed') return;
-    ref.invalidate(followsProvider);
-    ref.invalidate(networkGraphProvider);
-    ref.invalidate(coverageProvider);
+    if (event.module == BackendEndpoints.followModule &&
+        event.operation == 'follows.changed') {
+      ref.invalidate(followsProvider);
+      ref.invalidate(networkGraphProvider);
+      ref.invalidate(coverageProvider);
+      return;
+    }
+    // The own-write live refresh (the staleness report): self's own
+    // create invalidates the author-feed family, so the own profile's
+    // Posts tab re-reads the store the moment the write lands —
+    // without waiting for a tag-slice pass to surface it. The family
+    // (not one key) because the tag-filtered variants are separate
+    // instances of the same staleness.
+    if (event.module == BackendEndpoints.postModule &&
+        event.operation == 'post.created') {
+      ref.invalidate(authorPostsProvider);
+      ref.invalidate(homeFeedProvider);
+      ref.invalidate(friendsFeedProvider);
+    }
   });
   ref.onDispose(sub.cancel);
 });
