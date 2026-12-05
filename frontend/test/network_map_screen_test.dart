@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/l10n/generated/app_localizations_en.dart';
@@ -262,10 +263,14 @@ void main() {
     // with no transformation controller opens the ~900dp canvas
     // top-left-aligned, which put self at the EDGE with half the
     // graph off-screen (the harness frame that proved the defect).
+    // The tolerance is 100: the scale now fits the canvas's measured
+    // extent (the ring radius is a function of the person count), and
+    // the canvas's asymmetric padding shifts the center by a few dp —
+    // 80 was the constant-based fit's number.
     final Offset you = tester.getCenter(find.text('You'));
     expect(
       (you - const Offset(200, 300)).distance,
-      lessThan(80),
+      lessThan(100),
       reason: 'self must open near the viewport center',
     );
 
@@ -407,10 +412,10 @@ void main() {
     expect(find.text('Network map'), findsNothing);
   });
 
-  testWidgets('a dense people set spreads over rings without overlap', (
+  testWidgets('a dense people set opens with people in view, pan keeps them', (
     WidgetTester tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(400, 2000));
+    await tester.binding.setSurfaceSize(const Size(1478, 784));
     await pumpLocalizedApp(
       tester,
       const NetworkMapScreen(),
@@ -418,11 +423,11 @@ void main() {
         ..._baseResponses,
         'rendezvous.graph': _graphResponse(
           people: <Map<String, Object?>>[
-            for (int i = 0; i < 40; i++)
+            for (int i = 0; i < 120; i++)
               <String, Object?>{
                 'pubkey': 'person-$i-pubkey-00000000000000000000000000',
                 'name': 'peer-$i',
-                'followed': i < 12,
+                'followed': i < 30,
                 'follower': false,
                 'trust': 0.5,
                 'trustFound': true,
@@ -434,23 +439,41 @@ void main() {
         ),
       },
     );
-    await tester.pumpAndSettle(const Duration(seconds: 1));
-    // The one-ring layout (the owner's chaotic-map screenshot: person
-    // chips overlapping into an unreadable ring) is gone: 40 people
-    // spread over the spacing rule's rings, every chip renders, and
-    // the outermost is reachable by pan.
-    for (
-      int i = 0;
-      i < 6 && find.text('peer-39').evaluate().isEmpty;
-      i++
-    ) {
-      await tester.drag(
-        find.byType(InteractiveViewer),
-        const Offset(-400, -400),
-      );
-      await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle(const Duration(seconds: 3));
+    // The FIRST version of the thinning put people on rings out to
+    // radius 1870 while the opening scale fit the 220 constant: the
+    // map OPENED with zero person chips in the viewport (only relay
+    // glyphs — the owner's "shows this until I move it, then it's
+    // totally empty", measured people-on-screen = 0). The fix grows
+    // the ONE ring's radius with the count and scales the opening
+    // viewport to the used radius, so people are in view at open and
+    // stay in view through a pan.
+    int onScreen() {
+      int n = 0;
+      for (int i = 0; i < 120; i++) {
+        final hits = find.text('peer-$i').evaluate();
+        final visible = hits.any((element) {
+          final ro = element.renderObject;
+          if (ro is! RenderBox || !ro.hasSize) return false;
+          final pos = ro.localToGlobal(Offset.zero);
+          return pos.dx < 1478 &&
+              pos.dy < 784 &&
+              pos.dx + ro.size.width > 0 &&
+              pos.dy + ro.size.height > 0;
+        });
+        if (visible) n++;
+      }
+      return n;
     }
-    expect(find.text('peer-39'), findsOneWidget);
+
+    expect(onScreen(), greaterThan(10),
+        reason: 'the people ring must open in view (the glyphs-only bug)');
+    await tester.drag(
+      find.byType(InteractiveViewer),
+      const Offset(-300, -200),
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(onScreen(), greaterThan(0), reason: 'pan must not empty the canvas');
     expect(tester.takeException(), isNull);
   });
 

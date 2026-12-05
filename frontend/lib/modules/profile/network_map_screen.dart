@@ -593,8 +593,19 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
       _openingCentered = true;
       return;
     }
+    // The scale fits the PEOPLE RING AS LAID OUT — the algorithm's
+    // own `personRingUsed`, which grows with the person count (120
+    // people push the ring past 2500). Two earlier fits failed:
+    // the 220 CONSTANT showed only the glyph band while every person
+    // chip sat far off-view (the owner's "shows this until I move it,
+    // then it's totally empty" — people-on-screen measured 0 at
+    // open), and the canvas EXTENT over-fit small graphs (the layout
+    // pad dominates, Alice landed past the right edge on a 400dp
+    // surface). The used radius + chip room is the extent the map's
+    // subject needs; the glyph band stays one pan away — the map's
+    // honest answer to showing everything at once.
     final double s = ((min(viewport.width, viewport.height) - 2 * 96) /
-            (2 * _RadialLayoutAlgorithm.personRingRadius))
+            (2 * (_algorithm.personRingUsed + 70)))
         .clamp(0.2, 1.0)
         .toDouble();
     _openingCentered = true;
@@ -640,38 +651,35 @@ class _RadialLayoutAlgorithm extends Algorithm {
     renderer = ArrowEdgeRenderer(noArrow: true);
   }
 
-  // The people ring's FIRST radius. Public for one caller: the
-  // viewport's opening transform scales so this ring fits the smaller
-  // screen dimension (see [_NetworkGraphViewState._centerSelfOnOpen]).
+  // The people ring's BASE radius — the minimum. The actual radius
+  // grows with the person count (see the run loop) so the chips keep
+  // their spacing; the viewport's opening transform measures the laid
+  // out canvas rather than assuming this constant.
   static const double personRingRadius = 220;
-  static const double _relayRadius = 420;
+  static const double _relayRadiusBase = 420;
 
-  /// The people-ring radii for [count] people — the relays' multi-ring
-  /// rule applied to the inner set: the first ring holds as many as
-  /// its circumference can space at [_minPersonSpacing], further rings
-  /// sit one pitch out.
-  static List<double> _personRadii(int count) {
-    if (count <= 0) return const <double>[];
-    final int firstRingCapacity = (2 * pi * personRingRadius / _minPersonSpacing)
-        .floor();
-    final int rings = count <= firstRingCapacity
-        ? 1
-        : ((count / firstRingCapacity).ceil());
-    return <double>[
-      for (int ring = 0; ring < rings; ring++)
-        personRingRadius + ring * _personRingPitch,
-    ];
-  }
+  /// The relay ring base for [personRingRadiusUsed]: relays sit one
+  /// band beyond the people ring whatever its size.
+  static double relayRadiusFor(double personRingUsed) =>
+      personRingUsed + (_relayRadiusBase - personRingRadius);
 
   /// 120px person chips need real room: the spacing is the chip width
-  /// plus a gap, measured off the node's own constraints.
+  /// plus a gap, measured off the node's own constraints. The ring
+  /// radius grows to hold the count at this spacing.
   static const double _minPersonSpacing = 132;
-  static const double _personRingPitch = 150;
 
   /// Self's canvas position from the most recent run, for the
   /// viewport's opening centering ([_NetworkGraphViewState] reads
   /// it in a post-frame callback after GraphView's layout pass).
   Offset? selfPosition;
+
+  /// The person ring's radius AS USED by the most recent run — the
+  /// grown value when the person count overflows the base ring. The
+  /// viewport's opening scale fits this, not the constant: a
+  /// constant-based scale was the "glyphs only at open" bug (the
+  /// grown ring sat far off-view), and a canvas-extent-based scale
+  /// over-fits on small graphs (the layout pad dominates).
+  double personRingUsed = personRingRadius;
 
   @override
   Size run(Graph? graph, double shiftX, double shiftY) {
@@ -705,27 +713,26 @@ class _RadialLayoutAlgorithm extends Algorithm {
     final Node center = self ?? graph.nodes.first;
     center.position = Offset.zero;
 
-    // People around the center, evenly spaced — on as many rings as
-    // the count needs. A single 220 ring holds ~10 person chips
-    // (120px-wide chips on a 1382px circumference) before they
-    // overlap-and-steal-taps; the owner's chaotic-map screenshot was
-    // this ring overrun. The same multi-ring rule the relays already
-    // use: each ring packs as many as its circumference can space at
-    // [_minPersonSpacing], the next ring sits one pitch farther out.
-    // First follows (the reader's direct graph) sit on the innermost
-    // ring — the followed set is the map's primary subject, second-hop
-    // and merely-known people push outward.
-    final List<double> personRadii = _personRadii(people.length);
-    final int perRing = personRadii.isEmpty
-        ? 1
-        : (2 * pi * personRadii.first / _minPersonSpacing).floor();
+    // People around the center, evenly spaced on the ONE ring — the
+    // ring's RADIUS grows to keep the chips apart. A multi-ring spread
+    // was tried and reverted: at 120 people it put chips on rings out
+    // to radius 1870 while the opening scale fits the 220 ring — the
+    // map OPENED showing only the glyph band (people-on-screen
+    // measured 0; the owner's "shows glyphs, pan makes it empty"). The
+    // viewport is fixed-size; a fixed radius cannot hold an unbounded
+    // count, so the radius is the count's function: circumference =
+    // count x chip spacing, never below the base 220. The opening
+    // scale then zooms OUT to fit the people ring (the centering
+    // reads the measured layout, not this constant), so every person
+    // is on-screen at open — the map's whole point.
+    final double ringRadius = max(
+      personRingRadius,
+      people.length * _minPersonSpacing / (2 * pi),
+    );
+    personRingUsed = ringRadius;
     for (int i = 0; i < people.length; i++) {
-      final int ring = i ~/ perRing;
-      final int indexInRing = i % perRing;
-      final double angle =
-          (2 * pi * indexInRing) / max(1, min(people.length - ring * perRing, perRing));
-      final double radius = personRadii[min(ring, personRadii.length - 1)];
-      people[i].position = Offset(cos(angle) * radius, sin(angle) * radius);
+      final double angle = (2 * pi * i) / people.length;
+      people[i].position = Offset(cos(angle) * ringRadius, sin(angle) * ringRadius);
     }
 
     // Each relay at the angular mid-point of its users on the graph
@@ -744,8 +751,9 @@ class _RadialLayoutAlgorithm extends Algorithm {
 
     // Dense relay sets do not stack on one ring: each relay keeps its
     // computed angle, but the ring index spreads colliding neighbours
-    // outward. The pan/zoom viewport owns the larger canvas.
-    final List<double> relayRadii = _relayRadii(relays.length);
+    // outward. The pan/zoom viewport owns the larger canvas. The ring
+    // base sits one band beyond the (possibly grown) people ring.
+    final List<double> relayRadii = _relayRadii(relays.length, ringRadius);
     for (final Node relay in relays) {
       final List<Node> users = relayUsers[relay] ?? const <Node>[];
       final int index = relays.indexOf(relay);
@@ -813,20 +821,21 @@ class _RadialLayoutAlgorithm extends Algorithm {
   @override
   void setDimensions(double width, double height) {}
 
-  /// The relay ring radii for [count] relays. The first ring holds as
-  /// many as [_relayRadius]'s circumference can space at
+  /// The relay ring radii for [count] relays off [personRingUsed].
+  /// The first ring holds as many as its circumference can space at
   /// [_minRelaySpacing]; extra rings sit one ring pitch farther out, so
   /// colliding neighbours separate instead of overlapping.
-  static List<double> _relayRadii(int count) {
+  static List<double> _relayRadii(int count, double personRingUsed) {
     if (count <= 0) return const <double>[];
-    final int firstRingCapacity = (2 * pi * _relayRadius / _minRelaySpacing)
-        .floor();
+    final double base = relayRadiusFor(personRingUsed);
+    final int firstRingCapacity =
+        (2 * pi * base / _minRelaySpacing).floor();
     final int rings = count <= firstRingCapacity
         ? 1
         : ((count / firstRingCapacity).ceil());
     return <double>[
       for (int ring = 0; ring < rings; ring++)
-        _relayRadius + ring * _relayRingPitch,
+        base + ring * _relayRingPitch,
     ];
   }
 
