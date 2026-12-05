@@ -62,8 +62,18 @@ func composeFeedPage(rows []repository.FeedPoolRow, asks []repository.FeedAsk, s
 			continue
 		}
 		pool := firstMatchPool(row, floor, distrustFloor)
+		// ADR 0033's strongest lean: a post the viewer has rated pools
+		// by the viewer's OWN agreement sign, even when the crowd leans
+		// the other way. The materialized row carries the own rating's
+		// consequence separately from the crowd mean, so the read
+		// applies it here — the write-time lean overwrite covers stores
+		// built with the local pubkey, this covers the rest.
+		leanAgree := row.Lean >= 0
+		if row.OwnRated {
+			leanAgree = row.OwnAgreement >= 0
+		}
 		candidate := poolCandidate{
-			row: row, pool: pool, leanAgree: row.Lean >= 0,
+			row: row, pool: pool, leanAgree: leanAgree,
 			score: poolScore(row, pool, req.TagWeights),
 		}
 		pools[pool] = append(pools[pool], candidate)

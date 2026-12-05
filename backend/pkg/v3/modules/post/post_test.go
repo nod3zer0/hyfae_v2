@@ -54,7 +54,12 @@ func newUser(t *testing.T, net testNet) *user {
 	if err != nil {
 		t.Fatalf("identity.Generate: %v", err)
 	}
-	store, err := sqlstore.NewStore(":memory:")
+	// WithLocalPubkey like every real composition root (FFI engine,
+	// demoseed): the materialized feed pools' own-rating consequence
+	// (ADR 0033's own-sign pool rule) keys on the store knowing the
+	// local pubkey. A test store without it silently computes
+	// viewer-agnostic rows, and viewer-personal pins flake.
+	store, err := sqlstore.NewStore(":memory:", sqlstore.WithLocalPubkey(id.Signer.Pubkey()))
 	if err != nil {
 		t.Fatalf("sqlstore.NewStore: %v", err)
 	}

@@ -643,16 +643,34 @@ func TestPost_FeedBuilderOwnAgreementPoolsByOwnSign(t *testing.T) {
 	// Two crowd-agreeing, above-floor posts by different authors (same
 	// author would drag both through the stance model together). Alice
 	// rated bob's one DISagreeing herself; carol's she never touched.
-	own := mustCreateAt(t, bob, "alice disagrees with this one", "golang")
-	other := mustCreateAt(t, carol, "alice never rated this one", "golang")
+	// createAtTime, not mustCreateAt: with equal quality and equal
+	// trust the two rows' pool score ties, and nostr.Now()'s second
+	// granularity (plus authorSweeps' id tiebreak) would make the page
+	// order flip run to run — createAtTime's own doc comment.
+	base := time.Now().Add(-time.Hour).Unix()
+	own := createAtTime(t, bob, "alice disagrees with this one", base, "golang")
+	other := createAtTime(t, carol, "alice never rated this one", base+10, "golang")
 	rateAs(t, alice, own, "r1", bob.pubkey(), 0.8, 0.5)            // crowd: agreeing
 	rateAs(t, alice, other, "r1", carol.pubkey(), 0.8, 0.5)        // crowd: agreeing
 	rateAs(t, alice, own, alice.pubkey(), bob.pubkey(), 0.8, -0.8) // alice: disagreeing
+	// Trust BOTH authors below DefaultTrustedCutoff: at the 0.5
+	// absence default both rows land in Trusted (>= cutoff), where the
+	// lean never governs order and this pin degenerates into a coin
+	// flip over the tiebreak. Below-cutoff trust routes both rows
+	// through PoolRated, where the own-sign rule is the mechanism under
+	// test.
+	for _, target := range []string{bob.pubkey(), carol.pubkey()} {
+		if err := alice.store.WoT().SaveSelfRating(context.Background(), "golang", target,
+			wot.FromLean(0.4, wot.OverrideMass), time.Now()); err != nil {
+			t.Fatalf("seed author trust: %v", err)
+		}
+	}
 
-	// All slots to the agreeing pool: the crowd-sign post fills the
-	// quota; alice's own-disagreed post only reaches the page through
-	// backfill, after it. (Under the old crowd-sign rule the own-rated
-	// post would fill the agreeing slot first — creation order.)
+	// All slots to the rated pool: the agree-side post fills the page
+	// first; alice's own-disagreed post joins the disagree side (her
+	// OWN sign, ADR 0033) and follows it. (Under the old crowd-sign
+	// rule the own-rated post would fill the agreeing slot first —
+	// creation order.)
 	var feed post.FeedResponse
 	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{
 		Quotas: map[string]float64{repository.PoolRated: 1.0},
@@ -663,6 +681,10 @@ func TestPost_FeedBuilderOwnAgreementPoolsByOwnSign(t *testing.T) {
 	if feed.Posts[0].Note.ID != other {
 		t.Errorf("first = %q, want the crowd-agreeing %q (own-rated post pooled by alice's own negative sign)",
 			feed.Posts[0].Note.ID, other)
+	}
+	if feed.Posts[1].Note.ID != own {
+		t.Errorf("second = %q, want alice's own-disagreed %q (own negative sign pools it after the agree side)",
+			feed.Posts[1].Note.ID, own)
 	}
 }
 
