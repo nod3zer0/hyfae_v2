@@ -1449,20 +1449,28 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   /// management surface now, and its rows navigate back into the
   /// feed's slices.
   void _openSubscriptions() {
-    // The census read for the visit marker (the build's own copy is
-    // not in scope here).
+    // The rail chip opens the BOTTOM SHEET (the owner's correction:
+    // the two surfaces' open behaviors were swapped — Subscriptions is
+    // the drawer from the feed, Tags pushes the whole page from the
+    // menu). The census read for the visit marker (the build's own
+    // copy is not in scope here).
     final Map<String, int> counts = <String, int>{
       for (final TagCountView c
           in ref.read(tagCountsProvider('')).value ?? const <TagCountView>[])
         c.tag: c.count,
     };
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => TagSubscriptionsSheet(
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: HyfaeTokens.surface,
+      builder: (sheetContext) => FractionallySizedBox(
+        heightFactor: 0.94,
+        child: TagSubscriptionsSheet(
           onOpenTag: (tag) {
             // Popping back into the feed with the chosen slice — the
             // visit marker rides the same tap (the row was the entry).
-            Navigator.of(context).pop();
+            Navigator.of(sheetContext).pop();
             setState(() {
               _slice = _TagSlice(tag);
               _activeBackfillQueryId = null;
@@ -1471,7 +1479,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           },
           onManageAliases: (tag) => TagAliasSheet.show(context, seedTag: tag),
           onOpenAggregate: (TagAggregate aggregate) {
-            Navigator.of(context).pop();
+            Navigator.of(sheetContext).pop();
             setState(() {
               _slice = _AggregateSlice(
                 aggregate.id,

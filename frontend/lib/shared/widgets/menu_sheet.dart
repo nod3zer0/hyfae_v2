@@ -10,6 +10,7 @@ import '../../modules/feed/feed_screen.dart';
 import '../../modules/feed/objects_screen.dart';
 import '../../modules/feed/widgets/tag_alias_sheet.dart';
 import '../../modules/feed/widgets/tag_subscriptions_sheet.dart';
+import '../../shared/providers/tag_aggregates_provider.dart';
 import '../../modules/settings/flagger_roster_screen.dart';
 import '../../modules/settings/network_diagnostics_screen.dart';
 import '../../modules/profile/network_map_screen.dart';
@@ -213,45 +214,37 @@ class MenuSheet extends ConsumerWidget {
                             _MenuTile(
                               icon: Icons.tag,
                               label: l10n.drawerTags,
-                              // The subscriptions sheet IS the tag home
-                              // (the merge: the census lives in its
-                              // All-held-tags section, and the sheet's
-                              // subscriptions/aggregates/browse/aliases
-                              // furniture is the superset the owner
-                              // named the better of the two surfaces).
-                              // The TagsScreen is retired.
-                              onTap: () => showModalBottomSheet<void>(
-                                context: context,
-                                isScrollControlled: true,
-                                useSafeArea: true,
-                                backgroundColor: HyfaeTokens.surface,
-                                builder: (sheetContext) =>
-                                    FractionallySizedBox(
-                                  heightFactor: 0.94,
-                                  child: TagSubscriptionsSheet(
-                                    onOpenTag: (tag) {
-                                      Navigator.of(sheetContext).pop();
+                              // The tags entry PUSHES THE WHOLE PAGE
+                              // (the owner's correction: the two
+                              // surfaces' open behaviors were swapped —
+                              // Subscriptions is the drawer from the
+                              // feed's rail, Tags is the full page from
+                              // the menu). Same merged sheet widget —
+                              // it is a Scaffold with its own app bar,
+                              // so it stands alone as a route.
+                              onTap: () => _push(
+                                context,
+                                TagSubscriptionsSheet(
+                                  onOpenTag: (tag) =>
                                       Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) =>
-                                              FeedScreen(initialTag: tag),
-                                        ),
-                                      );
-                                    },
-                                    onManageAliases: (tag) =>
-                                        TagAliasSheet.show(
-                                            context,
-                                            seedTag: tag),
-                                    onOpenAggregate: (group) {
-                                      Navigator.of(sheetContext).pop();
-                                      if (group.tags.isNotEmpty) {
-                                        TagAliasSheet.show(
-                                            context,
-                                            seedTag: group.tags.first);
-                                      }
-                                    },
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          FeedScreen(initialTag: tag),
+                                    ),
                                   ),
+                                  onManageAliases: (tag) =>
+                                      TagAliasSheet.show(
+                                          context,
+                                          seedTag: tag),
+                                  onOpenAggregate: (TagAggregate group) {
+                                    if (group.tags.isNotEmpty) {
+                                      TagAliasSheet.show(
+                                          context,
+                                          seedTag: group.tags.first);
+                                    }
+                                  },
                                 ),
+                                name: 'tags',
                               ),
                             ),
                             // The objects section (the objects
