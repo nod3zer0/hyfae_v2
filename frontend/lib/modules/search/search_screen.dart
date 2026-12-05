@@ -540,20 +540,28 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       }
       // The cold-store honesty row: nothing local matched, and the
       // network ask is one tap away — finding reachable people, not
-      // all people.
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              l10n.searchNothingFound,
-              style: const TextStyle(color: HyfaeColors.textMuted),
+      // all people. The standing section rides here too: an ask you
+      // already have standing for this query is the FIRST thing the
+      // empty state should say, not a ListView only a local hit can
+      // reach.
+      return ListView(
+        children: <Widget>[
+          _StandingQueriesSection(liveQuery: rawQuery),
+          Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  l10n.searchNothingFound,
+                  style: const TextStyle(color: HyfaeColors.textMuted),
+                ),
+                const SizedBox(height: 8),
+                if (results.scopes.any(_supportsNetworkAsk))
+                  _networkControls(results),
+              ],
             ),
-            const SizedBox(height: 8),
-            if (results.scopes.any(_supportsNetworkAsk))
-              _networkControls(results),
-          ],
-        ),
+          ),
+        ],
       );
     }
     return ListView(
@@ -561,8 +569,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         // The standing queries' visible half (the owner's ask: they live
         // in the search, not buried in settings). Renders above the
         // results so an ask is never lost below the fold; empty = no
-        // chrome at all.
-        const _StandingQueriesSection(),
+        // chrome at all. Filtered to the live query — a standing want
+        // for an unrelated search renders on the requests screen, not
+        // as apparent results here.
+        _StandingQueriesSection(liveQuery: rawQuery),
         if (results.scopes.any(_supportsNetworkAsk)) _networkControls(results),
         if (results.people.isNotEmpty)
           _section(
@@ -867,18 +877,33 @@ class _SearchFollowButton extends ConsumerWidget {
 /// shared row widget; empty is invisible — no section chrome for a
 /// viewer with nothing standing, and a fresh query's ask appears here on
 /// the next refresh the provider's poll delivers.
+///
+/// The owner's correction: the rows must be the CURRENT query's — a
+/// section that renders every standing want under any search reads as
+/// results for what the user just typed, which they are not. A row
+/// shows when its query matches the live search text (case-insensitive
+/// substring either way: "oyster" typed with "oyster pins" standing
+/// finds it); a standing row for an unrelated search belongs on the
+/// standing-requests screen, not here.
 class _StandingQueriesSection extends ConsumerWidget {
-  const _StandingQueriesSection();
+  const _StandingQueriesSection({required this.liveQuery});
+
+  final String liveQuery;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<StandingRequestsSnapshot> snapshotAsync = ref.watch(
       standingRequestsProvider,
     );
+    final String needle = liveQuery.trim().toLowerCase();
     final List<SearchStandingEntry> rows = snapshotAsync.maybeWhen(
       data: (StandingRequestsSnapshot snapshot) => snapshot.searchWants,
       orElse: () => const <SearchStandingEntry>[],
-    );
+    ).where((SearchStandingEntry entry) {
+      final String q = entry.query?.trim().toLowerCase() ?? '';
+      return q.isNotEmpty &&
+          (needle.contains(q) || q.contains(needle));
+    }).toList(growable: false);
     if (rows.isEmpty) return const SizedBox.shrink();
     final AppLocalizations l10n = AppLocalizations.of(context);
     return Column(

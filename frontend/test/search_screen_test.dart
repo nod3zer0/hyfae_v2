@@ -100,6 +100,67 @@ void main() {
   });
 
   testWidgets(
+    'the standing section renders only the live query matches',
+    (WidgetTester tester) async {
+      // The owner's correction: a standing want for an unrelated search
+      // must not render under whatever the user just typed — a row for
+      // "lichen network" under a search for "mycology" reads as a
+      // result for "mycology", which it is not.
+      await pumpSearch(
+        tester,
+        responses: <String, Map<String, Object?>>{
+          'identity.whoami': <String, Object?>{
+            'success': true,
+            'pubkey': 'localkey',
+            'npub': 'npub1localidentity0000000000000000000000',
+          },
+          'follow.list': <String, Object?>{
+            'success': true,
+            'pubkeys': <String>[],
+          },
+          'net.state': <String, Object?>{
+            'reading': <String, Object?>{
+              'pending': <String, Object?>{
+                'searchWants': <Object?>[
+                  <String, Object?>{
+                    'handle': 'want-lichen',
+                    'query': 'lichen network',
+                    'kinds': <Object?>[1],
+                    'publishedAt': '2026-11-05T10:00:00.000Z',
+                    'responderCount': 0,
+                    'haveCount': 0,
+                  },
+                  <String, Object?>{
+                    'handle': 'want-myc',
+                    'query': 'mycology map',
+                    'kinds': <Object?>[1],
+                    'publishedAt': '2026-11-05T11:00:00.000Z',
+                    'responderCount': 0,
+                    'haveCount': 0,
+                  },
+                ],
+              },
+            },
+          },
+          'search.query': <String, Object?>{
+            'success': true,
+            'people': <Object?>[],
+            'tags': <Object?>[],
+          },
+        },
+      );
+
+      await tester.enterText(find.byType(TextField), 'mycology');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+
+      // The matching want renders; the unrelated one does not.
+      expect(find.text('mycology map'), findsOneWidget);
+      expect(find.text('lichen network'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'an empty local result offers the network ask (name-search broadcast)',
     (WidgetTester tester) async {
       final List<EngineRequest> sent = await pumpSearch(

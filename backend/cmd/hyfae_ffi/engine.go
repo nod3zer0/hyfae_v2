@@ -241,6 +241,16 @@ func (relayHost) Queue() *network.DeliveryQueue    { return netQueue }
 // itself, which every test fake would then need to grow for free.
 func (relayHost) Backfill() *network.Backfill { return netBackfill }
 
+// SearchWants satisfies the search module's own searchWantHost widening
+// (the standing-queries read's narrow seam): the want-ledger accessor
+// the search module's search.standingQueries op reads. Without it the
+// assertion at the search module's Provision fails, the seam stays nil,
+// and the op answers an empty list while net.state still lists the very
+// same wants — the owner's "every row errors: handle not standing".
+func (relayHost) SearchWants() []network.SearchWantReadout {
+	return netBackfill.SearchWants()
+}
+
 // Failover satisfies the relay module's own failoverHost widening
 // (relays-as-trackers ticket 03): the set_profile op's write target, the
 // same opt-in pattern Backfill above uses — a host without the service
