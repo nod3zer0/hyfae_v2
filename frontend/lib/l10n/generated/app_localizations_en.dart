@@ -6682,6 +6682,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get qrScanFromImage => 'Scan from an image';
 
   @override
+  String get qrScanImageTypeGroup => 'images';
+
+  @override
   String get qrScanHint =>
       'Hold the other device\'s QR in view — it opens the follow right here.';
 

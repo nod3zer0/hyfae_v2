@@ -48,10 +48,14 @@ class _QrScanScreenState extends State<QrScanScreen> {
       _decodingGallery = true;
       _galleryError = null;
     });
+    final AppLocalizations l10n = AppLocalizations.of(context);
     try {
       final XFile? picked = await openFile(
-        acceptedTypeGroups: const <XTypeGroup>[
-          XTypeGroup(label: 'images', extensions: <String>['png', 'jpg', 'jpeg', 'webp']),
+        acceptedTypeGroups: <XTypeGroup>[
+          XTypeGroup(
+            label: l10n.qrScanImageTypeGroup,
+            extensions: <String>['png', 'jpg', 'jpeg', 'webp'],
+          ),
         ],
       );
       if (picked == null) {

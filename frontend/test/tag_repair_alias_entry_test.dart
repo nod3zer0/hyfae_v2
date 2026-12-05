@@ -45,16 +45,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
+    // A new tag rides the community-tag write path (moderation.tagPost);
+    // the handler narrows {postId, tag} to annotation:tag/<name> itself.
     final EngineRequest write = requests.singleWhere(
       (EngineRequest req) =>
-          req.operation == 'flag' || req.operation == 'dispute',
+          req.operation == 'tagPost' || req.operation == 'dispute',
     );
     expect(write.module, 'moderation');
-    expect(write.operation, 'flag');
+    expect(write.operation, 'tagPost');
     expect(write.payload, <String, Object?>{
       'postId': 'post-1',
-      'namespace': 'annotation',
-      'value': 'suggest/go',
+      'tag': 'go',
     });
   });
 

@@ -282,19 +282,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // The subscribed tag leads and shows its resolved-content state.
+      // The subscribed tag leads the Subscribed section (the per-row
+      // "Subscribed" label went with the sections change; the header
+      // names the state).
       expect(find.text('#mycology'), findsOneWidget);
-      final Finder mycologyRow = find.ancestor(
-        of: find.text('#mycology'),
-        matching: find.byType(ListTile),
-      );
-      expect(
-        find.descendant(
-          of: mycologyRow,
-          matching: find.text('Subscribed'),
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('Subscribed'), findsOneWidget);
 
       // There is no plan chip or toggle left to tap.
       expect(
@@ -318,16 +310,24 @@ void main() {
       await tester.pumpAndSettle();
       // The tag holds no posts the census knows, yet it leads the
       // subscribed section: it IS a subscription.
+      // The per-row "Subscribed" label went with the sections change
+      // (tags_screen.dart: the header names the state, the row keeps
+      // only the differentiating line). The notice-only tag's state is
+      // visible structurally: its row sits under the one Subscribed
+      // header, before the rest section.
       expect(find.text('#identification'), findsOneWidget);
+      expect(find.text('Subscribed'), findsOneWidget);
       final Finder identificationRow = find.ancestor(
         of: find.text('#identification'),
         matching: find.byType(ListTile),
       );
-      final Finder identificationLabel = find.descendant(
-        of: identificationRow,
-        matching: find.text('Subscribed'),
+      expect(
+        find.descendant(
+          of: identificationRow,
+          matching: find.text('4 held'),
+        ),
+        findsOneWidget,
       );
-      expect(identificationLabel, findsOneWidget);
       // Its bookmark reads subscribed - a notice subscription IS a
       // subscription; tapping it releases the notice leg (the Home leg
       // never existed, and the snackbar says so rather than claiming a
@@ -378,7 +378,9 @@ void main() {
         ],
       );
       await tester.pumpAndSettle();
-      expect(find.text('Odebíráno'), findsOneWidget);
+      // The section header (tagsSubscribedSection), not the removed
+      // per-row label.
+      expect(find.text('Odebírané'), findsOneWidget);
       expect(find.text('Sledovaná vlákna'), findsNothing);
     });
   });

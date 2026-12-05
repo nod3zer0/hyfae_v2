@@ -3,7 +3,6 @@
 // past the cursor, and the returned page APPENDS with duplicates
 // removed — the feed scrolls into the held store instead of ending at
 // its first wire page.
-import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,15 +61,6 @@ void main() {
     // microtask queue until the state carries the page.
     await tester.pumpAndSettle();
     return container;
-  }
-
-  Map<String, dynamic> payloadOf(List<EngineRequest> requests, int index) {
-    final EngineRequest feed = requests[index];
-    expect(feed.operation, BackendEndpoints.postFeedGet);
-    final dynamic payload = feed.payload is String
-        ? jsonDecode(feed.payload as String)
-        : feed.payload;
-    return payload as Map<String, dynamic>;
   }
 
   testWidgets('the first page read carries the wire cursor contract', (
@@ -134,7 +124,13 @@ void main() {
               r.operation == BackendEndpoints.postFeedGet,
         )
         .toList();
-    expect(feeds, hasLength(1));
+    // Two before loadMore: the build's initial widen read plus the
+    // profile-backfill re-read (the fixture's authors are npub
+    // fallbacks, so the inherited backfill asks profile.fetch once and
+    // then re-reads the feed).
+    expect(feeds, hasLength(2));
+    expect((feeds[0].payload as Map)['widen'], isTrue);
+    expect((feeds[1].payload as Map)['widen'], isNull);
 
     // The second page: one new post and one the first page already
     // carried (an ingest that landed between the reads hands it back).
@@ -150,8 +146,16 @@ void main() {
     await container.read(tagFeedProvider('golang').notifier).loadMore();
     await tester.pumpAndSettle();
 
-    // The load-more read went past the first page's boundary.
-    expect(payloadOf(requests, 2)['before'], <String, Object?>{
+    // The load-more read went past the first page's boundary (the next
+    // feed read after the two opening ones).
+    final List<EngineRequest> afterLoadMore = requests
+        .where(
+          (EngineRequest r) =>
+              r.module == BackendEndpoints.postModule &&
+              r.operation == BackendEndpoints.postFeedGet,
+        )
+        .toList();
+    expect((afterLoadMore[2].payload as Map)['before'], <String, Object?>{
       'createdAt': 90,
       'eventId': 'post-b',
     });

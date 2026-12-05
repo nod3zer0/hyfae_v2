@@ -235,10 +235,15 @@ void main() {
   });
 
   test('owned failure snackbars cannot revert to plain Text', () {
-    const Map<String, int> expectedUsages = <String, int>{
+    // profile_screen carries 11 sites: the 7 original owned failures +
+    // the profile surface-problem snackbar + the standing triad's three
+    // (vouch/exclude/block). A floor, not an exact pin: the guard exists
+    // to catch a failure downgraded to plain Text, not to freeze the
+    // count against every new owned failure.
+    const Map<String, int> minUsages = <String, int>{
       'lib/modules/dm/dm_chat_screen.dart': 1,
       'lib/modules/profile/identity_state_section.dart': 2,
-      'lib/modules/profile/profile_screen.dart': 7,
+      'lib/modules/profile/profile_screen.dart': 11,
       'lib/modules/search/search_screen.dart': 1,
       'lib/modules/settings/cached_media_screen.dart': 1,
       'lib/modules/settings/hidden_content_log_screen.dart': 1,
@@ -247,11 +252,11 @@ void main() {
       'lib/shared/widgets/content_rating_mixin.dart': 2,
     };
     final RegExp usage = RegExp(r'CopyableErrorText\(');
-    for (final MapEntry<String, int> entry in expectedUsages.entries) {
+    for (final MapEntry<String, int> entry in minUsages.entries) {
       final String source = File(entry.key).readAsStringSync();
       expect(
         usage.allMatches(source).length,
-        entry.value,
+        greaterThanOrEqualTo(entry.value),
         reason: '${entry.key} must keep every owned failure selectable',
       );
     }

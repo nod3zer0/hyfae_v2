@@ -499,10 +499,9 @@ void main() {
       for (var i = 0; i < 12; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      await tester.tap(find.text('Fetch it anyway'));
-      for (var i = 0; i < 12; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
+      // The dead-reference auto-rescue (post_screen) already fired the one
+      // fetchById and rendered the transient post — no tombstone dialog
+      // stands between load and content here.
       expect(
         find.text('Readable explicitly without durable retention'),
         findsOneWidget,

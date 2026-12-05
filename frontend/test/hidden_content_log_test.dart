@@ -245,6 +245,11 @@ void main() {
         },
         failures: <String, Map<String, Object?>>{
           'post.get': <String, Object?>{'message': 'not found'},
+          // The auto-rescue's fetchById also fails (the note is not on any
+          // reachable relay in this fixture): without a mapped failure the
+          // mock answers 'ack' (found != true), the rescue "succeeds" into
+          // a plain re-fetch, and the tombstone read never runs.
+          'post.fetchById': <String, Object?>{'message': 'not found'},
         },
         onSend: requests.add,
       );
@@ -256,12 +261,15 @@ void main() {
       );
       await tester.tap(find.text('Fetch it anyway'));
       await _settle(tester);
+      // Two fetches by now: the auto-rescue's own attempt (post_screen's
+      // dead-reference rescue fires fetchById before the tombstone read)
+      // and this explicit tap. The tap added exactly one.
       expect(
         requests.where(
           (EngineRequest request) =>
               request.module == 'post' && request.operation == 'fetchById',
         ),
-        hasLength(1),
+        hasLength(2),
       );
 
       await tester.ensureVisible(find.text('Review hidden content'));
@@ -287,12 +295,15 @@ void main() {
       expect(_decodedPayload(unblocks.single), <String, dynamic>{
         'tag': 'spam',
       });
+      // Three by now: the auto-rescue's attempt, the "Fetch it anyway"
+      // tap, and the "Unblock #spam and fetch" leg (unblock first, then
+      // one fetch of its own).
       expect(
         requests.where(
           (EngineRequest request) =>
               request.module == 'post' && request.operation == 'fetchById',
         ),
-        hasLength(2),
+        hasLength(3),
       );
     },
   );

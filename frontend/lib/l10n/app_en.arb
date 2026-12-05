@@ -8601,6 +8601,10 @@
   "@qrScanFromImage": {
     "description": "gallery image scan button"
   },
+  "qrScanImageTypeGroup": "images",
+  "@qrScanImageTypeGroup": {
+    "description": "File-picker type-group label for the gallery QR scan; names the accepted media class on desktop pickers."
+  },
   "qrScanHint": "Hold the other device''s QR in view — it opens the follow right here.",
   "@qrScanHint": {
     "description": "framing hint over the camera"

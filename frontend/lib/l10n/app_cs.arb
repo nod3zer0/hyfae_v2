@@ -2725,6 +2725,7 @@
   "@qrScanFromImage": {
     "description": "gallery image scan button"
   },
+  "qrScanImageTypeGroup": "Obrázky",
   "qrScanHint": "Držte QR druhého zařízení v záběru — follow se otevře hned tady.",
   "@qrScanHint": {
     "description": "framing hint over the camera"
@@ -3058,5 +3059,26 @@
   "moderationReasonImpersonation": "Zosobnění",
   "@moderationReasonImpersonation": {
     "description": "Flag vocabulary label: impersonation (catfish/squatting shape)."
-  }
+  },
+  "dataSaverTitle": "Data a baterie",
+  "dataSaverIntro": "Uzel spotřebovává baterii a datový tarif tohoto zařízení na práci na pozadí. Zvolte, kolik smí využít: obsluhovat ostatní z toho, co už zařízení drží, je levné a udržuje síť živou; načítat předem je ta drahá část.",
+  "dataSaverBatteryRule": "Na nízké baterii sesadit",
+  "dataSaverBatterySubtitle": "Když telefon není na nabíječce a úroveň klesne k prahu, uzel sesadí. Nabíjení ho vrátí na plno.",
+  "dataSaverBatteryThreshold": "Práh: {pct}%",
+  "dataSaverBatteryTitle": "Na baterii",
+  "dataSaverCapHint": "Bez stropu",
+  "dataSaverCapSubtitle": "Jakmile dnešní síťový provoz dosáhne stropu, načítání na pozadí se pozastaví do půlnoci. Prázdné znamená bez stropu.",
+  "dataSaverCapTitle": "Denní strop dat",
+  "dataSaverMeteredSubtitle": "Mobilní data a hotspoty, za které platí za každý bajt.",
+  "dataSaverMeteredTitle": "Na měřené síti",
+  "dataSaverNoCap": "Denní strop není nastaven.",
+  "dataSaverPostureFull": "Plná",
+  "dataSaverPostureQuiet": "Tichá",
+  "dataSaverPostureServeOnly": "Jen obsluha",
+  "dataSaverServeSubtitle": "Odpovídej na žádosti ostatních o obsah z toho, co toto zařízení drží. Vypnutí to zastaví úplně - síť přijde o tento uzel jako zdroj.",
+  "dataSaverServeTitle": "Obsluhovat ostatní",
+  "dataSaverUnavailable": "Nastavení šetření dat nejsou na této úrovni dostupná.",
+  "dataSaverUsageToday": "Dnes:",
+  "quoteTagHint": "Označte tento citát štítkem (vyžadováno)",
+  "quoteTagMissing": "Přidejte alespoň jeden štítek pro citování"
 }

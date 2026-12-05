@@ -503,13 +503,14 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
     }
     final double keyboard = MediaQuery.of(context).viewInsets.bottom;
 
+    // No self-painted surface: the sheet's color and top radius come
+    // from the theme's bottomSheetTheme (surface, radius 14). Painting
+    // them here too made this whole subtree a DecoratedBox with a
+    // background under Material ListTiles — the assertion every widget
+    // test that opens this sheet trips ('ListTile background color or
+    // ink splashes may be invisible') and, visually, a second fill over
+    // the theme's own.
     return Container(
-      decoration: const BoxDecoration(
-        color: HyfaeTokens.surface,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(HyfaeTokens.radiusLg),
-        ),
-      ),
       padding: EdgeInsets.only(
         top: HyfaeTokens.space4,
         left: HyfaeTokens.space4,

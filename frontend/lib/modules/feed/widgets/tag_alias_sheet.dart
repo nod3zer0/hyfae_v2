@@ -918,22 +918,27 @@ class _AliasGroupCard extends StatelessWidget {
               ),
             ),
           ),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text(l10n.tagAliasHistoryHeader, style: HyfaeText.body),
-            children: _declarationsForGroup(overview, group)
-                .map(
-                  (AliasDeclaration declaration) => _AliasDeclarationCard(
-                    declaration: declaration,
-                    withdrawal: _withdrawalFor(overview, declaration),
-                    busy: busy,
-                    onRemove: onRemove,
-                    onRestore: onRestore,
-                    onWithdraw: onWithdraw,
-                    nested: true,
-                  ),
-                )
-                .toList(growable: false),
+          // Same Material-in-decoration reason as _ExpandableMembers:
+          // the ink needs a Material to paint on inside _AliasCard.
+          Material(
+            type: MaterialType.transparency,
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text(l10n.tagAliasHistoryHeader, style: HyfaeText.body),
+              children: _declarationsForGroup(overview, group)
+                  .map(
+                    (AliasDeclaration declaration) => _AliasDeclarationCard(
+                      declaration: declaration,
+                      withdrawal: _withdrawalFor(overview, declaration),
+                      busy: busy,
+                      onRemove: onRemove,
+                      onRestore: onRestore,
+                      onWithdraw: onWithdraw,
+                      nested: true,
+                    ),
+                  )
+                  .toList(growable: false),
+            ),
           ),
           Text(l10n.tagAliasDisplayExplanation, style: HyfaeText.bodySmall),
           Wrap(
@@ -1305,22 +1310,30 @@ class _ExpandableMembers extends StatelessWidget {
         ],
       );
     }
-    return ExpansionTile(
-      tilePadding: EdgeInsets.zero,
-      title: Text(label, style: HyfaeText.heading),
-      subtitle: Text(
-        l10n.tagAliasAllMembers(members.length),
-        style: HyfaeText.caption,
-      ),
-      children: <Widget>[
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
-            child: Text(_tags(members), style: HyfaeText.bodySmall),
-          ),
+    // A transparent Material between this tile and _AliasCard's
+    // DecoratedBox: ListTile paints its ink on the nearest Material, and
+    // the card's decoration would otherwise swallow the splash (the
+    // framework's "ListTile background color or ink splashes may be
+    // invisible" assertion fires in tests otherwise).
+    return Material(
+      type: MaterialType.transparency,
+      child: ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        title: Text(label, style: HyfaeText.heading),
+        subtitle: Text(
+          l10n.tagAliasAllMembers(members.length),
+          style: HyfaeText.caption,
         ),
-      ],
+        children: <Widget>[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
+              child: Text(_tags(members), style: HyfaeText.bodySmall),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1333,17 +1346,22 @@ class _DeclarationList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    return ExpansionTile(
-      tilePadding: EdgeInsets.zero,
-      title: Text(l10n.tagAliasHistoryHeader, style: HyfaeText.body),
-      children: declarations
-          .map(
-            (AliasDeclaration declaration) => Padding(
-              padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
-              child: _DeclarationEvidence(declaration: declaration),
-            ),
-          )
-          .toList(growable: false),
+    // Same Material-in-decoration reason as _ExpandableMembers: the ink
+    // needs a Material to paint on when this sits inside _AliasCard.
+    return Material(
+      type: MaterialType.transparency,
+      child: ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        title: Text(l10n.tagAliasHistoryHeader, style: HyfaeText.body),
+        children: declarations
+            .map(
+              (AliasDeclaration declaration) => Padding(
+                padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
+                child: _DeclarationEvidence(declaration: declaration),
+              ),
+            )
+            .toList(growable: false),
+      ),
     );
   }
 }

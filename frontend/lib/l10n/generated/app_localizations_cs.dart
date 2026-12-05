@@ -617,10 +617,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String get quoteCommentaryHint => 'Přidej vlastní komentář (volitelné)';
 
   @override
-  String get quoteTagHint => 'Tag this quote (required)';
+  String get quoteTagHint => 'Označte tento citát štítkem (vyžadováno)';
 
   @override
-  String get quoteTagMissing => 'Add at least one tag to quote';
+  String get quoteTagMissing => 'Přidejte alespoň jeden štítek pro citování';
 
   @override
   String get quoteBoost => 'Přeposlat';
@@ -6908,6 +6908,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get qrScanFromImage => 'Naskenovat z obrázku';
 
   @override
+  String get qrScanImageTypeGroup => 'Obrázky';
+
+  @override
   String get qrScanHint =>
       'Držte QR druhého zařízení v záběru — follow se otevře hned tady.';
 
@@ -7123,69 +7126,69 @@ class AppLocalizationsCs extends AppLocalizations {
       'Odpovedi a hodnoceni prichazi, jak je uzel najde. Muze to chvili travet - vlakno se nacita, dokud jste zde.';
 
   @override
-  String get dataSaverTitle => 'Data & battery';
+  String get dataSaverTitle => 'Data a baterie';
 
   @override
   String get dataSaverIntro =>
-      'The node spends this device\'s battery and data plan on background work. Choose how much it may use: serving other people from what you already hold is cheap and keeps the network alive; fetching ahead is the expensive part.';
+      'Uzel spotřebovává baterii a datový tarif tohoto zařízení na práci na pozadí. Zvolte, kolik smí využít: obsluhovat ostatní z toho, co už zařízení drží, je levné a udržuje síť živou; načítat předem je ta drahá část.';
 
   @override
-  String get dataSaverMeteredTitle => 'On a metered network';
+  String get dataSaverMeteredTitle => 'Na měřené síti';
 
   @override
   String get dataSaverMeteredSubtitle =>
-      'Mobile data and hotspots you pay by the byte for.';
+      'Mobilní data a hotspoty, za které platí za každý bajt.';
 
   @override
-  String get dataSaverPostureFull => 'Full';
+  String get dataSaverPostureFull => 'Plná';
 
   @override
-  String get dataSaverPostureServeOnly => 'Serve only';
+  String get dataSaverPostureServeOnly => 'Jen obsluha';
 
   @override
-  String get dataSaverPostureQuiet => 'Quiet';
+  String get dataSaverPostureQuiet => 'Tichá';
 
   @override
-  String get dataSaverBatteryTitle => 'On battery';
+  String get dataSaverBatteryTitle => 'Na baterii';
 
   @override
   String get dataSaverBatterySubtitle =>
-      'When the phone is not charging and the level drops to the threshold, the node steps down. Charging returns it to full.';
+      'Když telefon není na nabíječce a úroveň klesne k prahu, uzel sesadí. Nabíjení ho vrátí na plno.';
 
   @override
-  String get dataSaverBatteryRule => 'Step down on low battery';
+  String get dataSaverBatteryRule => 'Na nízké baterii sesadit';
 
   @override
   String dataSaverBatteryThreshold(int pct) {
-    return 'Threshold: $pct%';
+    return 'Práh: $pct%';
   }
 
   @override
-  String get dataSaverCapTitle => 'Daily data cap';
+  String get dataSaverCapTitle => 'Denní strop dat';
 
   @override
   String get dataSaverCapSubtitle =>
-      'Once today\'s wire traffic reaches the cap, background fetching pauses until midnight. Leave empty for no cap.';
+      'Jakmile dnešní síťový provoz dosáhne stropu, načítání na pozadí se pozastaví do půlnoci. Prázdné znamená bez stropu.';
 
   @override
-  String get dataSaverCapHint => 'No cap';
+  String get dataSaverCapHint => 'Bez stropu';
 
   @override
-  String get dataSaverUsageToday => 'Today:';
+  String get dataSaverUsageToday => 'Dnes:';
 
   @override
-  String get dataSaverNoCap => 'No daily cap is set.';
+  String get dataSaverNoCap => 'Denní strop není nastaven.';
 
   @override
-  String get dataSaverServeTitle => 'Serve other people';
+  String get dataSaverServeTitle => 'Obsluhovat ostatní';
 
   @override
   String get dataSaverServeSubtitle =>
-      'Answer other people\'s content requests from what this device holds. Off stops that entirely - the network loses this node as a source.';
+      'Odpovídej na žádosti ostatních o obsah z toho, co toto zařízení drží. Vypnutí to zastaví úplně - síť přijde o tento uzel jako zdroj.';
 
   @override
   String get dataSaverUnavailable =>
-      'Data-saver settings are not available on this tier.';
+      'Nastavení šetření dat nejsou na této úrovni dostupná.';
 
   @override
   String get standingVouchAction => 'Zaručuji';

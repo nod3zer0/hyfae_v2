@@ -430,10 +430,15 @@ class _PostScreenState extends ConsumerState<PostScreen> {
       // one fetchById stores it past the gate, and the ordinary load
       // re-runs over the now-held thread (once per id — a failed fetch
       // lands in the error state, not a loop).
-      if (_rescueAttempted != widget.postId && !askNetwork) {
+      final bool rescuedHere = _rescueAttempted != widget.postId && !askNetwork;
+      if (rescuedHere) {
         _rescueAttempted = widget.postId;
         await _fetchAnyway();
-        return;
+        if (_rootPost != null) return;
+        // The auto-rescue failed: the dead reference may still be the
+        // blocked-tag tombstone case (wayfinder ticket 03), so the read
+        // continues into the tombstone check instead of stopping at the
+        // generic error state.
       }
       final String? blockedTag = await _tombstoneTag();
       if (!mounted) return;

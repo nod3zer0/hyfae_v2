@@ -206,19 +206,23 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
+    // The accepted suggestion rides the community-tag write path
+    // (moderation.tagPost), not the raw flag op: the handler narrows
+    // {postId, tag} to annotation:tag/<name> itself, so the wire
+    // carries no namespace/value pair.
     final writes = requests
         .where(
           (request) =>
-              request.operation == 'flag' || request.operation == 'dispute',
+              request.operation == 'tagPost' ||
+              request.operation == 'dispute',
         )
         .toList(growable: false);
     expect(writes, hasLength(1));
     expect(writes.single.module, 'moderation');
-    expect(writes.single.operation, 'flag');
+    expect(writes.single.operation, 'tagPost');
     expect(writes.single.payload, <String, Object?>{
       'postId': 'post-1',
-      'namespace': 'annotation',
-      'value': 'suggest/go',
+      'tag': 'go',
     });
   });
 

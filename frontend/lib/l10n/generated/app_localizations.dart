@@ -10203,6 +10203,12 @@ abstract class AppLocalizations {
   /// **'Scan from an image'**
   String get qrScanFromImage;
 
+  /// File-picker type-group label for the gallery QR scan; names the accepted media class on desktop pickers.
+  ///
+  /// In en, this message translates to:
+  /// **'images'**
+  String get qrScanImageTypeGroup;
+
   /// framing hint over the camera
   ///
   /// In en, this message translates to:

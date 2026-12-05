@@ -90,11 +90,16 @@ void main() {
   });
 
   test('post.feed returns a posts list with engagement fields', () async {
+    // The unscoped All read is gone (materialized-pools spec, owner
+    // 2026-12-02): a feed request with no scope is a caller error. The
+    // roundtrip pins the wire contract on a scoped read instead — the
+    // same wire shape the home slice reads.
     final event = await _sendAndWait(
       requestId: 101,
       module: BackendEndpoints.postModule,
       operation: BackendEndpoints.postFeedGet,
       type: EngineOperationType.query,
+      payload: {'tags': ['roundtrip']},
     );
 
     expect(event.type, equals('result'));
