@@ -2228,21 +2228,41 @@
   "@settingsRelayTitle": {
     "description": "Section header for the relay budget settings."
   },
-  "settingsRelayProfileLabel": "Budget posture",
+  "settingsRelayProfileLabel": "How hard should the app work on relays?",
   "@settingsRelayProfileLabel": {
-    "description": "Label for the budget posture selector."
+    "description": "Label for the budget posture selector, in plain language: the app's own demand on relays."
   },
-  "settingsRelayProfileForeground": "Foreground (full budget)",
+  "settingsRelayProfileDefault": "Default (the app manages this)",
+  "@settingsRelayProfileDefault": {
+    "description": "Default posture option label: no override, the app's design default governs."
+  },
+  "settingsRelayProfileForeground": "Full speed — connect to every relay the plan picks",
   "@settingsRelayProfileForeground": {
-    "description": "Foreground posture option label."
+    "description": "Foreground posture option label, plain language."
   },
-  "settingsRelayProfileBackground": "Background (pinned relays only)",
+  "settingsRelayProfileBackground": "Bare minimum — pinned relays only",
   "@settingsRelayProfileBackground": {
-    "description": "Background posture option label."
+    "description": "Background posture option label, plain language."
   },
-  "settingsRelayCapacityLabel": "Serve queue capacity",
+  "settingsRelayProfileDefaultNote": "Default right now: full speed (up to {budget} relays). The app switches to bare minimum on its own when it goes to the background.",
+  "@settingsRelayProfileDefaultNote": {
+    "description": "Caption under the posture selector: what the design default is at this moment, read back from the node."
+  },
+  "settingsRelayProfileDefaultNoteBackground": "Default right now: bare minimum (pinned relays plus up to {budget}). The app switches postures on its own when it goes to the background.",
+  "@settingsRelayProfileDefaultNoteBackground": {
+    "description": "Caption variant for when the design default currently reads as background."
+  },
+  "settingsRelayCapacityLabel": "How many posts can others fetch from me at once?",
   "@settingsRelayCapacityLabel": {
-    "description": "Label for the serve queue capacity field."
+    "description": "Label for the serve queue capacity field, plain language: the node's demand on itself when serving."
+  },
+  "settingsRelayCapacityHint": "The app’s default is {count}",
+  "@settingsRelayCapacityHint": {
+    "description": "Helper text under the capacity field naming the design default, read back from the node."
+  },
+  "settingsRelayApply": "Apply",
+  "@settingsRelayApply": {
+    "description": "Save button label for the relay budget settings."
   },
   "settingsRelayCapacitySaved": "Relay settings applied",
   "@settingsRelayCapacitySaved": {

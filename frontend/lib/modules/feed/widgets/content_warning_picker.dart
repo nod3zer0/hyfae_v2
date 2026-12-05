@@ -20,10 +20,19 @@ class ContentWarningPicker extends ConsumerStatefulWidget {
     super.key,
     required this.selected,
     required this.onSelected,
+    required this.onDeselected,
   });
 
-  final String? selected;
-  final ValueChanged<String?> onSelected;
+  /// The picked categories (multi-CW: a post can carry several
+  /// warnings — gore AND flashing — each becoming its own cw-* label
+  /// on submit).
+  final Set<String> selected;
+
+  /// Adds one category to the picked set.
+  final ValueChanged<String> onSelected;
+
+  /// Removes one category from the picked set.
+  final ValueChanged<String> onDeselected;
 
   @override
   ConsumerState<ContentWarningPicker> createState() =>
@@ -80,10 +89,12 @@ class _ContentWarningPickerState extends ConsumerState<ContentWarningPicker> {
     // vanish from the Wrap (the seen list only carries held labels) —
     // the user taps +, types, and the chip they just picked is nowhere
     // on screen (the owner's "custom warning is not shown"). Merge the
-    // pending selection in first so it renders selected.
-    final String? pending = widget.selected;
-    if (pending != null && !names.containsKey(pending)) {
-      names[pending] = true;
+    // pending selections in first so they render selected.
+    final Set<String> pending = widget.selected;
+    for (final String p in pending) {
+      if (!names.containsKey(p)) {
+        names[p] = true;
+      }
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -97,10 +108,10 @@ class _ContentWarningPickerState extends ConsumerState<ContentWarningPicker> {
             for (final category in names.keys)
               ChoiceChip(
                 label: Text(_label(category, l10n)),
-                selected: widget.selected == category,
-                onSelected: (_) => widget.onSelected(
-                  widget.selected == category ? null : category,
-                ),
+                selected: widget.selected.contains(category),
+                onSelected: (_) => widget.selected.contains(category)
+                    ? widget.onDeselected(category)
+                    : widget.onSelected(category),
               ),
           ],
         ),

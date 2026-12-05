@@ -25,16 +25,30 @@ void main() {
         'moderation.cwSettings.get': <String, Object?>{
           'unblurred': <Object?>['food'],
         },
+        // A held custom category: the tile must chip it beside the
+        // starters (the "still don't see it here" report — it used to
+        // be counted in the subtitle but rendered nowhere).
+        'moderation.cwCategories': <String, Object?>{
+          'categories': <Object?>[
+            <String, Object?>{'value': 'cw-food', 'count': 2},
+          ],
+        },
       },
     );
     await tester.pumpAndSettle();
     // The settings screen grew (auto signals + relay budget); scroll the
     // CW blur tile into view.
     expect(find.text('Which warnings blur for you'), findsOneWidget);
-    // The loaded selection renders in the subtitle count (the chips
-    // list the starter set; a custom category like food is counted,
-    // not chipped).
+    // The loaded selection renders in the subtitle count.
     expect(find.text('1 category unblurred'), findsOneWidget);
+    // The held custom category is chipped, selected, and toggleable —
+    // not counted-only.
+    expect(find.text('food'), findsOneWidget);
+    final FilterChip food = tester.widget<FilterChip>(
+      find.widgetWithText(FilterChip, 'food'),
+    );
+    expect(food.selected, isTrue,
+        reason: 'food is in the unblurred set; its chip shows it');
 
     // Toggling a starter category writes the full selection through.
     await tester.tap(

@@ -73,15 +73,17 @@ void main() {
     final AppLocalizations l10n = await AppLocalizations.delegate.load(
       const Locale('en'),
     );
-    String? selected;
+    final Set<String> selected = <String>{};
     await pumpLocalizedApp(
       tester,
       StatefulBuilder(
         builder: (BuildContext context, StateSetter setState) => Scaffold(
           body: ContentWarningPicker(
             selected: selected,
-            onSelected: (String? category) =>
-                setState(() => selected = category),
+            onSelected: (String category) =>
+                setState(() => selected.add(category)),
+            onDeselected: (String category) =>
+                setState(() => selected.remove(category)),
           ),
         ),
       ),
@@ -99,7 +101,7 @@ void main() {
     await tester.enterText(find.byType(TextField), ' Elephants ');
     await tester.tap(find.byIcon(Icons.check));
     await tester.pump();
-    expect(selected, 'elephants');
+    expect(selected, <String>{'elephants'});
     expect(find.text('elephants'), findsOneWidget);
   });
 
@@ -109,15 +111,17 @@ void main() {
     final AppLocalizations l10n = await AppLocalizations.delegate.load(
       const Locale('en'),
     );
-    String? selected;
+    final Set<String> selected = <String>{};
     await pumpLocalizedApp(
       tester,
       StatefulBuilder(
         builder: (BuildContext context, StateSetter setState) => Scaffold(
           body: ContentWarningPicker(
             selected: selected,
-            onSelected: (String? category) =>
-                setState(() => selected = category),
+            onSelected: (String category) =>
+                setState(() => selected.add(category)),
+            onDeselected: (String category) =>
+                setState(() => selected.remove(category)),
           ),
         ),
       ),
@@ -136,10 +140,69 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Chemical Burns');
     await tester.tap(find.byIcon(Icons.check));
     await tester.pumpAndSettle();
-    expect(selected, 'chemical-burns');
+    expect(selected, <String>{'chemical-burns'});
     // The chip the user just picked must be on screen, selected — not
     // only in the state the submit reads.
     expect(find.text('chemical-burns'), findsOneWidget);
+  });
+
+  testWidgets('several picked categories fan out one flag per category', (
+    WidgetTester tester,
+  ) async {
+    final List<EngineRequest> requests = <EngineRequest>[];
+    final AppLocalizations l10n = await AppLocalizations.delegate.load(
+      const Locale('en'),
+    );
+    await pumpLocalizedApp(
+      tester,
+      const Scaffold(
+        body: ModerationSheet(postId: 'root', authorNickname: 'Alice'),
+      ),
+      responses: <String, Map<String, Object?>>{
+        'moderation.cwCategories': <String, Object?>{
+          'categories': <Object?>[
+            <String, Object?>{'value': 'cw-flashing', 'count': 1},
+          ],
+        },
+      },
+      onSend: requests.add,
+    );
+    await tester.pumpAndSettle();
+
+    // Pick two categories: the held 'gore' chip and a fresh custom
+    // one. The picks accumulate (multi-CW) instead of the second
+    // overwriting the first.
+    await tester.tap(find.text(l10n.moderationReasonCwGore));
+    await tester.pump();
+    await tester.tap(find.text(l10n.moderationCwAdd));
+    await tester.pump();
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (Widget w) =>
+            w is TextField &&
+            w.decoration?.hintText == l10n.moderationCwCustomHint,
+      ),
+      'Strobes',
+    );
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pump();
+    expect(find.text('strobes'), findsOneWidget);
+
+    await tester.ensureVisible(find.text(l10n.moderationSubmitReport));
+    await tester.tap(find.text(l10n.moderationSubmitReport));
+    await tester.pumpAndSettle();
+
+    final List<EngineRequest> flags = requests
+        .where(
+          (EngineRequest req) =>
+              req.module == 'moderation' && req.operation == 'flag',
+        )
+        .toList();
+    expect(
+      flags.map((EngineRequest req) => req.payload['value']),
+      <Object?>['cw-gore', 'cw-strobes'],
+      reason: 'one cw-* flag per picked category, not a last-pick-wins',
+    );
   });
 
   testWidgets('the add-content-warning entry shows no report form', (

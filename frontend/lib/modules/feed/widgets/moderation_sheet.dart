@@ -184,7 +184,13 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
 
   /// Independent from the optional prose reason. Unlike generic flags,
   /// a CW must be one fully-normalized wire category at submission.
-  String? _cwCategory;
+  // Multiple content warnings per post (the owner's report): the
+  // categories are a SET — the submit fans out one cw-* flag per picked
+  // category, so a post can carry "cw-gore" and "cw-flashing" together
+  // instead of the last pick overwriting the first. The blur gate reads
+  // per-label anyway (moderationEffectFor keys on the value), so more
+  // labels is strictly more information.
+  final Set<String> _cwCategories = <String>{};
   String? _offTopicTag;
   final TextEditingController _reasonController = TextEditingController();
   final TextEditingController _customValueController = TextEditingController();
@@ -258,7 +264,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
         _selected = null;
         _customValueController.clear();
       }
-      if (_reportAuthor) _cwCategory = null;
+      if (_reportAuthor) _cwCategories.clear();
     });
   }
 
@@ -299,26 +305,31 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
     super.dispose();
   }
 
-  /// Resolves the value this submission sends: the off-topic option
-  /// with its picked tag substituted (`off-topic/<tag>`), else the
-  /// custom value, else the option's own value.
-  String get _resolvedValue {
-    final String? cw = _cwCategory;
-    if (cw != null) return 'cw-$cw';
-    final _ReasonOption? selected = _selected;
-    if (selected == null) return '';
-    final String custom = _customValueController.text.trim();
-    if (custom.isNotEmpty) return custom;
-    if (selected.value == 'off-topic/<tag>') {
-      return 'off-topic/${_offTopicTag ?? ''}';
+  /// Resolves the values this submission sends: one per picked CW
+  /// category (multi-CW — each becomes its own cw-* flag), or the
+  /// single non-CW value (the off-topic option with its picked tag
+  /// substituted, the custom value, or the option's own value). The
+  /// CW path and the reason path stay mutually exclusive, exactly as
+  /// with one category — the picker clears the reason option when a
+  /// category is picked, and vice versa.
+  List<String> get _resolvedValues {
+    if (_cwCategories.isNotEmpty) {
+      return _cwCategories.map((String c) => 'cw-$c').toList(growable: false);
     }
-    return selected.value;
+    final _ReasonOption? selected = _selected;
+    if (selected == null) return const <String>[];
+    final String custom = _customValueController.text.trim();
+    if (custom.isNotEmpty) return <String>[custom];
+    if (selected.value == 'off-topic/<tag>') {
+      return <String>['off-topic/${_offTopicTag ?? ''}'];
+    }
+    return <String>[selected.value];
   }
 
   Future<void> _submit() async {
     final _ReasonOption? selected = _selected;
-    if (_cwCategory == null && (selected == null || _submitting)) return;
-    if (_cwCategory != null && _submitting) return;
+    if (_cwCategories.isEmpty && (selected == null || _submitting)) return;
+    if (_cwCategories.isNotEmpty && _submitting) return;
     final AppLocalizations l10n = AppLocalizations.of(context);
     // The off-topic option needs a picked tag — a bare off-topic/ with
     // an empty tag names no feed.
@@ -355,7 +366,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
       ).showSnackBar(SnackBar(content: Text(l10n.moderationPickMedia)));
       return;
     }
-    final String value = _resolvedValue;
+    final List<String> values = _resolvedValues;
     setState(() => _submitting = true);
     try {
       // Pin-then-act (implicit-endorsement ticket 08): a discovery-ring
@@ -404,17 +415,24 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
           ));
         }
       }
+      // Multi-CW fan-out: one flag per (target, value) pair — a post
+      // with gore AND flashing picked carries both cw-gore and
+      // cw-flashing. The evidence pins below key on `values.first`,
+      // the retraction lookup's key (a person flag always has exactly
+      // one value; a CW post's pin backs the first warning).
       for (final request in requests) {
-        await ref.read(engineProvider).command(
-          module: BackendEndpoints.moderationModule,
-          operation: request.operation,
-          payload: <String, Object?>{
-            ...request.payload,
-            'namespace': selected?.namespace ?? 'annotation',
-            'value': value,
-            'reason': _reasonController.text.trim(),
-          },
-        );
+        for (final String value in values) {
+          await ref.read(engineProvider).command(
+            module: BackendEndpoints.moderationModule,
+            operation: request.operation,
+            payload: <String, Object?>{
+              ...request.payload,
+              'namespace': selected?.namespace ?? 'annotation',
+              'value': value,
+              'reason': _reasonController.text.trim(),
+            },
+          );
+        }
       }
       // The evidence pins (pins-and-saves ticket 03): one per selected
       // item, written after the flags so a failed flag aborts before
@@ -428,7 +446,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
           await pinEvidence(
             ref.read(engineProvider),
             noteId: noteId,
-            value: value,
+            value: values.first,
           );
         }
         if (_evidenceSelection.isNotEmpty) {
@@ -687,13 +705,14 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
 
             if (!personReport && !_reportAuthor) ...<Widget>[
               ContentWarningPicker(
-                selected: _cwCategory,
-                onSelected: (String? category) => setState(() {
-                  _cwCategory = category;
-                  if (category != null) {
-                    _selected = null;
-                    _customValueController.clear();
-                  }
+                selected: _cwCategories,
+                onSelected: (String category) => setState(() {
+                  _cwCategories.add(category);
+                  _selected = null;
+                  _customValueController.clear();
+                }),
+                onDeselected: (String category) => setState(() {
+                  _cwCategories.remove(category);
                 }),
               ),
               const SizedBox(height: HyfaeTokens.space2),
@@ -714,7 +733,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
                       selected: _selected == option,
                       onSelected: (_) => setState(() {
                         _selected = option;
-                        _cwCategory = null;
+                        _cwCategories.clear();
                         _customValueController.clear();
                       }),
                     ),
@@ -810,7 +829,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
               width: double.infinity,
               child: FilledButton.icon(
                 onPressed:
-                    (_selected == null && _cwCategory == null) ||
+                    (_selected == null && _cwCategories.isEmpty) ||
                         _submitting ||
                         (!personReport &&
                             !_reportAuthor &&

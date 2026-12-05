@@ -392,6 +392,57 @@ func TestSetProfileSwitchesBudgets(t *testing.T) {
 	assert.Contains(t, err.Error(), "foreground")
 }
 
+// TestStateReadsBackRunningServices (the budget-posture redesign's
+// rebase): relay.state reports the failover service's live posture with
+// its wire spelling and the serving queue's live capacity, and a set
+// through the write ops is what the next state read sees. A host
+// without the services reports the zero shape, not defaults.
+func TestStateReadsBackRunningServices(t *testing.T) {
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	conn := network.NewConnectionManager(network.NewRendezvous(view, "self", nil), view)
+	conn.RegisterDialer(&fakeDialer{transport: network.TransportWSS})
+	host := &relayhost{
+		view:      view,
+		conn:      conn,
+		failover:  network.NewFailover(conn, view, "self"),
+		queue:     network.NewServeQueue(nil, network.BudgetServeQueueCapacity),
+	}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": host.HyfaeModule(),
+		"relay":     (&relay.Relay{}).HyfaeModule(),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+
+	resp := invoke(t, e, "relay", "state", struct{}{})
+	var out relay.StateResponse
+	require.NoError(t, json.Unmarshal(resp, &out))
+	assert.Equal(t, "foreground", out.Profile, "the design default reads as foreground")
+	assert.Equal(t, network.BudgetForegroundRelays, out.Budget)
+	assert.Equal(t, network.BudgetServeQueueCapacity, out.Capacity)
+
+	// A write is what the next read sees: the ops write live state.
+	invoke(t, e, "relay", "set_profile", map[string]string{"profile": "background"})
+	resp = invoke(t, e, "relay", "state", struct{}{})
+	require.NoError(t, json.Unmarshal(resp, &out))
+	assert.Equal(t, "background", out.Profile)
+	assert.Equal(t, network.BudgetBackgroundRelays, out.Budget)
+}
+
+// TestStateWithoutServicesReportsZeroShape: a host that satisfies
+// relay.Host but carries neither service answers the empty state —
+// "not running on this host" — rather than inventing defaults.
+func TestStateWithoutServicesReportsZeroShape(t *testing.T) {
+	_, e := newSetup(t)
+	resp := invoke(t, e, "relay", "state", struct{}{})
+	var out relay.StateResponse
+	require.NoError(t, json.Unmarshal(resp, &out))
+	assert.Empty(t, out.Profile)
+	assert.Zero(t, out.Budget)
+	assert.Zero(t, out.Capacity)
+}
+
 // TestSetProfileWithoutFailoverServiceAnswersDocumentedError: a host that
 // satisfies relay.Host but not the widening keeps provisioning fine, and
 // the op says so rather than dereferencing nil.

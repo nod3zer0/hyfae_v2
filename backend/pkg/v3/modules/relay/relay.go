@@ -388,6 +388,23 @@ type SetProfileResponse struct {
 	Budget int  `json:"budget"`
 }
 
+// StateResponse is `relay.state`'s response (the settings screen's
+// read-back, the write side's counterpart): the failover service's
+// current posture and relay budget, and the serving queue's live
+// capacity. Absent services report their fields zero and the caller
+// treats those rows as "not running on this host" rather than as
+// defaults.
+type StateResponse struct {
+	// Profile is the posture as the wire spells it: "foreground" or
+	// "background"; empty when no failover service runs.
+	Profile string `json:"profile"`
+	// Budget is the posture's automatic plan size.
+	Budget int `json:"budget"`
+	// Capacity is the serving queue's live capacity; 0 when no queue
+	// runs.
+	Capacity int `json:"capacity"`
+}
+
 // Operations exposes list / add / remove / set_type / set_enabled /
 // set_profile, all built through module.Op so apidoc reflects their
 // request/response types.
@@ -402,6 +419,7 @@ func (r *Relay) Operations() []module.Operation {
 		module.Op("set_enabled", r.handleSetEnabled),
 		module.Op("set_profile", r.handleSetProfile),
 		module.Op("set_serve_capacity", r.handleSetServeCapacity),
+		module.Op("state", r.handleState),
 		module.Op("map", r.handleMap),
 	}
 }
@@ -877,6 +895,31 @@ func (r *Relay) handleSetProfile(_ context.Context, req SetProfileRequest) (SetP
 	}
 	svc.SetProfile(profile)
 	return SetProfileResponse{OK: true, Budget: svc.RelayBudget()}, nil
+}
+
+// handleState is the settings screen's read-back (the budget-posture
+// redesign's rebase on the design defaults): the failover service's
+// current posture with its wire spelling and the serving queue's live
+// capacity. This is a read of what IS, not of what a setting once said
+// — the ops write live state on running services, so the honest read
+// is the services themselves.
+func (r *Relay) handleState(_ context.Context, _ struct{}) (StateResponse, error) {
+	out := StateResponse{}
+	if fh, ok := r.host.(failoverHost); ok {
+		if svc := fh.Failover(); svc != nil {
+			switch svc.Profile() {
+			case network.ProfileForeground:
+				out.Profile = "foreground"
+			case network.ProfileBackground:
+				out.Profile = "background"
+			}
+			out.Budget = svc.RelayBudget()
+		}
+		if q := fh.ServeQueue(); q != nil {
+			out.Capacity = q.Capacity()
+		}
+	}
+	return out, nil
 }
 
 // firstWSSAddress returns the relay's first WSS URL, falling back to

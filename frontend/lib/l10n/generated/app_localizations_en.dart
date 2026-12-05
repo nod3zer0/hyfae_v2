@@ -1728,17 +1728,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsRelayTitle => 'Relay budget';
 
   @override
-  String get settingsRelayProfileLabel => 'Budget posture';
+  String get settingsRelayProfileLabel =>
+      'How hard should the app work on relays?';
 
   @override
-  String get settingsRelayProfileForeground => 'Foreground (full budget)';
+  String get settingsRelayProfileDefault => 'Default (the app manages this)';
+
+  @override
+  String get settingsRelayProfileForeground =>
+      'Full speed — connect to every relay the plan picks';
 
   @override
   String get settingsRelayProfileBackground =>
-      'Background (pinned relays only)';
+      'Bare minimum — pinned relays only';
 
   @override
-  String get settingsRelayCapacityLabel => 'Serve queue capacity';
+  String settingsRelayProfileDefaultNote(Object budget) {
+    return 'Default right now: full speed (up to $budget relays). The app switches to bare minimum on its own when it goes to the background.';
+  }
+
+  @override
+  String settingsRelayProfileDefaultNoteBackground(Object budget) {
+    return 'Default right now: bare minimum (pinned relays plus up to $budget). The app switches postures on its own when it goes to the background.';
+  }
+
+  @override
+  String get settingsRelayCapacityLabel =>
+      'How many posts can others fetch from me at once?';
+
+  @override
+  String settingsRelayCapacityHint(Object count) {
+    return 'The app’s default is $count';
+  }
+
+  @override
+  String get settingsRelayApply => 'Apply';
 
   @override
   String get settingsRelayCapacitySaved => 'Relay settings applied';

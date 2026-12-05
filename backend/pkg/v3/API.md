@@ -1189,6 +1189,24 @@ _None._
 |---|---|
 | `objects` | `[]repository.BlockedObject` |
 
+### post.boosts
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `reposter` | `string` |
+| `limit` | `int` |
+| `before` | `post.BoostCursor` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `posts` | `[]post.PostWithEngagement` |
+| `hasMore` | `bool` |
+| `nextCursor` | `post.BoostCursor` |
+
 ### post.create
 
 **Request**
@@ -2275,6 +2293,20 @@ _None._
 | Field | Type |
 |---|---|
 | `ok` | `bool` |
+
+### relay.state
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `profile` | `string` |
+| `budget` | `int` |
+| `capacity` | `int` |
 
 ## rendezvous
 

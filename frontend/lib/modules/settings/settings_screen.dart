@@ -13,10 +13,12 @@ import '../../shared/l10n/locale_resolver.dart';
 import '../../shared/telemetry/telemetry_service.dart';
 import 'media_transport_screen.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/providers/cw_categories_provider.dart';
 import '../../src/app/first_run_tour.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../profile/profile_editor_screen.dart';
 import '../feed/understood_languages_provider.dart';
+import '../feed/widgets/content_warning_picker.dart' show normalizeCwCategory;
 import '../feed/widgets/language_picker_section.dart';
 import 'cached_media_screen.dart';
 import 'diagnostics_screen.dart';
@@ -689,6 +691,22 @@ class _CwBlurTileState extends ConsumerState<_CwBlurTile> {
   bool _loaded = false;
   bool _writing = false;
 
+  /// Every CW category the tile offers: the starters plus every cw-*
+  /// label this node has actually held (seenCwCategoriesProvider — the
+  /// same source the report sheet's picker reads). A custom category
+  /// the user created ("chemical-burns") used to be invisible here:
+  /// the tile offered only the three starters, so a created category
+  /// had a blur effect the reader could never see or un-blur (the
+  /// owner's "I added a test CW, still don't see it here").
+  List<String> _categories(Set<String> seen) {
+    return <String>[
+      ..._starterCategories,
+      ...seen.where(
+        (String c) => !_starterCategories.contains(c),
+      ),
+    ];
+  }
+
   @override
   void initState() {
     super.initState();
@@ -737,6 +755,15 @@ class _CwBlurTileState extends ConsumerState<_CwBlurTile> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    // The held cw-* values, normalized the way the picker normalizes
+    // them (the wire carries cw-<category>; the prefs key on the bare
+    // category, matching _unblurred's contents).
+    final Set<String> seen = <String>{
+      for (final SeenCwCategory item
+          in ref.watch(seenCwCategoriesProvider).value ?? const <SeenCwCategory>[])
+        normalizeCwCategory(item.value),
+    }..removeWhere((String c) => c.isEmpty);
+    final List<String> categories = _categories(seen);
     return ListTile(
       leading: const Icon(Icons.blur_on, color: HyfaeColors.accent),
       title: Text(l10n.settingsCwBlurTitle),
@@ -746,7 +773,7 @@ class _CwBlurTileState extends ConsumerState<_CwBlurTile> {
       trailing: Wrap(
         spacing: 4,
         children: <Widget>[
-          for (final String category in _starterCategories)
+          for (final String category in categories)
             FilterChip(
               label: Text(category),
               selected: _unblurred.contains(category),
@@ -913,11 +940,14 @@ class _AutoSignalsTileState extends ConsumerState<_AutoSignalsTile> {
   }
 }
 
-/// The relay budget settings (relays-as-trackers ticket 03): the
-/// failover budget posture (foreground/background) and the serve queue
-/// capacity. Both ops write live state on the failover and serve
-/// services — session-local by design (the composition root's defaults
-/// re-arm on the next boot).
+/// The relay budget settings (relays-as-trackers ticket 03; redesigned
+/// 2026-12-05): the app's demand on relays and on its own serving
+/// queue, asked in plain language and rebased on the design default —
+/// the tile starts with NO override sent, reads what the node actually
+/// runs back through relay.state, and the Default choice means "the
+/// app manages this", not a third hard-coded posture. Both write ops
+/// write live state on the failover and serve services — session-local
+/// by design (the composition root's defaults re-arm on the next boot).
 class _RelayBudgetTile extends ConsumerStatefulWidget {
   const _RelayBudgetTile();
 
@@ -926,32 +956,91 @@ class _RelayBudgetTile extends ConsumerStatefulWidget {
 }
 
 class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
-  String _profile = 'foreground';
-  final TextEditingController _capacity = TextEditingController(
-    text: '64',
-  );
+  // null = the Default choice: nothing has been overridden, so save
+  // sends no profile op. 'foreground'/'background' are the two manual
+  // overrides.
+  String? _profile;
+  // null = untouched: the field starts EMPTY, not prefilled with a
+  // hard-coded "64" that lies the moment the design default moves;
+  // the state read fills it once, with what the node actually runs.
+  TextEditingController? _capacity;
+  String _readProfile = '';
+  int _readBudget = 0;
+  int _readCapacity = 0;
+  bool _loaded = false;
   bool _saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
   void dispose() {
-    _capacity.dispose();
+    _capacity?.dispose();
     super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final Map<String, Object?> payload = await ref.read(engineProvider).query(
+        module: BackendEndpoints.relayModule,
+        operation: BackendEndpoints.relayState,
+      );
+      final String profile = payload['profile']?.toString() ?? '';
+      final int budget = (payload['budget'] as num?)?.toInt() ?? 0;
+      final int capacity = (payload['capacity'] as num?)?.toInt() ?? 0;
+      if (!mounted) return;
+      setState(() {
+        _readProfile = profile;
+        _readBudget = budget;
+        _readCapacity = capacity;
+        _capacity ??= TextEditingController(
+          text: capacity > 0 ? '$capacity' : '',
+        );
+        _loaded = true;
+      });
+    } on Exception {
+      // Unreadable state: the tile still works — the override choices
+      // render, the field stays empty, and the design-default note
+      // degrades to the generic "the app manages this" line. Never a
+      // fake number.
+      if (!mounted) return;
+      setState(() {
+        _capacity ??= TextEditingController();
+        _loaded = true;
+      });
+    }
   }
 
   Future<void> _save() async {
     if (_saving) return;
     setState(() => _saving = true);
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final int? capacity = int.tryParse(_capacity.text.trim());
     try {
-      await ref.read(engineProvider).command(
-        module: BackendEndpoints.relayModule,
-        operation: BackendEndpoints.relaySetProfile,
-        payload: <String, Object?>{'profile': _profile},
-      );
+      // Only what the user changed goes on the wire: the Default
+      // posture sends nothing (the design default governs), an unset
+      // capacity sends nothing. A save that changes nothing still
+      // confirms — "Apply" applied exactly your selection, which is
+      // none.
+      if (_profile != null) {
+        await ref.read(engineProvider).command(
+          module: BackendEndpoints.relayModule,
+          operation: BackendEndpoints.relaySetProfile,
+          payload: <String, Object?>{'profile': _profile},
+        );
+      }
+      final int? capacity = int.tryParse(_capacity?.text.trim() ?? '');
+      // Only an actual change goes on the wire: the field is prefilled
+      // from the state read, so "I didn't touch it" parses equal and
+      // sends nothing — a re-write of the running number is not a
+      // setting change. When the state read failed (_readCapacity 0),
+      // any typed value differs and sends.
       if (capacity != null &&
           capacity >= 1 &&
-          capacity <= 4096) {
+          capacity <= 4096 &&
+          capacity != _readCapacity) {
         await ref.read(engineProvider).command(
           module: BackendEndpoints.relayModule,
           operation: BackendEndpoints.relaySetServeCapacity,
@@ -963,6 +1052,9 @@ class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
           SnackBar(content: Text(l10n.settingsRelayCapacitySaved)),
         );
       }
+      // Read back what took effect, so the note and the field show the
+      // services' truth, not the form's hope.
+      await _load();
     } catch (e) {
       debugPrint('relay settings write failed: $e');
     } finally {
@@ -973,6 +1065,7 @@ class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool defaultIsBackground = _readProfile == 'background';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -988,23 +1081,42 @@ class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
           ),
         ),
         // RadioGroup (the 3.32 API) owns the group value and the
-        // change callback; the tiles carry only their own value.
-        RadioGroup<String>(
+        // change callback; the tiles carry only their own value. The
+        // Default choice is _profile == null: no override sent.
+        RadioGroup<String?>(
           groupValue: _profile,
-          onChanged: (v) => setState(() => _profile = v ?? 'foreground'),
+          onChanged: (v) => setState(() => _profile = v),
           child: Column(
             children: [
-              RadioListTile<String>(
+              RadioListTile<String?>(
+                title: Text(l10n.settingsRelayProfileDefault),
+                value: null,
+              ),
+              RadioListTile<String?>(
                 title: Text(l10n.settingsRelayProfileForeground),
                 value: 'foreground',
               ),
-              RadioListTile<String>(
+              RadioListTile<String?>(
                 title: Text(l10n.settingsRelayProfileBackground),
                 value: 'background',
               ),
             ],
           ),
         ),
+        if (_loaded && _readBudget > 0)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              defaultIsBackground
+                  ? l10n.settingsRelayProfileDefaultNoteBackground(
+                      _readBudget,
+                    )
+                  : l10n.settingsRelayProfileDefaultNote(_readBudget),
+              style: HyfaeText.caption.copyWith(
+                color: HyfaeTokens.textSecondary,
+              ),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: TextField(
@@ -1012,6 +1124,9 @@ class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
             keyboardType: TextInputType.number,
             decoration: InputDecoration(
               labelText: l10n.settingsRelayCapacityLabel,
+              helperText: _readCapacity > 0
+                  ? l10n.settingsRelayCapacityHint(_readCapacity)
+                  : null,
               border: const OutlineInputBorder(),
             ),
           ),
@@ -1020,7 +1135,7 @@ class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: FilledButton(
             onPressed: _saving ? null : _save,
-            child: Text(l10n.settingsRelayCapacitySaved),
+            child: Text(l10n.settingsRelayApply),
           ),
         ),
       ],

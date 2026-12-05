@@ -1778,16 +1778,41 @@ class AppLocalizationsCs extends AppLocalizations {
   String get settingsRelayTitle => 'Relay rozpočet';
 
   @override
-  String get settingsRelayProfileLabel => 'Profil rozpočtu';
+  String get settingsRelayProfileLabel =>
+      'Jak moc má aplikace zatěžovat relays?';
 
   @override
-  String get settingsRelayProfileForeground => 'Popředí (plný rozpočet)';
+  String get settingsRelayProfileDefault => 'Výchozí (aplikace to řídí sama)';
 
   @override
-  String get settingsRelayProfileBackground => 'Pozadí (jen pinované relays)';
+  String get settingsRelayProfileForeground =>
+      'Plná rychlost — připojit se ke každému relayu, který plán vybere';
 
   @override
-  String get settingsRelayCapacityLabel => 'Kapacita fronty pro obsluhu';
+  String get settingsRelayProfileBackground =>
+      'Barevné minimum — jen pinované relays';
+
+  @override
+  String settingsRelayProfileDefaultNote(Object budget) {
+    return 'Výchozí je teď: plná rychlost (nejvýše $budget relayů). Aplikace sama přepne na barevné minimum, když přejde na pozadí.';
+  }
+
+  @override
+  String settingsRelayProfileDefaultNoteBackground(Object budget) {
+    return 'Výchozí je teď: barevné minimum (pinované relays plus nejvýše $budget). Aplikace přepazuje postupy sama, když přejde na pozadí.';
+  }
+
+  @override
+  String get settingsRelayCapacityLabel =>
+      'Kolik příspěvků mohu najednou nabídnout ostatním?';
+
+  @override
+  String settingsRelayCapacityHint(Object count) {
+    return 'Výchozí hodnota aplikace je $count';
+  }
+
+  @override
+  String get settingsRelayApply => 'Použít';
 
   @override
   String get settingsRelayCapacitySaved => 'Nastavení relayů aplikováno';

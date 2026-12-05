@@ -2755,29 +2755,59 @@ abstract class AppLocalizations {
   /// **'Relay budget'**
   String get settingsRelayTitle;
 
-  /// Label for the budget posture selector.
+  /// Label for the budget posture selector, in plain language: the app's own demand on relays.
   ///
   /// In en, this message translates to:
-  /// **'Budget posture'**
+  /// **'How hard should the app work on relays?'**
   String get settingsRelayProfileLabel;
 
-  /// Foreground posture option label.
+  /// Default posture option label: no override, the app's design default governs.
   ///
   /// In en, this message translates to:
-  /// **'Foreground (full budget)'**
+  /// **'Default (the app manages this)'**
+  String get settingsRelayProfileDefault;
+
+  /// Foreground posture option label, plain language.
+  ///
+  /// In en, this message translates to:
+  /// **'Full speed — connect to every relay the plan picks'**
   String get settingsRelayProfileForeground;
 
-  /// Background posture option label.
+  /// Background posture option label, plain language.
   ///
   /// In en, this message translates to:
-  /// **'Background (pinned relays only)'**
+  /// **'Bare minimum — pinned relays only'**
   String get settingsRelayProfileBackground;
 
-  /// Label for the serve queue capacity field.
+  /// Caption under the posture selector: what the design default is at this moment, read back from the node.
   ///
   /// In en, this message translates to:
-  /// **'Serve queue capacity'**
+  /// **'Default right now: full speed (up to {budget} relays). The app switches to bare minimum on its own when it goes to the background.'**
+  String settingsRelayProfileDefaultNote(Object budget);
+
+  /// Caption variant for when the design default currently reads as background.
+  ///
+  /// In en, this message translates to:
+  /// **'Default right now: bare minimum (pinned relays plus up to {budget}). The app switches postures on its own when it goes to the background.'**
+  String settingsRelayProfileDefaultNoteBackground(Object budget);
+
+  /// Label for the serve queue capacity field, plain language: the node's demand on itself when serving.
+  ///
+  /// In en, this message translates to:
+  /// **'How many posts can others fetch from me at once?'**
   String get settingsRelayCapacityLabel;
+
+  /// Helper text under the capacity field naming the design default, read back from the node.
+  ///
+  /// In en, this message translates to:
+  /// **'The app’s default is {count}'**
+  String settingsRelayCapacityHint(Object count);
+
+  /// Save button label for the relay budget settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get settingsRelayApply;
 
   /// Snackbar after the relay ops apply.
   ///
