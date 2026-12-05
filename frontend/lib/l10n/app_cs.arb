@@ -1384,7 +1384,6 @@
   "subscriptionsAggregatesHeader": "Agregace",
   "subscriptionsAggregatesEmptyHint": "Zatím žádné. Agregace seskupí několik štítků, abyste je mohli sledovat spolu.",
   "subscriptionsEmptyHint": "Není nic připnuto. Použijte + u feedu k nalezení a připnutí štítků.",
-  "subscriptionsSubscribed": "Odebíráno",
   "@subscriptionsSubscribed": {
     "description": "Label shown for a tag with an active resolved-content subscription."
   },

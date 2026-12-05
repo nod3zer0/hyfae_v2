@@ -4603,12 +4603,6 @@ abstract class AppLocalizations {
   /// **'Nothing pinned yet. Use the + next to the feed to find and pin tags.'**
   String get subscriptionsEmptyHint;
 
-  /// Label shown for a tag with an active resolved-content subscription.
-  ///
-  /// In en, this message translates to:
-  /// **'Subscribed'**
-  String get subscriptionsSubscribed;
-
   /// Subscriptions sheet (pinned-tags overhaul ticket 11).
   ///
   /// In en, this message translates to:

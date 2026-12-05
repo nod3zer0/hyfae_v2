@@ -10,7 +10,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frontend/modules/feed/tags_screen.dart';
+import 'package:frontend/modules/feed/widgets/tag_subscriptions_sheet.dart';
 import 'package:frontend/modules/feed/post_screen.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/shared/providers/notice_subscriptions_provider.dart';
@@ -228,7 +228,7 @@ void main() {
     });
   });
 
-  group('TagsScreen', () {
+  group('TagSubscriptionsSheet (the subscription home, the tags merge)', () {
     Future<MockHyfaeEngine> pumpHome(
       WidgetTester tester, {
       required List<Map<String, Object?>> noticeSubscriptions,
@@ -259,7 +259,12 @@ void main() {
           };
       final MockHyfaeEngine engine = await pumpLocalizedApp(
         tester,
-        const TagsScreen(),
+        Scaffold(
+          body: TagSubscriptionsSheet(
+            onOpenTag: (_) {},
+            onOpenAggregate: (_) {},
+          ),
+        ),
         responses: responses,
         onSend: onSend,
         appTheme: true,
@@ -328,23 +333,15 @@ void main() {
         ),
         findsOneWidget,
       );
-      // Its bookmark reads subscribed - a notice subscription IS a
-      // subscription; tapping it releases the notice leg (the Home leg
-      // never existed, and the snackbar says so rather than claiming a
-      // Home removal).
+      // The row's settings menu is where the subscription releases:
+      // the sheet's per-row furniture (unpin lives there; a notice-only
+      // row's plan leg releases through its own entry).
       expect(
         find.descendant(
           of: identificationRow,
-          matching: find.byIcon(Icons.bookmark),
+          matching: find.byIcon(Icons.more_vert),
         ),
         findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: identificationRow,
-          matching: find.byIcon(Icons.bookmark_border),
-        ),
-        findsNothing,
       );
     });
 

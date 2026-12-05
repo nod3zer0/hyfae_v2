@@ -2975,9 +2975,6 @@ class AppLocalizationsCs extends AppLocalizations {
       'Není nic připnuto. Použijte + u feedu k nalezení a připnutí štítků.';
 
   @override
-  String get subscriptionsSubscribed => 'Odebíráno';
-
-  @override
   String subscriptionsPostCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

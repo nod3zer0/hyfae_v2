@@ -2884,9 +2884,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Nothing pinned yet. Use the + next to the feed to find and pin tags.';
 
   @override
-  String get subscriptionsSubscribed => 'Subscribed';
-
-  @override
   String subscriptionsPostCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

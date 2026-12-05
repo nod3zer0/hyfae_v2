@@ -51,6 +51,7 @@ import 'package:frontend/shared/providers/backfill_status_provider.dart';
 import 'package:frontend/shared/providers/pinned_tags_provider.dart';
 import 'package:frontend/shared/theme/hyfae_tokens.dart';
 import 'package:frontend/shared/widgets/compass_grid.dart';
+import 'package:frontend/modules/feed/widgets/tag_subscriptions_sheet.dart';
 import 'package:frontend/shared/widgets/menu_sheet.dart';
 import 'package:frontend/src/app/first_run_tour.dart';
 import 'package:frontend/src/app/hyfae_error_widget.dart';
@@ -1398,30 +1399,49 @@ void main() {
     // the drawer's own hit-test layers in the desktop embed.
     await tester.tap(find.byIcon(Icons.tag), warnIfMissed: false);
     await _settle(tester);
-    await _showAndExpectOnScreen(tester, find.text('#mycology'));
+    // The tags entry opens the subscriptions sheet (the merge: the
+    // sheet IS the tag home). The sheet is a modal over the feed —
+    // every finder below scopes INTO the sheet, or it also matches the
+    // feed's tag chips rendered behind it.
+    Finder sheetOf() => find.descendant(
+          of: find.byType(TagSubscriptionsSheet),
+          matching: find.text('#mycology'),
+        );
+    await _showAndExpectOnScreen(tester, sheetOf());
     await _capture(tester, 'tags_screen');
 
-    // Narrow-viewport coverage for the subscription home's new rows
+    // Narrow-viewport coverage for the subscription home's rows
     // (notification-forwarding ticket 09): subscribed tags and the
     // watched thread at the doctrine's narrowest width, where trailing
-    // clusters are tightest.
+    // clusters are tightest. Same sheet-scoping as above: the feed
+    // behind the modal carries tag chips too.
+    Finder sheetText(String t) => find.descendant(
+          of: find.byType(TagSubscriptionsSheet),
+          matching: find.text(t),
+        );
     await tester.binding.setSurfaceSize(const Size(280, 600));
     await _settle(tester);
     // One 'Subscribed' — the section header; the per-row state label
-    // was retired with the sections change (the header names the state
-    // for every row under it). The rows themselves prove subscription:
-    // both tags sit in the subscribed section with their plan chips.
+    // went with the merge (the header names the state for every row
+    // under it). The rows themselves prove subscription: both tags sit
+    // in the subscribed section.
     expect(
-      find.text('Subscribed'),
+      sheetText('Subscribed'),
       findsOneWidget,
       reason: 'the subscribed section header renders once at 280',
     );
-    expect(find.text('#mycology'), findsOneWidget);
-    expect(find.text('#fermentation'), findsOneWidget);
+    expect(sheetText('#mycology'), findsOneWidget);
+    expect(sheetText('#fermentation'), findsOneWidget);
     // The watched row's title is the thread root's first line
     // (ellipsis-clamped); 'Watching this thread' names the state on the
-    // thread screen and the sheet, not here.
-    expect(find.textContaining('First oyster pins'), findsOneWidget);
+    // thread screen, not here.
+    expect(
+      find.descendant(
+        of: find.byType(TagSubscriptionsSheet),
+        matching: find.textContaining('First oyster pins'),
+      ),
+      findsOneWidget,
+    );
     await _capture(tester, 'tags_screen_280');
     await tester.binding.setSurfaceSize(const Size(390, 844));
     await _settle(tester);
@@ -1429,7 +1449,12 @@ void main() {
     // The watched thread opens its own surface, where the one watch
     // state shows. The row's label is the root post's first line
     // (ellipsis-clamped), so the tap finds it by containment.
-    await tester.tap(find.textContaining('First oyster pins'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TagSubscriptionsSheet),
+        matching: find.textContaining('First oyster pins'),
+      ),
+    );
     await _settle(tester);
     await _showAndExpectOnScreen(tester, find.text('Watching this thread'));
     await _capture(tester, 'thread_watch_watching');
@@ -1968,13 +1993,23 @@ void main() {
     // The fixture holds two subscribed tags; the shot must show their
     // labels, or it photographs a sheet that no longer exists (the
     // lying-artifact rule).
-    // The sheet rows still carry per-row 'Subscribed' subtitles (the
-    // sheet lists subscribed and available tags in ONE list, where a
-    // header cannot scope the state) — both subscribed tags show it.
+    // The merge moved the per-row 'Subscribed' subtitles out (the
+    // section header names the state for every row under it), so the
+    // one header PLUS both tag rows are the asserted state now.
     expect(
       find.text('Subscribed'),
-      findsNWidgets(2),
-      reason: 'both tags are subscribed; their labels must render',
+      findsOneWidget,
+      reason: 'the subscribed section header names the state',
+    );
+    expect(
+      find.text('#mycology'),
+      findsOneWidget,
+      reason: 'both subscribed tags must render',
+    );
+    expect(
+      find.text('#fermentation'),
+      findsOneWidget,
+      reason: 'both subscribed tags must render',
     );
     await _capture(tester, 'subscriptions_surface');
     await _popTop(tester);
@@ -2442,13 +2477,16 @@ void main() {
           'the trust target with no kind-0 wears the 8-hex fallback — '
           'ticket 05\'s defect, photographed honestly until the backfill lands',
     );
+    // The relay nodes are GLYPH-ONLY chips now (the thinning): the
+    // name rides the long-press tooltip, so the node's presence is
+    // asserted on its tooltip affordance, not a text label.
     expect(
-      find.text('hyfae-relay.example'),
+      find.byTooltip('hyfae-relay.example'),
       findsOneWidget,
       reason: 'a peer relay must be a node (kind 10002 lands on the map)',
     );
     expect(
-      find.text('seed.hyfae.example'),
+      find.byTooltip('seed.hyfae.example'),
       findsOneWidget,
       reason:
           'a disabled own relay stays visible so the verdict stays undoable',

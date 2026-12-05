@@ -9,6 +9,7 @@ import '../../../shared/providers/tag_aggregates_provider.dart';
 import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/providers/tag_visit_provider.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../post_screen.dart';
 import 'tag_browser_sheet.dart';
 import 'tag_alias_sheet.dart';
 
@@ -75,12 +76,33 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
           in ref.watch(tagCountsProvider('')).value ?? const <TagCountView>[])
         c.tag: c.count,
     };
+    // The census rows for the merged section (the Tags screen's
+    // inventory): blocked rows struck, everything the section above
+    // already lists (pins AND notice subscriptions) removed, so a tag
+    // renders exactly once.
+    final List<TagCountView> census = (ref.watch(tagCountsProvider('')).value ??
+            const <TagCountView>[])
+        .where((TagCountView c) => !c.blocked)
+        .where((TagCountView c) =>
+            !pinned.contains(c.tag) && !subscriptions.containsKey(c.tag))
+        .toList(growable: false);
+    // Watched threads: the thread-content kind of the same notice
+    // subscriptions, listed in their own section (the merge's port).
+    final List<NoticeSubscriptionRow> watchedThreads = ref
+        .watch(noticeSubscriptionsProvider)
+        .value
+        ?.where((NoticeSubscriptionRow row) => row.kind == 'thread-content')
+        .toList(growable: false) ??
+        const <NoticeSubscriptionRow>[];
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.subscriptionsTitle)),
       body: ListView(
         children: <Widget>[
-          // Subscribed tags: one row each, count + dot + menu.
+          // Subscribed tags: one row each, count + dot + menu. The
+          // header is the state name (the Tags screen's
+          // tagsSubscribedSection, adopted in the merge) — the sheet's
+          // old "Tags you follow" said the same thing less precisely.
           Padding(
             padding: const EdgeInsets.fromLTRB(
               HyfaeTokens.space4,
@@ -88,9 +110,9 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
               HyfaeTokens.space4,
               HyfaeTokens.space1,
             ),
-            child: Text(l10n.subscriptionsTagsHeader, style: HyfaeText.label),
+            child: Text(l10n.tagsSubscribedSection, style: HyfaeText.label),
           ),
-          if (pinned.isEmpty)
+          if (pinned.isEmpty && subscriptions.isEmpty)
             Padding(
               padding: const EdgeInsets.all(HyfaeTokens.space4),
               // An empty-state line is the only copy standing between "this
@@ -102,8 +124,35 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
                 style: HyfaeText.caption,
               ),
             ),
-          for (final String tag in pinned)
+          // The subscribed rows are the pins UNION the notice
+          // subscriptions (the Tags screen's inventory rule, ported in
+          // the merge): a tag subscribed for notices but holding no
+          // posts — and never pinned — is still a subscription, and the
+          // home must list it.
+          for (final String tag in <String>{
+            ...pinned,
+            ...subscriptions.keys.where((String t) => !pinned.contains(t)),
+          })
             _tagRow(l10n, tag, counts[tag], visits[tag], subscriptions[tag]),
+
+          // Watched threads (the Tags screen's section, ported in the
+          // merge): a subscription visible only on the surface that
+          // created it is the "really hidden" problem the grilling was
+          // settled against — the home lists state, the thread screen
+          // owns the unwatch.
+          if (watchedThreads.isNotEmpty) ...<Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                HyfaeTokens.space4,
+                HyfaeTokens.space3,
+                HyfaeTokens.space4,
+                HyfaeTokens.space1,
+              ),
+              child: Text(l10n.tagsWatchedThreadsSection, style: HyfaeText.label),
+            ),
+            for (final NoticeSubscriptionRow row in watchedThreads)
+              _WatchedThreadRow(row: row),
+          ],
 
           // Aggregates: named multi-tag bundles.
           Padding(
@@ -113,13 +162,14 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
               HyfaeTokens.space4,
               HyfaeTokens.space1,
             ),
-            child: Row(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: HyfaeTokens.space1,
+              runSpacing: HyfaeTokens.space1,
               children: <Widget>[
-                Expanded(
-                  child: Text(
-                    l10n.subscriptionsAggregatesHeader,
-                    style: HyfaeText.label,
-                  ),
+                Text(
+                  l10n.subscriptionsAggregatesHeader,
+                  style: HyfaeText.label,
                 ),
                 TextButton.icon(
                   onPressed: () => _editAggregate(l10n, null),
@@ -185,6 +235,18 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
             ),
           for (final TagAggregate aggregate in aggregates)
             _aggregateRow(l10n, aggregate),
+
+          // All held tags (the Tags screen's census, merged into this
+          // surface — the owner's verdict: the subscriptions sheet is
+          // the tag home, and the screen it retired was its inferior:
+          // same census, fewer affordances). Everything this node
+          // holds, most-used first, blocked rows struck, MINUS the
+          // subscribed tags the section above already lists. The
+          // section renders only when the census holds tags beyond the
+          // subscriptions — an empty remainder is silence, not a
+          // heading over nothing.
+          ..._censusSection(l10n, census, counts),
+
           const Divider(height: 1),
           // The alias catalogue used to be reachable only via
           // seed-specific long presses. This ordinary list entry exposes
@@ -211,6 +273,50 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
     return lastVisited != nowHeld;
   }
 
+  /// The census section (the Tags screen's inventory, merged here):
+  /// everything held beyond the subscriptions, most-used first. The
+  /// rows reuse the subscribed row's shape minus its subscription
+  /// furniture — no dot (the dot's baseline rides the visit marker of
+  /// a followed tag; a merely-held tag has none), no per-row menu
+  /// (unpin/block on a tag the reader never subscribed to is the
+  /// browser's job — the browse-tags door above it opens that sheet,
+  /// which carries pin and block per row).
+  List<Widget> _censusSection(
+    AppLocalizations l10n,
+    List<TagCountView> census,
+    Map<String, int> counts,
+  ) {
+    if (census.isEmpty) return const <Widget>[];
+    final List<TagCountView> sorted = [...census]
+      ..sort((TagCountView a, TagCountView b) => b.count.compareTo(a.count));
+    return <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(
+          HyfaeTokens.space4,
+          HyfaeTokens.space3,
+          HyfaeTokens.space4,
+          HyfaeTokens.space1,
+        ),
+        child: Text(l10n.tagsAllSection, style: HyfaeText.label),
+      ),
+      for (final TagCountView row in sorted)
+        ListTile(
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          leading: const Icon(Icons.tag, size: 16, color: HyfaeColors.textMuted),
+          title: Text('#${row.tag}', style: HyfaeText.body),
+          // The provenance label (the sweep's Q8 rule, adopted in the
+          // merge): the count says HELD — this node's own store — never
+          // a global trending score.
+          subtitle: Text(
+            l10n.tagHeldPosts(row.count),
+            style: HyfaeText.caption,
+          ),
+          onTap: () => widget.onOpenTag(row.tag),
+        ),
+    ];
+  }
+
   Widget _tagRow(
     AppLocalizations l10n,
     String tag,
@@ -231,27 +337,17 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
       // rule), and an entry point has to be readable: the caption style's
       // own tier, AA on this page, not the decoration tier.
       //
-      // The "Subscribed" line rides under the count when the tag carries
-      // a notice subscription, so the third subscribe effect is labeled
-      // here exactly as on the subscription home - one widget, one
-      // wording, every subscription surface.
-      subtitle: count == null && subscription == null
+      // The "Subscribed" line went with the merge: the section header
+      // (tagsSubscribedSection) names the state for every row under it
+      // — the per-row label repeated the header on every row (the
+      // live review's triple-'Subscribed' screen, found again here).
+      // The row keeps the count, in the held-provenance wording the
+      // sweep's Q8 rule set on every census count (the merge unifies
+      // the sheet's old "posts" wording to it): HELD — this node's own
+      // store — never a global trending score.
+      subtitle: count == null
           ? null
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                if (count != null)
-                  Text(
-                    l10n.subscriptionsPostCount(count),
-                    style: HyfaeText.caption,
-                  ),
-                if (subscription != null)
-                  Text(
-                    l10n.subscriptionsSubscribed,
-                    style: HyfaeText.caption,
-                  ),
-              ],
-            ),
+          : Text(l10n.tagHeldPosts(count), style: HyfaeText.caption),
       trailing: PopupMenuButton<String>(
         tooltip: l10n.subscriptionsTagSettingsTooltip,
         icon: const Icon(
@@ -570,6 +666,45 @@ class _NewDot extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// One watched-thread row (the Tags screen's row, ported in the merge):
+/// the thread's root post as the label (resolved from the node's own
+/// store; the honest "not held" line when it is not), and a tap that
+/// opens the thread itself. Unwatching happens on the thread, where the
+/// watch was made — the home lists state, it does not scatter a second
+/// unsubscribe control per surface.
+class _WatchedThreadRow extends ConsumerWidget {
+  const _WatchedThreadRow({required this.row});
+
+  final NoticeSubscriptionRow row;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final String? label = ref.watch(threadRootLabelProvider(row.value)).value;
+    return ListTile(
+      leading: const Icon(Icons.forum_outlined, color: HyfaeColors.textMuted),
+      title: Text(
+        // Loading and not-held share the one honest line: a label that
+        // has not resolved yet must not borrow a post's words it has
+        // not read.
+        label == null || label.isEmpty ? l10n.tagsThreadRootNotHeld : label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: HyfaeColors.text, fontSize: 14),
+      ),
+      trailing: const Icon(Icons.chevron_right, color: HyfaeColors.textMuted),
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => PostScreen(postId: row.value),
+            settings: const RouteSettings(name: 'thread'),
+          ),
+        );
+      },
     );
   }
 }

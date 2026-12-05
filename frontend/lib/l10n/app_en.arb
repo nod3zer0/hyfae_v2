@@ -3746,10 +3746,6 @@
   "@subscriptionsEmptyHint": {
     "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
   },
-  "subscriptionsSubscribed": "Subscribed",
-  "@subscriptionsSubscribed": {
-    "description": "Label shown for a tag with an active resolved-content subscription."
-  },
   "subscriptionsPostCount": "{count, plural, =1{{count} post} other{{count} posts}}",
   "@subscriptionsPostCount": {
     "placeholders": {
