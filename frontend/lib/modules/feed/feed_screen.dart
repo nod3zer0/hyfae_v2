@@ -230,24 +230,27 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     // The ask's arrival is the feed's refresh signal: a completed
     // tag-range want re-reads the tag slice in place, instead of the
     // reader having to leave and come back (feed-integrity ticket 06).
-    _backfillStatusSub = ref.listenManual<Map<String, BackfillQueryStatus>>(backfillStatusProvider, (
-      Map<String, BackfillQueryStatus>? _,
-      Map<String, BackfillQueryStatus> next,
-    ) {
-      final String? queryId = _activeBackfillQueryId;
-      final BackfillQueryStatus? status = queryId == null
-          ? null
-          : next[queryId];
-      if (status == null || status.state != BackfillState.completed) {
-        return;
-      }
-      final String? tag = _slice is _TagSlice
-          ? (_slice as _TagSlice).tag
-          : null;
-      if (tag != null) {
-        ref.invalidate(tagFeedProvider(tag));
-      }
-    });
+    _backfillStatusSub = ref.listenManual<Map<String, BackfillQueryStatus>>(
+      backfillStatusProvider,
+      (
+        Map<String, BackfillQueryStatus>? _,
+        Map<String, BackfillQueryStatus> next,
+      ) {
+        final String? queryId = _activeBackfillQueryId;
+        final BackfillQueryStatus? status = queryId == null
+            ? null
+            : next[queryId];
+        if (status == null || status.state != BackfillState.completed) {
+          return;
+        }
+        final String? tag = _slice is _TagSlice
+            ? (_slice as _TagSlice).tag
+            : null;
+        if (tag != null) {
+          ref.invalidate(tagFeedProvider(tag));
+        }
+      },
+    );
     // The search screen's tag hits land here: the pushed feed opens
     // straight into that tag's slice.
     if (widget.initialTag != null) {
@@ -292,9 +295,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         .subscribedUnion(ref.read(pinnedTagsProvider));
     final List<ObjectRef> homeObjects = ref.read(objectSubscriptionsProvider);
     ref
-        .read(
-          homeFeedProvider(HomeFeedKey(homeTags, homeObjects)).notifier,
-        )
+        .read(homeFeedProvider(HomeFeedKey(homeTags, homeObjects)).notifier)
         .setPageSize(pageSize);
     if (_slice is _DiscoverySlice) {
       ref.read(discoveryFeedProvider.notifier).setPageSize(pageSize);
@@ -306,8 +307,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
     if (_slice is _ObjectSlice) {
       ref
-          .read(objectFeedProvider((_slice as _ObjectSlice).target)
-                  .notifier)
+          .read(objectFeedProvider((_slice as _ObjectSlice).target).notifier)
           .setPageSize(pageSize);
     }
   }
@@ -442,9 +442,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       final homeKey = HomeFeedKey(homeTags, _homeObjects(ref));
       final homeState = ref.read(homeFeedProvider(homeKey));
       if (homeState.pageHasMore) {
-        unawaited(
-          ref.read(homeFeedProvider(homeKey).notifier).loadMore(),
-        );
+        unawaited(ref.read(homeFeedProvider(homeKey).notifier).loadMore());
       }
       return;
     }
@@ -456,10 +454,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       if (aggState.pageHasMore) {
         unawaited(
           ref
-              .read(
-                multiTagFeedProvider(MultiTagFeedKey(agg.tags))
-                    .notifier,
-              )
+              .read(multiTagFeedProvider(MultiTagFeedKey(agg.tags)).notifier)
               .loadMore(),
         );
       }
@@ -522,9 +517,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       case _TagSlice(:final tag):
         await ref.read(tagFeedProvider(tag).notifier).refresh();
       case _ObjectSlice(:final target):
-        await ref
-            .read(objectFeedProvider(target).notifier)
-            .refresh();
+        await ref.read(objectFeedProvider(target).notifier).refresh();
       case _AggregateSlice(:final tags):
         await ref
             .read(multiTagFeedProvider(MultiTagFeedKey(tags)).notifier)
@@ -577,9 +570,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     switch (_slice) {
       case _HomeSlice():
         feedState = ref.watch(
-          homeFeedProvider(
-            HomeFeedKey(subscribed, _homeObjects(ref)),
-          ),
+          homeFeedProvider(HomeFeedKey(subscribed, _homeObjects(ref))),
         );
       case _FriendsSlice():
         feedState = ref.watch(friendsFeedProvider);
@@ -591,9 +582,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       case _ObjectSlice(:final target):
         feedState = ref.watch(objectFeedProvider(target));
       case _AggregateSlice(:final tags):
-        feedState = ref.watch(
-          multiTagFeedProvider(MultiTagFeedKey(tags)),
-        );
+        feedState = ref.watch(multiTagFeedProvider(MultiTagFeedKey(tags)));
     }
 
     // The understood-languages filter (i18n ticket 07): applied before
@@ -696,9 +685,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ),
                   );
                 case _AggregateSlice(:final tags):
-                  ref.invalidate(
-                    multiTagFeedProvider(MultiTagFeedKey(tags)),
-                  );
+                  ref.invalidate(multiTagFeedProvider(MultiTagFeedKey(tags)));
                 case _FriendsSlice():
                   ref.invalidate(friendsFeedProvider);
                 case _DiscoverySlice():
@@ -724,44 +711,44 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             title: activeTag == null && activeObject == null
                 ? Text('hyfae', style: HyfaeText.title)
                 : activeObject != null
-                    ? Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            l10n.feedObjectSliceReading,
-                            style: HyfaeText.caption.copyWith(
-                              color: HyfaeTokens.textSecondary,
-                            ),
-                          ),
-                          Text(
-                            objectDisplayName(activeObject),
-                            style: HyfaeText.title.copyWith(
-                              color: HyfaeTokens.accent,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      )
-                    : Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            l10n.feedTagSliceReading,
-                            style: HyfaeText.caption.copyWith(
-                              color: HyfaeTokens.textSecondary,
-                            ),
-                          ),
-                          Text(
-                            activeTagLabel ?? '#$activeTag',
-                            style: HyfaeText.title.copyWith(
-                              color: HyfaeTokens.accent,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
+                ? Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        l10n.feedObjectSliceReading,
+                        style: HyfaeText.caption.copyWith(
+                          color: HyfaeTokens.textSecondary,
+                        ),
                       ),
+                      Text(
+                        objectDisplayName(activeObject),
+                        style: HyfaeText.title.copyWith(
+                          color: HyfaeTokens.accent,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  )
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        l10n.feedTagSliceReading,
+                        style: HyfaeText.caption.copyWith(
+                          color: HyfaeTokens.textSecondary,
+                        ),
+                      ),
+                      Text(
+                        activeTagLabel ?? '#$activeTag',
+                        style: HyfaeText.title.copyWith(
+                          color: HyfaeTokens.accent,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
             // The drawer affordance lives on the LEFT (owner feedback):
             // the icon sits on the edge the panel slides from - the
             // standard drawer posture, not a right-side menu button.
@@ -772,8 +759,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             // (search_screen_test's pageBack caught the regression).
             leading: Navigator.canPop(context)
                 ? IconButton(
-                    tooltip:
-                        MaterialLocalizations.of(context).backButtonTooltip,
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).backButtonTooltip,
                     icon: const Icon(Icons.arrow_back, size: 20),
                     color: HyfaeTokens.textSecondary,
                     onPressed: () => Navigator.of(context).maybePop(),
@@ -843,15 +831,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 // the store — so the read is a local one, not another
                 // network ask.
                 onReveal: () {
-                  ref.read(backfillStatusProvider.notifier).clear(
-                        _activeBackfillQueryId!,
-                      );
+                  ref
+                      .read(backfillStatusProvider.notifier)
+                      .clear(_activeBackfillQueryId!);
                   if (_slice is _TagSlice) {
-                    ref.invalidate(
-                      tagFeedProvider(
-                        (_slice as _TagSlice).tag,
-                      ),
-                    );
+                    ref.invalidate(tagFeedProvider((_slice as _TagSlice).tag));
                   } else if (_slice is _HomeSlice) {
                     ref.invalidate(
                       homeFeedProvider(
@@ -896,8 +880,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           // vote and the card leaves.
           if (showingAll)
             SliverToBoxAdapter(child: _PersonFlagPromptCard(ref: ref)),
-          if (showingAll)
-            SliverToBoxAdapter(child: _AliasPromptCard()),
+          if (showingAll) SliverToBoxAdapter(child: _AliasPromptCard()),
           if (empty)
             SliverFillRemaining(
               hasScrollBody: false,
@@ -1014,8 +997,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           action: _localVerdicts[post.id]!,
                           authorLabel: npub.shortPubkey(post.author.pubkey),
                           onUndo: () async {
-                            final AppLocalizations l10n =
-                                AppLocalizations.of(context);
+                            final AppLocalizations l10n = AppLocalizations.of(
+                              context,
+                            );
                             // Captured before the await: the failure
                             // snack-bar needs the messenger of the
                             // frame the undo started in.
@@ -1058,50 +1042,50 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ),
                         )
                       : PostCard(
-                  post: post,
-                  // A rating changes the post's aggregate; re-run the
-                  // ACTIVE slice's feed query so the compass badge
-                  // re-renders (lvp-finishing ticket 03, symptom A) —
-                  // the callbacks used to hit the All provider only,
-                  // so a keepAlive'd tag or object slice kept showing
-                  // the deleted post until its own read happened to
-                  // run.
-                  onRated: () => _refreshActiveSlice(subscribed, ref),
-                  // The active slice's refresh reconciles everything
-                  // around the delete (comment trees, engagement) —
-                  // the delete op itself is global, but only the
-                  // showing slice's state needed the re-read.
-                  onDeleted: () => _refreshActiveSlice(subscribed, ref),
-                  // A verdict that stuck swaps this card for its
-                  // placeholder in the same frame (block-and-report
-                  // ticket 03's sheet contract).
-                  onVerdict: (PostVerdictAction action) =>
-                      setState(() => _localVerdicts[post.id] = action),
-                  onOpen: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      settings: const RouteSettings(name: 'post'),
-                      builder: (_) => PostScreen(postId: post.id),
-                    ),
-                  ),
-                  onTapAuthor: (author) {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        settings: const RouteSettings(name: 'profile'),
-                        builder: (_) =>
-                            ProfileScreen(authorPubkey: author.pubkey),
-                      ),
-                    );
-                  },
-                  onTapTag: (tag) {
-                    setState(() => _slice = _TagSlice(tag));
-                    _recordTagVisit(tag, tagCounts[tag] ?? 0);
-                  },
-                  // The objects feature's doorway: the card's "More in
-                  // network" chips open that object's slice, the same
-                  // in-place setState funnel the tag chips run.
-                  onTapObject: (target) =>
-                      setState(() => _slice = _ObjectSlice(target)),
-                ),
+                          post: post,
+                          // A rating changes the post's aggregate; re-run the
+                          // ACTIVE slice's feed query so the compass badge
+                          // re-renders (lvp-finishing ticket 03, symptom A) —
+                          // the callbacks used to hit the All provider only,
+                          // so a keepAlive'd tag or object slice kept showing
+                          // the deleted post until its own read happened to
+                          // run.
+                          onRated: () => _refreshActiveSlice(subscribed, ref),
+                          // The active slice's refresh reconciles everything
+                          // around the delete (comment trees, engagement) —
+                          // the delete op itself is global, but only the
+                          // showing slice's state needed the re-read.
+                          onDeleted: () => _refreshActiveSlice(subscribed, ref),
+                          // A verdict that stuck swaps this card for its
+                          // placeholder in the same frame (block-and-report
+                          // ticket 03's sheet contract).
+                          onVerdict: (PostVerdictAction action) =>
+                              setState(() => _localVerdicts[post.id] = action),
+                          onOpen: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              settings: const RouteSettings(name: 'post'),
+                              builder: (_) => PostScreen(postId: post.id),
+                            ),
+                          ),
+                          onTapAuthor: (author) {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                settings: const RouteSettings(name: 'profile'),
+                                builder: (_) =>
+                                    ProfileScreen(authorPubkey: author.pubkey),
+                              ),
+                            );
+                          },
+                          onTapTag: (tag) {
+                            setState(() => _slice = _TagSlice(tag));
+                            _recordTagVisit(tag, tagCounts[tag] ?? 0);
+                          },
+                          // The objects feature's doorway: the card's "More in
+                          // network" chips open that object's slice, the same
+                          // in-place setState funnel the tag chips run.
+                          onTapObject: (target) =>
+                              setState(() => _slice = _ObjectSlice(target)),
+                        ),
                 // The activity card opens the slice with the same visit
                 // funnel every other tag entry rides; its own button
                 // pins (one editable list — the card IS the doorway, the
@@ -1161,8 +1145,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 (BuildContext context, int index) => _HiddenEntryRow(
                   entry: feedState.hidden.entries[index],
                   onUndo: () async {
-                    final AppLocalizations l10n =
-                        AppLocalizations.of(context);
+                    final AppLocalizations l10n = AppLocalizations.of(context);
                     final messenger = ScaffoldMessenger.of(context);
                     final HiddenFeedEntrySummary entry =
                         feedState.hidden.entries[index];
@@ -1188,9 +1171,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     if (undone) {
                       if (_slice is _TagSlice) {
                         ref.invalidate(
-                          tagFeedProvider(
-                            (_slice as _TagSlice).tag,
-                          ),
+                          tagFeedProvider((_slice as _TagSlice).tag),
                         );
                       } else if (_slice is _HomeSlice) {
                         ref.invalidate(
@@ -1326,7 +1307,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     // tag or object slice's list is its own subject.
     final List<TrendingObjectView> objectTrends =
         ref.watch(trendingObjectsProvider(20)).value ??
-            const <TrendingObjectView>[];
+        const <TrendingObjectView>[];
     final Set<ObjectRef> subscribedObjects = ref
         .watch(objectSubscriptionsProvider)
         .toSet();
@@ -1609,67 +1590,81 @@ class _PeopleRecommendations extends ConsumerWidget {
             for (final RecommendedPerson person in people.take(5))
               Padding(
                 padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
-                child: Row(
-                  children: <Widget>[
-                    AvatarWidget(
-                      radius: 16,
-                      name: person.label,
-                      url: person.avatarUrl,
+                child: GestureDetector(
+                  // The row IS the person (the owner's "can't open
+                  // profiles from here"): tapping anywhere on it opens
+                  // their profile — the Follow button stays its own
+                  // tap target inside.
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          ProfileScreen(authorPubkey: person.pubkey),
+                      settings: const RouteSettings(name: 'profile'),
                     ),
-                    const SizedBox(width: HyfaeTokens.space2),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              Flexible(
-                                child: Text(
-                                  person.label,
-                                  style: HyfaeText.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              // The reader's own vouch — the reason a
-                              // row can appear at all (trust-context
-                              // enrichment): named beside the label,
-                              // never as a pictograph.
-                              if (person.vouchedByViewer) ...<Widget>[
-                                const SizedBox(width: HyfaeTokens.space2),
-                                Icon(
-                                  Icons.verified_outlined,
-                                  size: 13,
-                                  color: HyfaeColors.accent,
-                                ),
-                              ],
-                            ],
-                          ),
-                          Text(
-                            _reason(context, person),
-                            style: HyfaeText.caption.copyWith(
-                              color: HyfaeColors.textDim,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (person.trust != null)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                top: HyfaeTokens.space1,
-                              ),
-                              child: WotScoreBadge(score: person.trust),
-                            ),
-                        ],
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      AvatarWidget(
+                        radius: 16,
+                        name: person.label,
+                        url: person.avatarUrl,
                       ),
-                    ),
-                    TextButton(
-                      onPressed: () => ref
-                          .read(followsProvider.notifier)
-                          .follow(person.pubkey, target: person.label),
-                      child: Text(l10n.commonFollow),
-                    ),
-                  ],
+                      const SizedBox(width: HyfaeTokens.space2),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Flexible(
+                                  child: Text(
+                                    person.label,
+                                    style: HyfaeText.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                // The reader's own vouch — the reason a
+                                // row can appear at all (trust-context
+                                // enrichment): named beside the label,
+                                // never as a pictograph.
+                                if (person.vouchedByViewer) ...<Widget>[
+                                  const SizedBox(width: HyfaeTokens.space2),
+                                  Icon(
+                                    Icons.verified_outlined,
+                                    size: 13,
+                                    color: HyfaeColors.accent,
+                                  ),
+                                ],
+                              ],
+                            ),
+                            Text(
+                              _reason(context, person),
+                              style: HyfaeText.caption.copyWith(
+                                color: HyfaeColors.textDim,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (person.trust != null)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: HyfaeTokens.space1,
+                                ),
+                                child: WotScoreBadge(score: person.trust),
+                              ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => ref
+                            .read(followsProvider.notifier)
+                            .follow(person.pubkey, target: person.label),
+                        child: Text(l10n.commonFollow),
+                      ),
+                    ],
+                  ),
                 ),
               ),
           ],
@@ -2314,8 +2309,8 @@ class _VerdictPlaceholderCard extends StatelessWidget {
                 Text(
                   reason,
                   style: HyfaeText.caption.copyWith(
-                      color: HyfaeTokens.textSecondary,
-                      ),
+                    color: HyfaeTokens.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -2324,10 +2319,7 @@ class _VerdictPlaceholderCard extends StatelessWidget {
             onPressed: onUndo,
             child: Text(
               l10n.placeholderUndo,
-              style: const TextStyle(
-                color: HyfaeColors.accent,
-                fontSize: 12,
-              ),
+              style: const TextStyle(color: HyfaeColors.accent, fontSize: 12),
             ),
           ),
           TextButton(
@@ -2335,8 +2327,8 @@ class _VerdictPlaceholderCard extends StatelessWidget {
             child: Text(
               l10n.placeholderReport,
               style: HyfaeText.caption.copyWith(
-                  color: HyfaeTokens.textSecondary,
-                  ),
+                color: HyfaeTokens.textSecondary,
+              ),
             ),
           ),
         ],
@@ -2411,8 +2403,8 @@ class _HiddenEntryRow extends StatelessWidget {
                 Text(
                   reason,
                   style: HyfaeText.caption.copyWith(
-                      color: HyfaeTokens.textSecondary,
-                      ),
+                    color: HyfaeTokens.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -2421,10 +2413,7 @@ class _HiddenEntryRow extends StatelessWidget {
             onPressed: onUndo,
             child: Text(
               l10n.placeholderUndo,
-              style: const TextStyle(
-                color: HyfaeColors.accent,
-                fontSize: 12,
-              ),
+              style: const TextStyle(color: HyfaeColors.accent, fontSize: 12),
             ),
           ),
           TextButton(
@@ -2432,8 +2421,8 @@ class _HiddenEntryRow extends StatelessWidget {
             child: Text(
               l10n.placeholderReport,
               style: HyfaeText.caption.copyWith(
-                  color: HyfaeTokens.textSecondary,
-                  ),
+                color: HyfaeTokens.textSecondary,
+              ),
             ),
           ),
         ],
@@ -2514,8 +2503,8 @@ class _PersonFlagPromptCard extends ConsumerWidget {
                     child: Text(
                       l10n.compassAxisDisagree,
                       style: HyfaeText.caption.copyWith(
-                          color: HyfaeTokens.textSecondary,
-                          ),
+                        color: HyfaeTokens.textSecondary,
+                      ),
                     ),
                   ),
                   const SizedBox(width: HyfaeTokens.space2),
@@ -2527,9 +2516,7 @@ class _PersonFlagPromptCard extends ConsumerWidget {
                       // tonal fill is the accent wash, so the label wears
                       // the on-color. Accent-on-accent was invisible
                       // (the live review's empty green pill).
-                      style: HyfaeText.label.copyWith(
-                        color: HyfaeColors.bg,
-                      ),
+                      style: HyfaeText.label.copyWith(color: HyfaeColors.bg),
                     ),
                   ),
                 ],
@@ -2544,16 +2531,18 @@ class _PersonFlagPromptCard extends ConsumerWidget {
   Future<String> _subjectName(WidgetRef ref, String pubkey) async {
     // One fetch, best-effort: the fallback is the short pubkey, which
     // the card already renders while the future is pending.
-    final profile = await ref
-        .read(authorProfilesProvider)
-        .fetch(pubkey);
+    final profile = await ref.read(authorProfilesProvider).fetch(pubkey);
     final nickname = profile?.name;
     return (nickname == null || nickname.isEmpty || nickname == 'anon')
         ? npub.shortPubkey(pubkey)
         : nickname;
   }
 
-  Future<void> _vote(BuildContext context, PersonFlagInboxItem item, bool agree) async {
+  Future<void> _vote(
+    BuildContext context,
+    PersonFlagInboxItem item,
+    bool agree,
+  ) async {
     // Both captured before the await: the failure copy is the frame the
     // tap happened in, not whatever locale is current when the engine
     // answers.
@@ -2562,7 +2551,9 @@ class _PersonFlagPromptCard extends ConsumerWidget {
     try {
       await ref.read(personFlagInboxProvider.notifier).vote(item, agree);
     } catch (e) {
-      final AppLocalizations l10n = await AppLocalizations.delegate.load(locale);
+      final AppLocalizations l10n = await AppLocalizations.delegate.load(
+        locale,
+      );
       messenger.showSnackBar(
         SnackBar(
           content: Text(l10n.personFlagInboxActionFailed('$e')),
@@ -2615,10 +2606,7 @@ class _AliasPromptCard extends ConsumerWidget {
               Expanded(
                 child: Text(
                   l10n.feedAliasPrompt(suggestion.tagA, suggestion.tagB),
-                  style: const TextStyle(
-                    color: HyfaeColors.text,
-                    fontSize: 13,
-                  ),
+                  style: const TextStyle(color: HyfaeColors.text, fontSize: 13),
                 ),
               ),
             ],
@@ -2632,8 +2620,8 @@ class _AliasPromptCard extends ConsumerWidget {
                 child: Text(
                   l10n.compassAxisDisagree,
                   style: HyfaeText.caption.copyWith(
-                      color: HyfaeTokens.textSecondary,
-                      ),
+                    color: HyfaeTokens.textSecondary,
+                  ),
                 ),
               ),
               const SizedBox(width: HyfaeTokens.space2),
@@ -2646,9 +2634,7 @@ class _AliasPromptCard extends ConsumerWidget {
                   // the feed's agree button read as an empty green pill).
                   // A filled control carries its on-color, not its own
                   // accent back on itself.
-                  style: HyfaeText.label.copyWith(
-                    color: HyfaeColors.bg,
-                  ),
+                  style: HyfaeText.label.copyWith(color: HyfaeColors.bg),
                 ),
               ),
             ],
@@ -2669,17 +2655,20 @@ class _AliasPromptCard extends ConsumerWidget {
     final messenger = ScaffoldMessenger.of(context);
     final Locale locale = Localizations.localeOf(context);
     try {
-      await ref.read(engineProvider).command(
-        module: BackendEndpoints.ratingModule,
-        operation: agree
-            ? BackendEndpoints.ratingAcceptAliases
-            : BackendEndpoints.ratingDismissAliases,
-        payload: <String, Object?>{'eventIds': suggestion.declarationIds},
-      );
+      await ref
+          .read(engineProvider)
+          .command(
+            module: BackendEndpoints.ratingModule,
+            operation: agree
+                ? BackendEndpoints.ratingAcceptAliases
+                : BackendEndpoints.ratingDismissAliases,
+            payload: <String, Object?>{'eventIds': suggestion.declarationIds},
+          );
       ref.invalidate(aliasPromptProvider);
     } catch (e) {
-      final AppLocalizations l10n =
-          await AppLocalizations.delegate.load(locale);
+      final AppLocalizations l10n = await AppLocalizations.delegate.load(
+        locale,
+      );
       messenger.showSnackBar(
         SnackBar(
           // This is the alias-verdict write, not a flag-inbox decision —

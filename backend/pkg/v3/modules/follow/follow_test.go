@@ -9,6 +9,7 @@ package follow_test
 import (
 	"context"
 	"encoding/json"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -593,4 +594,140 @@ func TestFollow_CommitNotifiesFollowsChanged(t *testing.T) {
 		return count >= 2
 	}, 2*time.Second, 5*time.Millisecond,
 		"a remote edition's ingest must push follows.changed too")
+}
+
+// TestFollow_IngestNeverFiresListeners pins the listener contract the
+// composition root's pump depends on: OnFollowsChanged fires for
+// SELF's-set changes (add/remove) and NEVER for an ingested remote
+// edition. A remote edition changes what other nodes' lists say, never
+// self's edges — and the listeners are pump replans (a teardown +
+// full drain of the standing subscriptions each time). Fired per
+// ingested edition, the boot-time edition stream torn the pump down
+// over and over and the discovery ring inside it never sampled long
+// enough to answer: the owner's "Discover hangs on Gathering posts".
+func TestFollow_IngestNeverFiresListeners(t *testing.T) {
+	// The subscription delivers Bob's kind-3 to Alice's engine — a
+	// RecordingNet (registered twice) routes the publish to every
+	// registered engine, which is the ingest path the pin exercises.
+	net := &enginetest.RecordingNet{FakeNetwork: &enginetest.FakeNetwork{}}
+
+	// The engine owns the module instance it builds and offers no
+	// lookup, so this test hands the engine a pre-made instance whose
+	// listener registration it can reach directly (the
+	// AddReturnsBeforeSlowListener pattern).
+	id, err := identity.Generate()
+	require.NoError(t, err)
+	store, err := sqlstore.NewStore(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+
+	graph := social.NewFollowGraph()
+	host := &graphHost{graph: graph}
+	mod := &follow.Follow{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": host.HyfaeModule(),
+		"follow":    module.ModuleInfo{ID: "follow", New: func() module.Module { return mod }},
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+	net.Register(e)
+	selfPK := id.Signer.Pubkey()
+	bobPK := "bob0000000000000000000000000000000000000000000000000000000"
+	carolPK := "carol0000000000000000000000000000000000000000000000000000"
+
+	add := func(t *testing.T, engine *engine.Engine, pubkey string) {
+		t.Helper()
+		payload, err := json.Marshal(map[string]string{"pubkey": pubkey})
+		require.NoError(t, err)
+		_, err = engine.Handle(context.Background(), "follow", "add", payload)
+		require.NoError(t, err)
+	}
+
+	var fired int32
+	unregister := mod.OnFollowsChanged(func() {
+		atomic.AddInt32(&fired, 1)
+	})
+	defer unregister()
+
+	// Bob publishes a list naming alice: one remote kind-3 lands in
+	// alice's live graph via the subscription, the ingest applies it —
+	// and the listener must stay silent. The helper returns the
+	// engine; its edition's author is the GENERATED identity (the
+	// fabricated bobPK string is only this test's label for the
+	// follower — the graph assertion below uses the generated key).
+	bobEngine, bobGeneratedPK := newFollowTestEngine(t, net, selfPK)
+	add(t, bobEngine, selfPK)
+	// A direct probe of the ingest seam: feed bob's captured kind-3
+	// through alice's engine the way the real relay loop would, so the
+	// pin's failure is about the subscription CONTRACT, not delivery
+	// ordering.
+	var bobEdition *nostr.Event
+	require.Eventually(t, func() bool {
+		for _, evt := range net.OfKind(nostrKindFollowList) {
+			if evt.PubKey == bobGeneratedPK {
+				bobEdition = &evt
+				return true
+			}
+		}
+		return false
+	}, 2*time.Second, 5*time.Millisecond, "setup: bob's kind-3 captured")
+	e.DeliverEvent(bobEdition)
+	require.True(t, graph.IsFollowing(bobGeneratedPK, selfPK),
+		"setup: the ingested edition must land in alice's graph")
+
+	// One add by SELF fires the listener exactly once (the only legal
+	// source of a fan-out in this test).
+	add(t, e, bobPK)
+	require.Eventually(t, func() bool { return atomic.LoadInt32(&fired) >= 1 },
+		2*time.Second, 5*time.Millisecond,
+		"setup: a self add must still fire the listener")
+
+	// A second remote edition (bob re-publishes with carol added)
+	// ingests — and the listener count must NOT move.
+	add(t, bobEngine, carolPK)
+	require.Eventually(t, func() bool {
+		return graph.IsFollowing(bobGeneratedPK, carolPK)
+	}, 2*time.Second, 5*time.Millisecond, "setup: bob's second edition landed")
+
+	// Give the async fan-out its chance to misbehave, then assert it
+	// did not.
+	time.Sleep(300 * time.Millisecond)
+	assert.Equal(t, int32(1), atomic.LoadInt32(&fired),
+		"an ingested remote edition must not fire the listener fan-out (the pump replan storm)")
+}
+
+// newFollowTestEngine boots a second engine on the same fake network
+// whose node follows [target] — the remote-edition source the ingest
+// tests need (a real kind-3 over the wire, not a hand-built event).
+// Returns the engine and the node's GENERATED pubkey (the edition's
+// author; a fabricated label string is never a signer).
+func newFollowTestEngine(t *testing.T, net *enginetest.RecordingNet, target string) (*engine.Engine, string) {
+	t.Helper()
+	id, err := identity.Generate()
+	require.NoError(t, err)
+	store, err := sqlstore.NewStore(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	graph := social.NewFollowGraph()
+	host := &graphHost{graph: graph}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": host.HyfaeModule(),
+		"follow":    (&follow.Follow{}).HyfaeModule(),
+	},
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+	net.Register(e)
+	payload, err := json.Marshal(map[string]string{"pubkey": target})
+	require.NoError(t, err)
+	_, err = e.Handle(context.Background(), "follow", "add", payload)
+	require.NoError(t, err)
+	return e, id.Signer.Pubkey()
 }

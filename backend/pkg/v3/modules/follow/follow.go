@@ -148,30 +148,41 @@ func (f *Follow) fireFollowsChanged() {
 		listeners = append(listeners, fn)
 	}
 	f.followsMu.Unlock()
-	// The live refresh event (the staleness report: new follows showed
-	// on no surface until a logout/login rebuilt the providers): a
-	// presentation notification — live-only in the sink (no center
-	// row), carrying nothing but the fact — that the frontend's one
-	// listener turns into invalidations of the follows read, the
-	// network map's graph, and relay coverage. Fired per change batch
-	// from the same goroutine as the listeners, so a rapid add/remove
-	// cannot flood the channel with more events than frames.
-	if f.notify != nil && f.self != "" {
-		self := f.self
-		go func() {
-			_ = f.notify.Notify(context.Background(), module.Notification{
-				Type: "follows.changed",
-				For:  self,
-				Payload: struct {
-					Pubkey string `json:"pubkey"`
-				}{Pubkey: self},
-			})
-		}()
-	}
+	f.notifyChanged()
 	go func() {
 		for _, fn := range listeners {
 			fn()
 		}
+	}()
+}
+
+// notifyChanged pushes the live refresh event alone — no listener
+// fan-out. The ingest path's only legal action: a remote kind-3
+// edition changes what OTHER nodes' lists say (the map's second-hop
+// people, the graph's reverse index) but never moves self's edges, and
+// the listeners' contract (OnFollowsChanged) is self's-set changes
+// only — the pump replans, retention passes and discovery flips must
+// NOT run per ingested edition. The boot-time edition stream would
+// otherwise tear down and rebuild the pump per event (each replan
+// cancels the standing subscriptions and waits for the full drain),
+// and the discovery ring inside that pump never samples long enough to
+// answer — the owner's "Discover hangs on Gathering posts" after the
+// push landed. The notification itself is live-only and mark-dirty
+// (the frontend bridge invalidates providers; an unread surface pays
+// nothing), so per-edition is the honest cadence for it.
+func (f *Follow) notifyChanged() {
+	if f.notify == nil || f.self == "" {
+		return
+	}
+	self := f.self
+	go func() {
+		_ = f.notify.Notify(context.Background(), module.Notification{
+			Type: "follows.changed",
+			For:  self,
+			Payload: struct {
+				Pubkey string `json:"pubkey"`
+			}{Pubkey: self},
+		})
 	}()
 }
 
@@ -598,14 +609,18 @@ func (f *Follow) ingestEdition(ctx module.Context, evt *nostr.Event) error {
 	for _, pk := range followed {
 		f.graph.Follow(evt.PubKey, pk)
 	}
-	// The live refresh event rides the ingest too: a remote edition
-	// that won the timestamp guard changed this node's view of the
-	// graph (a second-hop person may be new), and the frontend's
-	// surfaces read that view. The graph above is committed before
-	// the fire — the invalidation's refetch reads the post-commit
-	// state. (The echo of self's own edition never reaches here:
-	// ingestEdition drops self-authored events at the top.)
-	f.fireFollowsChanged()
+	// The live refresh event rides the ingest — NOTIFICATION ONLY, no
+	// listener fan-out (see notifyChanged): a remote edition changes
+	// what other nodes' lists say (the map's second-hop people), never
+	// self's edges, and the listeners' contract is self's-set changes.
+	// Firing the fan-out here torn the pump down per ingested edition
+	// (the discovery ring inside it never sampled long enough to
+	// answer — the owner's "Discover hangs on Gathering posts"). The
+	// graph above is committed before the fire — the invalidation's
+	// refetch reads the post-commit state. (The echo of self's own
+	// edition never reaches here: ingestEdition drops self-authored
+	// events at the top.)
+	f.notifyChanged()
 	return nil
 }
 
