@@ -148,6 +148,26 @@ func (f *Follow) fireFollowsChanged() {
 		listeners = append(listeners, fn)
 	}
 	f.followsMu.Unlock()
+	// The live refresh event (the staleness report: new follows showed
+	// on no surface until a logout/login rebuilt the providers): a
+	// presentation notification — live-only in the sink (no center
+	// row), carrying nothing but the fact — that the frontend's one
+	// listener turns into invalidations of the follows read, the
+	// network map's graph, and relay coverage. Fired per change batch
+	// from the same goroutine as the listeners, so a rapid add/remove
+	// cannot flood the channel with more events than frames.
+	if f.notify != nil && f.self != "" {
+		self := f.self
+		go func() {
+			_ = f.notify.Notify(context.Background(), module.Notification{
+				Type: "follows.changed",
+				For:  self,
+				Payload: struct {
+					Pubkey string `json:"pubkey"`
+				}{Pubkey: self},
+			})
+		}()
+	}
 	go func() {
 		for _, fn := range listeners {
 			fn()
@@ -578,6 +598,14 @@ func (f *Follow) ingestEdition(ctx module.Context, evt *nostr.Event) error {
 	for _, pk := range followed {
 		f.graph.Follow(evt.PubKey, pk)
 	}
+	// The live refresh event rides the ingest too: a remote edition
+	// that won the timestamp guard changed this node's view of the
+	// graph (a second-hop person may be new), and the frontend's
+	// surfaces read that view. The graph above is committed before
+	// the fire — the invalidation's refetch reads the post-commit
+	// state. (The echo of self's own edition never reaches here:
+	// ingestEdition drops self-authored events at the top.)
+	f.fireFollowsChanged()
 	return nil
 }
 

@@ -105,4 +105,56 @@ void main() {
       },
     );
   });
+
+  group('followsChangedBridgeProvider', () {
+    test('a follows.changed notification invalidates the follows read', () async {
+      int listReads = 0;
+      final engine = MockHyfaeEngine(
+        responses: {
+          'follow.list': {'success': true, 'pubkeys': ['aaaa']},
+        },
+        onSend: (request) {
+          if (request.module == 'follow' &&
+              request.operation == 'list') {
+            listReads++;
+          }
+        },
+      );
+
+      final container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
+
+      // Mount the bridge the way the app root does, then read the
+      // provider so the initial list is loaded: ONE follow.list read.
+      container.read(followsChangedBridgeProvider);
+      container.read(followsProvider);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(listReads, 1, reason: 'the initial read happens once');
+
+      // The bridge turns the presentation notification into an
+      // invalidation: the next read of the provider re-queries — the
+      // second follow.list read IS the observable.
+      engine.emit(const EngineEvent(
+        type: 'notification',
+        module: 'follow',
+        operation: 'follows.changed',
+        payload: {'for': 'self', 'payload': {'pubkey': 'self'}},
+      ));
+      // The invalidated provider re-fetches on its next read; settle it.
+      for (int i = 0; i < 20 && listReads < 2; i++) {
+        container.read(followsProvider);
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(listReads, greaterThanOrEqualTo(2),
+          reason: 'the bridge must invalidate the follow list on the event');
+    });
+  });
 }
+
+/// The live refresh bridge (the staleness report): a `follows.changed`
+/// presentation notification from the follow module invalidates the
+/// follows read, the network map's graph, and relay coverage — a new
+/// follow shows on every surface without a logout/login cycle.

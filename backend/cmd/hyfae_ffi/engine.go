@@ -1346,6 +1346,10 @@ type sinkNotifier struct {
 // profile it ever ingested.
 var liveOnlyNotifications = map[string]bool{
 	"profile.profile.updated": true,
+	// The follow set's live refresh (the staleness report): a changed
+	// follow list is a row refresh on the network surfaces, not a bell
+	// ring — same presentation class as the profile patch.
+	"follow.follows.changed": true,
 }
 
 func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {

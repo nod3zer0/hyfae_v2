@@ -554,3 +554,43 @@ func TestFollow_NewFollowerNotifies(t *testing.T) {
 		return count > 1
 	}, 300*time.Millisecond, 50*time.Millisecond, "a known follower's new edition must not re-alert")
 }
+
+// TestFollow_CommitNotifiesFollowsChanged pins the live refresh event
+// (the staleness report: a new follow showed on no surface until a
+// logout/login rebuilt the providers): every committed change to
+// SELF's list — a local add, a remote edition's ingest — pushes the
+// follows.changed presentation notification addressed to self, which
+// the frontend's bridge turns into provider invalidations. It is
+// live-only in the sink (a presentation event, never a center row).
+func TestFollow_CommitNotifiesFollowsChanged(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	notifier := &module.MemoryNotifier{}
+	alice := newUser(t, net, engine.WithNotifier(notifier))
+	bob := newUser(t, net)
+
+	// A local add commits and fires.
+	alice.add(t, bob.id.Signer.Pubkey())
+	require.Eventually(t, func() bool {
+		for _, n := range notifier.All() {
+			if n.Type == "follows.changed" && n.For == alice.id.Signer.Pubkey() {
+				return true
+			}
+		}
+		return false
+	}, 2*time.Second, 5*time.Millisecond, "a local follow commit must push follows.changed")
+
+	// A REMOTE edition (bob publishes a list naming alice) ingests and
+	// fires the same event — the surface the change actually shows on
+	// is alice's own reader.
+	bob.add(t, alice.id.Signer.Pubkey())
+	require.Eventually(t, func() bool {
+		count := 0
+		for _, n := range notifier.All() {
+			if n.Type == "follows.changed" && n.For == alice.id.Signer.Pubkey() {
+				count++
+			}
+		}
+		return count >= 2
+	}, 2*time.Second, 5*time.Millisecond,
+		"a remote edition's ingest must push follows.changed too")
+}

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'l10n/generated/app_localizations.dart';
 import 'modules/dm/dm_home_screen.dart';
 import 'modules/feed/feed_screen.dart';
+import 'modules/profile/network_provider.dart';
 import 'shared/diagnostics/diagnostics_store.dart';
 import 'shared/telemetry/telemetry_service.dart';
 import 'shared/engine_provider.dart';
@@ -400,6 +401,16 @@ class _HyfaeMaterialApp extends ConsumerWidget {
     final identityState = initFailure == null
         ? ref.watch(identityProvider)
         : null;
+    // The live refresh bridge (the staleness report): mounts the one
+    // stream listener that turns the follow module's `follows.changed`
+    // presentation notifications into invalidations of the follow
+    // list, the network map's graph, and relay coverage — a new follow
+    // shows on every surface without a logout/login cycle. Kept alive
+    // here at the root so it lives as long as the engine does, not as
+    // long as whichever screen happened to be open.
+    if (initFailure == null) {
+      ref.watch(followsChangedBridgeProvider);
+    }
     // One locale mechanism, deliberately: `locale:` is driven by the provider
     // (System → platform language when we ship strings for it, else English)
     // and there is NO `localeResolutionCallback`. Setting both would make the

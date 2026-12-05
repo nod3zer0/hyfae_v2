@@ -5,7 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/notifications/action_failure_notifier.dart';
+import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import 'network_graph_provider.dart';
+import '../../shared/providers/coverage_provider.dart';
 
 /// The follow list (ticket 25): who the local user follows, read
 /// through the follow module's list op. This replaces the old
@@ -27,6 +30,32 @@ final followsProvider =
     NotifierProvider<FollowsController, AsyncValue<List<String>>>(
       FollowsController.new,
     );
+
+/// The live refresh bridge (the staleness report: a new follow showed
+/// on no surface until a logout/login rebuilt the providers). The
+/// follow module pushes `follows.changed` — a presentation
+/// notification, live-only — after every committed change (a local
+/// add/remove or a remote kind-3 edition ingested); this listener
+/// turns it into invalidations of every surface that READS the follow
+/// set: the follow list itself, the network map's graph (its people
+/// and edges derive from the follow table), and relay coverage (its
+/// audience math is the follows' reach). One listener, not one per
+/// surface — an invalidation is a mark-dirty, not a refetch, so an
+/// unread surface pays nothing.
+final followsChangedBridgeProvider = Provider<void>((ref) {
+  final StreamSubscription<EngineEvent> sub = ref
+      .read(engineProvider)
+      .events
+      .listen((EngineEvent event) {
+    if (event.type != 'notification') return;
+    if (event.module != BackendEndpoints.followModule) return;
+    if (event.operation != 'follows.changed') return;
+    ref.invalidate(followsProvider);
+    ref.invalidate(networkGraphProvider);
+    ref.invalidate(coverageProvider);
+  });
+  ref.onDispose(sub.cancel);
+});
 
 class FollowsController extends Notifier<AsyncValue<List<String>>> {
   @override
