@@ -108,6 +108,68 @@ void main() {
       expect(items.every((FeedEntry e) => e is FeedPostEntry), isTrue);
     });
 
+    test('the hidden banner rides the cadence slot once per page', () {
+      final List<Post> posts = <Post>[
+        for (int i = 0; i < 8; i++) _post('p$i'),
+      ];
+      // No trending, no prompt — the ONLY extra row available is the
+      // hidden banner.
+      final List<FeedEntry> page = interleaveFeedItems(
+        posts: posts,
+        trending: const <TrendingTagView>[],
+        subscribed: const <String>{},
+        blocked: const <String>{},
+        hiddenCount: 3,
+      );
+      final List<int> bannerSlots = <int>[];
+      for (int i = 0; i < page.length; i++) {
+        if (page[i] is FeedHiddenEntry) bannerSlots.add(i);
+      }
+      expect(bannerSlots, <int>[6],
+          reason: 'the banner lands after the 6th post, once');
+      expect(
+        (bannerSlots.single >= 1 ? page[bannerSlots.first] : null)
+            is FeedHiddenEntry,
+        isTrue,
+      );
+    });
+
+    test('zero hidden renders no banner (silence is the rule)', () {
+      final List<Post> posts = <Post>[
+        for (int i = 0; i < 8; i++) _post('p$i'),
+      ];
+      final List<FeedEntry> page = interleaveFeedItems(
+        posts: posts,
+        trending: const <TrendingTagView>[],
+        subscribed: const <String>{},
+        blocked: const <String>{},
+      );
+      expect(
+        page.whereType<FeedHiddenEntry>(),
+        isEmpty,
+        reason: 'no hidden posts — no banner, ever',
+      );
+    });
+
+    test('a tag card wins the cadence slot over the hidden banner', () {
+      final List<Post> posts = <Post>[
+        for (int i = 0; i < 8; i++) _post('p$i'),
+      ];
+      final List<FeedEntry> page = interleaveFeedItems(
+        posts: posts,
+        trending: <TrendingTagView>[
+          const TrendingTagView(tag: 'mycology', count: 5),
+        ],
+        subscribed: const <String>{},
+        blocked: const <String>{},
+        hiddenCount: 3,
+      );
+      // The tag card takes the slot; the banner waits (silently — one
+      // slot per page, no competition loser parked at the end).
+      expect(page.whereType<FeedActivityEntry>(), isNotEmpty);
+      expect(page.whereType<FeedHiddenEntry>(), isEmpty);
+    });
+
     test('a short page still gets its one question at the end', () {
       final List<FeedEntry> items = interleaveFeedItems(
         posts: <Post>[_post('a')],

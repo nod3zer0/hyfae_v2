@@ -654,7 +654,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     // deterministic like everything the builder feeds.
     final List<FeedEntry> feedItems =
         _slice is _HomeSlice && rankedPosts.isNotEmpty
-        ? _interleaveTailoring(rankedPosts, subscribed.toSet())
+        ? _interleaveTailoring(rankedPosts, subscribed.toSet(), feedState)
         : <FeedEntry>[for (final Post post in rankedPosts) FeedPostEntry(post)];
 
     return Scaffold(
@@ -1127,6 +1127,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                             .answer(answered, positive),
                       ),
                 ),
+                // The hidden banner (the owner's ask): a quiet line
+                // between posts naming how many posts the viewer's
+                // verdicts removed — the hidden log is one tap away.
+                // The affordance widget already renders the summary;
+                // the banner variant keeps it collapsed.
+                FeedHiddenEntry(:final count) =>
+                    HiddenFeedAffordance.bannerOnly(
+                      hidden: feedState.hidden,
+                    ),
               };
             }, childCount: feedItems.length),
           ),
@@ -1298,6 +1307,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   List<FeedEntry> _interleaveTailoring(
     List<Post> posts,
     Set<String> subscribed,
+    FeedState feedState,
   ) {
     final Set<String> blocked = ref.watch(blockedTagsProvider).toSet();
     final List<TrendingTagView> trending =
@@ -1351,6 +1361,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       prompt: _currentTuningPrompt,
       objects: objectTrends,
       subscribedObjects: subscribedObjects,
+      // The hidden banner's count (the owner's ask): the page's own
+      // hidden summary — verdicts removed from this page, not the
+      // standing global number.
+      hiddenCount: feedState.hidden.verdicts,
     );
   }
 

@@ -35,6 +35,16 @@ class FeedTuningEntry extends FeedEntry {
   final FeedTuningPrompt prompt;
 }
 
+/// The hidden-content banner's row (the owner's "occasionally push a
+/// banner between posts that some posts are being hidden"): the count
+/// of posts the viewer's verdicts removed from this page, rendered as
+/// one quiet card the banner cadence places. The count is the summary
+/// the feed already computes — no per-post reveal, no content.
+class FeedHiddenEntry extends FeedEntry {
+  const FeedHiddenEntry(this.count);
+  final int count;
+}
+
 /// The feed-tailoring interleave, PURE on purpose (feed tailoring): the
 /// screen wires providers, this decides what interleaves where. Every
 /// rule the tests must pin lives here —
@@ -65,6 +75,11 @@ List<FeedEntry> interleaveFeedItems({
   // arrives.
   List<TrendingObjectView> objects = const <TrendingObjectView>[],
   Set<ObjectRef> subscribedObjects = const <ObjectRef>{},
+  // The hidden count (the owner's banner ask): posts this viewer's
+  // verdicts removed from the page. Zero renders no banner — silence
+  // is the interleave's rule; a count rides the same one-per-6-posts
+  // cursor as the tag cards, once per page.
+  int hiddenCount = 0,
 }) {
   final List<TrendingTagView> eligible = trending
       .where(
@@ -91,14 +106,23 @@ List<FeedEntry> interleaveFeedItems({
   final List<FeedEntry> out = <FeedEntry>[];
   int activityCursor = 0;
   bool promptPlaced = false;
+  bool hiddenPlaced = false;
   for (int i = 0; i < posts.length; i++) {
     out.add(FeedPostEntry(posts[i]));
     if (prompt != null && !promptPlaced && i == 2) {
       out.add(FeedTuningEntry(prompt));
       promptPlaced = true;
     }
-    if ((i + 1) % 6 == 0 && activityCursor < eligibleMixed.length) {
-      out.add(eligibleMixed[activityCursor++]);
+    if ((i + 1) % 6 == 0) {
+      if (activityCursor < eligibleMixed.length) {
+        out.add(eligibleMixed[activityCursor++]);
+      } else if (hiddenCount > 0 && !hiddenPlaced) {
+        // The banner rides the cadence cursor when no tag/object card
+        // competes for the slot: the occasional "some posts are being
+        // hidden" line (the owner's ask), at most one per page.
+        out.add(FeedHiddenEntry(hiddenCount));
+        hiddenPlaced = true;
+      }
     }
   }
   if (prompt != null && !promptPlaced) {
