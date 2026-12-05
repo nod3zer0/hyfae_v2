@@ -611,6 +611,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Original post is not available on this device.';
 
   @override
+  String get quotedSourceRequest => 'Request';
+
+  @override
   String repostFailed(String error) {
     return 'Failed to repost: $error';
   }

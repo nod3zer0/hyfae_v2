@@ -684,6 +684,10 @@
   "@quotedSourceUnavailable": {
     "description": "Empty state inside a quote-post source card when the q-targeted event is not available. The quote remains a post."
   },
+  "quotedSourceRequest": "Request",
+  "@quotedSourceRequest": {
+    "description": "Button on the quoted-source unavailable card: asks the network for the quoted post and re-reads it."
+  },
   "repostFailed": "Failed to repost: {error}",
   "@repostFailed": {
     "description": "Snack-bar error when a repost or quote failed.",

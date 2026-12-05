@@ -9,6 +9,7 @@ import '../../../shared/models/serializers/post_serializer.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/utils/npub.dart' as npub;
 import '../../../shared/providers/author_profiles_provider.dart';
+import '../../../shared/services/post_pin_service.dart';
 import '../../../shared/widgets/avatar_widget.dart';
 import '../../../src/core/contracts/backend_endpoints.dart';
 import '../post_screen.dart';
@@ -32,6 +33,22 @@ final _quotedSourceProvider = FutureProvider.autoDispose.family<Post?, String>((
     return null;
   }
 });
+
+/// The request-in-flight flag per quoted id (the owner's ask): the
+/// Request button's spinner state, set while the network ask runs and
+/// cleared when the re-read lands. Separate from the source provider —
+/// a failed ask must return the button, not an error surface.
+final _refetchingProvider = NotifierProvider.autoDispose
+    .family<RefetchingFlag, bool, String>(
+      (String quoteId) => RefetchingFlag(),
+    );
+
+class RefetchingFlag extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool value) => state = value;
+}
 
 /// One-level embedded source for NIP-18's kind-1 `q` reference.
 /// The outer post remains an ordinary feed row with its own controls.
@@ -57,9 +74,17 @@ class QuotedPostBlock extends ConsumerWidget {
           ),
         ),
       ),
-      error: (_, _) => _UnavailableLabel(l10n),
+      error: (_, _) => _UnavailableLabel(
+        l10n,
+        quoteId,
+        ref.watch(_refetchingProvider(quoteId)),
+      ),
       data: (Post? original) => original == null
-          ? _UnavailableLabel(l10n)
+          ? _UnavailableLabel(
+              l10n,
+              quoteId,
+              ref.watch(_refetchingProvider(quoteId)),
+            )
           : _OriginalPreview(original: original),
     );
     return Padding(
@@ -89,12 +114,14 @@ class QuotedPostBlock extends ConsumerWidget {
   }
 }
 
-class _UnavailableLabel extends StatelessWidget {
-  const _UnavailableLabel(this.l10n);
+class _UnavailableLabel extends ConsumerWidget {
+  const _UnavailableLabel(this.l10n, this.quoteId, this.refetching);
   final AppLocalizations l10n;
+  final String quoteId;
+  final bool refetching;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Row(
       children: <Widget>[
         const Icon(Icons.link_off, size: 18, color: HyfaeTokens.textSecondary),
@@ -105,8 +132,40 @@ class _UnavailableLabel extends StatelessWidget {
             style: HyfaeText.bodySmall.copyWith(color: HyfaeTokens.textPrimary),
           ),
         ),
+        if (refetching)
+          const SizedBox(
+            height: 18,
+            width: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        else
+          TextButton(
+            // The owner's ask: the quoted source is a network post this
+            // device simply does not HOLD — post.get reads the local
+            // store only, so an unheld quote renders this state
+            // forever. The request button asks the network for the
+            // note (post.fetchById, the pin-then-act path: the explicit
+            // fetch stores a not-currently-held note past the gate),
+            // then re-runs the local read.
+            onPressed: () => _requestFromNetwork(ref),
+            child: Text(l10n.quotedSourceRequest),
+          ),
       ],
     );
+  }
+
+  Future<void> _requestFromNetwork(WidgetRef ref) async {
+    ref.read(_refetchingProvider(quoteId).notifier).set(true);
+    try {
+      await ensurePostHeld(ref.read(engineProvider), quoteId);
+    } finally {
+      // The fetchById ask has landed (or failed); the local read
+      // retries either way — a failed ask leaves the same unavailable
+      // state (and its button), an answered one swaps it for the
+      // original.
+      ref.read(_refetchingProvider(quoteId).notifier).set(false);
+      ref.invalidate(_quotedSourceProvider(quoteId));
+    }
   }
 }
 

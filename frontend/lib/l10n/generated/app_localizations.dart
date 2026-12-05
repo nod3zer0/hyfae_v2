@@ -1081,6 +1081,12 @@ abstract class AppLocalizations {
   /// **'Original post is not available on this device.'**
   String get quotedSourceUnavailable;
 
+  /// Button on the quoted-source unavailable card: asks the network for the quoted post and re-reads it.
+  ///
+  /// In en, this message translates to:
+  /// **'Request'**
+  String get quotedSourceRequest;
+
   /// Snack-bar error when a repost or quote failed.
   ///
   /// In en, this message translates to:

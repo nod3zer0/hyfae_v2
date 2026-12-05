@@ -3090,5 +3090,6 @@
   "dataSaverUnavailable": "Nastavení šetření dat nejsou na této úrovni dostupná.",
   "dataSaverUsageToday": "Dnes:",
   "quoteTagHint": "Označte tento citát štítkem (vyžadováno)",
-  "quoteTagMissing": "Přidejte alespoň jeden štítek pro citování"
+  "quoteTagMissing": "Přidejte alespoň jeden štítek pro citování",
+  "quotedSourceRequest": "Vyžádat"
 }

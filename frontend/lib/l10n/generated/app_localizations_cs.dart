@@ -633,6 +633,9 @@ class AppLocalizationsCs extends AppLocalizations {
       'Původní příspěvek na tomto zařízení není dostupný.';
 
   @override
+  String get quotedSourceRequest => 'Vyžádat';
+
+  @override
   String repostFailed(String error) {
     return 'Přeposlání se nezdařilo: $error';
   }

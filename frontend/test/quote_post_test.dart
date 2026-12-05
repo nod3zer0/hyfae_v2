@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/feed/widgets/quoted_post_block.dart';
 import 'package:frontend/modules/feed/widgets/post_card.dart';
+import 'package:frontend/shared/widgets/compass_grid.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -51,9 +52,16 @@ void main() {
     await tester.tap(find.byIcon(Icons.repeat));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'my quoted commentary');
-    await tester.tap(find.text('Quote').last);
+    // The forced compass (the boost-surface change): quote and boost
+    // both evaluate the original, so the marker must be PLACED before
+    // either submit button enables — a tap on the grid, not a drag,
+    // the same lesson the composer's and boost's tests learned. A tap
+    // at a center offset lands inside the grid's gesture area.
+    final Offset gridCenter = tester.getCenter(find.byType(CompassGrid));
+    await tester.tapAt(gridCenter + const Offset(30, -30));
     await tester.pumpAndSettle();
-
+    await tester.tap(find.text('Quote').last, warnIfMissed: false);
+    await tester.pumpAndSettle();
     final EngineRequest created = requests.singleWhere(
       (EngineRequest req) => req.module == 'post' && req.operation == 'create',
     );
