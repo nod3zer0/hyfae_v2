@@ -7106,6 +7106,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSectionModeration => 'Moderation & safety';
 
   @override
+  String get moderationPageTitle => 'Moderation';
+
+  @override
+  String get moderationPageSubtitle =>
+      'Verdicts, warnings, standing and the hidden log on one surface';
+
+  @override
   String get postOptionsAddCw => 'Add content warning';
 
   @override

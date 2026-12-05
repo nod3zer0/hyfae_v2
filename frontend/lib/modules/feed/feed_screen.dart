@@ -1132,7 +1132,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 // verdicts removed — the hidden log is one tap away.
                 // The affordance widget already renders the summary;
                 // the banner variant keeps it collapsed.
-                FeedHiddenEntry(:final count) =>
+                FeedHiddenEntry() =>
                     HiddenFeedAffordance.bannerOnly(
                       hidden: feedState.hidden,
                     ),

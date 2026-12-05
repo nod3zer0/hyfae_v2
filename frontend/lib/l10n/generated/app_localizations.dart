@@ -10875,6 +10875,18 @@ abstract class AppLocalizations {
   /// **'Moderation & safety'**
   String get settingsSectionModeration;
 
+  /// Title of the dedicated moderation screen gathering the verdict effects, the CW blur selection, standing and the hidden log.
+  ///
+  /// In en, this message translates to:
+  /// **'Moderation'**
+  String get moderationPageTitle;
+
+  /// Subtitle of the settings row that opens the moderation screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Verdicts, warnings, standing and the hidden log on one surface'**
+  String get moderationPageSubtitle;
+
   /// Post options row: opens the moderation sheet directly on the content-warning category chooser — attaching a warning as a separate intent from reporting.
   ///
   /// In en, this message translates to:

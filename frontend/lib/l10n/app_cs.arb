@@ -3062,6 +3062,14 @@
   "@settingsSectionModeration": {
     "description": "Settings section title grouping the moderation controls: effects kill-switch, per-value verdict effects, CW blur selection, hidden-content log, flagger roster."
   },
+  "moderationPageTitle": "Moderace",
+  "@moderationPageTitle": {
+    "description": "Title of the dedicated moderation screen gathering the verdict effects, the CW blur selection, standing and the hidden log."
+  },
+  "moderationPageSubtitle": "Rozsudky, varování, postavení a skrytý protokol na jednom místě",
+  "@moderationPageSubtitle": {
+    "description": "Subtitle of the settings row that opens the moderation screen."
+  },
   "postOptionsAddCw": "Přidat varování obsahu",
   "@postOptionsAddCw": {
     "description": "Post options row: opens the moderation sheet directly on the content-warning category chooser — attaching a warning as a separate intent from reporting."

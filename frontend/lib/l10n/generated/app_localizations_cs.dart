@@ -7338,6 +7338,13 @@ class AppLocalizationsCs extends AppLocalizations {
   String get settingsSectionModeration => 'Moderace a bezpečnost';
 
   @override
+  String get moderationPageTitle => 'Moderace';
+
+  @override
+  String get moderationPageSubtitle =>
+      'Rozsudky, varování, postavení a skrytý protokol na jednom místě';
+
+  @override
   String get postOptionsAddCw => 'Přidat varování obsahu';
 
   @override

@@ -42,8 +42,10 @@ void main() {
       },
     );
     await tester.pumpAndSettle();
-    // The settings screen grew (auto signals + relay budget); scroll the
-    // CW blur tile into view.
+    // The panels moved onto the dedicated moderation screen (the
+    // owner's GRILLING + design ask): open the door, then assert there.
+    await tester.tap(find.text('Moderation'));
+    await tester.pumpAndSettle();
     expect(find.text('Which warnings blur for you'), findsOneWidget);
     // The loaded selection renders in the subtitle count.
     expect(find.text('1 category showing unblurred'), findsOneWidget);
@@ -87,6 +89,10 @@ void main() {
         },
       },
     );
+    await tester.pumpAndSettle();
+    // The panels moved onto the dedicated moderation screen: open the
+    // door, then assert there.
+    await tester.tap(find.text('Moderation'));
     await tester.pumpAndSettle();
 
     expect(
