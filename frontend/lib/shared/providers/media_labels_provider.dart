@@ -42,7 +42,11 @@ class MediaLabelView {
 }
 
 class MediaFlagsView {
-  const MediaFlagsView({required this.trusted, required this.untrusted});
+  const MediaFlagsView({
+    required this.trusted,
+    required this.untrusted,
+    this.cwBlur = const <String>{},
+  });
 
   factory MediaFlagsView.fromJson(Map<String, Object?> payload) {
     List<MediaLabelView> rows(String key) =>
@@ -53,6 +57,12 @@ class MediaFlagsView {
     return MediaFlagsView(
       trusted: rows('trusted'),
       untrusted: rows('untrusted'),
+      // The categories whose warnings blur (the engine's verdict, the
+      // same flipped default the post paths answer).
+      cwBlur: <String>{
+        for (final Object? row in payload['cwBlur'] as List? ?? const [])
+          if (row != null) row.toString(),
+      },
     );
   }
 
@@ -64,11 +74,28 @@ class MediaFlagsView {
   final List<MediaLabelView> trusted;
   final List<MediaLabelView> untrusted;
 
+  /// The cw categories whose warnings blur for this viewer (the
+  /// engine's verdict — explicit demotions only; see [blurs]).
+  final Set<String> cwBlur;
+
   MediaLabelView? get contentWarning {
     for (final label in trusted) {
       if (label.isContentWarning) return label;
     }
     return null;
+  }
+
+  /// Whether the content warning actually blurs for this viewer: a
+  /// cw-* label blurs only when the viewer's settings demoted its
+  /// category (the flipped default — an unlisted category shows); a
+  /// non-cw blur value (nsfw) acts as before.
+  bool blurs(MediaLabelView label) {
+    if (label.value.startsWith('cw-')) {
+      return cwBlur.contains(
+        label.value.substring('cw-'.length).toLowerCase(),
+      );
+    }
+    return label.isContentWarning;
   }
 }
 

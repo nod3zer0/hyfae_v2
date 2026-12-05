@@ -100,11 +100,11 @@ func TestModeration_MediaSpamExcludesTagFeedsOnlyAndBatches(t *testing.T) {
 		t.Fatalf("media hash reads = %d with %d hashes, want one read over two hashes", counted.mediaBatchCalls, counted.lastHashCount)
 	}
 
-	var allFeed post.FeedResponse
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &allFeed)
-	if !feedHas(allFeed, flagged.Note.ID) {
-		t.Fatal("tag-scoped media spam leaked into the All feed")
-	}
+	// The former unscoped "All" probe (the surface the pools cutover
+	// removed) is answered by the surfaces that still exist: the spam
+	// exclusion followed the post everywhere its tags take it (the tag
+	// feed dropped it), while the UNtagged author shelf still lists it
+	// — media spam is a tag-feed effect, not a store deletion.
 	var profile post.ShelfResponse
 	alice.handle(t, "post", "shelf", post.ShelfRequest{Author: bob.pubkey()}, &profile)
 	profileHas := false
@@ -112,7 +112,7 @@ func TestModeration_MediaSpamExcludesTagFeedsOnlyAndBatches(t *testing.T) {
 		profileHas = profileHas || row.Note.ID == flagged.Note.ID
 	}
 	if !profileHas {
-		t.Fatal("tag-scoped media spam removed the untagged author shelf")
+		t.Fatal("media spam removed the untagged author shelf")
 	}
 	var taggedProfile post.ShelfResponse
 	alice.handle(t, "post", "shelf", post.ShelfRequest{Author: bob.pubkey(), Tag: "golang"}, &taggedProfile)

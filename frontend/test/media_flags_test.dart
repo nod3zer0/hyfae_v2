@@ -54,6 +54,12 @@ MediaFlagsView _flags({required bool trusted, String value = 'cw-gore'}) {
   return MediaFlagsView(
     trusted: trusted ? <MediaLabelView>[label] : const <MediaLabelView>[],
     untrusted: trusted ? const <MediaLabelView>[] : <MediaLabelView>[label],
+    // The flipped default's wire shape: the category the viewer's
+    // settings demoted. The blur-test fixture demotes gore so the
+    // warning acts — an unlisted category shows now.
+    cwBlur: value.startsWith('cw-')
+        ? <String>{value.substring('cw-'.length)}
+        : <String>{},
   );
 }
 

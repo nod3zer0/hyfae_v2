@@ -179,15 +179,17 @@ class _PostCardState extends ConsumerState<PostCard>
     );
   }
 
-  /// Whether an applied blur-effect label (nsfw or any cw-* content
-  /// warning) blurs this post's prose, from the labels read: effects
-  /// enabled, an applied blur-effect label, and the viewer has not
-  /// revealed it.
+  /// Whether an applied blur-effect label blurs this post's prose,
+  /// from the labels read: effects enabled, an applied blur-effect
+  /// label the viewer's own CW settings did not demote to blur, and
+  /// the viewer has not revealed it. The blur set rides the labels
+  /// read (the engine's verdict), so the card and the feed's
+  /// FeedEffects cannot disagree about which warnings act.
   bool _nsfwBlurred(AsyncValue<PostLabelsView> labels) {
     return labels.maybeWhen(
       data: (view) =>
           view.effectsEnabled &&
-          view.firstAppliedWithEffect(ModerationEffect.blur) != null &&
+          view.firstAppliedWithEffectWhere(view.blursFor) != null &&
           !_revealed,
       orElse: () => false,
     );
@@ -1127,14 +1129,21 @@ class _PostCardState extends ConsumerState<PostCard>
     return Consumer(
       builder: (context, ref, _) {
         final hash = media.sha256;
-        final warning = hash == null || hash.isEmpty
+        final flags = hash == null || hash.isEmpty
             ? null
-            : ref
-                  .watch(mediaFlagsProvider(hash))
-                  .maybeWhen(
-                    data: (view) => view.contentWarning,
-                    orElse: () => null,
-                  );
+            : ref.watch(mediaFlagsProvider(hash)).value;
+        // The warning the viewer's own settings still hold blurred: a
+        // cw-* label blurs only when its category is in the blur set
+        // (the flipped default — an unlisted category shows).
+        MediaLabelView? warning;
+        if (flags != null) {
+          for (final label in flags.trusted) {
+            if (flags.blurs(label)) {
+              warning = label;
+              break;
+            }
+          }
+        }
         final effectsEnabled =
             ref
                 .read(postLabelsProvider(widget.post.id))

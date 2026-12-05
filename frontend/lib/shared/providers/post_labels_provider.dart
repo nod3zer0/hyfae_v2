@@ -177,6 +177,7 @@ class PostLabelsView {
     required this.applied,
     required this.prompt,
     required this.effectsEnabled,
+    this.cwBlur = const <String>{},
   });
 
   factory PostLabelsView.fromJson(Map<String, Object?> payload) {
@@ -204,6 +205,13 @@ class PostLabelsView {
       applied: appliedRows('applied'),
       prompt: appliedRows('prompt'),
       effectsEnabled: payload['effectsEnabled'] as bool? ?? true,
+      // The categories whose warnings blur (the flipped default: an
+      // unlisted category shows). The engine's own verdict, so the
+      // card gate cannot disagree with the feed's.
+      cwBlur: <String>{
+        for (final Object? row in payload['cwBlur'] as List? ?? const [])
+          if (row != null) row.toString(),
+      },
     );
   }
 
@@ -220,6 +228,25 @@ class PostLabelsView {
   final List<AppliedLabelView> applied;
   final List<AppliedLabelView> prompt;
   final bool effectsEnabled;
+
+  /// The cw categories whose warnings blur for this viewer — the
+  /// engine's resolved verdict (explicit demotions only; the flipped
+  /// default leaves unlisted categories showing). The card's blur gate
+  /// consults this, not the old value→effect guess.
+  final Set<String> cwBlur;
+
+  /// Whether one applied label's warning blurs for this viewer: a cw-*
+  /// value blurs only when the viewer's settings demoted its category;
+  /// every non-cw effect resolves from the value table as before.
+  bool blursFor(AppliedLabelView label) {
+    if (label.effect == ModerationEffect.blur &&
+        label.value.startsWith('cw-')) {
+      return cwBlur.contains(
+        label.value.substring('cw-'.length).toLowerCase(),
+      );
+    }
+    return label.effect == ModerationEffect.blur;
+  }
 
   /// Carriers behind one applied/prompt tally. The review sheet votes on
   /// these exact rows rather than guessing a labeler from the first match.
@@ -256,6 +283,19 @@ class PostLabelsView {
       // reveal affordance and the blur gate must not see it.
       if (label.suppressed) continue;
       if (label.effect == effect) return label;
+    }
+    return null;
+  }
+
+  /// The first applied label passing [predicate], or null — the blur
+  /// gate's filter (the viewer's cw settings decide which warnings
+  /// actually blur, not the value table alone).
+  AppliedLabelView? firstAppliedWithEffectWhere(
+    bool Function(AppliedLabelView label) predicate,
+  ) {
+    for (final AppliedLabelView label in applied) {
+      if (label.suppressed) continue;
+      if (predicate(label)) return label;
     }
     return null;
   }
@@ -354,6 +394,10 @@ class PostLabelsStore extends Notifier<Map<String, PostLabelsView>> {
       final effectsEnabled = payload['effectsEnabled'] is bool
           ? payload['effectsEnabled']! as bool
           : true;
+      final cwBlur = <String>{
+        for (final Object? row in payload['cwBlur'] as List? ?? const [])
+          if (row != null) row.toString(),
+      };
       final merged = Map.of(state);
       for (final item in (payload['posts'] as List? ?? const [])) {
         final map = Map<String, Object?>.from(item as Map);
@@ -368,18 +412,26 @@ class PostLabelsStore extends Notifier<Map<String, PostLabelsView>> {
         }
         merged[id] = PostLabelsView.fromJson(map);
       }
-      // The kill-switch is page-constant: stamp it on every cached view
-      // so the card's effect gates honor exactly what the batch read
-      // answered.
+      // The kill-switch and the cw blur set are page-constant: stamp
+      // them on every cached view so the card's effect gates honor
+      // exactly what the batch read answered. The blur set's equality
+      // is a length-and-membership check by hand — no extra dependency
+      // for one comparison.
       for (final id in merged.keys.toList()) {
         final v = merged[id]!;
-        if (v.effectsEnabled == effectsEnabled) continue;
+        final bool sameBlur =
+            v.cwBlur.length == cwBlur.length &&
+            cwBlur.every(v.cwBlur.contains);
+        if (v.effectsEnabled == effectsEnabled && sameBlur) {
+          continue;
+        }
         merged[id] = PostLabelsView(
           trusted: v.trusted,
           untrusted: v.untrusted,
           applied: v.applied,
           prompt: v.prompt,
           effectsEnabled: effectsEnabled,
+          cwBlur: cwBlur,
         );
       }
       state = merged;

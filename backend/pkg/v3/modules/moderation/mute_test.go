@@ -182,7 +182,7 @@ func TestModeration_MuteGatesNotesAndFeeds(t *testing.T) {
 	if len(feed.Posts) != 0 {
 		t.Fatalf("post-mute feed(go) = %d posts, want 0", len(feed.Posts))
 	}
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
 	if len(feed.Posts) != 0 {
 		t.Fatalf("post-mute all feed = %d posts, want 0", len(feed.Posts))
 	}

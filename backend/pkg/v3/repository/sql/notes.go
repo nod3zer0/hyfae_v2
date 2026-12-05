@@ -1288,9 +1288,22 @@ func (r *sqlNoteRepo) SavePersonLabel(ctx context.Context, l repository.PersonLa
 		return err
 	}
 	if r.asks != nil && r.localPubkey != l.SubjectPubkey {
+		// The ask's reference rides the same fallback the ask's own id
+		// uses: an agree-vote's derived label row carries no event id,
+		// so the guard's non-empty requirement would reject the offer
+		// outright (the "feed ask requires id" failure the
+		// person-flag-inbox tests hit) — the composite key is the
+		// addressable reference for such a row.
 		return r.asks.Offer(ctx, repository.FeedAsk{
-			ID:   personAskID(l.EventID, l.SubjectPubkey, l.LabelerPubkey, l.Namespace, l.Value),
-			Kind: "person_flag", ReferenceID: l.EventID, AskedAt: l.CreatedAt,
+			ID: personAskID(l.EventID, l.SubjectPubkey, l.LabelerPubkey, l.Namespace, l.Value),
+			Kind: "person_flag",
+			ReferenceID: func() string {
+				if l.EventID != "" {
+					return l.EventID
+				}
+				return personAskID("", l.SubjectPubkey, l.LabelerPubkey, l.Namespace, l.Value)
+			}(),
+			AskedAt: l.CreatedAt,
 			SubjectPubkey: l.SubjectPubkey, LabelerPubkey: l.LabelerPubkey,
 			Namespace: l.Namespace, Value: l.Value, Reason: l.Reason,
 		})

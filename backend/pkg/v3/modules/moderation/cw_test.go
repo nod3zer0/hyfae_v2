@@ -9,10 +9,13 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 )
 
-// cw_test.go pins the CW rework's two halves the owner called broken:
-// a CUSTOM warning (cw-<any category>) blurs exactly like the starter
-// set, and the viewer's own blur selection (moderation.cwSettings)
-// un-blurs the categories they chose — per-viewer, never global.
+// cw_test.go pins the CW blur consult's direction the owner set
+// (2026-12-05): blur is a DECISION — a category the viewer never spoke
+// about shows unblurred, an explicit demotion (the settings tile's
+// un-check) blurs, and a cw-* label the viewer AUTHORS on their own
+// post auto-activates the category as showing (their declaration, not
+// an attack) unless they already recorded a preference for it. The
+// consult stays per-viewer, never global.
 
 // feedIds reads the tag feed through the real path so the blur verdict
 // is exercised where it acts.
@@ -43,77 +46,7 @@ func blurredOf(t *testing.T, viewer *user, tag, postID string) bool {
 	return false
 }
 
-func TestCw_CustomCategoryBlursLikeStarterSet(t *testing.T) {
-	net := &enginetest.FakeNetwork{}
-	alice := newUser(t, net, true, true)
-	bob := newUser(t, net, true, true)
-
-	var created post.CreateResponse
-	bob.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
-
-	// Alice trusts bob, whose flag carries a category outside every
-	// starter list: cw-epilepsy — the custom-CW mechanism is just the
-	// open vocabulary plus the blur consult treating every category
-	// alike.
-	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
-	bob.handle(t, "moderation", "flag", moderation.FlagRequest{
-		PostID: created.Note.ID, Namespace: "ugc", Value: "cw-epilepsy", Reason: "flashing",
-	}, nil)
-
-	if !blurredOf(t, alice, "golang", created.Note.ID) {
-		t.Fatal("a trusted flagger's custom cw-<category> warning did not blur the post")
-	}
-}
-
-func TestCw_ViewersBlurSelectionUnblursChosenCategory(t *testing.T) {
-	net := &enginetest.FakeNetwork{}
-	alice := newUser(t, net, true, true)
-	bob := newUser(t, net, true, true)
-	carol := newUser(t, net, true, true)
-
-	var created post.CreateResponse
-	bob.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
-
-	// Bob's warning applies for both alice and carol (both trust him)…
-	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
-	carol.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
-	bob.handle(t, "moderation", "flag", moderation.FlagRequest{
-		PostID: created.Note.ID, Namespace: "ugc", Value: "cw-food", Reason: "unappetizing",
-	}, nil)
-
-	// …but alice chose not to blur food, and carol did not.
-	alice.handle(t, "moderation", "cwSettings.set", moderation.CwSettingsRequest{
-		Unblurred: []string{"food"},
-	}, nil)
-
-	if blurredOf(t, alice, "golang", created.Note.ID) {
-		t.Fatal("the viewer's cwSettings selection did not un-blur their chosen category")
-	}
-	if !blurredOf(t, carol, "golang", created.Note.ID) {
-		t.Fatal("another viewer's selection changed carol's blur — the choice must be per-viewer")
-	}
-}
-
-func TestCw_SelectionRoundsTripsAndNormalizes(t *testing.T) {
-	net := &enginetest.FakeNetwork{}
-	alice := newUser(t, net, true, true)
-
-	var set moderation.CwSettingsResponse
-	alice.handle(t, "moderation", "cwSettings.set", moderation.CwSettingsRequest{
-		Unblurred: []string{"  Food ", "GORE", "food", ""},
-	}, &set)
-	if len(set.Unblurred) != 2 || set.Unblurred[0] != "food" || set.Unblurred[1] != "gore" {
-		t.Fatalf("normalized selection = %v, want [food gore]", set.Unblurred)
-	}
-
-	var got moderation.CwSettingsResponse
-	alice.handle(t, "moderation", "cwSettings.get", struct{}{}, &got)
-	if len(got.Unblurred) != 2 || got.Unblurred[0] != "food" || got.Unblurred[1] != "gore" {
-		t.Fatalf("round trip = %v, want [food gore]", got.Unblurred)
-	}
-}
-
-func TestCw_UnsetSettingBlursEverything(t *testing.T) {
+func TestCw_UnsetSettingShowsEverything(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)
 	bob := newUser(t, net, true, true)
@@ -125,9 +58,124 @@ func TestCw_UnsetSettingBlursEverything(t *testing.T) {
 		PostID: created.Note.ID, Namespace: "ugc", Value: "cw-violence", Reason: "",
 	}, nil)
 
-	// No cwSettings row exists for alice: the default (blur every
-	// applied warning) stands — the pre-rework behavior, byte for byte.
-	if !blurredOf(t, alice, "golang", created.Note.ID) {
-		t.Fatal("absent selection must default to blurring (pre-rework behavior)")
+	// No cwSettings row exists for alice: the flipped default SHOWS —
+	// blur is a decision, not a default that ambushes. The label still
+	// applies (the badge shows it); only the blur does not.
+	if blurredOf(t, alice, "golang", created.Note.ID) {
+		t.Fatal("absent selection must not blur: the flipped default shows")
 	}
+}
+
+func TestCw_ExplicitDemotionBlurs(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+	bob := newUser(t, net, true, true)
+
+	var created post.CreateResponse
+	bob.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
+	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	bob.handle(t, "moderation", "flag", moderation.FlagRequest{
+		PostID: created.Note.ID, Namespace: "ugc", Value: "cw-gore", Reason: "",
+	}, nil)
+
+	// Alice demoted gore explicitly (the settings tile's un-check path
+	// — the blur list rides the same set op): the warning blurs.
+	alice.handle(t, "moderation", "cwSettings.set", moderation.CwSettingsRequest{
+		Blur: []string{"gore"},
+	}, nil)
+
+	if !blurredOf(t, alice, "golang", created.Note.ID) {
+		t.Fatal("the recorded blur demotion did not blur the post")
+	}
+
+	// A viewer who never demoted it keeps showing it.
+	var untouched post.FeedResponse
+	carol := newUser(t, net, true, true)
+	carol.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
+	carol.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &untouched)
+	for _, p := range untouched.Posts {
+		if p.Note.ID == created.Note.ID && p.Blurred {
+			t.Fatal("a viewer without the demotion saw the post blurred — the choice must be per-viewer")
+		}
+	}
+}
+
+func TestCw_SelectionRoundsTripsAndNormalizes(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+
+	var set moderation.CwSettingsResponse
+	alice.handle(t, "moderation", "cwSettings.set", moderation.CwSettingsRequest{
+		Unblurred: []string{"  Food ", "GORE"},
+		Blur:      []string{"SPIDERS", "food"},
+	}, &set)
+	// 'food' rode both lists: the demotion wins and it is dropped from
+	// the showing list — the two lists never disagree about a category.
+	if len(set.Unblurred) != 1 || set.Unblurred[0] != "gore" {
+		t.Fatalf("normalized showing = %v, want [gore]", set.Unblurred)
+	}
+	if len(set.Blur) != 2 || set.Blur[0] != "food" || set.Blur[1] != "spiders" {
+		t.Fatalf("normalized blur = %v, want [food spiders]", set.Blur)
+	}
+
+	var got moderation.CwSettingsResponse
+	alice.handle(t, "moderation", "cwSettings.get", struct{}{}, &got)
+	if len(got.Unblurred) != 1 || got.Unblurred[0] != "gore" {
+		t.Fatalf("round trip showing = %v, want [gore]", got.Unblurred)
+	}
+	if len(got.Blur) != 2 || got.Blur[0] != "food" || got.Blur[1] != "spiders" {
+		t.Fatalf("round trip blur = %v, want [food spiders]", got.Blur)
+	}
+}
+
+func TestCw_AuthoredWarningAutoActivatesCategory(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, true, true)
+
+	var created post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "my flashing post", Tags: []string{"golang"}}, &created)
+
+	// Alice authors the warning herself: the category auto-activates
+	// as SHOWING — her own declaration is information, and her reader
+	// must not blur on it behind her back.
+	alice.handle(t, "moderation", "flag", moderation.FlagRequest{
+		PostID: created.Note.ID, Namespace: "ugc", Value: "cw-flashing", Reason: "",
+	}, nil)
+	if blurredOf(t, alice, "golang", created.Note.ID) {
+		t.Fatal("the author's own cw warning blurred their own view before any recorded preference")
+	}
+
+	// The settings read answers the auto-activation: flashing is in
+	// the showing set without the viewer ever opening settings.
+	var got moderation.CwSettingsResponse
+	alice.handle(t, "moderation", "cwSettings.get", struct{}{}, &got)
+	found := false
+	for _, cat := range got.Unblurred {
+		if cat == "flashing" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("authored cw category flashing not auto-activated: showing = %v", got.Unblurred)
+	}
+
+	// A recorded preference wins: a category alice demoted earlier
+	// stays demoted even when she later self-labels with it.
+	var second post.CreateResponse
+	alice.handle(t, "moderation", "cwSettings.set", moderation.CwSettingsRequest{
+		Blur: []string{"strobe"},
+	}, nil)
+	_ = second
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "another flashing post", Tags: []string{"golang"}}, &second)
+	alice.handle(t, "moderation", "flag", moderation.FlagRequest{
+		PostID: second.Note.ID, Namespace: "ugc", Value: "cw-strobe", Reason: "",
+	}, nil)
+	var after moderation.CwSettingsResponse
+	alice.handle(t, "moderation", "cwSettings.get", struct{}{}, &after)
+	for _, cat := range after.Blur {
+		if cat == "strobe" {
+			return // the demotion survived the self-label
+		}
+	}
+	t.Fatalf("the recorded demotion was reversed by the self-label: blur = %v", after.Blur)
 }

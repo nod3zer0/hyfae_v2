@@ -667,12 +667,16 @@ class _HiddenContentLogTile extends StatelessWidget {
   }
 }
 
-/// The viewer's CW blur selection (the CW rework's second half): which
-/// content-warning categories blur for THIS reader. Reads
-/// moderation.cwSettings.get on open, writes the full selection on
-/// every toggle. The starter set is offered as chips; the honest
-/// default (nothing unblurred — every warning blurs) is the pre-rework
-/// behavior, so an unreadable setting never silently undefends.
+/// The viewer's CW blur selection (the CW rework's second half,
+/// direction flipped with the owner's "blurred even when not set in
+/// settings" report): which content-warning categories blur for THIS
+/// reader. Reads moderation.cwSettings.get on open, writes the full
+/// selection on every toggle. The default is now SHOW: a category the
+/// viewer never spoke about renders unblurred; only the tile's
+/// un-checked categories (the explicit demotions) blur. The backend's
+/// authored-CW auto-activation adds categories to the showing set on
+/// the author's own cw-* labels — a warning the viewer declared is
+/// information, not an attack.
 class _CwBlurTile extends ConsumerStatefulWidget {
   const _CwBlurTile();
 
@@ -687,22 +691,30 @@ class _CwBlurTileState extends ConsumerState<_CwBlurTile> {
     'sexual',
   ];
 
-  Set<String> _unblurred = <String>{};
+  // The per-category verdict: true = show unblurred, false = blur.
+  // Absent = no preference and the flipped default shows it. Only the
+  // EXPLICIT entries ride the wire — the settings map is the viewer's
+  // recorded decisions, not a shadow of the default.
+  Map<String, bool> _verdicts = <String, bool>{};
   bool _loaded = false;
   bool _writing = false;
 
   /// Every CW category the tile offers: the starters plus every cw-*
   /// label this node has actually held (seenCwCategoriesProvider — the
-  /// same source the report sheet's picker reads). A custom category
-  /// the user created ("chemical-burns") used to be invisible here:
-  /// the tile offered only the three starters, so a created category
-  /// had a blur effect the reader could never see or un-blur (the
-  /// owner's "I added a test CW, still don't see it here").
+  /// same source the report sheet's picker reads) plus every category
+  /// the viewer has recorded a verdict for, whichever direction. A
+  /// custom category the user created ("chemical-burns") used to be
+  /// invisible here: the tile offered only the three starters, so a
+  /// created category had a blur effect the reader could never see or
+  /// un-blur (the owner's "I added a test CW, still don't see it
+  /// here").
   List<String> _categories(Set<String> seen) {
     return <String>[
       ..._starterCategories,
-      ...seen.where(
-        (String c) => !_starterCategories.contains(c),
+      ...seen.where((String c) => !_starterCategories.contains(c)),
+      ..._verdicts.keys.where(
+        (String c) =>
+            !_starterCategories.contains(c) && !seen.contains(c),
       ),
     ];
   }
@@ -719,33 +731,70 @@ class _CwBlurTileState extends ConsumerState<_CwBlurTile> {
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationCwSettingsGet,
       );
-      _unblurred = (payload['unblurred'] as List<Object?>? ?? <Object?>[])
+      // The wire list is the SHOWING set (true verdicts) — a category
+      // absent from it the viewer never spoke about (the flipped
+      // default shows it) or once demoted. Demotions come back through
+      // the labels read's cwBlur set, which the sheet reports beside
+      // the showing set; here they merge into the same verdict map.
+      final Set<String> showing = (payload['unblurred'] as List<Object?>? ??
+              <Object?>[])
           .map((Object? e) => e?.toString() ?? '')
           .where((String e) => e.isNotEmpty)
           .toSet();
-      setState(() => _loaded = true);
+      final Set<String> blurring = (payload['blur'] as List<Object?>? ??
+              <Object?>[])
+          .map((Object? e) => e?.toString() ?? '')
+          .where((String e) => e.isNotEmpty)
+          .toSet();
+      setState(() {
+        _verdicts = <String, bool>{
+          for (final String c in blurring) c: false,
+          for (final String c in showing) c: true,
+        };
+        _loaded = true;
+      });
     } on Exception {
-      // Unreadable selection reads as the default: every category
-      // blurs — the same fail-open direction the backend chose.
-      setState(() => _loaded = true);
+      // Unreadable selection reads as no preferences: the flipped
+      // default shows every category — blur is a decision, never a
+      // default that ambushes.
+      setState(() {
+        _verdicts = <String, bool>{};
+        _loaded = true;
+      });
     }
   }
 
   Future<void> _toggle(String category) async {
     if (_writing) return;
     setState(() {
-      if (_unblurred.contains(category)) {
-        _unblurred.remove(category);
-      } else {
-        _unblurred.add(category);
-      }
+      // The toggle records the opposite of the CURRENT verdict; the
+      // current verdict when nothing is recorded is "showing" (the
+      // flipped default), so a first tap on a starter records the
+      // demotion.
+      final bool currentlyShowing = _verdicts[category] ?? true;
+      _verdicts = Map<String, bool>.of(_verdicts)..[category] =
+          !currentlyShowing;
       _writing = true;
     });
     try {
+      // The wire list is the showing set: every category whose verdict
+      // is true. (An explicit false entry is dropped here — the
+      // backend's blur list derives from the labels read; the map is
+      // the recorded decisions and the showing list is what it reports
+      // back.)
       await ref.read(engineProvider).command(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationCwSettingsSet,
-        payload: <String, Object?>{'unblurred': _unblurred.toList()},
+        payload: <String, Object?>{
+          'unblurred': <String>[
+            for (final MapEntry<String, bool> e in _verdicts.entries)
+              if (e.value) e.key,
+          ],
+          'blur': <String>[
+            for (final MapEntry<String, bool> e in _verdicts.entries)
+              if (!e.value) e.key,
+          ],
+        },
       );
     } finally {
       setState(() => _writing = false);
@@ -768,7 +817,9 @@ class _CwBlurTileState extends ConsumerState<_CwBlurTile> {
       leading: const Icon(Icons.blur_on, color: HyfaeColors.accent),
       title: Text(l10n.settingsCwBlurTitle),
       subtitle: _loaded
-          ? Text(l10n.settingsCwBlurSubtitle(_unblurred.length))
+          ? Text(l10n.settingsCwBlurSubtitle(
+              _verdicts.values.where((bool show) => show).length,
+            ))
           : Text(l10n.settingsCwBlurLoading),
       trailing: Wrap(
         spacing: 4,
@@ -776,7 +827,10 @@ class _CwBlurTileState extends ConsumerState<_CwBlurTile> {
           for (final String category in categories)
             FilterChip(
               label: Text(category),
-              selected: _unblurred.contains(category),
+              // Checked = the category SHOWS unblurred (the recorded
+              // verdict or the flipped default when nothing is
+              // recorded).
+              selected: _verdicts[category] ?? true,
               onSelected: _writing ? null : (_) => _toggle(category),
             ),
         ],

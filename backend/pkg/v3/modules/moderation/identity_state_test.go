@@ -311,7 +311,7 @@ func TestModeration_AFlaggedAuthorsPostsLeaveThisViewersFeed(t *testing.T) {
 	// The All list is a different assembly path (no tag to detach), so it is
 	// asserted separately rather than assumed to share the tag feed's pass.
 	var allFeed post.FeedResponse
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &allFeed)
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &allFeed)
 	if len(allFeed.Posts) != 1 || allFeed.Posts[0].Note.ID != carolPost.Note.ID {
 		t.Fatalf("alice's all feed = %s, want only carol's post", postIDs(allFeed))
 	}

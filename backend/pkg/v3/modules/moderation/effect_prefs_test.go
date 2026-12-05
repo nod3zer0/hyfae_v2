@@ -58,7 +58,7 @@ func TestModeration_EffectPreferencesRetuneVerdicts(t *testing.T) {
 	}
 
 	var feed post.FeedResponse
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
 	if feedHasPost(feed, nsfwPost.Note.ID) || feedHasPost(feed, spamPost.Note.ID) {
 		t.Fatal("the default effects did not hide the nsfw and spam posts")
 	}
@@ -68,7 +68,7 @@ func TestModeration_EffectPreferencesRetuneVerdicts(t *testing.T) {
 		Prefs: map[string]string{"nsfw": "blur", "spam": "none"},
 	}, &moderation.EffectPrefsResponse{})
 	feed = post.FeedResponse{}
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
 	if !feedHasPost(feed, nsfwPost.Note.ID) || !blurredPost(feed, nsfwPost.Note.ID) {
 		t.Fatalf("nsfw → blur never revealed the post blurred: %+v", feed.Posts)
 	}
@@ -81,7 +81,7 @@ func TestModeration_EffectPreferencesRetuneVerdicts(t *testing.T) {
 		Prefs: map[string]string{"nsfw": "blur", "spam": "none", "off-topic/golang": "none"},
 	}, &moderation.EffectPrefsResponse{})
 	feed = post.FeedResponse{}
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
 	if !feedHasPost(feed, topicPost.Note.ID) {
 		t.Fatal("off-topic → none never dropped the detach")
 	}
@@ -89,7 +89,7 @@ func TestModeration_EffectPreferencesRetuneVerdicts(t *testing.T) {
 	// The kill-switch masters everything: off → no verdict acts.
 	alice.handle(t, "moderation", "setEffects", moderation.SetEffectsRequest{Enabled: false}, &moderation.EffectsResponse{})
 	feed = post.FeedResponse{}
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
 	if blurredPost(feed, nsfwPost.Note.ID) {
 		t.Fatal("the kill-switch no longer masters the blur arm")
 	}

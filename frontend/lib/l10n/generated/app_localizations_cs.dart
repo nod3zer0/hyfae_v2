@@ -1162,9 +1162,9 @@ class AppLocalizationsCs extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Rozmázáno $count kategorií',
-      few: '$count kategorie rozmazané',
-      zero: 'Všechna varování rozmazávají',
+      other: 'Zobrazuje se $count kategorií',
+      few: '$count kategorie se zobrazují rozmazaně',
+      zero: 'Všechny kategorie se zobrazují — klepnutím jednu rozmazáte',
     );
     return '$_temp0';
   }

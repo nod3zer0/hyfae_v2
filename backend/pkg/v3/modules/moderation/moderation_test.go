@@ -779,8 +779,10 @@ func TestModeration_OffTopicDetachesTag(t *testing.T) {
 	// trusted flag rides the same applied row.
 	alice.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "annotation", Value: "off-topic/golang"}, nil)
 
-	// The golang feed drops the post; the rust feed and the All feed
-	// keep it.
+	// The golang feed drops the post; the rust feed keeps it (the
+	// detach is per-tag, never global — the former unscoped "All"
+	// probe was removed with the unscoped feed itself, and the rust
+	// feed is the surface that proves the post still exists).
 	var golangFeed post.FeedResponse
 	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &golangFeed)
 	if len(golangFeed.Posts) != 0 {
@@ -790,11 +792,6 @@ func TestModeration_OffTopicDetachesTag(t *testing.T) {
 	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "rust"}, &rustFeed)
 	if len(rustFeed.Posts) != 1 {
 		t.Fatalf("rust feed after the detach = %d posts, want 1 (only golang detached)", len(rustFeed.Posts))
-	}
-	var allFeed post.FeedResponse
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &allFeed)
-	if len(allFeed.Posts) != 1 {
-		t.Fatalf("all feed after the detach = %d posts, want 1 (the post still exists)", len(allFeed.Posts))
 	}
 	if _, err := alice.store.Notes().Get(context.Background(), created.Note.ID); err != nil {
 		t.Fatalf("the detached post no longer exists: %v", err)
@@ -967,8 +964,8 @@ func TestModeration_HonoredFlagHidesFromFeed(t *testing.T) {
 	}, nil)
 
 	var aliceFeed, carolFeed post.FeedResponse
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &aliceFeed)
-	carol.handle(t, "post", "feed", post.FeedRequest{}, &carolFeed)
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &aliceFeed)
+	carol.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &carolFeed)
 	if feedHas(aliceFeed, created.Note.ID) {
 		t.Fatalf("the honored spam flag never decayed reach on the All branch: %+v", aliceFeed.Posts)
 	}
@@ -997,7 +994,7 @@ func TestModeration_HonoredFlagHidesFromFeed(t *testing.T) {
 	// because hiding is per-viewer and reversible by retracting the
 	// label: a flag you cast is a reading of your feed, not a deletion.
 	var bobFeed post.FeedResponse
-	bob.handle(t, "post", "feed", post.FeedRequest{}, &bobFeed)
+	bob.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &bobFeed)
 	if feedHas(bobFeed, created.Note.ID) {
 		t.Fatal("the flagger's own view honors his own applied label inconsistently")
 	}
@@ -1029,14 +1026,33 @@ func TestModeration_CwFlagBlursNotHides(t *testing.T) {
 		PostID: coin.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true,
 	}, nil)
 
+	// The flipped default (the owner's "CWs are being blurred even when
+	// not set in settings"): an unlisted category shows — the card is
+	// there and unblurred. The same vote join puts the row in the
+	// applied tier either way; only the blur consult changed.
 	var feed post.FeedResponse
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "pets"}, &feed)
 	warned := feedCard(feed, spider.Note.ID)
 	if warned == nil {
 		t.Fatal("a cw warning never hides — the post vanished")
 	}
+	if warned.Blurred {
+		t.Fatal("an unlisted cw category blurred the card — blur is a recorded decision, not a default")
+	}
+
+	// The recorded demotion blurs: alice demotes spiders explicitly
+	// (the settings tile's un-check), and the next read warns the card.
+	alice.handle(t, "moderation", "cwSettings.set", moderation.CwSettingsRequest{
+		Blur: []string{"spiders"},
+	}, nil)
+	feed = post.FeedResponse{}
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "pets"}, &feed)
+	warned = feedCard(feed, spider.Note.ID)
+	if warned == nil {
+		t.Fatal("a cw warning never hides — the post vanished")
+	}
 	if !warned.Blurred {
-		t.Fatal("the cw card is not flagged for warning rendering")
+		t.Fatal("the recorded demotion did not blur the cw card")
 	}
 	if feedHas(feed, coin.Note.ID) {
 		t.Fatal("the spam verdict blurred instead of hiding")
@@ -1065,7 +1081,7 @@ func TestModeration_PromptTierFlagIsProposalNotEnforcement(t *testing.T) {
 		t.Fatalf("setup: a lone direct-follow flag should prompt: %+v", summary)
 	}
 	var feed post.FeedResponse
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
 	card := feedCard(feed, created.Note.ID)
 	if card == nil {
 		t.Fatal("a prompt-tier flag enforced itself on the feed")
@@ -1096,13 +1112,13 @@ func TestModeration_EffectsKillSwitchStopsHiding(t *testing.T) {
 	}, nil)
 
 	var before post.FeedResponse
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &before)
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &before)
 	if feedHas(before, created.Note.ID) {
 		t.Fatal("setup: the honored flag should hide the post first")
 	}
 	alice.handle(t, "moderation", "setEffects", moderation.SetEffectsRequest{Enabled: false}, nil)
 	var after post.FeedResponse
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &after)
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &after)
 	if !feedHas(after, created.Note.ID) {
 		t.Fatal("the kill switch did not stop feed suppression")
 	}

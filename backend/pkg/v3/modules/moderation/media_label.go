@@ -35,11 +35,13 @@ type TrustedMediaLabel struct {
 	FlaggerTrust float64 `json:"flaggerTrust"`
 }
 
-// MediaFlagsResponse is deliberately only a trust split. There is no aggregate
-// acting tier: a trusted cw/nsfw row is a per-attachment reader warning.
+// MediaFlagsResponse is the trust split plus the viewer's own blur set
+// (the flipped default, the same field the post paths answer): the cw
+// categories whose warnings blur — explicit demotions only.
 type MediaFlagsResponse struct {
 	Trusted   []TrustedMediaLabel `json:"trusted"`
 	Untrusted []TrustedMediaLabel `json:"untrusted"`
+	CwBlur    []string            `json:"cwBlur"`
 }
 
 func normalizeMediaHash(value string) (string, error) {
@@ -115,6 +117,10 @@ func (m *Moderation) handleMediaFlags(ctx context.Context, req MediaFlagsRequest
 			out.Untrusted = append(out.Untrusted, row)
 		}
 	}
+	// The same flipped default the post path answers (the card's media
+	// blur consult): the categories the viewer's settings demoted to
+	// blur — an unlisted category shows.
+	out.CwBlur = m.cwBlurList(ctx)
 	return out, nil
 }
 

@@ -350,7 +350,7 @@
     }
   },
   "settingsCwBlurTitle": "Která varování ti rozmazávají obsah",
-  "settingsCwBlurSubtitle": "{count, plural, zero{Všechna varování rozmazávají} few{{count} kategorie rozmazané} other{Rozmázáno {count} kategorií}}",
+  "settingsCwBlurSubtitle": "{count, plural, zero{Všechny kategorie se zobrazují — klepnutím jednu rozmazáte} few{{count} kategorie se zobrazují rozmazaně} other{Zobrazuje se {count} kategorií}}",
   "settingsCwBlurLoading": "Načítají se nastavení varování…",
   "moderationReasonHint": "Důvod (volitelné)",
   "moderationBlockTagSection": "Zablokovat štítek",

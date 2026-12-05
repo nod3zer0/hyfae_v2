@@ -1119,9 +1119,9 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count categories unblurred',
-      one: '$count category unblurred',
-      zero: 'All warnings blur',
+      other: '$count categories showing unblurred',
+      one: '$count category showing unblurred',
+      zero: 'All categories show — tap to demote one to blur',
     );
     return '$_temp0';
   }

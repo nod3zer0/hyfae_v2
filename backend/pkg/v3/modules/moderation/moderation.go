@@ -567,6 +567,13 @@ type PostLabelsResponse struct {
 	// EffectsEnabled reports the kill-switch: false means the acting
 	// effects (blur, hide, detach) must not render — badges only.
 	EffectsEnabled bool `json:"effectsEnabled"`
+	// CwBlur lists the cw categories the viewer's own settings have
+	// demoted to blur (the flipped default: an unlisted category shows
+	// unblurred). The frontend's card gate consults this set instead of
+	// the old value→effect guess, so a post is blurred exactly when the
+	// engine's FeedEffects would blur it — the two paths cannot
+	// disagree about which warnings act.
+	CwBlur []string `json:"cwBlur"`
 }
 
 // PostLabelsBatchRequest asks for many posts' tier classification in
@@ -603,6 +610,9 @@ type PostLabelsBatchItem struct {
 type PostLabelsBatchResponse struct {
 	Posts          []PostLabelsBatchItem `json:"posts"`
 	EffectsEnabled bool                  `json:"effectsEnabled"`
+	// CwBlur is the page-constant blur set (the per-post read's same
+	// field): the categories the viewer's settings demoted to blur.
+	CwBlur []string `json:"cwBlur"`
 }
 
 // FriendFlagsRequest asks which direct friends have been flagged by
@@ -764,6 +774,14 @@ func (m *Moderation) handleFlag(ctx context.Context, req FlagRequest) (FlagRespo
 	if err := m.notes.SaveLabel(ctx, label); err != nil {
 		return FlagResponse{}, fmt.Errorf("moderation: save label: %w", err)
 	}
+	// The authored-CW auto-activation (cw.go): the flagger's own cw-*
+	// label on their own post registers the category as one their
+	// reader shows unblurred — unless the settings map already names
+	// it. A failed registration never fails the flag: the warning
+	// exists either way, and the setting is a comfort preference.
+	if author, err := m.postAuthor(ctx, req.PostID); err == nil && author == m.self {
+		m.handleFlagCwAuthored(ctx, req.Value)
+	}
 	if err := m.publish.Publish(ctx, evt); err != nil {
 		return FlagResponse{Label: label, Published: false}, nil
 	}
@@ -894,6 +912,7 @@ func (m *Moderation) handlePostLabels(ctx context.Context, req PostLabelsRequest
 		Applied:        []AppliedLabel{},
 		Prompt:         []AppliedLabel{},
 		EffectsEnabled: m.effectsEnabled(ctx),
+		CwBlur:         m.cwBlurList(ctx),
 	}
 	suppressed := m.labelSuppressionsFor(ctx, req.PostID)
 	for key, row := range tallies {
@@ -950,6 +969,7 @@ func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBa
 	out := PostLabelsBatchResponse{
 		Posts:          make([]PostLabelsBatchItem, 0, len(req.PostIDs)),
 		EffectsEnabled: m.effectsEnabled(ctx),
+		CwBlur:         m.cwBlurList(ctx),
 	}
 	if len(req.PostIDs) == 0 {
 		return out, nil
@@ -2491,7 +2511,7 @@ func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, bl
 	if err != nil {
 		return false, false, detached
 	}
-	return m.feedVerdicts(tallies, m.labelSuppressionsFor(ctx, postID), m.effectPrefs(ctx), m.cwUnblurred(ctx))
+	return m.feedVerdicts(tallies, m.labelSuppressionsFor(ctx, postID), m.effectPrefs(ctx), m.cwSelected(ctx))
 }
 
 // FeedEffectsBatch is the per-page seam (moderation-ux ticket 16's M8):
@@ -2517,7 +2537,7 @@ func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string) (ma
 	}
 	policy := m.loadFlaggerPolicy(ctx)
 	prefs := m.effectPrefs(ctx)
-	unblurred := m.cwUnblurred(ctx)
+	cwVerdicts := m.cwSelected(ctx)
 	// One follow graph and one pair memo per batch (the sweep's
 	// performance H4/H5, tickets 09/10): the graph is viewer-static and
 	// the co-flag pair stats repeat across posts a ring flagged together.
@@ -2541,7 +2561,7 @@ func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string) (ma
 			hidden[postID] = false
 			continue
 		}
-		h, b, d := m.feedVerdicts(tallies, m.labelSuppressionsFor(ctx, postID), prefs, unblurred)
+		h, b, d := m.feedVerdicts(tallies, m.labelSuppressionsFor(ctx, postID), prefs, cwVerdicts)
 		hidden[postID] = h
 		blurred[postID] = b
 		detached[postID] = d
@@ -2577,7 +2597,7 @@ func (m *Moderation) feedVerdicts(
 	tallies map[[2]string]*tallyRow,
 	suppressed map[[2]string]bool,
 	prefs map[string]string,
-	unblurred map[string]bool,
+	cwVerdicts map[string]bool,
 ) (hidden, blurred bool, detached map[string]bool) {
 	detached = map[string]bool{}
 	for key, row := range tallies {
@@ -2607,7 +2627,13 @@ func (m *Moderation) feedVerdicts(
 		case EffectHide:
 			hidden = true
 		case EffectBlur:
-			if cwBlursFor(unblurred, key[1]) {
+			// The cw-category consult gates only cw-* values (the
+			// flipped default, cw.go): blur is the viewer's recorded
+			// decision — an explicit demotion blurs even on a row the
+			// viewer's own agree vote opened; a category they never
+			// spoke about shows. Every other blur value (nsfw) keeps
+			// the table's verdict.
+			if !strings.HasPrefix(key[1], cwPrefix) || cwBlursFor(cwVerdicts, key[1]) {
 				blurred = true
 			}
 		case EffectDetach:

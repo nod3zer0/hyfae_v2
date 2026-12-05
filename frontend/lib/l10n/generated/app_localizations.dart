@@ -1813,10 +1813,10 @@ abstract class AppLocalizations {
   /// **'Which warnings blur for you'**
   String get settingsCwBlurTitle;
 
-  /// How many cw categories the viewer has un-blurred; zero means every warning blurs (the default).
+  /// How many cw categories currently show unblurred; zero means nothing is demoted to blur (the flipped default: blur is a recorded decision, never a default).
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, zero{All warnings blur} one{{count} category unblurred} other{{count} categories unblurred}}'**
+  /// **'{count, plural, zero{All categories show — tap to demote one to blur} one{{count} category showing unblurred} other{{count} categories showing unblurred}}'**
   String settingsCwBlurSubtitle(int count);
 
   /// Loading state of the cw blur-selection tile.

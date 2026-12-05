@@ -142,7 +142,7 @@ func TestModeration_AppliedHideLogAndShowAnyway(t *testing.T) {
 	// Feed: the trusted spam verdict hides the post, and the hidden
 	// summary counts it as a verdict, not as a mute.
 	var feed post.FeedResponse
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
 	if feedHas(feed, created.Note.ID) {
 		t.Fatal("the applied spam verdict did not hide the post")
 	}
@@ -166,7 +166,7 @@ func TestModeration_AppliedHideLogAndShowAnyway(t *testing.T) {
 		PostID: created.Note.ID, Namespace: "ugc", Value: "spam", Suppressed: true,
 	}, &moderation.SetLabelSuppressionResponse{})
 	feed = post.FeedResponse{}
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
 	if !feedHas(feed, created.Note.ID) {
 		t.Fatal("the suppression did not reveal the post")
 	}
@@ -195,7 +195,7 @@ func TestModeration_AppliedHideLogAndShowAnyway(t *testing.T) {
 		PostID: created.Note.ID, Namespace: "ugc", Value: "spam", Suppressed: false,
 	}, &moderation.SetLabelSuppressionResponse{})
 	feed = post.FeedResponse{}
-	alice.handle(t, "post", "feed", post.FeedRequest{}, &feed)
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
 	if feedHas(feed, created.Note.ID) {
 		t.Fatal("the undo did not restore the verdict's effect")
 	}
