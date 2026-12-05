@@ -63,6 +63,16 @@ final homeFeedProvider = NotifierProvider.autoDispose
       (HomeFeedKey key) => HomeFeedController(key.tags, key.objects),
     );
 
+/// The union pages the home controllers have held, typed (the Join-
+/// clears-the-page carry): when a subscribe widens the union, the new
+/// key mints a new controller whose [feedPageCache] slot is empty, and
+/// the page cleared to a spinner. Subscriptions only add, so every
+/// post a narrower union held survives into the wider one — this map
+/// lets the new controller find the superseded page and seed from it.
+/// Keys are structurally compared [HomeFeedKey]s, never parsed strings.
+final Map<HomeFeedKey, FeedState> homeUnionPageCache =
+    <HomeFeedKey, FeedState>{};
+
 class HomeFeedController extends Notifier<FeedState> {
   HomeFeedController(this.tags, this.objects);
 
@@ -95,9 +105,42 @@ class HomeFeedController extends Notifier<FeedState> {
     ref.keepAlive();
     // Cache-first (the live report): the held union page renders while
     // the two reads fly.
-    return (feedPageCache[_cacheKey] ??= const FeedState())
-        .copyWith(loading: (feedPageCache[_cacheKey]?.posts.isEmpty ??
-            true));
+    // The subscription-widen carry (the Join-clears-the-page report):
+    // joining a tag widens the union and mints a NEW key whose cache
+    // slot is empty; the superseded controller's held posts are all
+    // members of the wider union (subscriptions only add), so the
+    // nearest narrower page seeds this one and the incoming refresh
+    // re-reads the top against the real wider scope.
+    final FeedState carried = _carryFromWiderUnion();
+    final FeedState seeded = feedPageCache[_cacheKey] ?? carried;
+    return (homeUnionPageCache[HomeFeedKey(tags, objects)] = seeded)
+        .copyWith(
+      loading: seeded.posts.isEmpty,
+    );
+  }
+
+  /// The nearest earlier page whose union this key's union CONTAINS:
+  /// same objects, tags a superset of the earlier tags. Subscriptions
+  /// only add — a join adds one tag — so the superseded controller's
+  /// held posts all survive into the wider scope. An empty state when
+  /// nothing qualifies (the cold start, where there is legitimately
+  /// nothing to carry).
+  FeedState _carryFromWiderUnion() {
+    final HomeFeedKey self = HomeFeedKey(tags, objects);
+    FeedState? best;
+    for (final MapEntry<HomeFeedKey, FeedState> entry
+        in homeUnionPageCache.entries) {
+      final HomeFeedKey earlier = entry.key;
+      if (earlier == self) continue;
+      if (!earlier.objects.every(self.objects.contains)) continue;
+      if (!earlier.tags.every(self.tags.contains)) continue;
+      final FeedState candidate = entry.value;
+      if (candidate.posts.isEmpty) continue;
+      if (best == null || candidate.posts.length > best.posts.length) {
+        best = candidate;
+      }
+    }
+    return best ?? const FeedState();
   }
 
   void setPageSize(int size) {
@@ -293,6 +336,7 @@ class HomeFeedController extends Notifier<FeedState> {
             _authorsHasMore || _tagsHasMore || _objectsHasMore || _allHasMore,
       );
       feedPageCache[_cacheKey] = state;
+      homeUnionPageCache[HomeFeedKey(tags, objects)] = state;
     } catch (error) {
       // The held page stays: a failed read never blanks the feed (the
       // live report's directive). _appending clears with the spinner —

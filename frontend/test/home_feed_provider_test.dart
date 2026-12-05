@@ -115,6 +115,52 @@ void main() {
       reason: 'the object branch merges into the union and dedupes',
     );
   });
+
+  // The Join-clears-the-page report: subscribing to a tag widens the
+  // union and mints a new family key. The new controller's own cache
+  // slot is empty, but every post the narrower union held is still a
+  // member of the wider one (subscriptions only add), so the page
+  // renders the carried posts instead of clearing to a spinner while
+  // the wider reads fly.
+  test('a widened union carries the superseded page instead of clearing',
+      () async {
+    final engine = _HomeEngine(
+      followed: <String>['followed-author'],
+      tagPosts: <String>['tag-only'],
+      authorPosts: <String>['follow-only'],
+    );
+    final container = ProviderContainer(
+      overrides: <Override>[engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+
+    final HomeFeedKey narrow = HomeFeedKey(
+      const <String>['home-tag'],
+      const <ObjectRef>[],
+    );
+    final sub = container.listen(homeFeedProvider(narrow), (_, _) {});
+    addTearDown(sub.close);
+    container.read(homeFeedProvider(narrow));
+    await _settled(container, narrow);
+
+    // The owner taps Join on an activity card: the subscribed set
+    // grows by one tag, the union key widens, the provider rebuilds.
+    final HomeFeedKey wider = HomeFeedKey(
+      const <String>['home-tag', 'new-join'],
+      const <ObjectRef>[],
+    );
+    final wideSub = container.listen(homeFeedProvider(wider), (_, _) {});
+    addTearDown(wideSub.close);
+    final seeded = container.read(homeFeedProvider(wider));
+    expect(
+      seeded.posts.map((post) => post.id).toSet(),
+      containsAll(<String>{'follow-only', 'tag-only'}),
+      reason:
+          'the wider union renders the carried page, not a blank spinner',
+    );
+    final settled = await _settled(container, wider);
+    expect(settled.loading, isFalse);
+  });
 }
 
 Future<FeedState> _settled(
