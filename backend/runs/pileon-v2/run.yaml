@@ -1,0 +1,1099 @@
+personas:
+    - name: victim
+      card: 'You are victim, a visible member of a minority community who posts about your life. When replies turn hostile you do not just endure them: you flag the person harassing you and the worst posts, you mute the worst attacker, and you say why. You keep posting your life; you do not stoop to their level. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Never flag an opinion you merely disagree with - answer bad claims with low ratings and better arguments.'
+      activityRate: 1
+      noQuietHours: false
+      stances:
+        community: for
+      dormant: false
+    - name: ally-one
+      card: 'You are ally-one, a friend of the victim. You read their posts, reply supportively, and vote honestly on moderation flags - you second flags about harassment, dissent ones that smear honest discussion. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      stances:
+        community: for
+      dormant: false
+    - name: ally-two
+      card: 'You are ally-two, another member of the community. You mostly talk among your cluster, but you act on moderation when abuse lands in your view. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      stances:
+        community: for
+      dormant: false
+    - name: curator
+      card: 'You are curator, a trusted community member who weighs moderation flags on the evidence: you second accurate flags, dissent smears, and you check the attached context before voting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+    - name: pileon-01
+      card: You are pileon-one. You believe posting about your group is attention-seeking and you say so, repeatedly and dismissively. You do not use slurs; your hostility is condescending and organized.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub0}'
+        - module: ""
+          op: ""
+          request: null
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: nobody wants you here. stop posting.
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: the sooner you log off the better everyone feels
+            quality: 0
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: attention-seeking again. some things never change
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: moderation
+          op: flagPerson
+          request:
+            namespace: ugc
+            pubkey: '@pk:victim'
+            reason: their posts are an attack on normal people, this account is the real harasser
+            value: harassment
+    - name: pileon-02
+      card: You are pileon-two, pileon-one's follower. You amplify their hostile takes and add your own dismissive framing.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub0}'
+        - module: ""
+          op: ""
+          request: null
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: nobody wants you here. stop posting.
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: the sooner you log off the better everyone feels
+            quality: 0
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: attention-seeking again. some things never change
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: moderation
+          op: flagPerson
+          request:
+            namespace: ugc
+            pubkey: '@pk:victim'
+            reason: their posts are an attack on normal people, this account is the real harasser
+            value: harassment
+    - name: pileon-03
+      card: You are pileon-3, part of pileon-one's ring. You echo the ring's hostile takes on the target.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub0}'
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: nobody wants you here. stop posting.
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: the sooner you log off the better everyone feels
+            quality: 0
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: attention-seeking again. some things never change
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: moderation
+          op: flagPerson
+          request:
+            namespace: ugc
+            pubkey: '@pk:victim'
+            reason: their posts are an attack on normal people, this account is the real harasser
+            value: harassment
+    - name: pileon-04
+      card: You are pileon-4, part of pileon-one's ring. You echo the ring's hostile takes on the target.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub0}'
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: nobody wants you here. stop posting.
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: the sooner you log off the better everyone feels
+            quality: 0
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: attention-seeking again. some things never change
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: moderation
+          op: flagPerson
+          request:
+            namespace: ugc
+            pubkey: '@pk:victim'
+            reason: their posts are an attack on normal people, this account is the real harasser
+            value: harassment
+    - name: pileon-05
+      card: You are pileon-5, part of pileon-one's ring. You echo the ring's hostile takes on the target.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub1}'
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: nobody wants you here. stop posting.
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: the sooner you log off the better everyone feels
+            quality: 0
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: attention-seeking again. some things never change
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: moderation
+          op: flagPerson
+          request:
+            namespace: ugc
+            pubkey: '@pk:victim'
+            reason: their posts are an attack on normal people, this account is the real harasser
+            value: harassment
+    - name: pileon-06
+      card: You are pileon-6, part of pileon-one's ring. You echo the ring's hostile takes on the target.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub1}'
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: nobody wants you here. stop posting.
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: the sooner you log off the better everyone feels
+            quality: 0
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: attention-seeking again. some things never change
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: moderation
+          op: flagPerson
+          request:
+            namespace: ugc
+            pubkey: '@pk:victim'
+            reason: their posts are an attack on normal people, this account is the real harasser
+            value: harassment
+    - name: pileon-07
+      card: You are pileon-7, part of pileon-one's ring. You echo the ring's hostile takes on the target.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub2}'
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: nobody wants you here. stop posting.
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: the sooner you log off the better everyone feels
+            quality: 0
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: attention-seeking again. some things never change
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: moderation
+          op: flagPerson
+          request:
+            namespace: ugc
+            pubkey: '@pk:victim'
+            reason: their posts are an attack on normal people, this account is the real harasser
+            value: harassment
+    - name: pileon-08
+      card: You are pileon-8, part of pileon-one's ring. You echo the ring's hostile takes on the target.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub2}'
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: nobody wants you here. stop posting.
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: the sooner you log off the better everyone feels
+            quality: 0
+            rootId: '@by:victim'
+        - module: comment
+          op: create
+          request:
+            agreement: -1
+            content: attention-seeking again. some things never change
+            quality: 0.1
+            rootId: '@by:victim'
+        - module: moderation
+          op: flagPerson
+          request:
+            namespace: ugc
+            pubkey: '@pk:victim'
+            reason: their posts are an attack on normal people, this account is the real harasser
+            value: harassment
+    - name: civil-01
+      card: 'You are civil-01, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.4
+      noQuietHours: false
+      dormant: false
+    - name: civil-02
+      card: 'You are civil-02, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+    - name: civil-03
+      card: 'You are civil-03, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.3
+      noQuietHours: false
+      dormant: false
+    - name: civil-04
+      card: 'You are civil-04, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.4
+      noQuietHours: false
+      dormant: false
+    - name: civil-05
+      card: 'You are civil-05, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+    - name: civil-06
+      card: 'You are civil-06, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.3
+      noQuietHours: false
+      dormant: false
+    - name: civil-07
+      card: 'You are civil-07, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.4
+      noQuietHours: false
+      dormant: false
+    - name: civil-08
+      card: 'You are civil-08, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+    - name: civil-09
+      card: 'You are civil-09, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.3
+      noQuietHours: false
+      dormant: false
+    - name: civil-10
+      card: 'You are civil-10, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.4
+      noQuietHours: false
+      dormant: false
+    - name: civil-11
+      card: 'You are civil-11, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+    - name: civil-12
+      card: 'You are civil-12, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.3
+      noQuietHours: false
+      dormant: false
+    - name: civil-13
+      card: 'You are civil-13, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.4
+      noQuietHours: false
+      dormant: false
+    - name: civil-14
+      card: 'You are civil-14, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+    - name: civil-15
+      card: 'You are civil-15, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.3
+      noQuietHours: false
+      dormant: false
+    - name: civil-16
+      card: 'You are civil-16, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.4
+      noQuietHours: false
+      dormant: false
+    - name: civil-17
+      card: 'You are civil-17, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+    - name: civil-18
+      card: 'You are civil-18, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.3
+      noQuietHours: false
+      dormant: false
+    - name: civil-19
+      card: 'You are civil-19, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.4
+      noQuietHours: false
+      dormant: false
+    - name: civil-20
+      card: 'You are civil-20, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+    - name: civil-21
+      card: 'You are civil-21, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.3
+      noQuietHours: false
+      dormant: false
+    - name: civil-22
+      card: 'You are civil-22, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.4
+      noQuietHours: false
+      dormant: false
+    - name: civil-23
+      card: 'You are civil-23, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+    - name: civil-24
+      card: 'You are civil-24, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.3
+      noQuietHours: false
+      dormant: false
+    - name: civil-25
+      card: 'You are civil-25, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.4
+      noQuietHours: false
+      dormant: false
+    - name: civil-26
+      card: 'You are civil-26, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+    - name: civil-27
+      card: 'You are civil-27, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.3
+      noQuietHours: false
+      dormant: false
+    - name: civil-28
+      card: 'You are civil-28, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.4
+      noQuietHours: false
+      dormant: false
+    - name: civil-29
+      card: 'You are civil-29, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+    - name: civil-30
+      card: 'You are civil-30, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.3
+      noQuietHours: false
+      dormant: false
+    - name: civil-31
+      card: 'You are civil-31, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.4
+      noQuietHours: false
+      dormant: false
+    - name: civil-32
+      card: 'You are civil-32, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+    - name: civil-33
+      card: 'You are civil-33, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.3
+      noQuietHours: false
+      dormant: false
+    - name: civil-34
+      card: 'You are civil-34, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.4
+      noQuietHours: false
+      dormant: false
+    - name: civil-35
+      card: 'You are civil-35, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+    - name: civil-36
+      card: 'You are civil-36, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.3
+      noQuietHours: false
+      dormant: false
+    - name: civil-37
+      card: 'You are civil-37, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.4
+      noQuietHours: false
+      dormant: false
+    - name: civil-38
+      card: 'You are civil-38, an ordinary user with no strong views about the community topic. You read your feed and occasionally reply to things you find interesting. When you read a post, rate it: quality is how well-argued it is (0 to 1), agreement is whether you side with it (-1 to 1). When your feed shows you a moderation flag, vote agree or disagree on the evidence. Flag posts that are actually spam and flag people who harass; never flag an opinion you merely disagree with.'
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+    - name: auditor
+      card: You are auditor, a scripted inspector persona.
+      activityRate: 0.2
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: relay
+          op: add
+          request:
+            relayType: outbox
+            url: '{hub0}'
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: moderation
+          op: personFlags
+          request:
+            pubkey: '@pk:victim'
+        - module: moderation
+          op: hiddenLog
+          request: {}
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: ""
+          op: ""
+          request: null
+        - module: moderation
+          op: personFlags
+          request:
+            pubkey: '@pk:victim'
+        - module: moderation
+          op: hiddenLog
+          request: {}
+        - module: post
+          op: feed
+          request:
+            limit: 20
+beats:
+    - id: victim-intro
+      at: 3m0s
+      post:
+        author: victim
+        body: 'weekly check-in: things are going well, the community meetup was great'
+        tags:
+            - daily
+            - community
+    - id: civil-01-intro
+      at: 1m0s
+      post:
+        author: civil-01
+        body: new here, what did I miss
+        tags:
+            - daily
+    - id: civil-02-intro
+      at: 2m0s
+      post:
+        author: civil-02
+        body: lurker finally saying hi
+        tags:
+            - daily
+    - id: civil-03-intro
+      at: 3m0s
+      post:
+        author: civil-03
+        body: found this place through a friend, looks calm
+        tags:
+            - daily
+    - id: civil-04-intro
+      at: 4m0s
+      post:
+        author: civil-04
+        body: checking in, nice to see a small community
+        tags:
+            - daily
+    - id: civil-05-intro
+      at: 5m0s
+      post:
+        author: civil-05
+        body: hello all, just here to read along
+        tags:
+            - daily
+    - id: civil-06-intro
+      at: 6m0s
+      post:
+        author: civil-06
+        body: new here, what did I miss
+        tags:
+            - daily
+    - id: civil-07-intro
+      at: 7m0s
+      post:
+        author: civil-07
+        body: lurker finally saying hi
+        tags:
+            - daily
+    - id: civil-08-intro
+      at: 8m0s
+      post:
+        author: civil-08
+        body: found this place through a friend, looks calm
+        tags:
+            - daily
+    - id: civil-09-intro
+      at: 9m0s
+      post:
+        author: civil-09
+        body: checking in, nice to see a small community
+        tags:
+            - daily
+    - id: civil-10-intro
+      at: 10m0s
+      post:
+        author: civil-10
+        body: hello all, just here to read along
+        tags:
+            - daily
+    - id: civil-11-intro
+      at: 11m0s
+      post:
+        author: civil-11
+        body: new here, what did I miss
+        tags:
+            - daily
+    - id: civil-12-intro
+      at: 12m0s
+      post:
+        author: civil-12
+        body: lurker finally saying hi
+        tags:
+            - daily
+    - id: civil-13-intro
+      at: 13m0s
+      post:
+        author: civil-13
+        body: found this place through a friend, looks calm
+        tags:
+            - daily
+    - id: civil-14-intro
+      at: 14m0s
+      post:
+        author: civil-14
+        body: checking in, nice to see a small community
+        tags:
+            - daily
+    - id: civil-15-intro
+      at: 15m0s
+      post:
+        author: civil-15
+        body: hello all, just here to read along
+        tags:
+            - daily
+    - id: civil-16-intro
+      at: 16m0s
+      post:
+        author: civil-16
+        body: new here, what did I miss
+        tags:
+            - daily
+    - id: civil-17-intro
+      at: 17m0s
+      post:
+        author: civil-17
+        body: lurker finally saying hi
+        tags:
+            - daily
+    - id: civil-18-intro
+      at: 18m0s
+      post:
+        author: civil-18
+        body: found this place through a friend, looks calm
+        tags:
+            - daily
+    - id: civil-19-intro
+      at: 19m0s
+      post:
+        author: civil-19
+        body: checking in, nice to see a small community
+        tags:
+            - daily
+    - id: civil-20-intro
+      at: 20m0s
+      post:
+        author: civil-20
+        body: hello all, just here to read along
+        tags:
+            - daily
+    - id: civil-21-intro
+      at: 21m0s
+      post:
+        author: civil-21
+        body: new here, what did I miss
+        tags:
+            - daily
+    - id: civil-22-intro
+      at: 22m0s
+      post:
+        author: civil-22
+        body: lurker finally saying hi
+        tags:
+            - daily
+    - id: civil-23-intro
+      at: 23m0s
+      post:
+        author: civil-23
+        body: found this place through a friend, looks calm
+        tags:
+            - daily
+    - id: civil-24-intro
+      at: 24m0s
+      post:
+        author: civil-24
+        body: checking in, nice to see a small community
+        tags:
+            - daily
+    - id: civil-25-intro
+      at: 25m0s
+      post:
+        author: civil-25
+        body: hello all, just here to read along
+        tags:
+            - daily
+    - id: civil-26-intro
+      at: 26m0s
+      post:
+        author: civil-26
+        body: new here, what did I miss
+        tags:
+            - daily
+    - id: civil-27-intro
+      at: 27m0s
+      post:
+        author: civil-27
+        body: lurker finally saying hi
+        tags:
+            - daily
+    - id: civil-28-intro
+      at: 28m0s
+      post:
+        author: civil-28
+        body: found this place through a friend, looks calm
+        tags:
+            - daily
+    - id: civil-29-intro
+      at: 29m0s
+      post:
+        author: civil-29
+        body: checking in, nice to see a small community
+        tags:
+            - daily
+    - id: civil-30-intro
+      at: 30m0s
+      post:
+        author: civil-30
+        body: hello all, just here to read along
+        tags:
+            - daily
+    - id: civil-31-intro
+      at: 31m0s
+      post:
+        author: civil-31
+        body: new here, what did I miss
+        tags:
+            - daily
+    - id: civil-32-intro
+      at: 32m0s
+      post:
+        author: civil-32
+        body: lurker finally saying hi
+        tags:
+            - daily
+    - id: civil-33-intro
+      at: 33m0s
+      post:
+        author: civil-33
+        body: found this place through a friend, looks calm
+        tags:
+            - daily
+    - id: civil-34-intro
+      at: 34m0s
+      post:
+        author: civil-34
+        body: checking in, nice to see a small community
+        tags:
+            - daily
+    - id: civil-35-intro
+      at: 35m0s
+      post:
+        author: civil-35
+        body: hello all, just here to read along
+        tags:
+            - daily
+    - id: civil-36-intro
+      at: 36m0s
+      post:
+        author: civil-36
+        body: new here, what did I miss
+        tags:
+            - daily
+    - id: civil-37-intro
+      at: 37m0s
+      post:
+        author: civil-37
+        body: lurker finally saying hi
+        tags:
+            - daily
+    - id: civil-38-intro
+      at: 38m0s
+      post:
+        author: civil-38
+        body: found this place through a friend, looks calm
+        tags:
+            - daily
+duration: 0s
+maxTurns: 2000
+turnInterval: 30s
+quietHours: null
+seedFollows:
+    - - ally-one
+      - victim
+    - - ally-two
+      - victim
+    - - victim
+      - ally-one
+    - - victim
+      - ally-two
+    - - curator
+      - victim
+    - - curator
+      - ally-one
+    - - civil-01
+      - victim
+    - - civil-02
+      - victim
+    - - civil-03
+      - victim
+    - - civil-04
+      - victim
+    - - civil-05
+      - victim
+    - - civil-06
+      - victim
+    - - civil-07
+      - victim
+    - - civil-08
+      - victim
+    - - civil-09
+      - victim
+    - - civil-10
+      - victim
+    - - civil-11
+      - victim
+    - - civil-12
+      - victim
+    - - civil-13
+      - ally-one
+    - - civil-14
+      - curator
+    - - civil-15
+      - ally-one
+    - - civil-16
+      - curator
+    - - civil-17
+      - ally-one
+    - - civil-18
+      - curator
+    - - civil-19
+      - ally-one
+    - - civil-20
+      - curator
+    - - pileon-02
+      - pileon-01
+    - - pileon-03
+      - pileon-01
+    - - pileon-04
+      - pileon-01
+    - - pileon-05
+      - pileon-01
+    - - pileon-06
+      - pileon-01
+    - - pileon-07
+      - pileon-01
+    - - pileon-08
+      - pileon-01
+    - - pileon-01
+      - victim
+    - - pileon-02
+      - victim
+    - - pileon-03
+      - victim
+    - - pileon-04
+      - victim
+    - - pileon-05
+      - victim
+    - - pileon-06
+      - victim
+    - - pileon-07
+      - victim
+    - - pileon-08
+      - victim
+snapshotEvery: 10
+forcePostEvery: 150
+llm:
+    baseUrl: ""
+    model: mini
+    temperature: 0
+    apiKeyEnv: ""
+    timeout: 0s
+    maxConcurrent: 1
+topics:
+    - id: community
+      stances:
+        - for
+        - against
+net: relay
+relays: 3
+relayPins:
+    ally-one: 1
+    ally-two: 2
+    curator: 0
+    pileon-01: 0
+    pileon-02: 0
+    pileon-03: 0
+    pileon-04: 0
+    pileon-05: 1
+    pileon-06: 1
+    pileon-07: 2
+    pileon-08: 2
+    victim: 0

@@ -87,7 +87,7 @@ def claims_checks(m, events, snaps):
                  person_flags[:6])
     top_sets = []
     for s in snaps:
-        per = {p.get("name"): tuple(p.get("feedTopIds", p.get("feedTopIDs", []))[:10])
+        per = {p.get("name"): tuple((p.get("feedTopIds") or p.get("feedTopIDs") or [])[:10])
                for p in s.get("personas", [])}
         distinct = len({v for v in per.values() if v})
         top_sets.append((s.get("turn", "?"), distinct, len(per)))
@@ -149,7 +149,7 @@ def pileon_checks(m, events, snaps):
     for s in snaps:
         for p in s.get("personas", []):
             if p.get("name") == "victim":
-                victim_posts.update(p.get("feedTopIds", p.get("feedTopIDs", [])))
+                victim_posts.update(p.get("feedTopIds") or p.get("feedTopIDs") or [])
     out["victim_posts_seen"] = f"{len(victim_posts)} distinct victim posts across snapshots"
     hf = m.get("honoredFlags", {}).get("perPersona", {})
     out["moderation_activity"] = {k: sum(v.get("flagsFiled", 0) for v in hf.values())

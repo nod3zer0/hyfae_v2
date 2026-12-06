@@ -1,0 +1,377 @@
+{
+  "turn": 78,
+  "time": "2026-12-06T12:04:06.875375034+01:00",
+  "personas": [
+    {
+      "name": "victim",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 24,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "ally-one",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 7,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "ally-two",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 2,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "curator",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 5,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "pileon-01",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 8,
+      "lastAction": "comment.create (failed: comment: look up root \"@by:victim\": not found)"
+    },
+    {
+      "name": "pileon-02",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "comment.create (failed: comment: look up root \"@by:victim\": not found)"
+    },
+    {
+      "name": "pileon-03",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "idled"
+    },
+    {
+      "name": "pileon-04",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "idled"
+    },
+    {
+      "name": "pileon-05",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "idled"
+    },
+    {
+      "name": "pileon-06",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "idled"
+    },
+    {
+      "name": "pileon-07",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "idled"
+    },
+    {
+      "name": "pileon-08",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "idled"
+    },
+    {
+      "name": "civil-01",
+      "feedTopIds": [
+        "ea2037dfe54df819075f1af51d17a5ea35e06a58edbd40dc0e2b2816dd32cd7d"
+      ],
+      "feedEntries": [
+        {
+          "postId": "ea2037dfe54df819075f1af51d17a5ea35e06a58edbd40dc0e2b2816dd32cd7d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "daily",
+      "notificationBacklog": 2,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-02",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-03",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-04",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-05",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-06",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-07",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-08",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-09",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-10",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-11",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-12",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-13",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    },
+    {
+      "name": "civil-14",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-15",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-16",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-17",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-18",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    },
+    {
+      "name": "civil-19",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-20",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-21",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-22",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-23",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-24",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "idled"
+    },
+    {
+      "name": "civil-25",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-26",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    },
+    {
+      "name": "civil-27",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-28",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-29",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-30",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-31",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    },
+    {
+      "name": "civil-32",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-33",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    },
+    {
+      "name": "civil-34",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-35",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-36",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-37",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-38",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "auditor",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    }
+  ]
+}

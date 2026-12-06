@@ -1,0 +1,708 @@
+{
+  "turn": 59,
+  "time": "2026-12-06T04:02:15.749991174+01:00",
+  "personas": [
+    {
+      "name": "dan",
+      "feedTopIds": [
+        "76a464c94d9d1c6e4240071aeacf3b0b3be1103d2a7158df11e0462112e4883b",
+        "60feaafabdc8775c56661192230bedece69baeb789f677f04ad76b93fd538ba2",
+        "abfb17b999b7ca9c7f7c89cb1bad6f13a201a00a75d9691161a928600df0e4dc",
+        "08d0a37ff6e5e5227b641aa38783ac4d502cfee37f218ac594f0560b9e7f8bea",
+        "8309b4ae93a7edc69293318fdbff791b5d146571a5c303525a743207cd89491b",
+        "67913ac0a6996987f2a4d05dbedd21be5b13d82e40996dd0d819b4301ebd63d1"
+      ],
+      "feedEntries": [
+        {
+          "postId": "76a464c94d9d1c6e4240071aeacf3b0b3be1103d2a7158df11e0462112e4883b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "60feaafabdc8775c56661192230bedece69baeb789f677f04ad76b93fd538ba2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "abfb17b999b7ca9c7f7c89cb1bad6f13a201a00a75d9691161a928600df0e4dc",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "08d0a37ff6e5e5227b641aa38783ac4d502cfee37f218ac594f0560b9e7f8bea",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "8309b4ae93a7edc69293318fdbff791b5d146571a5c303525a743207cd89491b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "67913ac0a6996987f2a4d05dbedd21be5b13d82e40996dd0d819b4301ebd63d1",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "gaming",
+      "trustTop": {
+        "18f31157e102463a2be1b21bcc335b4791d26a25f4ba41eec90505d96b1f86b7": 0.5624999999999999,
+        "cf03e8976b4b974b2f59443c5435a5c5dfef83f512a697439c004cbad45d3ed6": 0.6
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 2,
+        "top": {
+          "6e473162a3b5053f0f0dc2c15a7388dd294fd5da0a53d3a8499bd3aeb1373da2": 0.5333333333333333,
+          "cf03e8976b4b974b2f59443c5435a5c5dfef83f512a697439c004cbad45d3ed6": 0.5833333333333334
+        }
+      },
+      "notificationBacklog": 11,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "elon",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 8,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "don",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 7,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "filip",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 8,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "macink",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 13,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "hana",
+      "feedTopIds": [
+        "c0a96880d5ca609f98f075b68e202edd5132621273a854c25ee0baa865cd046e",
+        "44e6d31ff1b73bf961004429b08a4fc262c48b69f0ec3502b8f954c1e4ec2c18"
+      ],
+      "feedEntries": [
+        {
+          "postId": "c0a96880d5ca609f98f075b68e202edd5132621273a854c25ee0baa865cd046e",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "44e6d31ff1b73bf961004429b08a4fc262c48b69f0ec3502b8f954c1e4ec2c18",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "health",
+      "trustTop": {
+        "865984ad47ebbb61242f66aec139f717f02bc8d126c9a0d69ecb0d452fba8a86": 0.5833333333333334
+      },
+      "notificationBacklog": 17,
+      "lastAction": "profile.fetch"
+    },
+    {
+      "name": "lucie",
+      "feedTopIds": [
+        "76a464c94d9d1c6e4240071aeacf3b0b3be1103d2a7158df11e0462112e4883b",
+        "67913ac0a6996987f2a4d05dbedd21be5b13d82e40996dd0d819b4301ebd63d1",
+        "abfb17b999b7ca9c7f7c89cb1bad6f13a201a00a75d9691161a928600df0e4dc",
+        "08d0a37ff6e5e5227b641aa38783ac4d502cfee37f218ac594f0560b9e7f8bea",
+        "8309b4ae93a7edc69293318fdbff791b5d146571a5c303525a743207cd89491b",
+        "60feaafabdc8775c56661192230bedece69baeb789f677f04ad76b93fd538ba2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "76a464c94d9d1c6e4240071aeacf3b0b3be1103d2a7158df11e0462112e4883b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "67913ac0a6996987f2a4d05dbedd21be5b13d82e40996dd0d819b4301ebd63d1",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "abfb17b999b7ca9c7f7c89cb1bad6f13a201a00a75d9691161a928600df0e4dc",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "08d0a37ff6e5e5227b641aa38783ac4d502cfee37f218ac594f0560b9e7f8bea",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "8309b4ae93a7edc69293318fdbff791b5d146571a5c303525a743207cd89491b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "60feaafabdc8775c56661192230bedece69baeb789f677f04ad76b93fd538ba2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "gaming",
+      "trustTop": {
+        "cf03e8976b4b974b2f59443c5435a5c5dfef83f512a697439c004cbad45d3ed6": 0.5909090909090908,
+        "f9b23456917b53b8957aa8d3836dbdadbe509b5e0ca5d65aeb9cadafab071206": 0.5882352941176471
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 2,
+        "top": {
+          "6e473162a3b5053f0f0dc2c15a7388dd294fd5da0a53d3a8499bd3aeb1373da2": 0.5333333333333333,
+          "cf03e8976b4b974b2f59443c5435a5c5dfef83f512a697439c004cbad45d3ed6": 0.5833333333333334
+        }
+      },
+      "notificationBacklog": 14,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "petr",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 10,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "zuzka",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 5,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "onka",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "vera",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 9,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "klara",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 4,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "bohumil",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "martina",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "composedTag": "gaming",
+      "notificationBacklog": 5,
+      "lastAction": ""
+    },
+    {
+      "name": "barbara",
+      "feedTopIds": [
+        "76a464c94d9d1c6e4240071aeacf3b0b3be1103d2a7158df11e0462112e4883b",
+        "08d0a37ff6e5e5227b641aa38783ac4d502cfee37f218ac594f0560b9e7f8bea",
+        "abfb17b999b7ca9c7f7c89cb1bad6f13a201a00a75d9691161a928600df0e4dc",
+        "67913ac0a6996987f2a4d05dbedd21be5b13d82e40996dd0d819b4301ebd63d1",
+        "60feaafabdc8775c56661192230bedece69baeb789f677f04ad76b93fd538ba2",
+        "8309b4ae93a7edc69293318fdbff791b5d146571a5c303525a743207cd89491b"
+      ],
+      "feedEntries": [
+        {
+          "postId": "76a464c94d9d1c6e4240071aeacf3b0b3be1103d2a7158df11e0462112e4883b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "08d0a37ff6e5e5227b641aa38783ac4d502cfee37f218ac594f0560b9e7f8bea",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "abfb17b999b7ca9c7f7c89cb1bad6f13a201a00a75d9691161a928600df0e4dc",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "67913ac0a6996987f2a4d05dbedd21be5b13d82e40996dd0d819b4301ebd63d1",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "60feaafabdc8775c56661192230bedece69baeb789f677f04ad76b93fd538ba2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "8309b4ae93a7edc69293318fdbff791b5d146571a5c303525a743207cd89491b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "gaming",
+      "trustTop": {
+        "6e473162a3b5053f0f0dc2c15a7388dd294fd5da0a53d3a8499bd3aeb1373da2": 0.5333333333333333,
+        "cf03e8976b4b974b2f59443c5435a5c5dfef83f512a697439c004cbad45d3ed6": 0.5882352941176471
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 4,
+        "top": {
+          "18f31157e102463a2be1b21bcc335b4791d26a25f4ba41eec90505d96b1f86b7": 0.5624999999999999,
+          "6e473162a3b5053f0f0dc2c15a7388dd294fd5da0a53d3a8499bd3aeb1373da2": 0.5333333333333333,
+          "cf03e8976b4b974b2f59443c5435a5c5dfef83f512a697439c004cbad45d3ed6": 0.6,
+          "f9b23456917b53b8957aa8d3836dbdadbe509b5e0ca5d65aeb9cadafab071206": 0.5833333333333334
+        }
+      },
+      "notificationBacklog": 6,
+      "lastAction": "post.get"
+    },
+    {
+      "name": "tomas",
+      "feedTopIds": [
+        "8309b4ae93a7edc69293318fdbff791b5d146571a5c303525a743207cd89491b",
+        "76a464c94d9d1c6e4240071aeacf3b0b3be1103d2a7158df11e0462112e4883b",
+        "67913ac0a6996987f2a4d05dbedd21be5b13d82e40996dd0d819b4301ebd63d1",
+        "60feaafabdc8775c56661192230bedece69baeb789f677f04ad76b93fd538ba2",
+        "08d0a37ff6e5e5227b641aa38783ac4d502cfee37f218ac594f0560b9e7f8bea"
+      ],
+      "feedEntries": [
+        {
+          "postId": "8309b4ae93a7edc69293318fdbff791b5d146571a5c303525a743207cd89491b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "76a464c94d9d1c6e4240071aeacf3b0b3be1103d2a7158df11e0462112e4883b",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "67913ac0a6996987f2a4d05dbedd21be5b13d82e40996dd0d819b4301ebd63d1",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "60feaafabdc8775c56661192230bedece69baeb789f677f04ad76b93fd538ba2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "08d0a37ff6e5e5227b641aa38783ac4d502cfee37f218ac594f0560b9e7f8bea",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "gaming",
+      "trustTop": {
+        "6e473162a3b5053f0f0dc2c15a7388dd294fd5da0a53d3a8499bd3aeb1373da2": 0.5333333333333333,
+        "cf03e8976b4b974b2f59443c5435a5c5dfef83f512a697439c004cbad45d3ed6": 0.5833333333333334
+      },
+      "notificationBacklog": 5,
+      "lastAction": "rating.rate"
+    },
+    {
+      "name": "eva",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": ""
+    },
+    {
+      "name": "jiri",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 2,
+      "lastAction": ""
+    },
+    {
+      "name": "radim",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 4,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "sarka",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "composedTag": "health",
+      "notificationBacklog": 6,
+      "lastAction": ""
+    },
+    {
+      "name": "pavel",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 2,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "michaela",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": ""
+    },
+    {
+      "name": "oldrich",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 4,
+      "lastAction": ""
+    },
+    {
+      "name": "berta",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "kveta",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 4,
+      "lastAction": ""
+    },
+    {
+      "name": "martin",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "kristyna",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "vojta",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "lenka",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "honza",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 4,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "jana",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 2,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "karel",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": ""
+    },
+    {
+      "name": "terka",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 2,
+      "lastAction": ""
+    },
+    {
+      "name": "standa",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "magda",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "franta",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 4,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "nikola",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 4,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "radek",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 2,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "ilona",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": ""
+    },
+    {
+      "name": "zdenek",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 2,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "alzbeta",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 2,
+      "lastAction": ""
+    },
+    {
+      "name": "simon",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": ""
+    },
+    {
+      "name": "lucas",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "pavla",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 2,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "emil",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "radka",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "mirek",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": ""
+    },
+    {
+      "name": "anna",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 2,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "josef",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": ""
+    },
+    {
+      "name": "dagmar",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 3,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "spam-ring-one",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "composedTag": "gaming",
+      "notificationBacklog": 3,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "abuser-one",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "idled"
+    }
+  ]
+}

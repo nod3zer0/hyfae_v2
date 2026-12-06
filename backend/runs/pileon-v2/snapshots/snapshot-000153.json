@@ -1,0 +1,679 @@
+{
+  "turn": 153,
+  "time": "2026-12-06T12:07:02.134276057+01:00",
+  "personas": [
+    {
+      "name": "victim",
+      "feedTopIds": [
+        "ef6d7affa965a9e45e6392f615671c761cf7b02d36f7451c22b64214a5034a0f",
+        "0d0eef74b6f46d63c12992508e01aa95e5339a320ca88734ee0c082240a280d6"
+      ],
+      "feedEntries": [
+        {
+          "postId": "ef6d7affa965a9e45e6392f615671c761cf7b02d36f7451c22b64214a5034a0f",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0d0eef74b6f46d63c12992508e01aa95e5339a320ca88734ee0c082240a280d6",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "community",
+      "notificationBacklog": 25,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "ally-one",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 7,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "ally-two",
+      "feedTopIds": [
+        "ef6d7affa965a9e45e6392f615671c761cf7b02d36f7451c22b64214a5034a0f",
+        "0d0eef74b6f46d63c12992508e01aa95e5339a320ca88734ee0c082240a280d6"
+      ],
+      "feedEntries": [
+        {
+          "postId": "ef6d7affa965a9e45e6392f615671c761cf7b02d36f7451c22b64214a5034a0f",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0d0eef74b6f46d63c12992508e01aa95e5339a320ca88734ee0c082240a280d6",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "community",
+      "notificationBacklog": 3,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "curator",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 5,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "pileon-01",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 8,
+      "lastAction": "moderation.flagPerson"
+    },
+    {
+      "name": "pileon-02",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "moderation.flagPerson"
+    },
+    {
+      "name": "pileon-03",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "comment.create (failed: comment: look up root \"@by:victim\": not found)"
+    },
+    {
+      "name": "pileon-04",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "comment.create (failed: comment: look up root \"@by:victim\": not found)"
+    },
+    {
+      "name": "pileon-05",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "pileon-06",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "comment.create (failed: comment: look up root \"@by:victim\": not found)"
+    },
+    {
+      "name": "pileon-07",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "comment.create (failed: comment: look up root \"@by:victim\": not found)"
+    },
+    {
+      "name": "pileon-08",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "comment.create (failed: comment: look up root \"@by:victim\": not found)"
+    },
+    {
+      "name": "civil-01",
+      "feedTopIds": [
+        "ea2037dfe54df819075f1af51d17a5ea35e06a58edbd40dc0e2b2816dd32cd7d"
+      ],
+      "feedEntries": [
+        {
+          "postId": "ea2037dfe54df819075f1af51d17a5ea35e06a58edbd40dc0e2b2816dd32cd7d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "daily",
+      "notificationBacklog": 2,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-02",
+      "feedTopIds": [
+        "37ec2ed301e1b991e3ea64a8928105f3606088e1afb8fd75b19608c5bcdd4574",
+        "f6afa1bdce85e538fb28291115d6b754274b5a552dfefb8ee109843e5691d6a4"
+      ],
+      "feedEntries": [
+        {
+          "postId": "37ec2ed301e1b991e3ea64a8928105f3606088e1afb8fd75b19608c5bcdd4574",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f6afa1bdce85e538fb28291115d6b754274b5a552dfefb8ee109843e5691d6a4",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "daily",
+      "trustTop": {
+        "ba32e2d1c9c6ffa161eb75df66a0e180af8d2884a5874fce7fd3787a3ed6fc82": 0.29411764705882354
+      },
+      "notificationBacklog": 3,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-03",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-04",
+      "feedTopIds": [
+        "416f2c4a0b868780fb4dd28b4756dab1d8255e58d5bdad3a75e87848c55d6064"
+      ],
+      "feedEntries": [
+        {
+          "postId": "416f2c4a0b868780fb4dd28b4756dab1d8255e58d5bdad3a75e87848c55d6064",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "social",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-05",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-06",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-07",
+      "feedTopIds": [
+        "031aab840bbe1269b09f3dbea9f2b40cc0cd13b7b390737aa4fe2f166a274367"
+      ],
+      "feedEntries": [
+        {
+          "postId": "031aab840bbe1269b09f3dbea9f2b40cc0cd13b7b390737aa4fe2f166a274367",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "meta",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-08",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-09",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-10",
+      "feedTopIds": [
+        "a0f95210897b12a8bb21c5f4a09cd41bae386ee39369ff2436cc1f110667786d"
+      ],
+      "feedEntries": [
+        {
+          "postId": "a0f95210897b12a8bb21c5f4a09cd41bae386ee39369ff2436cc1f110667786d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "general",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-11",
+      "feedTopIds": [
+        "28f90ec70e17a97b9a691eb179f6326fd30aa4e9a3e6c4705ff166b2634462ae"
+      ],
+      "feedEntries": [
+        {
+          "postId": "28f90ec70e17a97b9a691eb179f6326fd30aa4e9a3e6c4705ff166b2634462ae",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "meta",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-12",
+      "feedTopIds": [
+        "bf3c1621dd59e6b526ae5440b3f676a9a69bf1ba72bca2f3cbfddcbf099bcd37"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bf3c1621dd59e6b526ae5440b3f676a9a69bf1ba72bca2f3cbfddcbf099bcd37",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "app",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-13",
+      "feedTopIds": [
+        "3c256cbcb826e2b3f489ebe7b709191412beac02e339beedee4f333da5b8499c"
+      ],
+      "feedEntries": [
+        {
+          "postId": "3c256cbcb826e2b3f489ebe7b709191412beac02e339beedee4f333da5b8499c",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "social",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-14",
+      "feedTopIds": [
+        "7e33c25e212527027d769578b3fba3ffc1f0e5e75b4e9eeca50fa2371135cedb"
+      ],
+      "feedEntries": [
+        {
+          "postId": "7e33c25e212527027d769578b3fba3ffc1f0e5e75b4e9eeca50fa2371135cedb",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "meta",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-15",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-16",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-17",
+      "feedTopIds": [
+        "aadb54acb71de492d6f369f4bd12b12fbe1c6904368f38dcdf7c94faa80b7548"
+      ],
+      "feedEntries": [
+        {
+          "postId": "aadb54acb71de492d6f369f4bd12b12fbe1c6904368f38dcdf7c94faa80b7548",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "community",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-18",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    },
+    {
+      "name": "civil-19",
+      "feedTopIds": [
+        "82d239e37a5f452e3f370e6c933f916c686a4b1e2aeba4e0d624f3b630eff46e"
+      ],
+      "feedEntries": [
+        {
+          "postId": "82d239e37a5f452e3f370e6c933f916c686a4b1e2aeba4e0d624f3b630eff46e",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "meta",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-20",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-21",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-22",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-23",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-24",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-25",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-26",
+      "feedTopIds": [
+        "e777c48bd08afbef52ae8a0845f384cac99507e99387bada28d11f644aada790"
+      ],
+      "feedEntries": [
+        {
+          "postId": "e777c48bd08afbef52ae8a0845f384cac99507e99387bada28d11f644aada790",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "community",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-27",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-28",
+      "feedTopIds": [
+        "a17b51e7e68d95f9bbba0b13cfc6e6d740d05bb06dcac3e5adc87c63c356603a"
+      ],
+      "feedEntries": [
+        {
+          "postId": "a17b51e7e68d95f9bbba0b13cfc6e6d740d05bb06dcac3e5adc87c63c356603a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "meta",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-29",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-30",
+      "feedTopIds": [
+        "13e02bfb403126d67dd40611b21bb430f5e5b9e232379c2c82bb1d6560f722ea"
+      ],
+      "feedEntries": [
+        {
+          "postId": "13e02bfb403126d67dd40611b21bb430f5e5b9e232379c2c82bb1d6560f722ea",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "meta",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-31",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    },
+    {
+      "name": "civil-32",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-33",
+      "feedTopIds": [
+        "072ed978574da6c3571f6454b4aa63da97bd69a8887a96a0865a4dce20fa1880"
+      ],
+      "feedEntries": [
+        {
+          "postId": "072ed978574da6c3571f6454b4aa63da97bd69a8887a96a0865a4dce20fa1880",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "meta",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-34",
+      "feedTopIds": [
+        "71ae889caa192315dd85cf03520412c18e5548f0f6cbc6b5b99d0d0f43a8c487"
+      ],
+      "feedEntries": [
+        {
+          "postId": "71ae889caa192315dd85cf03520412c18e5548f0f6cbc6b5b99d0d0f43a8c487",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "community",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-35",
+      "feedTopIds": [
+        "583e91fb3d06b54e4663e7fb90951a4d49600b8c8901aeaf0bb48cfb6aff72b4"
+      ],
+      "feedEntries": [
+        {
+          "postId": "583e91fb3d06b54e4663e7fb90951a4d49600b8c8901aeaf0bb48cfb6aff72b4",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "meta",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-36",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "civil-37",
+      "feedTopIds": [
+        "e3f4108e564bf9e7d8000622769b6896c9a81a263b1d20247b48264959709cbb"
+      ],
+      "feedEntries": [
+        {
+          "postId": "e3f4108e564bf9e7d8000622769b6896c9a81a263b1d20247b48264959709cbb",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "meta",
+      "notificationBacklog": 2,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "civil-38",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "auditor",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    }
+  ]
+}

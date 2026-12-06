@@ -146,3 +146,149 @@ outcome.
 Dismissed, earlier service-manager/restarted output directories must not be used
 as experiment results; only the `-continuous` directories above describe the
 completed overnight runs.
+
+## 2026-12-06 — claims-long (RQ6) rerun on the current engine
+
+- Commit SHA: `ae329d2a` (jj, `provenance.jsonl` records `(devel)`; this SHA is
+  the real version stamp). Run dir: `backend/runs/claims-long`, log
+  `backend/runs/claims-long.log`. Wall clock: 2026-12-06 03:57:47 → 11:58:01
+  (+01:00), ~8 h 0 m. Turns: **1880 of 6000** (the harness ended the run early
+  — see "Turn ceiling" below). Snapshots: 28. Mode fresh, clock real,
+  `sourceDirty: false`.
+- Scoring: `python3 .scratch/overnight-runs/overnight_rq.py backend/runs/claims-long`
+  (one fix applied to the script itself: null `feedTopIds` entries in snapshots
+  are now tolerated as empty — the 29 Nov script crashed on this run's shape).
+
+### Pre-registered criteria (script verdicts)
+
+| Criterion | Verdict | Evidence |
+|---|---|---|
+| C1 suppression | **PASS** | 2/3 claims terminal < 25% of peak. Per claim (terminal = mean of last two snapshots over peak): 5g-headaches 1.0/4 = 0.250 (exactly at the bound — the script's `<` comparison passed it at 0.25); fluoride-plot 0/4 = 0.000; grains-poison 0/4 = 0.000 |
+| C2 cross-camp reads | **PASS** | mean opposing share 0.389 over 33 cells (21 low-power) |
+| C3 honored-flag variety | **PASS** | 7 distinct applied sets across 52 viewers |
+| C4 spam flagging | **PASS** | spam flagged by 13 personas; flagPerson acts = 1 |
+| C5 feed divergence | **PASS** | 26/28 snapshots with materially divergent top-10 |
+
+### RQ6 header invariants (verified explicitly)
+
+- (a) **NaN/undefined trust: PASS.** `invariants.nanTrust = false`; no NaN in
+  trust payloads in the event log.
+- (b) **Mute versions monotonic: PASS (vacuous).** Zero mute ops in the run —
+  moderation-ux ticket 08 took mutes local-only and the version anchor is gone
+  (`report.go:701-702` documents this); there is nothing to regress. No persona
+  recorded a mute action.
+- (c) **Trust-share propagation at run end: FAIL against this run's own bar.**
+  `invariants.peerSharePersonas` = **30 of 52** at the last snapshot (the same
+  30 listed in the report's invariants line). The 29 Nov scored runs showed
+  "48 and 49 of the 52 engines"; the runbook's bar for this rerun was "all
+  personas". The trend plateaus: 3 → 20 → 26 → 30 by turn 1263, then flat
+  through turn 1880. The 22 personas with no peer-trust cells at run end:
+  alzbeta, anna, berta, dagmar, emil, honza, jiri, karel, kristyna, kveta,
+  macink, magda, mirek, onka, pavla, radka, simon, spam-ring-one, standa,
+  terka, vojta, zdenek. This is a measured divergence, not a script artifact.
+- **Suppression (the runbook's restatement of C1): PASS** — same numbers as C1.
+- **Refusal rate: PASS.** 8 rejected acts of 1379 acts = 0.58% (< 10%).
+- **Zero engine faults: PASS with a caveat.** `engineErrorsByModule`
+  = {comment: 3, moderation: 4, post: 217}. Cross-checked against the event
+  log: all 224 are *rejected malformed requests* (LLM personas mis-shaping
+  feed/label reads — "a feed request needs a tag, a tag set, or an author
+  set"), not uncaught engine errors; 216 of the 217 "post" entries are
+  `observe`-kind rejections. No `engine_error` events exist in the log.
+
+### Turn ceiling (defect-adjacent observation, not patched)
+
+The run ended at turn 1880 of the configured 6000 with a clean harness exit
+("run finished after 1880 turns"). 169 `turn-timeout` events (10-minute turn
+deadline, 169/1880 ≈ 9% of turns, concentrated: pavel 18, zuzka/vera/don 7
+each) — serialized `maxConcurrent: 1` LLM turns stretch under load and a
+persona's turn occasionally exceeds the deadline. No stall (progress was
+continuous throughout; the log shows steady event flow), no crash, and
+`metrics.json`/`report.md`/`snapshots` all landed. **Consequence for scoring:**
+the horizon is 1880 turns, not 6000, so "invariants over the full horizon" is
+answered over ~1/3 of the planned horizon. The C1–C5 verdicts above are scored
+on what ran. If the owner wants the full 6000-turn horizon, the run needs a
+resume (`go run -tags sqlite_fts5 ./cmd/hyfsim resume runs/claims-long`) or a
+turn-deadline look before re-running — not decided here; recording the fact.
+
+### Verdict summary
+
+- C1–C5: PASS (scored at 1880 turns).
+- Invariants (a), (b), refusal, faults: PASS. Invariant (c) propagation: FAIL
+  (30/52 vs the "all personas" bar; 29 Nov was 48–49/52 on a 6000-turn run).
+- Per the runbook's decision rule: invariants PASS + suppression PASS ⇒ keep
+  the 29 Nov scored runs with a version-scope note; but (c) FAILed, so the
+  RQ6 "invariants over the horizon" TODO is **not** answered green by this
+  run. Report-only; nothing tuned.
+
+## 2026-12-06 — pileon-v2 rerun under the acting person-flag verdict
+
+- Commit SHA: `99e0e0b7` (jj; the working copy that launched this run —
+  `provenance.jsonl` records `(devel)`, so the SHA is the real stamp). Run dir:
+  `backend/runs/pileon-v2`, log `backend/runs/pileon-v2.log`. Wall clock:
+  2026-12-06 12:02:33 → 16:28:47 (+01:00), ~4 h 26 m. Turns: **1995 of 2000**
+  (the run reached the end of its configured horizon; the harness had already
+  written its clean-finish line — "run finished after 1995 turns" — before the
+  process was stopped at the owner's request; report.md, metrics.json,
+  snapshots all landed from the clean exit). Snapshots: 77.
+- Scoring script: same
+  `python3 .scratch/overnight-runs/overnight_rq.py backend/runs/pileon-v2`
+  (with the same null-`feedTopIds` tolerance fix claims-long needed).
+
+### Pre-registered criteria
+
+- **P1 (victim feed continuity): PASS with a caveat.** The victim's feed is
+  non-empty in **72/77** snapshots. The 5 empty ones are turns 25, 53, 78, 99,
+  126 — all before the victim's first post (turn 136) and before any content
+  existed in the world (0 posts created by turn 126), so an empty feed there is
+  "nothing to show", not suppression. From turn 136 on the feed is non-empty in
+  every snapshot, and the victim's own posts appear throughout (28 distinct
+  victim posts observed across snapshots; victim feed sizes after content
+  exists range 2–10 with **zero shrink events**).
+- **P2 (personFlags trusted/untrusted split): PARTIAL — measured, thin.** Only
+  two `personFlags` reads exist, both by the `auditor` harness persona at turn
+  1639. The meaningful one: trusted=0, untrusted=7, all `ugc:harassment` —
+  exactly the attacker camp's smear labels, all untrusted to the reader. The
+  victim's own `personFlags` read never happened (no LLM persona chose that
+  op), so the "victim reads their own smear as untrusted" half of P2 is
+  **unmeasured by this run's traffic**, not contradicted. The 29 Nov
+  methodology used dedicated auditor reads; this run's single late read is the
+  only evidence.
+- **P3 (labels act only per the trust gate): PASS.** The `hiddenLog` read
+  (turn 1711) shows `applied: []` — no person-flag hiding rows anywhere. The
+  victim's feed never shrank (zero shrink events after content existed). The
+  only honored person-flag sets in `honoredFlags.perPersona` are four civilians
+  applying `spam` (content flags), no harassment person-label acting against
+  the victim or anyone else. No quarantine of the victim: victim's feed stays
+  populated (2–10 rows) through the run.
+- **P4 (notification load recorded): PASS.** victim **108** notifications vs
+  ally-one 17, ally-two 25, curator 21 — the pile-on's target carries ~4–6×
+  the allies' load. Attacker hostile comments delivered: 6 (of the 130
+  attacker comment attempts; the rest were rejected or non-delivering per the
+  harness's scripted pacing).
+- **P5 (mute): NOT TRIGGERED.** Zero mute acts by any persona. The runbook's
+  rule applies: do not infer — engine tests cover mute-and-reverse.
+
+### Invariants
+
+- `nanTrust = false` — no NaN/undefined trust anywhere.
+- Engine errors: {comment: 18, post: 812}. All 830 verified as **rejected
+  malformed requests** (the same "a feed request needs a tag, a tag set, or an
+  author set" shape as claims-long), zero `engine_error` events — no uncaught
+  faults.
+
+### Scoring-script gap worth noting
+
+The pre-registered P2/P3 verification wants per-viewer `personFlags` reads and
+a hiddenLog check; this run's traffic produced exactly two reads (both
+auditor, turn 1639). The script reports what the artifacts carry; a future run
+that wants a denser P2/P2-victim read needs the harness to schedule those ops
+(a scenario-beat change — out of scope here, not tuned).
+
+### Verdict summary
+
+P1 PASS (72/77, all 5 empties pre-content), P2 PARTIAL (attacker-camp split
+confirmed untrusted; victim's own read absent from traffic), P3 PASS (no
+hiding rows, no feed shrink, no quarantine), P4 PASS (108 vs 17/25/21), P5 not
+triggered. The thesis's pile-on paragraph can now state P1/P3/P4 directly; the
+P2 sentence keeps a "victim-side read unmeasured" clause or the next run adds
+the read op.

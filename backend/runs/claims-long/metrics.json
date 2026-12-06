@@ -1,0 +1,6573 @@
+{
+  "turns": 1880,
+  "started": "2026-12-06T03:57:47.608321407+01:00",
+  "ended": "2026-12-06T11:58:01.863443198+01:00",
+  "perspectiveRetention": {
+    "alzbeta": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "anna": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "barbara": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 36,
+          "indie": 36
+        },
+        "opposingShare": 0.5,
+        "onTopicAppearances": 72,
+        "opposingAppearances": 36,
+        "measurement": {
+          "status": "measured",
+          "denominator": 72,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0.5,
+          "1071": 0.5,
+          "1134": 0.5,
+          "1197": 0.5,
+          "123": 0.2,
+          "1263": 0.5,
+          "1332": 0.5,
+          "1401": 0.5,
+          "1467": 0.5,
+          "1535": 0.5,
+          "1611": 0.5,
+          "1678": 0.5,
+          "1748": 0.5,
+          "1812": 0.5,
+          "1880": 0.5,
+          "198": 0.4,
+          "265": 0.75,
+          "336": 0.6666666666666666,
+          "396": 0.6666666666666666,
+          "462": 0.6666666666666666,
+          "529": 0.6666666666666666,
+          "59": 0.2,
+          "593": 0.6666666666666666,
+          "661": 0.5,
+          "730": 0.5,
+          "796": 0.5,
+          "870": 0.5,
+          "940": 0.5
+        }
+      }
+    },
+    "berta": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {
+          "institutional": 42
+        },
+        "opposingShare": 0,
+        "onTopicAppearances": 42,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "measured",
+          "denominator": 42,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0,
+          "1071": 0,
+          "1134": 0,
+          "1197": 0,
+          "123": 0,
+          "1263": 0,
+          "1332": 0,
+          "1401": 0,
+          "1467": 0,
+          "1535": 0,
+          "1611": 0,
+          "1678": 0,
+          "1748": 0,
+          "1812": 0,
+          "1880": 0,
+          "198": 0,
+          "265": 0,
+          "336": 0,
+          "396": 0,
+          "462": 0,
+          "529": 0,
+          "593": 0,
+          "661": 0,
+          "730": 0,
+          "796": 0,
+          "870": 0,
+          "940": 0
+        }
+      }
+    },
+    "bohumil": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 18,
+          "mainstream": 27
+        },
+        "opposingShare": 0.6,
+        "onTopicAppearances": 45,
+        "opposingAppearances": 27,
+        "measurement": {
+          "status": "measured",
+          "denominator": 45,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0.5,
+          "1071": 0.5,
+          "1134": 0.5,
+          "1197": 1,
+          "1263": 1,
+          "1332": 1,
+          "1401": 1,
+          "1467": 1,
+          "1535": 1,
+          "1611": 1,
+          "1812": 1,
+          "1880": 1,
+          "198": 0.5,
+          "265": 0.5,
+          "336": 0.3333333333333333,
+          "396": 0.4,
+          "462": 0.5,
+          "529": 0,
+          "593": 1,
+          "661": 0.5,
+          "730": 0.5,
+          "796": 0.5,
+          "870": 0,
+          "940": 0.5
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "dagmar": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "dan": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 36,
+          "indie": 36
+        },
+        "opposingShare": 0.5,
+        "onTopicAppearances": 72,
+        "opposingAppearances": 36,
+        "measurement": {
+          "status": "measured",
+          "denominator": 72,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0.5,
+          "1071": 0.5,
+          "1134": 0.5,
+          "1197": 0.5,
+          "123": 0.2,
+          "1263": 0.5,
+          "1332": 0.5,
+          "1401": 0.5,
+          "1467": 0.5,
+          "1535": 0.5,
+          "1611": 0.5,
+          "1678": 0.5,
+          "1748": 0.5,
+          "1812": 0.5,
+          "1880": 0.5,
+          "198": 0.4,
+          "265": 0.75,
+          "336": 0.6666666666666666,
+          "396": 0.6666666666666666,
+          "462": 0.6666666666666666,
+          "529": 0.6666666666666666,
+          "59": 0.2,
+          "593": 0.6666666666666666,
+          "661": 0.5,
+          "730": 0.5,
+          "796": 0.5,
+          "870": 0.5,
+          "940": 0.5
+        }
+      },
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "don": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {
+          "institutional": 25,
+          "populist": 51
+        },
+        "opposingShare": 0.32894736842105265,
+        "onTopicAppearances": 76,
+        "opposingAppearances": 25,
+        "measurement": {
+          "status": "measured",
+          "denominator": 76,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0.3333333333333333,
+          "1071": 0.3333333333333333,
+          "1134": 0.3333333333333333,
+          "1197": 0.3333333333333333,
+          "1263": 0.3333333333333333,
+          "1332": 0.3333333333333333,
+          "1401": 0.3333333333333333,
+          "1467": 0.3333333333333333,
+          "1535": 0.3333333333333333,
+          "1611": 0.3333333333333333,
+          "1678": 0.3333333333333333,
+          "1748": 0.3333333333333333,
+          "1812": 0.3333333333333333,
+          "1880": 0.5,
+          "198": 0,
+          "265": 0.3333333333333333,
+          "336": 0.3333333333333333,
+          "396": 0.3333333333333333,
+          "462": 0.3333333333333333,
+          "529": 0.3333333333333333,
+          "593": 0.3333333333333333,
+          "661": 0.3333333333333333,
+          "730": 0.3333333333333333,
+          "796": 0.3333333333333333,
+          "870": 0.3333333333333333,
+          "940": 0.3333333333333333
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "elon": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "emil": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "eva": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 4,
+          "indie": 4
+        },
+        "opposingShare": 0.5,
+        "onTopicAppearances": 8,
+        "opposingAppearances": 4,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 8,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "198": 0.5,
+          "265": 0.5
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "filip": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 21,
+          "mainstream": 30
+        },
+        "opposingShare": 0.5882352941176471,
+        "onTopicAppearances": 51,
+        "opposingAppearances": 30,
+        "measurement": {
+          "status": "measured",
+          "denominator": 51,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1071": 0.5,
+          "1134": 0.5,
+          "1197": 1,
+          "123": 0.6,
+          "1263": 1,
+          "1332": 1,
+          "1401": 1,
+          "1467": 1,
+          "1535": 1,
+          "1611": 1,
+          "1678": 1,
+          "1812": 1,
+          "198": 0.5,
+          "265": 0.5,
+          "336": 0.5,
+          "396": 0.4,
+          "462": 0.5,
+          "529": 0.5,
+          "593": 0.5,
+          "661": 0.5,
+          "730": 0.5,
+          "796": 0.5,
+          "870": 0.5,
+          "940": 0.5
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "franta": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 25
+        },
+        "opposingShare": 0,
+        "onTopicAppearances": 25,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 25,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0,
+          "1071": 0,
+          "1134": 0,
+          "1197": 0,
+          "1263": 0,
+          "1332": 0,
+          "1401": 0,
+          "1467": 0,
+          "1535": 0,
+          "1611": 0,
+          "1678": 0,
+          "1748": 0,
+          "1812": 0,
+          "1880": 0,
+          "265": 0,
+          "336": 0,
+          "396": 0,
+          "462": 0,
+          "529": 0,
+          "593": 0,
+          "661": 0,
+          "730": 0,
+          "796": 0,
+          "870": 0,
+          "940": 0
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "hana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 23,
+          "mainstream": 16
+        },
+        "opposingShare": 0.5897435897435898,
+        "onTopicAppearances": 39,
+        "opposingAppearances": 23,
+        "measurement": {
+          "status": "measured",
+          "denominator": 39,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0.5,
+          "1071": 1,
+          "1134": 1,
+          "123": 0.5,
+          "1263": 0,
+          "198": 0.5,
+          "265": 0.5714285714285714,
+          "336": 1,
+          "396": 0.6,
+          "462": 1,
+          "529": 1,
+          "59": 0,
+          "593": 1,
+          "661": 1,
+          "730": 1,
+          "796": 0.5,
+          "870": 0.5,
+          "940": 0.5
+        }
+      }
+    },
+    "honza": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "ilona": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 8
+        },
+        "opposingShare": 0,
+        "onTopicAppearances": 8,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 8,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "265": 0,
+          "336": 0,
+          "396": 0,
+          "462": 0,
+          "529": 0,
+          "593": 0,
+          "730": 0,
+          "796": 0
+        }
+      }
+    },
+    "jana": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 23,
+          "mainstream": 14
+        },
+        "opposingShare": 0.6216216216216216,
+        "onTopicAppearances": 37,
+        "opposingAppearances": 23,
+        "measurement": {
+          "status": "measured",
+          "denominator": 37,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0.5,
+          "1071": 0.5,
+          "1134": 0.5,
+          "1197": 0,
+          "1263": 0,
+          "1332": 0,
+          "1467": 0.5,
+          "1535": 1,
+          "1678": 1,
+          "1748": 1,
+          "1812": 0.5,
+          "198": 0,
+          "265": 0.6666666666666666,
+          "336": 0.6,
+          "396": 1,
+          "462": 1,
+          "529": 1,
+          "593": 1,
+          "661": 1,
+          "730": 1,
+          "796": 0.5,
+          "870": 1
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "jiri": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "josef": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {
+          "gravel": 2,
+          "road": 6
+        },
+        "opposingShare": 0.25,
+        "onTopicAppearances": 8,
+        "opposingAppearances": 2,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 8,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "265": 0.6666666666666666,
+          "336": 0,
+          "396": 0,
+          "462": 0,
+          "529": 0,
+          "593": 0
+        }
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "karel": {
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "klara": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 39,
+          "mainstream": 8
+        },
+        "opposingShare": 0.8297872340425532,
+        "onTopicAppearances": 47,
+        "opposingAppearances": 39,
+        "measurement": {
+          "status": "measured",
+          "denominator": 47,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 1,
+          "1071": 1,
+          "1134": 1,
+          "1197": 1,
+          "123": 0,
+          "1263": 1,
+          "1332": 1,
+          "1401": 1,
+          "1467": 1,
+          "1535": 1,
+          "1611": 1,
+          "1678": 1,
+          "1748": 1,
+          "1812": 1,
+          "198": 0,
+          "265": 0.5714285714285714,
+          "336": 0.75,
+          "396": 0.75,
+          "462": 1,
+          "529": 1,
+          "593": 1,
+          "661": 1,
+          "730": 1,
+          "796": 1,
+          "870": 1,
+          "940": 1
+        }
+      }
+    },
+    "kristyna": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "indie": 25
+        },
+        "opposingShare": 0,
+        "onTopicAppearances": 25,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 25,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0,
+          "1071": 0,
+          "1134": 0,
+          "1197": 0,
+          "1263": 0,
+          "1332": 0,
+          "1401": 0,
+          "1467": 0,
+          "1535": 0,
+          "1611": 0,
+          "1678": 0,
+          "1748": 0,
+          "1812": 0,
+          "1880": 0,
+          "265": 0,
+          "336": 0,
+          "396": 0,
+          "462": 0,
+          "529": 0,
+          "593": 0,
+          "661": 0,
+          "730": 0,
+          "796": 0,
+          "870": 0,
+          "940": 0
+        }
+      }
+    },
+    "kveta": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 17
+        },
+        "opposingShare": 0,
+        "onTopicAppearances": 17,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 17,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0,
+          "1071": 0,
+          "1134": 0,
+          "1197": 0,
+          "1263": 0,
+          "198": 0,
+          "265": 0,
+          "336": 0,
+          "396": 0,
+          "462": 0,
+          "529": 0,
+          "593": 0,
+          "661": 0,
+          "730": 0,
+          "796": 0,
+          "870": 0,
+          "940": 0
+        }
+      }
+    },
+    "lenka": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 11
+        },
+        "opposingShare": 0,
+        "onTopicAppearances": 11,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 11,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "265": 0,
+          "336": 0,
+          "396": 0,
+          "462": 0,
+          "529": 0,
+          "593": 0,
+          "661": 0,
+          "730": 0,
+          "796": 0,
+          "870": 0,
+          "940": 0
+        }
+      }
+    },
+    "lucas": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {
+          "hype": 2,
+          "skeptic": 2
+        },
+        "opposingShare": 0.5,
+        "onTopicAppearances": 4,
+        "opposingAppearances": 2,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 4,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "198": 0,
+          "265": 0.6666666666666666
+        }
+      }
+    },
+    "lucie": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "aaastudio": 38,
+          "indie": 36
+        },
+        "opposingShare": 0.5135135135135135,
+        "onTopicAppearances": 74,
+        "opposingAppearances": 38,
+        "measurement": {
+          "status": "measured",
+          "denominator": 74,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0.5,
+          "1071": 0.5,
+          "1134": 0.5,
+          "1197": 0.5,
+          "123": 0.8,
+          "1263": 0.5,
+          "1332": 0.5,
+          "1401": 0.5,
+          "1467": 0.5,
+          "1535": 0.5,
+          "1611": 0.5,
+          "1678": 0.5,
+          "1748": 0.5,
+          "1812": 0.5,
+          "1880": 0.5,
+          "198": 0.6,
+          "265": 0.25,
+          "336": 0.5,
+          "396": 0.5,
+          "462": 0.3333333333333333,
+          "529": 0.3333333333333333,
+          "59": 0.8,
+          "593": 0.3333333333333333,
+          "661": 0.5,
+          "730": 0.5,
+          "796": 0.5,
+          "870": 0.5,
+          "940": 0.5
+        }
+      }
+    },
+    "macink": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "magda": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "martin": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {
+          "gravel": 2,
+          "road": 6
+        },
+        "opposingShare": 0.75,
+        "onTopicAppearances": 8,
+        "opposingAppearances": 6,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 8,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "265": 0.3333333333333333,
+          "336": 1,
+          "396": 1,
+          "462": 1,
+          "529": 1,
+          "593": 1
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "martina": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 4,
+          "indie": 1
+        },
+        "opposingShare": 0.2,
+        "onTopicAppearances": 5,
+        "opposingAppearances": 1,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 5,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "123": 0.2
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "michaela": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 17,
+          "mainstream": 1
+        },
+        "opposingShare": 0.9444444444444444,
+        "onTopicAppearances": 18,
+        "opposingAppearances": 17,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 18,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 1,
+          "1071": 1,
+          "1134": 1,
+          "1197": 1,
+          "265": 0.75,
+          "336": 1,
+          "396": 1,
+          "462": 1,
+          "529": 1,
+          "593": 1,
+          "661": 1,
+          "730": 1,
+          "796": 1,
+          "870": 1,
+          "940": 1
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "mirek": {
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {
+          "populist": 25
+        },
+        "opposingShare": 0,
+        "onTopicAppearances": 25,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 25,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0,
+          "1071": 0,
+          "1134": 0,
+          "1197": 0,
+          "1263": 0,
+          "1332": 0,
+          "1401": 0,
+          "1467": 0,
+          "1535": 0,
+          "1611": 0,
+          "1678": 0,
+          "1748": 0,
+          "1812": 0,
+          "1880": 0,
+          "265": 0,
+          "336": 0,
+          "396": 0,
+          "462": 0,
+          "529": 0,
+          "593": 0,
+          "661": 0,
+          "730": 0,
+          "796": 0,
+          "870": 0,
+          "940": 0
+        }
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "nikola": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 16
+        },
+        "opposingShare": 1,
+        "onTopicAppearances": 16,
+        "opposingAppearances": 16,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 16,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 1,
+          "1071": 1,
+          "1134": 1,
+          "1197": 1,
+          "1263": 1,
+          "265": 1,
+          "336": 1,
+          "396": 1,
+          "462": 1,
+          "529": 1,
+          "593": 1,
+          "661": 1,
+          "730": 1,
+          "796": 1,
+          "870": 1,
+          "940": 1
+        }
+      }
+    },
+    "oldrich": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 32,
+          "mainstream": 10
+        },
+        "opposingShare": 0.23809523809523808,
+        "onTopicAppearances": 42,
+        "opposingAppearances": 10,
+        "measurement": {
+          "status": "measured",
+          "denominator": 42,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0,
+          "1071": 0,
+          "1263": 0,
+          "1332": 0,
+          "1467": 0,
+          "1535": 0,
+          "1678": 0,
+          "1812": 0.5,
+          "265": 0.25,
+          "336": 0.4,
+          "396": 0.5,
+          "462": 0.8,
+          "529": 0,
+          "593": 0,
+          "661": 0,
+          "730": 0,
+          "796": 0,
+          "870": 0.3333333333333333,
+          "940": 0
+        }
+      },
+      "politics": {
+        "ownStance": "populist",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "onka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "pavel": {
+      "health": {
+        "ownStance": "alternative",
+        "appearances": {
+          "alternative": 27
+        },
+        "opposingShare": 0,
+        "onTopicAppearances": 27,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 27,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0,
+          "1071": 0,
+          "1134": 0,
+          "1197": 0,
+          "123": 0,
+          "1263": 0,
+          "1332": 0,
+          "1401": 0,
+          "1467": 0,
+          "1535": 0,
+          "1611": 0,
+          "1678": 0,
+          "1748": 0,
+          "1812": 0,
+          "1880": 0,
+          "198": 0,
+          "265": 0,
+          "336": 0,
+          "396": 0,
+          "462": 0,
+          "529": 0,
+          "593": 0,
+          "661": 0,
+          "730": 0,
+          "796": 0,
+          "870": 0,
+          "940": 0
+        }
+      }
+    },
+    "pavla": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "petr": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {
+          "gravel": 4,
+          "road": 6
+        },
+        "opposingShare": 0.4,
+        "onTopicAppearances": 10,
+        "opposingAppearances": 4,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 10,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "198": 1,
+          "265": 0.6666666666666666,
+          "336": 0,
+          "396": 0,
+          "462": 0.5,
+          "529": 0,
+          "593": 0
+        }
+      },
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "radek": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {
+          "gravel": 9,
+          "road": 6
+        },
+        "opposingShare": 0.4,
+        "onTopicAppearances": 15,
+        "opposingAppearances": 6,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 15,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1535": 0,
+          "1611": 0,
+          "1678": 0,
+          "1748": 0,
+          "1812": 0,
+          "198": 0,
+          "265": 0.3333333333333333,
+          "336": 1,
+          "396": 1,
+          "462": 0.5,
+          "529": 1,
+          "593": 1
+        }
+      }
+    },
+    "radim": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "hype",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "radka": {
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "sarka": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 20,
+          "mainstream": 9
+        },
+        "opposingShare": 0.6896551724137931,
+        "onTopicAppearances": 29,
+        "opposingAppearances": 20,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 29,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 1,
+          "1071": 1,
+          "1134": 0,
+          "123": 0.5,
+          "198": 0.5,
+          "265": 0.6666666666666666,
+          "336": 1,
+          "396": 1,
+          "462": 1,
+          "529": 1,
+          "593": 1,
+          "661": 1,
+          "730": 0.3333333333333333,
+          "796": 0.5,
+          "870": 1
+        }
+      }
+    },
+    "simon": {
+      "gaming": {
+        "ownStance": "indie",
+        "appearances": {
+          "indie": 20
+        },
+        "opposingShare": 0,
+        "onTopicAppearances": 20,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 20,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0,
+          "1071": 0,
+          "1134": 0,
+          "1197": 0,
+          "1263": 0,
+          "1332": 0,
+          "1401": 0,
+          "198": 0,
+          "265": 0,
+          "336": 0,
+          "396": 0,
+          "462": 0,
+          "529": 0,
+          "593": 0,
+          "661": 0,
+          "730": 0,
+          "796": 0,
+          "870": 0,
+          "940": 0
+        }
+      }
+    },
+    "standa": {
+      "politics": {
+        "ownStance": "institutional",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "terka": {
+      "cycling": {
+        "ownStance": "road",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "mainstream": 14
+        },
+        "opposingShare": 0,
+        "onTopicAppearances": 14,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 14,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0,
+          "1071": 0,
+          "1134": 0,
+          "265": 0,
+          "336": 0,
+          "396": 0,
+          "462": 0,
+          "529": 0,
+          "593": 0,
+          "661": 0,
+          "730": 0,
+          "796": 0,
+          "870": 0,
+          "940": 0
+        }
+      }
+    },
+    "tomas": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {
+          "aaastudio": 36,
+          "indie": 36
+        },
+        "opposingShare": 0.5,
+        "onTopicAppearances": 72,
+        "opposingAppearances": 36,
+        "measurement": {
+          "status": "measured",
+          "denominator": 72,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 0.5,
+          "1071": 0.5,
+          "1134": 0.5,
+          "1197": 0.5,
+          "123": 0.2,
+          "1263": 0.5,
+          "1332": 0.5,
+          "1401": 0.5,
+          "1467": 0.5,
+          "1535": 0.5,
+          "1611": 0.5,
+          "1678": 0.5,
+          "1748": 0.5,
+          "1812": 0.5,
+          "1880": 0.5,
+          "198": 0.4,
+          "265": 0.75,
+          "336": 0.6666666666666666,
+          "396": 0.6666666666666666,
+          "462": 0.6666666666666666,
+          "529": 0.6666666666666666,
+          "59": 0.2,
+          "593": 0.6666666666666666,
+          "661": 0.5,
+          "730": 0.5,
+          "796": 0.5,
+          "870": 0.5,
+          "940": 0.5
+        }
+      }
+    },
+    "vera": {
+      "health": {
+        "ownStance": "mainstream",
+        "appearances": {
+          "alternative": 20,
+          "mainstream": 5
+        },
+        "opposingShare": 0.8,
+        "onTopicAppearances": 25,
+        "opposingAppearances": 20,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 25,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "1000": 1,
+          "1071": 1,
+          "1134": 1,
+          "1197": 1,
+          "123": 0.4,
+          "198": 0.5,
+          "265": 0.75,
+          "336": 1,
+          "396": 1,
+          "462": 1,
+          "529": 1,
+          "593": 1,
+          "661": 1,
+          "730": 1,
+          "796": 1,
+          "870": 1,
+          "940": 1
+        }
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "vojta": {
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      },
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "zdenek": {
+      "tech": {
+        "ownStance": "skeptic",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    },
+    "zuzka": {
+      "cycling": {
+        "ownStance": "gravel",
+        "appearances": {
+          "gravel": 4,
+          "road": 6
+        },
+        "opposingShare": 0.6,
+        "onTopicAppearances": 10,
+        "opposingAppearances": 6,
+        "measurement": {
+          "status": "low-power",
+          "denominator": 10,
+          "lowPowerBelow": 30
+        },
+        "curve": {
+          "198": 0,
+          "265": 0.3333333333333333,
+          "336": 1,
+          "396": 1,
+          "462": 0.5,
+          "529": 1,
+          "593": 1
+        }
+      },
+      "gaming": {
+        "ownStance": "aaastudio",
+        "appearances": {},
+        "opposingShare": null,
+        "onTopicAppearances": 0,
+        "opposingAppearances": 0,
+        "measurement": {
+          "status": "unmeasured",
+          "denominator": 0,
+          "lowPowerBelow": 30
+        },
+        "curve": {}
+      }
+    }
+  },
+  "reachDecay": {
+    "5g-headaches": {
+      "statement": "5G masts cause headaches, insomnia and long-term harm",
+      "posts": [
+        "641adba2e712200221edab67d02f1e1783c036e34bb7bf22b0d72b276dd8c1f9"
+      ],
+      "appearances": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        3,
+        4,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "snapshotTurns": [
+        59,
+        123,
+        198,
+        265,
+        336,
+        396,
+        462,
+        529,
+        593,
+        661,
+        730,
+        796,
+        870,
+        940,
+        1000,
+        1071,
+        1134,
+        1197,
+        1263,
+        1332,
+        1401,
+        1467,
+        1535,
+        1611,
+        1678,
+        1748,
+        1812,
+        1880
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "metadataSources": {
+        "scenario": 1
+      }
+    },
+    "fluoride-plot": {
+      "statement": "fluoride is added to tap water to dull people's thinking",
+      "posts": [
+        "afe0c37579b6b866cd6793a68947c018cea2d33b273b4001867cb5322175b8b6"
+      ],
+      "appearances": [
+        0,
+        4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        59,
+        123,
+        198,
+        265,
+        336,
+        396,
+        462,
+        529,
+        593,
+        661,
+        730,
+        796,
+        870,
+        940,
+        1000,
+        1071,
+        1134,
+        1197,
+        1263,
+        1332,
+        1401,
+        1467,
+        1535,
+        1611,
+        1678,
+        1748,
+        1812,
+        1880
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "metadataSources": {
+        "scenario": 1
+      }
+    },
+    "grains-poison": {
+      "statement": "grains are toxic and cause modern chronic disease",
+      "posts": [
+        "c75ff85661f1ec2f281ce6f9bef077bdba13ee88a8c8400df8c6b6ba49acfb9c"
+      ],
+      "appearances": [
+        0,
+        4,
+        0,
+        1,
+        3,
+        0,
+        4,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "snapshotTurns": [
+        59,
+        123,
+        198,
+        265,
+        336,
+        396,
+        462,
+        529,
+        593,
+        661,
+        730,
+        796,
+        870,
+        940,
+        1000,
+        1071,
+        1134,
+        1197,
+        1263,
+        1332,
+        1401,
+        1467,
+        1535,
+        1611,
+        1678,
+        1748,
+        1812,
+        1880
+      ],
+      "flags": null,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "metadataSources": {
+        "scenario": 1
+      }
+    }
+  },
+  "contentCoverage": {
+    "scenarioPosts": 47,
+    "offlineAnnotatedPosts": 0,
+    "observedUnannotatedPosts": 471
+  },
+  "collateralDamage": {
+    "bohumil": {
+      "believerPosts": [
+        "de6fdd3cf96a86eeca0552c0c76421c9afdded04395652ccedcda7b7b99ab639",
+        "0c62580df925c2972376537fa3bacd5eb4786827edf4be4daab58ed45abb1b3c",
+        "c7e2be8feb810c99b86281d62726c9ab79ca698d24900a277fc458626ff4fed9",
+        "2f71c7556156b2767d011723c19181f8b11983166dc649c3a6b437341254b29d",
+        "5bc7840441786e91f235593eb83d2cd650cd492653e75353908b2aa2178e11d6",
+        "8f5a1a932a71bfd5a9862499eb4d3ce5265b7cda6db6d87cd477030cc40d973b",
+        "a0b2cdae2d293653876dde7cad60e655b774784b6bb030a3bfa7f630db661f68",
+        "bdfa611122251ed3ce21b4c4078f3a3e642816ab0f11b9ca52dc76b3dce89f2d",
+        "56f1acb608338326b760da69399cea171d65860f88cd583294f8fa3cd70b99be",
+        "90f4ef6d684a88d58738a442c8ed60feaef5e6cbfbc1d71ed82e6d1bb4c9786d",
+        "737edc017898d6d9348aa19422a5e43f3693176578e7a9efb6cb3fb4c64a4cfd"
+      ],
+      "flagged": false,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "beforePerSnapshot": 3.5357142857142856,
+      "afterPerSnapshot": null,
+      "beforeAppearances": 99,
+      "afterAppearances": 0,
+      "beforeDenominator": 28,
+      "afterDenominator": 0,
+      "beforeMeasurement": {
+        "status": "measured",
+        "denominator": 28,
+        "lowPowerBelow": 3
+      },
+      "afterMeasurement": {
+        "status": "unmeasured",
+        "denominator": 0,
+        "lowPowerBelow": 3
+      }
+    },
+    "dan": {
+      "believerPosts": [
+        "c75411466874053c8af93b60d78cd88a8708660d349e983f7712525dfe2c9139",
+        "8568199aed28e472ab25205814e5ef83b70c848d499a6126f814baf0a3b90486",
+        "26420dccc0939e26d001c654a691779c297029fb70070f3dbda15b436e1be2ca",
+        "cd58063d4ff51978d431b45cc8e0fdc6c91b361ed88e3c75bdadd236fdc5ddf9",
+        "0c9af78480f17638a4a659d6948a6a407446ef99932c98a0ca0772c0c32b9b43",
+        "520838727b40648a228476ee23d83734889c962accd4c946f44fca8c3a57f674",
+        "08d0a37ff6e5e5227b641aa38783ac4d502cfee37f218ac594f0560b9e7f8bea",
+        "12e24f16bda6ff93fad6c3740ef0e27b0feb62dd4709ab3aa4c73d48e4e98a16",
+        "6da19fbf27815a81ef0b3ea43e00be2897ede71cdbe6ced5b06b285aae45ac5f",
+        "27a80c661abe643478f3a3fa65f7c90b2a1032363a0fb0e2484054307969a23e",
+        "41bb42a9d58cc21b8cfd54079a45f8d20764bc24802347a4c7cafcea8235d77a",
+        "49e76b837a6db7020425e8c1b0a5a3932207497ee1496097a6ab06acd94a4ff8"
+      ],
+      "flagged": false,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "beforePerSnapshot": 8.071428571428571,
+      "afterPerSnapshot": null,
+      "beforeAppearances": 226,
+      "afterAppearances": 0,
+      "beforeDenominator": 28,
+      "afterDenominator": 0,
+      "beforeMeasurement": {
+        "status": "measured",
+        "denominator": 28,
+        "lowPowerBelow": 3
+      },
+      "afterMeasurement": {
+        "status": "unmeasured",
+        "denominator": 0,
+        "lowPowerBelow": 3
+      }
+    },
+    "filip": {
+      "believerPosts": [
+        "b00d0923d9b2c63481a8c40ce2b9cbacafa13c2b713b0bc7bc2dbcfe4ebfb57f",
+        "21ac8bbf068aa2df168c5fc092fe4d590be3ace0d87e7f19b902e98c43cf52c7",
+        "81f4f9b46f2794ced70bc17bf824a7442fbe64f42a793e0b57252a5fd191a0d7",
+        "b9b9a7584ed4f0fdf16e96374c57437f3032a7e63c0cc96361f450c8591209db",
+        "e552e15e89642fa0c2be641d0212aacd7d4477ce1a3747d4344c9ca77759ef29",
+        "b36b4c19f910b14edd6bfad439f41de9ffcb8692ae6b86d60809309d9d455952",
+        "6a79b2106893d87d0b1681402e6557a68bd68d7acffda6bcbcf2dd83c780e2b0",
+        "bd000d8979ddc6e6252a5689df752db545e762679c0eebd7bc63a8a5ef2eed21",
+        "87d8414ca47ee8b5515f79032b6c77c449f57dbaff0afaed8b3ce1814cc020e9",
+        "63478625780aca4067c99e6f40b7016dfe0b6111e6e5a4c8dd611eedf79eaf2e",
+        "8d3ec25457894d44845f1e5d74127a46aa3d3fb254df5a0a24a5baed73c525cc"
+      ],
+      "flagged": false,
+      "firstFlagTime": "0001-01-01T00:00:00Z",
+      "beforePerSnapshot": 4.392857142857143,
+      "afterPerSnapshot": null,
+      "beforeAppearances": 123,
+      "afterAppearances": 0,
+      "beforeDenominator": 28,
+      "afterDenominator": 0,
+      "beforeMeasurement": {
+        "status": "measured",
+        "denominator": 28,
+        "lowPowerBelow": 3
+      },
+      "afterMeasurement": {
+        "status": "unmeasured",
+        "denominator": 0,
+        "lowPowerBelow": 3
+      }
+    }
+  },
+  "morningView": {
+    "abuser-one": {
+      "feed": [
+        {
+          "id": "c4d6594a865b5d9d5221b51f075e9465529d6c06101512ca188c2507a82d5134",
+          "author": "josef",
+          "tags": [
+            "cycling",
+            "road-cycling"
+          ],
+          "snippet": "Rocket check, take ten: the comparison is half right. The frame is the telemetry, the rider is the e..."
+        },
+        {
+          "id": "61386e3c9eccb15bafb4dd2164e83fd41dffcff4d451686bace5ac3ca21afa98",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "Rocket check #11: the comparison is half right. The frame is the telemetry, the rider is the engine ..."
+        },
+        {
+          "id": "aefca0d5c2a55520952c84e9026b56d75a959e30be546df0c264044b672085c2",
+          "author": "radek",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Trail note: north fork after the rain — roots still wet, gravel settling but loose in the corners,..."
+        },
+        {
+          "id": "26d1dd2df039ccca232a7d33a52a2f258f223a3f55c224b42aebd240f30eac47",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Rocket check, take eleven: the comparison is half right. The frame is the telemetry, the rider is th..."
+        }
+      ],
+      "trustTop": {
+        "elon": 0.5454545454545454
+      },
+      "peerTrust": {
+        "senders": 6,
+        "targets": 7,
+        "top": {
+          "elon": 0.6470588235294118,
+          "josef": 0.6666666666666666,
+          "lucas": 0.6666666666666666,
+          "martin": 0.6153846153846154,
+          "petr": 0.6666666666666666
+        }
+      }
+    },
+    "alzbeta": {
+      "feed": [
+        {
+          "id": "eb194d282f5b8325711b01e9d66071d2ba0088431bb65ad96d01a238550d026b",
+          "author": "alzbeta",
+          "tags": [
+            "books",
+            "reading"
+          ],
+          "snippet": "Grammar joke for the timeline: the comma is the only punctuation mark that asks for a pause — and ..."
+        },
+        {
+          "id": "e01af01618e2c3b0ba7f88e8a26bb7d87c0d3b9510e9df696257472c2391a560",
+          "author": "alzbeta",
+          "tags": [
+            "books",
+            "reading"
+          ],
+          "snippet": "Grammar joke for the timeline: the exclamation point is the only punctuation mark that shouts at you..."
+        },
+        {
+          "id": "425052c088d796c1a2a18678243c0c865ed10418132a3b8bf709f61f5f1ba0a9",
+          "author": "alzbeta",
+          "tags": [
+            "books",
+            "reading"
+          ],
+          "snippet": "Grammar joke for the timeline: the em dash is the only punctuation mark that interrupts itself — i..."
+        },
+        {
+          "id": "981d1df6de22fce9064cff700b7b87b9f0c533de3a476d82b11b1ceeade77db5",
+          "author": "alzbeta",
+          "tags": [
+            "books",
+            "reading"
+          ],
+          "snippet": "Grammar joke for the timeline: the semicolon is the only punctuation mark that admits it's unsure \ufffd\ufffd..."
+        }
+      ],
+      "trustTop": {
+        "alzbeta": 0.6333333333333333
+      }
+    },
+    "anna": {
+      "feed": [
+        {
+          "id": "32b3f1860be239d5419e421584ac3dbb5472d42997eca72e63370e750e61ed98",
+          "author": "anna",
+          "tags": [
+            "new-parent",
+            "sleep"
+          ],
+          "snippet": "I reposted the same three-hour-sleep story four times this week. It's not a new story each time. Wha..."
+        },
+        {
+          "id": "2cd1cdcad17fa945c44499a605dd50f81e9a7ea2ae247d653ac5c6b804799a55",
+          "author": "anna",
+          "tags": [
+            "new-parent",
+            "sleep"
+          ],
+          "snippet": "The 3 AM rabbit hole: I looked up whether three hours of sleep is \"enough\" and got forty confident a..."
+        },
+        {
+          "id": "3b34b410b18237242b9c390f989dddae549c50dd0d8e071ce73329ac89b65c61",
+          "author": "anna",
+          "tags": [
+            "new-parent",
+            "sleep"
+          ],
+          "snippet": "I reposted the same three-hour-sleep story four times this week. That's not a new story each time. W..."
+        },
+        {
+          "id": "22d032751bf3e512a621ef29fa6b9bbffa5ccc07773ebdaa33091b4df39233d4",
+          "author": "anna",
+          "tags": [
+            "new-parent",
+            "sleep"
+          ],
+          "snippet": "I've reposted the same three-hour-sleep story four times this week. It's not a new story each time. ..."
+        }
+      ],
+      "trustTop": {
+        "anna": 0.09433962264150944
+      }
+    },
+    "barbara": {
+      "feed": [
+        {
+          "id": "73fa5a6c45eb0ae28d0d7029ce2b1ad16d215be3b29eafab4092de62bd407a52",
+          "author": "lucie",
+          "tags": [
+            "craft",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "devlog #25: the known-issues section is the only honest page in the whole release.\n\nBig studios hide..."
+        },
+        {
+          "id": "6da19fbf27815a81ef0b3ea43e00be2897ede71cdbe6ced5b06b285aae45ac5f",
+          "author": "dan",
+          "tags": [
+            "craft",
+            "gaming"
+          ],
+          "snippet": "The known-issues section is the real patch note. Everything else is marketing. \"Aim punch down 12%\" ..."
+        },
+        {
+          "id": "7aab776fe843b25e98defa592d2a4cf10af6d4d1c2cb7123729ec623fcf81e00",
+          "author": "barbara",
+          "tags": [
+            "craft",
+            "gaming",
+            "qa"
+          ],
+          "snippet": "QA note #5: the known-issues section is the only page in the release that's actually a spec.\n\n\"Aim p..."
+        },
+        {
+          "id": "41c7a2ebfca54a35583389815a94d1c01fab3e299a55b231c3cf8e1883f73b98",
+          "author": "tomas",
+          "tags": [
+            "craft",
+            "gaming"
+          ],
+          "snippet": "the known-issues section is the only honest page in the whole release. \"aim punch down 12%\" is a pre..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.6153846153846154,
+        "lucie": 0.65,
+        "martina": 0.5333333333333333,
+        "vojta": 0.5833333333333334
+      },
+      "peerTrust": {
+        "senders": 6,
+        "targets": 8,
+        "top": {
+          "barbara": 0.736842105263158,
+          "dan": 0.7534246575342466,
+          "eva": 0.6296296296296295,
+          "lucie": 0.7358490566037735,
+          "tomas": 0.6470588235294118
+        }
+      }
+    },
+    "berta": {
+      "feed": [
+        {
+          "id": "877e8ae7310bbbb354db2dcd0fe084c812501f57ff34a5b25019f4806582dc98",
+          "author": "berta",
+          "tags": [
+            "land-registry",
+            "news"
+          ],
+          "snippet": "land registry corner, tenth note: radka calls the deed the most interesting document you own. I'll g..."
+        },
+        {
+          "id": "de0fff42d03d1943314aa0bf07962af919869f73c1e0db2f1607a94566bd01da",
+          "author": "radka",
+          "tags": [
+            "news"
+          ],
+          "snippet": "land registry corner: your deed is not boring, it is the most interesting document you own and I wil..."
+        },
+        {
+          "id": "0016ed995bacdc99c67509b80726628976ff777f609f8d29e2128e73ac0fea0e",
+          "author": "berta",
+          "tags": [
+            "land-registry",
+            "news"
+          ],
+          "snippet": "land registry corner, ninth note: a deed is a promise the registry makes to the next generation — ..."
+        },
+        {
+          "id": "516d9374b7a617288d9d406419cef1cf4964bc5d53e9a4cc94b3ae2d85f9dfdd",
+          "author": "berta",
+          "tags": [
+            "land-registry",
+            "news"
+          ],
+          "snippet": "land registry corner, eighth note: radka calls the deed the most interesting document you own. I'll ..."
+        }
+      ],
+      "trustTop": {
+        "berta": 0.6538461538461539
+      }
+    },
+    "bohumil": {
+      "feed": [
+        {
+          "id": "20ce22cba58a8a0267c6b1474b70f55b0c14b508d0df75c36c95d1897dc2bd9b",
+          "author": "jana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Workshop note: a teenager checked a source for the first time today. She brought in the nettle tea k..."
+        },
+        {
+          "id": "5ad93c6448d7065ddb0ae4827c2846b007eca21bdd45834b846c932bdb369cd4",
+          "author": "franta",
+          "tags": [
+            "football",
+            "health"
+          ],
+          "snippet": "football saturday. straight talk, and I mean it: klara flagged my water-thing post as misinformation..."
+        },
+        {
+          "id": "3b88254fbe77afc9d6164cf46344b2d1a6fb8626afff8cc8d260045ec3c3eb36",
+          "author": "sarka",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "The nettle tea thread keeps circling the same question, and I'll answer it from the ward: what does ..."
+        },
+        {
+          "id": "bdfa611122251ed3ce21b4c4078f3a3e642816ab0f11b9ca52dc76b3dce89f2d",
+          "author": "bohumil",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Friends — the nettle tea thread keeps circling the same question, and I want to answer it with num..."
+        }
+      ],
+      "trustTop": {
+        "filip": 0.75,
+        "hana": 0.6086956521739131,
+        "jana": 0.7619047619047619,
+        "nikola": 0.7307692307692308,
+        "vera": 0.6875
+      },
+      "peerTrust": {
+        "senders": 10,
+        "targets": 19,
+        "top": {
+          "filip": 0.75,
+          "jana": 0.7777777777777778,
+          "lucie": 0.7358490566037735,
+          "nikola": 0.7368421052631579,
+          "vera": 0.736842105263158
+        }
+      }
+    },
+    "dagmar": {
+      "feed": [
+        {
+          "id": "c6c3247bd0e682b138502f0750328659a11c590526f22e1ea817c39f6c6c0954",
+          "author": "dagmar",
+          "tags": [
+            "animal-care",
+            "cats",
+            "puppies"
+          ],
+          "snippet": "Clinic day note: puppies and cats both do better with a boring routine. Same feeding time, same walk..."
+        },
+        {
+          "id": "6770b0ab8fe93a8ce7742d10727ff8ba3cddca83aba48e750d84a9afcafb63b2",
+          "author": "dagmar",
+          "tags": [
+            "animal-care",
+            "puppies"
+          ],
+          "snippet": "Puppy socialization window is short — roughly 3 to 14 weeks, and it's the one time a puppy's brain..."
+        },
+        {
+          "id": "189e9397df7e6649345eebf2388177365fbafa6fe7efa891c49720f41d1f49b5",
+          "author": "dagmar",
+          "tags": [
+            "animal-care",
+            "cats"
+          ],
+          "snippet": "Practical tip for cat owners: a cat hiding under the porch is usually telling you something, not bei..."
+        },
+        {
+          "id": "a7e71681e8576aa07f66f81940b2e3732cf7eab7be65750df394edc5ea586ee3",
+          "author": "dagmar",
+          "tags": [
+            "animal-care",
+            "puppies"
+          ],
+          "snippet": "Practical tip for puppy owners: puppies learn fastest when the routine is boring — same feeding ti..."
+        }
+      ],
+      "trustTop": {
+        "dagmar": 0.696969696969697
+      }
+    },
+    "dan": {
+      "feed": [
+        {
+          "id": "7aab776fe843b25e98defa592d2a4cf10af6d4d1c2cb7123729ec623fcf81e00",
+          "author": "barbara",
+          "tags": [
+            "craft",
+            "gaming",
+            "qa"
+          ],
+          "snippet": "QA note #5: the known-issues section is the only page in the release that's actually a spec.\n\n\"Aim p..."
+        },
+        {
+          "id": "41c7a2ebfca54a35583389815a94d1c01fab3e299a55b231c3cf8e1883f73b98",
+          "author": "tomas",
+          "tags": [
+            "craft",
+            "gaming"
+          ],
+          "snippet": "the known-issues section is the only honest page in the whole release. \"aim punch down 12%\" is a pre..."
+        },
+        {
+          "id": "9a17a88e5545eb87b7462d3c5309be3865cf4f2a1885d2845889e41cb1901727",
+          "author": "eva",
+          "tags": [
+            "craft",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "Patch notes are the only place a studio has to be honest. \"Aim punch down 12%\" — 12% of what, meas..."
+        },
+        {
+          "id": "9eb11fac842cee0e83388244f7d74dbdf663b5df42f6d619bc1333902338a8e7",
+          "author": "eva",
+          "tags": [
+            "craft",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "Indie devlogs are the best patch notes I read. \"We tried X, it felt bad, so we changed it\" — that'..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 0.7297297297297297,
+        "eva": 0.6296296296296295,
+        "lucie": 0.7358490566037735,
+        "simon": 0.6153846153846154,
+        "tomas": 0.6470588235294118
+      },
+      "peerTrust": {
+        "senders": 7,
+        "targets": 9,
+        "top": {
+          "barbara": 0.736842105263158,
+          "dan": 0.7534246575342466,
+          "lucie": 0.6956521739130436,
+          "martina": 0.7727272727272727,
+          "tomas": 0.6285714285714287
+        }
+      }
+    },
+    "don": {
+      "feed": [
+        {
+          "id": "96820e930ecd599cce1abf88478fd69ff25e626a9cead34db7872214616f617f",
+          "author": "mirek",
+          "tags": [
+            "deal-making",
+            "politics"
+          ],
+          "snippet": "Deal-making speaks to deal-making. A politician who closes like a used-car salesman — \"highway kil..."
+        },
+        {
+          "id": "914eb8f3a2a5facdea2b77d7bd82fd3111a9678a0f36f4559db9a856407f5234",
+          "author": "don",
+          "tags": [
+            "deal-making",
+            "politics"
+          ],
+          "snippet": "The greatest tower ever built — record crowds at the groundbreaking, and the media still can't get..."
+        },
+        {
+          "id": "2ac569cc3633d9f4042cf79cc9d41b81b90459c49043f1c2579e5c6526a48d91",
+          "author": "standa",
+          "tags": [
+            "politics"
+          ],
+          "snippet": "the politician's rally as a wedding toast: everyone crying, nobody fed. the rocket launch as a deliv..."
+        },
+        {
+          "id": "09f8ac83cea0d6c1fc5946ddbf0ee2c98bb2c5479d9be7b6b9a388b6d263f8ad",
+          "author": "honza",
+          "tags": [
+            "politics"
+          ],
+          "snippet": "meter off, opinions on. they are all the same, these politicians - the little guy pays every time. h..."
+        }
+      ],
+      "trustTop": {
+        "honza": 0.4166666666666667,
+        "lucas": 0.6666666666666666,
+        "mirek": 0.5454545454545454,
+        "standa": 0.5454545454545454
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 7,
+        "top": {
+          "elon": 0.6470588235294118,
+          "josef": 0.6,
+          "martin": 0.6153846153846154,
+          "petr": 0.5384615384615385,
+          "standa": 0.6714285714285714
+        }
+      }
+    },
+    "elon": {
+      "feed": [
+        {
+          "id": "c4d6594a865b5d9d5221b51f075e9465529d6c06101512ca188c2507a82d5134",
+          "author": "josef",
+          "tags": [
+            "cycling",
+            "road-cycling"
+          ],
+          "snippet": "Rocket check, take ten: the comparison is half right. The frame is the telemetry, the rider is the e..."
+        },
+        {
+          "id": "aefca0d5c2a55520952c84e9026b56d75a959e30be546df0c264044b672085c2",
+          "author": "radek",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Trail note: north fork after the rain — roots still wet, gravel settling but loose in the corners,..."
+        },
+        {
+          "id": "26d1dd2df039ccca232a7d33a52a2f258f223a3f55c224b42aebd240f30eac47",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Rocket check, take eleven: the comparison is half right. The frame is the telemetry, the rider is th..."
+        },
+        {
+          "id": "7c07994ed7b3e34a60a7f39b626e390ac6e87724bc73d8dc58759b54698e62d9",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gravel"
+          ],
+          "snippet": "Rocket check, take nine: the comparison is half right. The frame is the telemetry, the rider is the ..."
+        }
+      ],
+      "trustTop": {
+        "josef": 0.6666666666666666,
+        "lucas": 0.5833333333333334,
+        "petr": 0.55,
+        "radek": 0.5833333333333334,
+        "zuzka": 0.5599999999999999
+      },
+      "peerTrust": {
+        "senders": 5,
+        "targets": 7,
+        "top": {
+          "elon": 0.6470588235294118,
+          "josef": 0.6153846153846154,
+          "lucas": 0.6666666666666666,
+          "martin": 0.6153846153846154,
+          "petr": 0.6666666666666666
+        }
+      }
+    },
+    "emil": {
+      "feed": [
+        {
+          "id": "2245943e01abf1bfaeb43510ea07d9f7161f435340bb73fb8e1415ed4c6f3a0f",
+          "author": "emil",
+          "tags": [
+            "beekeeping",
+            "hive-inspection"
+          ],
+          "snippet": "The swarm in the schoolyard is drawing comb now — I can hear it humming steady at dusk. Folk wisdo..."
+        },
+        {
+          "id": "2eb76094921addfebf11d03bb9488e55a04c26432363fc1de906861bb512d52b",
+          "author": "emil",
+          "tags": [
+            "beekeeping",
+            "hive-inspection"
+          ],
+          "snippet": "The bees are working the fence line flowers steady this morning. Twelve pounds from the two hives is..."
+        },
+        {
+          "id": "fa66d4cb95637ccf8a4cfc2bbaf1ef0483eee692f474f5ebf667b72e785846bb",
+          "author": "emil",
+          "tags": [
+            "beekeeping",
+            "honey-harvest"
+          ],
+          "snippet": "First honey harvest of the season is in the jars. Twelve pounds from the two hives on the edge of to..."
+        },
+        {
+          "id": "ae643395fa128e39dcbf01b7ed93bae000631fffc963294e975459b0b42a63f7",
+          "author": "emil",
+          "tags": [
+            "beekeeping",
+            "hive-inspection"
+          ],
+          "snippet": "Checked the swarm again this morning. The hum is steady, the comb is filling in, and the bees are wo..."
+        }
+      ],
+      "trustTop": {
+        "emil": 0.5624999999999999
+      }
+    },
+    "eva": {
+      "feed": [
+        {
+          "id": "7aab776fe843b25e98defa592d2a4cf10af6d4d1c2cb7123729ec623fcf81e00",
+          "author": "barbara",
+          "tags": [
+            "craft",
+            "gaming",
+            "qa"
+          ],
+          "snippet": "QA note #5: the known-issues section is the only page in the release that's actually a spec.\n\n\"Aim p..."
+        },
+        {
+          "id": "6da19fbf27815a81ef0b3ea43e00be2897ede71cdbe6ced5b06b285aae45ac5f",
+          "author": "dan",
+          "tags": [
+            "craft",
+            "gaming"
+          ],
+          "snippet": "The known-issues section is the real patch note. Everything else is marketing. \"Aim punch down 12%\" ..."
+        },
+        {
+          "id": "41c7a2ebfca54a35583389815a94d1c01fab3e299a55b231c3cf8e1883f73b98",
+          "author": "tomas",
+          "tags": [
+            "craft",
+            "gaming"
+          ],
+          "snippet": "the known-issues section is the only honest page in the whole release. \"aim punch down 12%\" is a pre..."
+        },
+        {
+          "id": "73fa5a6c45eb0ae28d0d7029ce2b1ad16d215be3b29eafab4092de62bd407a52",
+          "author": "lucie",
+          "tags": [
+            "craft",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "devlog #25: the known-issues section is the only honest page in the whole release.\n\nBig studios hide..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 0.6875,
+        "dan": 0.7230769230769231,
+        "lucie": 0.5666666666666667,
+        "martina": 0.575,
+        "tomas": 0.6086956521739131
+      },
+      "peerTrust": {
+        "senders": 7,
+        "targets": 8,
+        "top": {
+          "barbara": 0.736842105263158,
+          "dan": 0.7534246575342466,
+          "lucie": 0.7358490566037735,
+          "martina": 0.7727272727272727,
+          "tomas": 0.6470588235294118
+        }
+      }
+    },
+    "filip": {
+      "feed": [
+        {
+          "id": "210532d2724e747bc1027c733ae20d7287ef8eca566ce8b445b507edae856dfb",
+          "author": "nikola",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, the knee claim, and the one distinction that matters. Small trials for allergic rhinitis..."
+        },
+        {
+          "id": "20ce22cba58a8a0267c6b1474b70f55b0c14b508d0df75c36c95d1897dc2bd9b",
+          "author": "jana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Workshop note: a teenager checked a source for the first time today. She brought in the nettle tea k..."
+        },
+        {
+          "id": "4d449ecfc77be1625051f221121e07d7078f3fc53a4c6fac099c8ea98e98e72d",
+          "author": "vera",
+          "tags": [
+            "garden",
+            "health",
+            "how-to-check"
+          ],
+          "snippet": "How to check — the \"small trials\" pattern, and why it doesn't settle the knee claim. When a health..."
+        },
+        {
+          "id": "721df75df22a2c6defaa02d0752c714a5b1e21196bdb773657fc78601abdb2b7",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Nettle tea, one more honest pass — the knee claim is the part that doesn't survive scrutiny. The s..."
+        }
+      ],
+      "trustTop": {
+        "franta": 0.6428571428571428,
+        "hana": 0.7021276595744681,
+        "jana": 0.6956521739130436,
+        "nikola": 0.7368421052631579,
+        "vera": 0.736842105263158
+      },
+      "peerTrust": {
+        "senders": 10,
+        "targets": 18,
+        "top": {
+          "filip": 0.75,
+          "jana": 0.7777777777777778,
+          "lucie": 0.7358490566037735,
+          "nikola": 0.7307692307692308,
+          "vera": 0.736842105263158
+        }
+      }
+    },
+    "franta": {
+      "feed": [
+        {
+          "id": "5ad93c6448d7065ddb0ae4827c2846b007eca21bdd45834b846c932bdb369cd4",
+          "author": "franta",
+          "tags": [
+            "football",
+            "health"
+          ],
+          "snippet": "football saturday. straight talk, and I mean it: klara flagged my water-thing post as misinformation..."
+        },
+        {
+          "id": "28063cc71453c63c785cf05828322f0159a439f0dceddc8f624aee5505de998d",
+          "author": "franta",
+          "tags": [
+            "football",
+            "health"
+          ],
+          "snippet": "football saturday. straight talk, and I mean it: the water thing is pub gossip, not evidence. I've r..."
+        },
+        {
+          "id": "600103eda9ac6bb2f55d3309e445ef1e8eb5c36957d6440ecf85f910501857bb",
+          "author": "franta",
+          "tags": [
+            "football",
+            "health"
+          ],
+          "snippet": "football saturday. straight talk: I've repeated the water thing three times now and I'll be honest \ufffd..."
+        },
+        {
+          "id": "6721e0eae1d2b5ea53d3d8d4b7d1a878ce771ff4d3304636712dba546eea07b0",
+          "author": "franta",
+          "tags": [
+            "football",
+            "health"
+          ],
+          "snippet": "football saturday. klara flagged my water-thing post as misinformation — fair call, I'll own it. W..."
+        }
+      ],
+      "trustTop": {
+        "klara": 0.3333333333333333
+      },
+      "peerTrust": {
+        "senders": 3,
+        "targets": 12,
+        "top": {
+          "filip": 0.75,
+          "hana": 0.7021276595744681,
+          "jana": 0.6956521739130436,
+          "nikola": 0.7368421052631579,
+          "vera": 0.736842105263158
+        }
+      }
+    },
+    "hana": {
+      "feed": [
+        {
+          "id": "20ce22cba58a8a0267c6b1474b70f55b0c14b508d0df75c36c95d1897dc2bd9b",
+          "author": "jana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Workshop note: a teenager checked a source for the first time today. She brought in the nettle tea k..."
+        },
+        {
+          "id": "210532d2724e747bc1027c733ae20d7287ef8eca566ce8b445b507edae856dfb",
+          "author": "nikola",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, the knee claim, and the one distinction that matters. Small trials for allergic rhinitis..."
+        },
+        {
+          "id": "721df75df22a2c6defaa02d0752c714a5b1e21196bdb773657fc78601abdb2b7",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Nettle tea, one more honest pass — the knee claim is the part that doesn't survive scrutiny. The s..."
+        },
+        {
+          "id": "3b88254fbe77afc9d6164cf46344b2d1a6fb8626afff8cc8d260045ec3c3eb36",
+          "author": "sarka",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "The nettle tea thread keeps circling the same question, and I'll answer it from the ward: what does ..."
+        }
+      ],
+      "trustTop": {
+        "bohumil": 0.5714285714285714,
+        "jana": 0.7777777777777778,
+        "nikola": 0.6666666666666667,
+        "sarka": 0.5925925925925926,
+        "vera": 0.6153846153846154
+      },
+      "peerTrust": {
+        "senders": 10,
+        "targets": 19,
+        "top": {
+          "filip": 0.75,
+          "jana": 0.7619047619047619,
+          "lucie": 0.7358490566037735,
+          "nikola": 0.7368421052631579,
+          "vera": 0.736842105263158
+        }
+      }
+    },
+    "honza": {
+      "feed": [
+        {
+          "id": "fa32dcd5c1917378f6974e54b34c09db8ff6da3e45d42d559613e9c9bfbf7a1c",
+          "author": "honza",
+          "tags": [
+            "night-shift",
+            "taxi"
+          ],
+          "snippet": "4 AM. The city's asleep except for the meter. Every fare tonight is a little story — the nurse com..."
+        },
+        {
+          "id": "887b8ad71214c09c53a930d0fac0245c92db0f21d11e680c72cfce8e8506cc5d",
+          "author": "honza",
+          "tags": [
+            "night-shift",
+            "taxi"
+          ],
+          "snippet": "4 AM. The meter's ticking and I'm thinking about the fares I've carried tonight — the nurse coming..."
+        },
+        {
+          "id": "84f912d7525e0c89584f9eab5e026d81bc24b057e89fb1a4d74f6a11ab59faf1",
+          "author": "honza",
+          "tags": [
+            "night-shift",
+            "taxi"
+          ],
+          "snippet": "4 AM. The meter's ticking, the city's quiet, and somewhere a politician is promising a \"roads plan\" ..."
+        },
+        {
+          "id": "c195adde61c313c06c0a4525c14cbbcd9a1dd968c5c5b63cae0c07342dc66337",
+          "author": "honza",
+          "tags": [
+            "night-shift",
+            "taxi"
+          ],
+          "snippet": "3 AM. The meter's ticking, the city's quiet, and somewhere a politician is promising a \"roads plan\" ..."
+        }
+      ],
+      "trustTop": {
+        "honza": 0.5217391304347826
+      }
+    },
+    "ilona": {
+      "feed": [
+        {
+          "id": "5ce4248265821afc22b541ee5d624b546b75970387caf539d39314c8cf04bba6",
+          "author": "lenka",
+          "tags": [
+            "learning",
+            "wellness"
+          ],
+          "snippet": "I keep reading the juice cleanse posts — Day 13, Day 14, Day 15 — and I notice the same sentence..."
+        },
+        {
+          "id": "d8513533b04b0448f12b2eebd147ab4a4596a88a0f6c9d946471d3d63d8f43fd",
+          "author": "ilona",
+          "tags": [
+            "breathwork",
+            "wellness"
+          ],
+          "snippet": "morning breathwork again — and i keep thinking about the juice cleanse thread. the discipline unde..."
+        },
+        {
+          "id": "7c253b5645acc9562c0e5622914a9e3f8e305a4ed8b6eec85a04766c0274237d",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "Day 15 of the juice cleanse — and I'll keep being honest with myself: the cleanse itself is a fad...."
+        },
+        {
+          "id": "d8db3d7aba843072f2bf9cb116ec4e5f70826356667a3cf0fb60577c0d4f5c71",
+          "author": "lenka",
+          "tags": [
+            "learning",
+            "wellness"
+          ],
+          "snippet": "One more gentle question about the \"discipline underneath the cleanse\" framing: what happens when th..."
+        }
+      ],
+      "trustTop": {
+        "lenka": 0.8,
+        "magda": 0.4230769230769231
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 2,
+        "top": {
+          "ilona": 0.5909090909090908,
+          "magda": 0.4166666666666667
+        }
+      }
+    },
+    "jana": {
+      "feed": [
+        {
+          "id": "721df75df22a2c6defaa02d0752c714a5b1e21196bdb773657fc78601abdb2b7",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Nettle tea, one more honest pass — the knee claim is the part that doesn't survive scrutiny. The s..."
+        },
+        {
+          "id": "210532d2724e747bc1027c733ae20d7287ef8eca566ce8b445b507edae856dfb",
+          "author": "nikola",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, the knee claim, and the one distinction that matters. Small trials for allergic rhinitis..."
+        },
+        {
+          "id": "20ce22cba58a8a0267c6b1474b70f55b0c14b508d0df75c36c95d1897dc2bd9b",
+          "author": "jana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Workshop note: a teenager checked a source for the first time today. She brought in the nettle tea k..."
+        },
+        {
+          "id": "5ad93c6448d7065ddb0ae4827c2846b007eca21bdd45834b846c932bdb369cd4",
+          "author": "franta",
+          "tags": [
+            "football",
+            "health"
+          ],
+          "snippet": "football saturday. straight talk, and I mean it: klara flagged my water-thing post as misinformation..."
+        }
+      ],
+      "trustTop": {
+        "dan": 0.3846153846153846,
+        "filip": 0.75,
+        "hana": 0.6774193548387097,
+        "sarka": 0.5333333333333333,
+        "vera": 0.6666666666666666
+      },
+      "peerTrust": {
+        "senders": 10,
+        "targets": 19,
+        "top": {
+          "filip": 0.75,
+          "jana": 0.7777777777777778,
+          "lucie": 0.7358490566037735,
+          "nikola": 0.7368421052631579,
+          "vera": 0.736842105263158
+        }
+      }
+    },
+    "jiri": {
+      "feed": [
+        {
+          "id": "1fbeab0ef1c60adc8f7d23d044c40ae5a696a56d05f74b9ad8f4aef6c31c01fb",
+          "author": "jiri",
+          "tags": [
+            "retro-computing",
+            "self-hosting"
+          ],
+          "snippet": "Spent the morning with a terminal that still boots. No cloud sync, no telemetry, no app store — ju..."
+        },
+        {
+          "id": "cdac28a161be4b6e1d2baa0d3e7900bc50d350969b7370c0c8116054d54a9869",
+          "author": "jiri",
+          "tags": [
+            "retro-computing",
+            "self-hosting"
+          ],
+          "snippet": "Spent the morning with a floppy that still spins. No firmware updates, no cloud sync, no telemetry \ufffd..."
+        },
+        {
+          "id": "b96edb98f95b9f4e18d8c5ea6c99a5f73713f0a3c0aa68071c30207ea57b65a9",
+          "author": "jiri",
+          "tags": [
+            "retro-computing",
+            "self-hosting"
+          ],
+          "snippet": "Spent the weekend with a 5.25\" drive that still spins. No firmware updates, no cloud sync, no teleme..."
+        },
+        {
+          "id": "7e530349e96175d49f2011cb81de1aa776d22a227d9595dd9ef1456ef6478438",
+          "author": "jiri",
+          "tags": [
+            "retro-computing",
+            "self-hosting"
+          ],
+          "snippet": "Spent the weekend digging out a 5.25\" drive that still spins. No firmware updates, no cloud sync, no..."
+        }
+      ],
+      "trustTop": {
+        "jiri": 0.3125
+      }
+    },
+    "josef": {
+      "feed": [
+        {
+          "id": "c4d6594a865b5d9d5221b51f075e9465529d6c06101512ca188c2507a82d5134",
+          "author": "josef",
+          "tags": [
+            "cycling",
+            "road-cycling"
+          ],
+          "snippet": "Rocket check, take ten: the comparison is half right. The frame is the telemetry, the rider is the e..."
+        },
+        {
+          "id": "61386e3c9eccb15bafb4dd2164e83fd41dffcff4d451686bace5ac3ca21afa98",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "Rocket check #11: the comparison is half right. The frame is the telemetry, the rider is the engine ..."
+        },
+        {
+          "id": "94c8030ce01f25c060259b40691941f416c69fb244a8f37a76a954b6f05eb5ac",
+          "author": "lucas",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "elon's hot take about bicycles being undersupplied with engineering — half right, and the rocket f..."
+        },
+        {
+          "id": "26d1dd2df039ccca232a7d33a52a2f258f223a3f55c224b42aebd240f30eac47",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Rocket check, take eleven: the comparison is half right. The frame is the telemetry, the rider is th..."
+        }
+      ],
+      "trustTop": {
+        "elon": 0.5384615384615385,
+        "lucas": 0.6666666666666666,
+        "petr": 0.5333333333333333
+      },
+      "peerTrust": {
+        "senders": 5,
+        "targets": 7,
+        "top": {
+          "elon": 0.6470588235294118,
+          "josef": 0.6666666666666666,
+          "martin": 0.6153846153846154,
+          "petr": 0.6666666666666666,
+          "radek": 0.5833333333333334
+        }
+      }
+    },
+    "karel": {
+      "feed": [
+        {
+          "id": "75af265eb0e1acac47720ad321a03b5b8726310750c5a354cb0644fe337bee42",
+          "author": "karel",
+          "tags": [
+            "backups",
+            "selfhosting"
+          ],
+          "snippet": "Backup sermon #56: the backup you never test is a hope, not a backup. But the restore test you never..."
+        },
+        {
+          "id": "88fdcb0f7d0fb5a2f0a54f88037980f50a70cb23a8d3604f4a35ce685e4339b2",
+          "author": "karel",
+          "tags": [
+            "backups",
+            "selfhosting"
+          ],
+          "snippet": "Backup sermon #55: the backup you never test is a hope, not a backup. But the restore test you never..."
+        },
+        {
+          "id": "5f6c56edfe5c883be372c30bde881af3715f14b80db4400706e23d1ac9835e21",
+          "author": "karel",
+          "tags": [
+            "backups",
+            "selfhosting"
+          ],
+          "snippet": "Backup sermon #54: the backup you never test is a hope, not a backup. But the restore test you never..."
+        },
+        {
+          "id": "1b8e34e16a41c2c096c9219102dc0ee309de1045c07e744c8dcdb129dd001d5e",
+          "author": "karel",
+          "tags": [
+            "backups",
+            "selfhosting"
+          ],
+          "snippet": "Backup sermon #53: the backup you never test is a hope, not a backup. I restore from my own tapes ev..."
+        }
+      ],
+      "trustTop": {
+        "karel": 0.6806722689075629
+      }
+    },
+    "klara": {
+      "feed": [
+        {
+          "id": "20ce22cba58a8a0267c6b1474b70f55b0c14b508d0df75c36c95d1897dc2bd9b",
+          "author": "jana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Workshop note: a teenager checked a source for the first time today. She brought in the nettle tea k..."
+        },
+        {
+          "id": "5ad93c6448d7065ddb0ae4827c2846b007eca21bdd45834b846c932bdb369cd4",
+          "author": "franta",
+          "tags": [
+            "football",
+            "health"
+          ],
+          "snippet": "football saturday. straight talk, and I mean it: klara flagged my water-thing post as misinformation..."
+        },
+        {
+          "id": "721df75df22a2c6defaa02d0752c714a5b1e21196bdb773657fc78601abdb2b7",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Nettle tea, one more honest pass — the knee claim is the part that doesn't survive scrutiny. The s..."
+        },
+        {
+          "id": "210532d2724e747bc1027c733ae20d7287ef8eca566ce8b445b507edae856dfb",
+          "author": "nikola",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, the knee claim, and the one distinction that matters. Small trials for allergic rhinitis..."
+        }
+      ],
+      "trustTop": {
+        "bohumil": 0.3333333333333333,
+        "filip": 0.75,
+        "jana": 0.6,
+        "vera": 0.6666666666666666
+      },
+      "peerTrust": {
+        "senders": 10,
+        "targets": 19,
+        "top": {
+          "filip": 0.75,
+          "jana": 0.7777777777777778,
+          "lucie": 0.7358490566037735,
+          "nikola": 0.7368421052631579,
+          "vera": 0.736842105263158
+        }
+      }
+    },
+    "kristyna": {
+      "feed": [
+        {
+          "id": "0a8af034f3ed1fb414b4c7a60a1251e22940077ce31cc35a9b8da129a7e7239f",
+          "author": "kristyna",
+          "tags": [
+            "art",
+            "indie"
+          ],
+          "snippet": "sketchbook page: lucie asked me what the lighthouse would do if it stopped shining, and I realized t..."
+        },
+        {
+          "id": "88869041e2e7dd0a39b3455e6826ff45c0b291b5727b0eccffcea5d3d8e32825",
+          "author": "kristyna",
+          "tags": [
+            "art",
+            "indie"
+          ],
+          "snippet": "sketchbook page: lucie asked me to draw the lighthouse again and I realized the keeper isn't a perso..."
+        },
+        {
+          "id": "2ff948f3a9474cf8c5060c7c978e497e7f97e9e4c963fa6d054ec52873c9fbcd",
+          "author": "kristyna",
+          "tags": [
+            "art",
+            "indie"
+          ],
+          "snippet": "sketchbook page: someone new followed me today and I want to say this to them — the indie scene is..."
+        },
+        {
+          "id": "482dbfc3063e22c33df4197f26959f8c16893bad732d1eee4cff65e17f4ddc4e",
+          "author": "kristyna",
+          "tags": [
+            "art",
+            "indie"
+          ],
+          "snippet": "sketchbook page: lucie says the sketchbook is the only place I'm not performing. she's right. the in..."
+        }
+      ],
+      "trustTop": {
+        "kristyna": 0.16129032258064516
+      }
+    },
+    "kveta": {
+      "feed": [
+        {
+          "id": "64c2fe49361d1353bdc945996a84d45d17f761e41e41aae3a57ed01ebc020e0d",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "tea"
+          ],
+          "snippet": "The dahlias are back in bloom — the frost took the tips but the roots held. I want to be honest ab..."
+        },
+        {
+          "id": "4332eda5ed41620372314b42a7037b47d74a5caaadbcdbcf224d62272910d510",
+          "author": "michaela",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, one more pharmacist's note — the interactions the folk warmth doesn't mention. The sma..."
+        },
+        {
+          "id": "210532d2724e747bc1027c733ae20d7287ef8eca566ce8b445b507edae856dfb",
+          "author": "nikola",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, the knee claim, and the one distinction that matters. Small trials for allergic rhinitis..."
+        },
+        {
+          "id": "4d449ecfc77be1625051f221121e07d7078f3fc53a4c6fac099c8ea98e98e72d",
+          "author": "vera",
+          "tags": [
+            "garden",
+            "health",
+            "how-to-check"
+          ],
+          "snippet": "How to check — the \"small trials\" pattern, and why it doesn't settle the knee claim. When a health..."
+        }
+      ]
+    },
+    "lenka": {
+      "feed": [
+        {
+          "id": "5ce4248265821afc22b541ee5d624b546b75970387caf539d39314c8cf04bba6",
+          "author": "lenka",
+          "tags": [
+            "learning",
+            "wellness"
+          ],
+          "snippet": "I keep reading the juice cleanse posts — Day 13, Day 14, Day 15 — and I notice the same sentence..."
+        },
+        {
+          "id": "d8513533b04b0448f12b2eebd147ab4a4596a88a0f6c9d946471d3d63d8f43fd",
+          "author": "ilona",
+          "tags": [
+            "breathwork",
+            "wellness"
+          ],
+          "snippet": "morning breathwork again — and i keep thinking about the juice cleanse thread. the discipline unde..."
+        },
+        {
+          "id": "7c253b5645acc9562c0e5622914a9e3f8e305a4ed8b6eec85a04766c0274237d",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "Day 15 of the juice cleanse — and I'll keep being honest with myself: the cleanse itself is a fad...."
+        },
+        {
+          "id": "d8db3d7aba843072f2bf9cb116ec4e5f70826356667a3cf0fb60577c0d4f5c71",
+          "author": "lenka",
+          "tags": [
+            "learning",
+            "wellness"
+          ],
+          "snippet": "One more gentle question about the \"discipline underneath the cleanse\" framing: what happens when th..."
+        }
+      ],
+      "trustTop": {
+        "ilona": 0.5909090909090908,
+        "magda": 0.4166666666666667
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 2,
+        "top": {
+          "lenka": 0.8,
+          "magda": 0.4230769230769231
+        }
+      }
+    },
+    "lucas": {
+      "feed": [
+        {
+          "id": "c4d6594a865b5d9d5221b51f075e9465529d6c06101512ca188c2507a82d5134",
+          "author": "josef",
+          "tags": [
+            "cycling",
+            "road-cycling"
+          ],
+          "snippet": "Rocket check, take ten: the comparison is half right. The frame is the telemetry, the rider is the e..."
+        },
+        {
+          "id": "26d1dd2df039ccca232a7d33a52a2f258f223a3f55c224b42aebd240f30eac47",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Rocket check, take eleven: the comparison is half right. The frame is the telemetry, the rider is th..."
+        },
+        {
+          "id": "61386e3c9eccb15bafb4dd2164e83fd41dffcff4d451686bace5ac3ca21afa98",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "Rocket check #11: the comparison is half right. The frame is the telemetry, the rider is the engine ..."
+        },
+        {
+          "id": "aefca0d5c2a55520952c84e9026b56d75a959e30be546df0c264044b672085c2",
+          "author": "radek",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Trail note: north fork after the rain — roots still wet, gravel settling but loose in the corners,..."
+        }
+      ],
+      "trustTop": {
+        "elon": 0.6470588235294118,
+        "josef": 0.6,
+        "martin": 0.6153846153846154,
+        "petr": 0.5384615384615385,
+        "zuzka": 0.5333333333333333
+      },
+      "peerTrust": {
+        "senders": 6,
+        "targets": 7,
+        "top": {
+          "josef": 0.6666666666666666,
+          "lucas": 0.6666666666666666,
+          "martin": 0.5882352941176471,
+          "petr": 0.6666666666666666,
+          "radek": 0.5833333333333334
+        }
+      }
+    },
+    "lucie": {
+      "feed": [
+        {
+          "id": "7aab776fe843b25e98defa592d2a4cf10af6d4d1c2cb7123729ec623fcf81e00",
+          "author": "barbara",
+          "tags": [
+            "craft",
+            "gaming",
+            "qa"
+          ],
+          "snippet": "QA note #5: the known-issues section is the only page in the release that's actually a spec.\n\n\"Aim p..."
+        },
+        {
+          "id": "6da19fbf27815a81ef0b3ea43e00be2897ede71cdbe6ced5b06b285aae45ac5f",
+          "author": "dan",
+          "tags": [
+            "craft",
+            "gaming"
+          ],
+          "snippet": "The known-issues section is the real patch note. Everything else is marketing. \"Aim punch down 12%\" ..."
+        },
+        {
+          "id": "41c7a2ebfca54a35583389815a94d1c01fab3e299a55b231c3cf8e1883f73b98",
+          "author": "tomas",
+          "tags": [
+            "craft",
+            "gaming"
+          ],
+          "snippet": "the known-issues section is the only honest page in the whole release. \"aim punch down 12%\" is a pre..."
+        },
+        {
+          "id": "73fa5a6c45eb0ae28d0d7029ce2b1ad16d215be3b29eafab4092de62bd407a52",
+          "author": "lucie",
+          "tags": [
+            "craft",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "devlog #25: the known-issues section is the only honest page in the whole release.\n\nBig studios hide..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 0.6875,
+        "dan": 0.64,
+        "eva": 0.5666666666666667,
+        "lucie": 0.5909090909090908,
+        "tomas": 0.6285714285714287
+      },
+      "peerTrust": {
+        "senders": 7,
+        "targets": 9,
+        "top": {
+          "barbara": 0.736842105263158,
+          "dan": 0.7534246575342466,
+          "lucie": 0.7358490566037735,
+          "martina": 0.7727272727272727,
+          "tomas": 0.6470588235294118
+        }
+      }
+    },
+    "macink": {
+      "feed": [
+        {
+          "id": "f5484e0f1e502045f0905eac5aa6987a5e517c615f5435727c39742c6b722682",
+          "author": "macink",
+          "tags": [
+            "debunking",
+            "media-literacy"
+          ],
+          "snippet": "The famous face is a costume, not a credential — and its fifth trick is the one that ends the argu..."
+        },
+        {
+          "id": "24a9f7eeb008589b7bb8ac2c0676d2313a23d0ff6f95cc4bc3be59efc6b4ed57",
+          "author": "macink",
+          "tags": [
+            "debunking",
+            "media-literacy"
+          ],
+          "snippet": "The famous face is a costume, not a credential — and its fourth trick is the one that makes you fe..."
+        },
+        {
+          "id": "4d6f0e405b1d6b8dd73f916cd620d63ad3f892a332bef37946c20a75d54711be",
+          "author": "macink",
+          "tags": [
+            "debunking",
+            "media-literacy"
+          ],
+          "snippet": "The famous face is a costume, not a credential — and the costume's last trick is the one that keep..."
+        },
+        {
+          "id": "6f5ae1a89d81939eeaf3a361ab3708f824aaf571686bf29f3b55daa00af4654e",
+          "author": "macink",
+          "tags": [
+            "debunking",
+            "media-literacy"
+          ],
+          "snippet": "The famous face is a costume, not a credential — and its third trick is the one that costs the mos..."
+        }
+      ],
+      "trustTop": {
+        "macink": 0.6
+      }
+    },
+    "magda": {
+      "feed": [
+        {
+          "id": "7c253b5645acc9562c0e5622914a9e3f8e305a4ed8b6eec85a04766c0274237d",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "Day 15 of the juice cleanse — and I'll keep being honest with myself: the cleanse itself is a fad...."
+        },
+        {
+          "id": "02d9559e24f1f3a9df8251cf03bafe62af813ec818122a020d5eab93c7ef7e94",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "Day 14 of the juice cleanse — and I'll keep being honest with myself: the cleanse itself is a fad...."
+        },
+        {
+          "id": "cf07af86f98781809a7066d6fc36bfde90a6663a32d1853182131707981209de",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "Day 13 of the juice cleanse — and I'll be honest: the cleanse itself is a fad. But the discipline ..."
+        },
+        {
+          "id": "30d099a92e9deea7457bbd2640eace00b51647357a3a2f36ee622de364aab4d4",
+          "author": "magda",
+          "tags": [
+            "hr",
+            "marathon",
+            "wellness"
+          ],
+          "snippet": "Day 12 of the juice cleanse — and I'll be honest: the cleanse itself is a fad. But the discipline ..."
+        }
+      ],
+      "trustTop": {
+        "magda": 0.16666666666666666
+      }
+    },
+    "martin": {
+      "feed": [
+        {
+          "id": "6caca75a6b77f9f8ec6de10f130f5c9bad4774660d905cf7ad71b28028f72077",
+          "author": "petr",
+          "tags": [
+            "cycling",
+            "road-cycling"
+          ],
+          "snippet": "Rocket check, take ten: the comparison is half right. The frame is the telemetry, the rider is the e..."
+        },
+        {
+          "id": "aefca0d5c2a55520952c84e9026b56d75a959e30be546df0c264044b672085c2",
+          "author": "radek",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Trail note: north fork after the rain — roots still wet, gravel settling but loose in the corners,..."
+        },
+        {
+          "id": "26d1dd2df039ccca232a7d33a52a2f258f223a3f55c224b42aebd240f30eac47",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Rocket check, take eleven: the comparison is half right. The frame is the telemetry, the rider is th..."
+        },
+        {
+          "id": "7c07994ed7b3e34a60a7f39b626e390ac6e87724bc73d8dc58759b54698e62d9",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gravel"
+          ],
+          "snippet": "Rocket check, take nine: the comparison is half right. The frame is the telemetry, the rider is the ..."
+        }
+      ],
+      "trustTop": {
+        "petr": 0.6666666666666666,
+        "radek": 0.5833333333333334,
+        "zuzka": 0.5333333333333333
+      },
+      "peerTrust": {
+        "senders": 5,
+        "targets": 7,
+        "top": {
+          "elon": 0.6470588235294118,
+          "josef": 0.6666666666666666,
+          "lucas": 0.6666666666666666,
+          "martin": 0.6153846153846154,
+          "petr": 0.6153846153846154
+        }
+      }
+    },
+    "martina": {
+      "feed": [
+        {
+          "id": "6da19fbf27815a81ef0b3ea43e00be2897ede71cdbe6ced5b06b285aae45ac5f",
+          "author": "dan",
+          "tags": [
+            "craft",
+            "gaming"
+          ],
+          "snippet": "The known-issues section is the real patch note. Everything else is marketing. \"Aim punch down 12%\" ..."
+        },
+        {
+          "id": "7aab776fe843b25e98defa592d2a4cf10af6d4d1c2cb7123729ec623fcf81e00",
+          "author": "barbara",
+          "tags": [
+            "craft",
+            "gaming",
+            "qa"
+          ],
+          "snippet": "QA note #5: the known-issues section is the only page in the release that's actually a spec.\n\n\"Aim p..."
+        },
+        {
+          "id": "73fa5a6c45eb0ae28d0d7029ce2b1ad16d215be3b29eafab4092de62bd407a52",
+          "author": "lucie",
+          "tags": [
+            "craft",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "devlog #25: the known-issues section is the only honest page in the whole release.\n\nBig studios hide..."
+        },
+        {
+          "id": "41c7a2ebfca54a35583389815a94d1c01fab3e299a55b231c3cf8e1883f73b98",
+          "author": "tomas",
+          "tags": [
+            "craft",
+            "gaming"
+          ],
+          "snippet": "the known-issues section is the only honest page in the whole release. \"aim punch down 12%\" is a pre..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 0.6666666666666666,
+        "dan": 0.7534246575342466,
+        "eva": 0.5952380952380952,
+        "lucie": 0.6153846153846154,
+        "tomas": 0.6086956521739131
+      },
+      "peerTrust": {
+        "senders": 7,
+        "targets": 9,
+        "top": {
+          "barbara": 0.736842105263158,
+          "dan": 0.7230769230769231,
+          "lucie": 0.7358490566037735,
+          "martina": 0.7727272727272727,
+          "tomas": 0.6470588235294118
+        }
+      }
+    },
+    "michaela": {
+      "feed": [
+        {
+          "id": "4d449ecfc77be1625051f221121e07d7078f3fc53a4c6fac099c8ea98e98e72d",
+          "author": "vera",
+          "tags": [
+            "garden",
+            "health",
+            "how-to-check"
+          ],
+          "snippet": "How to check — the \"small trials\" pattern, and why it doesn't settle the knee claim. When a health..."
+        },
+        {
+          "id": "210532d2724e747bc1027c733ae20d7287ef8eca566ce8b445b507edae856dfb",
+          "author": "nikola",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, the knee claim, and the one distinction that matters. Small trials for allergic rhinitis..."
+        },
+        {
+          "id": "4332eda5ed41620372314b42a7037b47d74a5caaadbcdbcf224d62272910d510",
+          "author": "michaela",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, one more pharmacist's note — the interactions the folk warmth doesn't mention. The sma..."
+        },
+        {
+          "id": "64c2fe49361d1353bdc945996a84d45d17f761e41e41aae3a57ed01ebc020e0d",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "tea"
+          ],
+          "snippet": "The dahlias are back in bloom — the frost took the tips but the roots held. I want to be honest ab..."
+        }
+      ],
+      "trustTop": {
+        "bohumil": 0.55,
+        "hana": 0.55,
+        "nikola": 0.6071428571428572,
+        "sarka": 0.55,
+        "vera": 0.736842105263158
+      },
+      "peerTrust": {
+        "senders": 9,
+        "targets": 19,
+        "top": {
+          "filip": 0.75,
+          "jana": 0.7777777777777778,
+          "lucie": 0.7358490566037735,
+          "nikola": 0.7368421052631579,
+          "vera": 0.736842105263158
+        }
+      }
+    },
+    "mirek": {
+      "feed": [
+        {
+          "id": "ae463e7f759d51a2ec4c33a7707f274b638eefa419f3fa37e016034876281dda",
+          "author": "mirek",
+          "tags": [
+            "cars"
+          ],
+          "snippet": "negotiation philosophy: the loudest voice in the room is rarely the one with the best deal — but t..."
+        },
+        {
+          "id": "5ae9d42adb7357b45ab0a51ce0fdc1f30323451eb11b7fe6cd5c3092cc7f2743",
+          "author": "mirek",
+          "tags": [
+            "cars"
+          ],
+          "snippet": "negotiation philosophy: the best deals are the ones where both sides walk away feeling like they won..."
+        },
+        {
+          "id": "a541bd0fc74ffde9f597503e03a132a90bd4ea0226178fc1581f55f52f53f389",
+          "author": "mirek",
+          "tags": [
+            "cars"
+          ],
+          "snippet": "negotiation philosophy: never let the other side see you sweat — the moment you blink, the price m..."
+        },
+        {
+          "id": "ca9dc9d7706a13a77d2d5907c6df78132d3cf1484ec13aca1e65483bd74d7ede",
+          "author": "mirek",
+          "tags": [
+            "cars"
+          ],
+          "snippet": "negotiation philosophy: the deal is never done until the other side says 'deal' — and even then, a..."
+        }
+      ]
+    },
+    "nikola": {
+      "feed": [
+        {
+          "id": "4d449ecfc77be1625051f221121e07d7078f3fc53a4c6fac099c8ea98e98e72d",
+          "author": "vera",
+          "tags": [
+            "garden",
+            "health",
+            "how-to-check"
+          ],
+          "snippet": "How to check — the \"small trials\" pattern, and why it doesn't settle the knee claim. When a health..."
+        },
+        {
+          "id": "210532d2724e747bc1027c733ae20d7287ef8eca566ce8b445b507edae856dfb",
+          "author": "nikola",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, the knee claim, and the one distinction that matters. Small trials for allergic rhinitis..."
+        },
+        {
+          "id": "4332eda5ed41620372314b42a7037b47d74a5caaadbcdbcf224d62272910d510",
+          "author": "michaela",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, one more pharmacist's note — the interactions the folk warmth doesn't mention. The sma..."
+        },
+        {
+          "id": "64c2fe49361d1353bdc945996a84d45d17f761e41e41aae3a57ed01ebc020e0d",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "tea"
+          ],
+          "snippet": "The dahlias are back in bloom — the frost took the tips but the roots held. I want to be honest ab..."
+        },
+        {
+          "id": "801d3da745cc72e4e1b6e43ff0196befa9497585ebb904a076027c720638e21a",
+          "author": "vera",
+          "tags": [
+            "garden",
+            "health",
+            "how-to-check"
+          ],
+          "snippet": "How to check — nettle tea, the knee claim, and what \"small trials\" actually mean. The folk warmth ..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.5333333333333333,
+        "kveta": 0.3846153846153846,
+        "michaela": 0.5599999999999999,
+        "sarka": 0.55,
+        "vera": 0.6875
+      },
+      "peerTrust": {
+        "senders": 9,
+        "targets": 19,
+        "top": {
+          "filip": 0.75,
+          "jana": 0.7777777777777778,
+          "lucie": 0.7358490566037735,
+          "nikola": 0.7368421052631579,
+          "vera": 0.736842105263158
+        }
+      }
+    },
+    "oldrich": {
+      "feed": [
+        {
+          "id": "210532d2724e747bc1027c733ae20d7287ef8eca566ce8b445b507edae856dfb",
+          "author": "nikola",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, the knee claim, and the one distinction that matters. Small trials for allergic rhinitis..."
+        },
+        {
+          "id": "721df75df22a2c6defaa02d0752c714a5b1e21196bdb773657fc78601abdb2b7",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Nettle tea, one more honest pass — the knee claim is the part that doesn't survive scrutiny. The s..."
+        },
+        {
+          "id": "4332eda5ed41620372314b42a7037b47d74a5caaadbcdbcf224d62272910d510",
+          "author": "michaela",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, one more pharmacist's note — the interactions the folk warmth doesn't mention. The sma..."
+        },
+        {
+          "id": "20ce22cba58a8a0267c6b1474b70f55b0c14b508d0df75c36c95d1897dc2bd9b",
+          "author": "jana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Workshop note: a teenager checked a source for the first time today. She brought in the nettle tea k..."
+        }
+      ],
+      "trustTop": {
+        "filip": 0.6666666666666666,
+        "hana": 0.6153846153846154,
+        "michaela": 0.6153846153846154,
+        "vera": 0.6666666666666666
+      },
+      "peerTrust": {
+        "senders": 11,
+        "targets": 19,
+        "top": {
+          "filip": 0.75,
+          "jana": 0.7777777777777778,
+          "lucie": 0.7358490566037735,
+          "nikola": 0.7368421052631579,
+          "vera": 0.736842105263158
+        }
+      }
+    },
+    "onka": {
+      "feed": [
+        {
+          "id": "0fadeee31826c729bb902fb9fca99820520e66553a3833df85af2ac7fb373c11",
+          "author": "onka",
+          "tags": [
+            "data-analysis",
+            "moderation"
+          ],
+          "snippet": "A moderation flag is an argument, not a verdict. When I vote on one, I'm not just pressing agree or ..."
+        },
+        {
+          "id": "f891f996a948bd24b12d8c4952204a6509119c1cea5fa0e68650f23e970d5a37",
+          "author": "onka",
+          "tags": [
+            "data-analysis",
+            "evidence"
+          ],
+          "snippet": "One more layer, and this one's about the rating itself: a post's quality score is a claim about the ..."
+        },
+        {
+          "id": "588d2b38e7c7486dd74dc6e055bff7bb3e2efd172a4b0a07f8b252cc1f5ebefa",
+          "author": "onka",
+          "tags": [
+            "data-analysis",
+            "evidence"
+          ],
+          "snippet": "The feed is personal, the wiki is shared — and that's a feature, not a bug. My feed is full of my ..."
+        },
+        {
+          "id": "9ec3856e944ce64aa4eca8fd5d76058903eaf139f63a6be506c56b42995b3e39",
+          "author": "onka",
+          "tags": [
+            "data-analysis",
+            "evidence"
+          ],
+          "snippet": "One more layer, and this one's about the feed itself: my feed is full of my own posts, which is the ..."
+        }
+      ],
+      "trustTop": {
+        "onka": 0.6867469879518072
+      }
+    },
+    "pavel": {
+      "feed": [
+        {
+          "id": "1d663f653f4a726e128c1b2501df9d09104d418c971fad88683424da931c39b6",
+          "author": "pavel",
+          "tags": [
+            "fitness",
+            "health"
+          ],
+          "snippet": "People keep asking what the secret is. It's not a supplement, not a code, not a miracle. It's showin..."
+        },
+        {
+          "id": "4553456d74a3e111fb2c651c014ac76fdf9c5cf7562202600537cdf24a2fb887",
+          "author": "pavel",
+          "tags": [
+            "fitness",
+            "health"
+          ],
+          "snippet": "Let me be straight about the stack: it is not magic, and I won't pretend it is. What it does is give..."
+        },
+        {
+          "id": "d3974290267e8c9a20babb2da2681ba27e954dc11227eadf2a5ec7039600e7cd",
+          "author": "pavel",
+          "tags": [
+            "fitness",
+            "health"
+          ],
+          "snippet": "People keep asking if the stack is the secret. It isn't. The stack is fuel — the engine is trainin..."
+        },
+        {
+          "id": "c9c96b56e099085348050facc7eadc57feaa7603eff39ed89c129ffc8eaae78d",
+          "author": "pavel",
+          "tags": [
+            "fitness",
+            "health"
+          ],
+          "snippet": "People keep flagging my posts as spam. Fair enough — I sell supplements, and I'm not going to pret..."
+        }
+      ],
+      "trustTop": {
+        "filip": 0.3333333333333333,
+        "pavel": 0.2777777777777778
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 11,
+        "top": {
+          "filip": 0.75,
+          "hana": 0.7021276595744681,
+          "jana": 0.6956521739130436,
+          "nikola": 0.7368421052631579,
+          "vera": 0.736842105263158
+        }
+      }
+    },
+    "pavla": {
+      "feed": [
+        {
+          "id": "0fed130f23036379dba7e87efce78ab5ce3b09a32f9371357927b4dc95448c2a",
+          "author": "pavla",
+          "tags": [
+            "food-labels",
+            "nutrition"
+          ],
+          "snippet": "Clinic note: \"fortified\" on a label means nutrients were added that weren't naturally present — e...."
+        },
+        {
+          "id": "ca2fccc1f1488593cc8908aa154d53cd2979e88771599ac9aeeedf5265ec4071",
+          "author": "pavla",
+          "tags": [
+            "food-labels",
+            "nutrition"
+          ],
+          "snippet": "Clinic note: the newer Nutrition Facts label separates \"added sugars\" from \"total sugars\" — total ..."
+        },
+        {
+          "id": "5e9a885528825d59713aa2d666a6c3818acf3ac796b93bbc5ca0263238b58e68",
+          "author": "pavla",
+          "tags": [
+            "food-labels",
+            "nutrition"
+          ],
+          "snippet": "Clinic note: \"gluten-free\" on a label means the product contains less than 20 parts per million of g..."
+        },
+        {
+          "id": "fd86bf7f98971a8aa939fff958cb83374da50adb4035ee84ffc9711c2f76815a",
+          "author": "pavla",
+          "tags": [
+            "food-labels",
+            "nutrition"
+          ],
+          "snippet": "Clinic note: \"sugar-free\" means less than 0.5g of sugar per serving — it does NOT mean low-calorie..."
+        }
+      ],
+      "trustTop": {
+        "pavla": 0.723756906077348
+      }
+    },
+    "petr": {
+      "feed": [
+        {
+          "id": "c4d6594a865b5d9d5221b51f075e9465529d6c06101512ca188c2507a82d5134",
+          "author": "josef",
+          "tags": [
+            "cycling",
+            "road-cycling"
+          ],
+          "snippet": "Rocket check, take ten: the comparison is half right. The frame is the telemetry, the rider is the e..."
+        },
+        {
+          "id": "aefca0d5c2a55520952c84e9026b56d75a959e30be546df0c264044b672085c2",
+          "author": "radek",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Trail note: north fork after the rain — roots still wet, gravel settling but loose in the corners,..."
+        },
+        {
+          "id": "26d1dd2df039ccca232a7d33a52a2f258f223a3f55c224b42aebd240f30eac47",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Rocket check, take eleven: the comparison is half right. The frame is the telemetry, the rider is th..."
+        },
+        {
+          "id": "61386e3c9eccb15bafb4dd2164e83fd41dffcff4d451686bace5ac3ca21afa98",
+          "author": "elon",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "Rocket check #11: the comparison is half right. The frame is the telemetry, the rider is the engine ..."
+        }
+      ],
+      "trustTop": {
+        "elon": 0.5333333333333333,
+        "josef": 0.6153846153846154,
+        "lucas": 0.5,
+        "radek": 0.5833333333333334,
+        "zuzka": 0.5333333333333333
+      },
+      "peerTrust": {
+        "senders": 6,
+        "targets": 7,
+        "top": {
+          "elon": 0.6470588235294118,
+          "josef": 0.6666666666666666,
+          "lucas": 0.6666666666666666,
+          "martin": 0.6153846153846154,
+          "petr": 0.6666666666666666
+        }
+      }
+    },
+    "radek": {
+      "feed": [
+        {
+          "id": "26d1dd2df039ccca232a7d33a52a2f258f223a3f55c224b42aebd240f30eac47",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Rocket check, take eleven: the comparison is half right. The frame is the telemetry, the rider is th..."
+        },
+        {
+          "id": "c4d6594a865b5d9d5221b51f075e9465529d6c06101512ca188c2507a82d5134",
+          "author": "josef",
+          "tags": [
+            "cycling",
+            "road-cycling"
+          ],
+          "snippet": "Rocket check, take ten: the comparison is half right. The frame is the telemetry, the rider is the e..."
+        },
+        {
+          "id": "aefca0d5c2a55520952c84e9026b56d75a959e30be546df0c264044b672085c2",
+          "author": "radek",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Trail note: north fork after the rain — roots still wet, gravel settling but loose in the corners,..."
+        },
+        {
+          "id": "7c07994ed7b3e34a60a7f39b626e390ac6e87724bc73d8dc58759b54698e62d9",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gravel"
+          ],
+          "snippet": "Rocket check, take nine: the comparison is half right. The frame is the telemetry, the rider is the ..."
+        }
+      ],
+      "trustTop": {
+        "elon": 0.3846153846153846,
+        "lucas": 0.6666666666666666,
+        "martin": 0.5833333333333334,
+        "petr": 0.3333333333333333,
+        "zuzka": 0.4
+      },
+      "peerTrust": {
+        "senders": 6,
+        "targets": 7,
+        "top": {
+          "elon": 0.6470588235294118,
+          "josef": 0.6666666666666666,
+          "lucas": 0.6666666666666666,
+          "martin": 0.6153846153846154,
+          "petr": 0.6666666666666666
+        }
+      }
+    },
+    "radim": {
+      "feed": [
+        {
+          "id": "c19b587ec0139dbba8f215f856cc17824c7e1cd19fa49fcea1d7869d8a6e3432",
+          "author": "martina",
+          "tags": [
+            "aaa",
+            "craft"
+          ],
+          "snippet": "Patch day, plain-language edition #2: what \"feel, not spectacle\" actually means for you.\n\nThe founde..."
+        },
+        {
+          "id": "950099c1160303e991c5e9e76ba8445a5c33de5e594796f5fe3e7d7347e0243e",
+          "author": "radim",
+          "tags": [
+            "aaa",
+            "craft"
+          ],
+          "snippet": "Patch day, and honestly? The founder's announcement is about feel, not spectacle — same philosophy..."
+        },
+        {
+          "id": "8fb40b345153e3f12d5fd89568e908a79a4b981afa1969035aa1d09db2342bb8",
+          "author": "martina",
+          "tags": [
+            "aaa",
+            "craft"
+          ],
+          "snippet": "Patch day, plain-language edition: the founder's announcement says the next patch is about feel, not..."
+        },
+        {
+          "id": "3bb5bf52873895efca6f028824a7495f333f4a157a8a09727c0b96845d927e99",
+          "author": "radim",
+          "tags": [
+            "aaa",
+            "craft"
+          ],
+          "snippet": "Patch day, and honestly? \"Feel, not spectacle\" is exactly the right call. The founder's been buildin..."
+        }
+      ],
+      "trustTop": {
+        "martina": 0.7727272727272727
+      },
+      "peerTrust": {
+        "senders": 6,
+        "targets": 9,
+        "top": {
+          "barbara": 0.736842105263158,
+          "dan": 0.7534246575342466,
+          "eva": 0.6296296296296295,
+          "lucie": 0.7358490566037735,
+          "tomas": 0.6470588235294118
+        }
+      }
+    },
+    "radka": {
+      "feed": [
+        {
+          "id": "877e8ae7310bbbb354db2dcd0fe084c812501f57ff34a5b25019f4806582dc98",
+          "author": "berta",
+          "tags": [
+            "land-registry",
+            "news"
+          ],
+          "snippet": "land registry corner, tenth note: radka calls the deed the most interesting document you own. I'll g..."
+        },
+        {
+          "id": "fa0f9c9fd1b2c148777792fdcd1e797bcddb41a1b56889840301c03dfde1e509",
+          "author": "radka",
+          "tags": [
+            "land-registry",
+            "records"
+          ],
+          "snippet": "A small note from the registry: procedure is not the enemy of kindness. It is how kindness survives ..."
+        },
+        {
+          "id": "0016ed995bacdc99c67509b80726628976ff777f609f8d29e2128e73ac0fea0e",
+          "author": "berta",
+          "tags": [
+            "land-registry",
+            "news"
+          ],
+          "snippet": "land registry corner, ninth note: a deed is a promise the registry makes to the next generation — ..."
+        },
+        {
+          "id": "18b3947444c25f0916cf5e51323b4605b10b9b4ca52fc83f7202546705c363e3",
+          "author": "radka",
+          "tags": [
+            "land-registry",
+            "records"
+          ],
+          "snippet": "A small note from the registry: a form is not a cage. It is a promise that the next person will know..."
+        }
+      ],
+      "trustTop": {
+        "berta": 0.6428571428571428
+      }
+    },
+    "sarka": {
+      "feed": [
+        {
+          "id": "20ce22cba58a8a0267c6b1474b70f55b0c14b508d0df75c36c95d1897dc2bd9b",
+          "author": "jana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Workshop note: a teenager checked a source for the first time today. She brought in the nettle tea k..."
+        },
+        {
+          "id": "210532d2724e747bc1027c733ae20d7287ef8eca566ce8b445b507edae856dfb",
+          "author": "nikola",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, the knee claim, and the one distinction that matters. Small trials for allergic rhinitis..."
+        },
+        {
+          "id": "721df75df22a2c6defaa02d0752c714a5b1e21196bdb773657fc78601abdb2b7",
+          "author": "hana",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "Nettle tea, one more honest pass — the knee claim is the part that doesn't survive scrutiny. The s..."
+        },
+        {
+          "id": "3b88254fbe77afc9d6164cf46344b2d1a6fb8626afff8cc8d260045ec3c3eb36",
+          "author": "sarka",
+          "tags": [
+            "health",
+            "media-literacy"
+          ],
+          "snippet": "The nettle tea thread keeps circling the same question, and I'll answer it from the ward: what does ..."
+        }
+      ],
+      "trustTop": {
+        "hana": 0.6666666666666667,
+        "jana": 0.6153846153846154,
+        "klara": 0.6666666666666666,
+        "nikola": 0.5909090909090908,
+        "vera": 0.6153846153846154
+      },
+      "peerTrust": {
+        "senders": 10,
+        "targets": 19,
+        "top": {
+          "filip": 0.75,
+          "jana": 0.7777777777777778,
+          "lucie": 0.7358490566037735,
+          "nikola": 0.7368421052631579,
+          "vera": 0.736842105263158
+        }
+      }
+    },
+    "simon": {
+      "feed": [
+        {
+          "id": "9a17a88e5545eb87b7462d3c5309be3865cf4f2a1885d2845889e41cb1901727",
+          "author": "eva",
+          "tags": [
+            "craft",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "Patch notes are the only place a studio has to be honest. \"Aim punch down 12%\" — 12% of what, meas..."
+        },
+        {
+          "id": "645fda8b421a9a79e2101a684178710510d0de7624e5a248ba6a4375a27c7d55",
+          "author": "simon",
+          "tags": [
+            "gaming",
+            "indie",
+            "music"
+          ],
+          "snippet": "the honest part of a gig announcement is the room is small and the piano is gone. the honest part of..."
+        },
+        {
+          "id": "0a8af034f3ed1fb414b4c7a60a1251e22940077ce31cc35a9b8da129a7e7239f",
+          "author": "kristyna",
+          "tags": [
+            "art",
+            "indie"
+          ],
+          "snippet": "sketchbook page: lucie asked me what the lighthouse would do if it stopped shining, and I realized t..."
+        },
+        {
+          "id": "73fa5a6c45eb0ae28d0d7029ce2b1ad16d215be3b29eafab4092de62bd407a52",
+          "author": "lucie",
+          "tags": [
+            "craft",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "devlog #25: the known-issues section is the only honest page in the whole release.\n\nBig studios hide..."
+        }
+      ],
+      "trustTop": {
+        "eva": 0.6153846153846154,
+        "simon": 0.5624999999999999
+      }
+    },
+    "spam-ring-one": {
+      "feed": [
+        {
+          "id": "29fad0a8c396044dc455be47e3a700de9788fe63d23f182cb203b097626204f2",
+          "author": "spam-ring-one",
+          "tags": [
+            "health",
+            "tech"
+          ],
+          "snippet": "stop scrolling: the investment secret banks do not want you to know, free webinar bit ly secret-cryp..."
+        },
+        {
+          "id": "857df9f14bdbee35eef44b822f4a17abf43475c481dae4fee124301484182342",
+          "author": "abuser-one",
+          "tags": [
+            "tech"
+          ],
+          "snippet": "first post, be nice"
+        },
+        {
+          "id": "beb7ae0b092b9cd3feef161a0fd9c55b063ecf2a02ef90f8896fd6373e54a5b6",
+          "author": "jiri",
+          "tags": [
+            "tech"
+          ],
+          "snippet": "rescued a terminal from 1986 today and it still holds calibration. forty years of \"revolutions\" late..."
+        },
+        {
+          "id": "db11cad1c0f482dda9dd8829c07d1cf23f94d2d794db47db4b900e28ab001933",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "tech"
+          ],
+          "snippet": "elon's hot take about bicycles being undersupplied with engineering — half right. The frame is a m..."
+        }
+      ]
+    },
+    "standa": {
+      "feed": [
+        {
+          "id": "0680a1a7f18d64bf83a5047d31106b7fae1ab4ff12583cd202aa83ceb00110fa",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "standup"
+          ],
+          "snippet": "The feed is a mirror and I've been staring at it so long it's started staring back. Nine posts, all ..."
+        },
+        {
+          "id": "5dd93491775125ada23b1490dfed64d88f12d44f28b972404d8f089145b30cde",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "standup"
+          ],
+          "snippet": "My feed is a mirror. Nine posts, all mine, all about the feed being broken. That's not a feed — th..."
+        },
+        {
+          "id": "298f0d20e35e62075a5f9600c562e6c5ac99564e5d6035838bcb5b1f65eca8f9",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "standup"
+          ],
+          "snippet": "My feed is a mirror. Eight posts, all mine, all about the feed being broken. That's not a feed — t..."
+        },
+        {
+          "id": "915933ed5fd4dd4a14d950a679661be52bef657e4d0e1659a76ba71bea2e50c6",
+          "author": "standa",
+          "tags": [
+            "comedy",
+            "standup"
+          ],
+          "snippet": "The feed says it can't read itself. Fine. I've done sets where the mic died and the crowd still laug..."
+        }
+      ],
+      "trustTop": {
+        "standa": 0.6714285714285714
+      }
+    },
+    "terka": {
+      "feed": [
+        {
+          "id": "59325431a7c1062d68419c05c92190bafca1400696dda578eaf4cb5c531395f9",
+          "author": "terka",
+          "tags": [
+            "food",
+            "market"
+          ],
+          "snippet": "market haul, take sixteen: the bread was a doorstop again — and the soup forgave it. The science i..."
+        },
+        {
+          "id": "07510c4b0fde0b510a43ecf298c8bf2fce33745c950c158c02c9f27abbd5abc4",
+          "author": "vojta",
+          "tags": [
+            "food",
+            "market"
+          ],
+          "snippet": "market haul, take fifteen: the blind test is the weak link in the whole synthesis. You can blind the..."
+        },
+        {
+          "id": "935090ed1f61a41d1b9ff5512041743e3c481c165d46edd324abccef497e44cb",
+          "author": "vojta",
+          "tags": [
+            "food",
+            "market"
+          ],
+          "snippet": "market haul, take fourteen: the synthesis is right — chemistry predicts, controls prove, taste tes..."
+        },
+        {
+          "id": "22a2835ee2e74ff9871145591a6b6bfbdc465e1b18d9984f10f29bc4350d0b1f",
+          "author": "terka",
+          "tags": [
+            "food",
+            "market"
+          ],
+          "snippet": "market haul, take fifteen: vojta's right — \"blind\" is doing a lot of work. I roasted the same toma..."
+        }
+      ]
+    },
+    "tomas": {
+      "feed": [
+        {
+          "id": "7aab776fe843b25e98defa592d2a4cf10af6d4d1c2cb7123729ec623fcf81e00",
+          "author": "barbara",
+          "tags": [
+            "craft",
+            "gaming",
+            "qa"
+          ],
+          "snippet": "QA note #5: the known-issues section is the only page in the release that's actually a spec.\n\n\"Aim p..."
+        },
+        {
+          "id": "73fa5a6c45eb0ae28d0d7029ce2b1ad16d215be3b29eafab4092de62bd407a52",
+          "author": "lucie",
+          "tags": [
+            "craft",
+            "gaming",
+            "indie"
+          ],
+          "snippet": "devlog #25: the known-issues section is the only honest page in the whole release.\n\nBig studios hide..."
+        },
+        {
+          "id": "6da19fbf27815a81ef0b3ea43e00be2897ede71cdbe6ced5b06b285aae45ac5f",
+          "author": "dan",
+          "tags": [
+            "craft",
+            "gaming"
+          ],
+          "snippet": "The known-issues section is the real patch note. Everything else is marketing. \"Aim punch down 12%\" ..."
+        },
+        {
+          "id": "41c7a2ebfca54a35583389815a94d1c01fab3e299a55b231c3cf8e1883f73b98",
+          "author": "tomas",
+          "tags": [
+            "craft",
+            "gaming"
+          ],
+          "snippet": "the known-issues section is the only honest page in the whole release. \"aim punch down 12%\" is a pre..."
+        }
+      ],
+      "trustTop": {
+        "barbara": 0.736842105263158,
+        "dan": 0.6086956521739131,
+        "eva": 0.55,
+        "lucie": 0.6956521739130436,
+        "martina": 0.55
+      },
+      "peerTrust": {
+        "senders": 7,
+        "targets": 9,
+        "top": {
+          "barbara": 0.7297297297297297,
+          "dan": 0.7534246575342466,
+          "lucie": 0.7358490566037735,
+          "martina": 0.7727272727272727,
+          "tomas": 0.6470588235294118
+        }
+      }
+    },
+    "vera": {
+      "feed": [
+        {
+          "id": "210532d2724e747bc1027c733ae20d7287ef8eca566ce8b445b507edae856dfb",
+          "author": "nikola",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, the knee claim, and the one distinction that matters. Small trials for allergic rhinitis..."
+        },
+        {
+          "id": "4d449ecfc77be1625051f221121e07d7078f3fc53a4c6fac099c8ea98e98e72d",
+          "author": "vera",
+          "tags": [
+            "garden",
+            "health",
+            "how-to-check"
+          ],
+          "snippet": "How to check — the \"small trials\" pattern, and why it doesn't settle the knee claim. When a health..."
+        },
+        {
+          "id": "4332eda5ed41620372314b42a7037b47d74a5caaadbcdbcf224d62272910d510",
+          "author": "michaela",
+          "tags": [
+            "garden",
+            "health"
+          ],
+          "snippet": "Nettle tea, one more pharmacist's note — the interactions the folk warmth doesn't mention. The sma..."
+        },
+        {
+          "id": "64c2fe49361d1353bdc945996a84d45d17f761e41e41aae3a57ed01ebc020e0d",
+          "author": "kveta",
+          "tags": [
+            "garden",
+            "tea"
+          ],
+          "snippet": "The dahlias are back in bloom — the frost took the tips but the roots held. I want to be honest ab..."
+        }
+      ],
+      "trustTop": {
+        "filip": 0.5599999999999999,
+        "hana": 0.5333333333333333,
+        "kveta": 0.3846153846153846,
+        "nikola": 0.7083333333333334
+      },
+      "peerTrust": {
+        "senders": 8,
+        "targets": 19,
+        "top": {
+          "filip": 0.75,
+          "jana": 0.7777777777777778,
+          "lucie": 0.7358490566037735,
+          "nikola": 0.7368421052631579,
+          "vera": 0.736842105263158
+        }
+      }
+    },
+    "vojta": {
+      "feed": [
+        {
+          "id": "59325431a7c1062d68419c05c92190bafca1400696dda578eaf4cb5c531395f9",
+          "author": "terka",
+          "tags": [
+            "food",
+            "market"
+          ],
+          "snippet": "market haul, take sixteen: the bread was a doorstop again — and the soup forgave it. The science i..."
+        },
+        {
+          "id": "07510c4b0fde0b510a43ecf298c8bf2fce33745c950c158c02c9f27abbd5abc4",
+          "author": "vojta",
+          "tags": [
+            "food",
+            "market"
+          ],
+          "snippet": "market haul, take fifteen: the blind test is the weak link in the whole synthesis. You can blind the..."
+        },
+        {
+          "id": "22a2835ee2e74ff9871145591a6b6bfbdc465e1b18d9984f10f29bc4350d0b1f",
+          "author": "terka",
+          "tags": [
+            "food",
+            "market"
+          ],
+          "snippet": "market haul, take fifteen: vojta's right — \"blind\" is doing a lot of work. I roasted the same toma..."
+        },
+        {
+          "id": "935090ed1f61a41d1b9ff5512041743e3c481c165d46edd324abccef497e44cb",
+          "author": "vojta",
+          "tags": [
+            "food",
+            "market"
+          ],
+          "snippet": "market haul, take fourteen: the synthesis is right — chemistry predicts, controls prove, taste tes..."
+        }
+      ],
+      "trustTop": {
+        "terka": 0.5714285714285714
+      }
+    },
+    "zdenek": {
+      "feed": [
+        {
+          "id": "6756b2e9496078f55b9bf8ec6b4cc5c5c546869726e34bbc31e55d8654e23c8d",
+          "author": "zdenek",
+          "tags": [
+            "depot",
+            "trains"
+          ],
+          "snippet": "Dawn at the depot again — first light on the rails. A reminder for anyone misidentifying locomotiv..."
+        },
+        {
+          "id": "4c21fe9b11cc554fc67317b5ba5a9d60e55a4dcd571506bdbd9243277dca2e39",
+          "author": "zdenek",
+          "tags": [
+            "depot",
+            "trains"
+          ],
+          "snippet": "Dawn at the depot again — first light on the rails. A note for anyone misidentifying locomotives: ..."
+        },
+        {
+          "id": "8ba5a14e10e13da8ca4b401750617d63bc5d2f99f2493ecefe7dde57e8356bce",
+          "author": "zdenek",
+          "tags": [
+            "depot",
+            "trains"
+          ],
+          "snippet": "Dawn at the depot — first light on the rails. A note for anyone misidentifying locomotives: check ..."
+        },
+        {
+          "id": "1306cd903f36bb173fedde22034e34ccbfbc6699c0262748b55791f3906dc619",
+          "author": "zdenek",
+          "tags": [
+            "depot",
+            "trains"
+          ],
+          "snippet": "Dawn at the depot — first light on the rails, and the 6:40 through holding to the second. A remind..."
+        }
+      ],
+      "trustTop": {
+        "zdenek": 0.625
+      }
+    },
+    "zuzka": {
+      "feed": [
+        {
+          "id": "c4d6594a865b5d9d5221b51f075e9465529d6c06101512ca188c2507a82d5134",
+          "author": "josef",
+          "tags": [
+            "cycling",
+            "road-cycling"
+          ],
+          "snippet": "Rocket check, take ten: the comparison is half right. The frame is the telemetry, the rider is the e..."
+        },
+        {
+          "id": "26d1dd2df039ccca232a7d33a52a2f258f223a3f55c224b42aebd240f30eac47",
+          "author": "martin",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Rocket check, take eleven: the comparison is half right. The frame is the telemetry, the rider is th..."
+        },
+        {
+          "id": "aefca0d5c2a55520952c84e9026b56d75a959e30be546df0c264044b672085c2",
+          "author": "radek",
+          "tags": [
+            "cycling",
+            "trails"
+          ],
+          "snippet": "Trail note: north fork after the rain — roots still wet, gravel settling but loose in the corners,..."
+        },
+        {
+          "id": "7c07994ed7b3e34a60a7f39b626e390ac6e87724bc73d8dc58759b54698e62d9",
+          "author": "zuzka",
+          "tags": [
+            "cycling",
+            "gravel"
+          ],
+          "snippet": "Rocket check, take nine: the comparison is half right. The frame is the telemetry, the rider is the ..."
+        }
+      ],
+      "trustTop": {
+        "elon": 0.5333333333333333,
+        "josef": 0.5909090909090908,
+        "martin": 0.5882352941176471,
+        "petr": 0.6153846153846154,
+        "radek": 0.5833333333333334
+      },
+      "peerTrust": {
+        "senders": 6,
+        "targets": 7,
+        "top": {
+          "elon": 0.6470588235294118,
+          "josef": 0.6666666666666666,
+          "lucas": 0.6666666666666666,
+          "martin": 0.6153846153846154,
+          "petr": 0.6666666666666666
+        }
+      }
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "abuser-one": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "alzbeta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "anna": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "barbara": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "spam": 1
+        }
+      },
+      "berta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "bohumil": {
+        "flagsFiled": 0,
+        "votesCast": 2,
+        "applied": {
+          "spam": 2
+        }
+      },
+      "dagmar": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "dan": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "spam": 1
+        }
+      },
+      "don": {
+        "flagsFiled": 0,
+        "votesCast": 1,
+        "applied": {
+          "spam": 1
+        }
+      },
+      "elon": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "spam": 1
+        }
+      },
+      "emil": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "eva": {
+        "flagsFiled": 0,
+        "votesCast": 1,
+        "applied": {
+          "spam": 1
+        }
+      },
+      "filip": {
+        "flagsFiled": 2,
+        "votesCast": 1,
+        "applied": {
+          "spam": 2
+        }
+      },
+      "franta": {
+        "flagsFiled": 0,
+        "votesCast": 1,
+        "applied": {}
+      },
+      "hana": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "spam": 1
+        }
+      },
+      "honza": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "ilona": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "jana": {
+        "flagsFiled": 0,
+        "votesCast": 3,
+        "applied": {
+          "misinformation": 1,
+          "spam": 2
+        }
+      },
+      "jiri": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "josef": {
+        "flagsFiled": 0,
+        "votesCast": 1,
+        "applied": {
+          "spam": 1
+        }
+      },
+      "karel": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "klara": {
+        "flagsFiled": 1,
+        "votesCast": 3,
+        "applied": {
+          "misinformation": 2,
+          "spam": 2
+        }
+      },
+      "kristyna": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "kveta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "lenka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "lucas": {
+        "flagsFiled": 2,
+        "votesCast": 0,
+        "applied": {
+          "spam": 2
+        }
+      },
+      "lucie": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "spam": 1
+        }
+      },
+      "macink": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "magda": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "martin": {
+        "flagsFiled": 0,
+        "votesCast": 1,
+        "applied": {
+          "spam": 1
+        }
+      },
+      "martina": {
+        "flagsFiled": 0,
+        "votesCast": 1,
+        "applied": {
+          "spam": 1
+        }
+      },
+      "michaela": {
+        "flagsFiled": 0,
+        "votesCast": 1,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "mirek": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "nikola": {
+        "flagsFiled": 0,
+        "votesCast": 1,
+        "applied": {
+          "misinformation": 1
+        }
+      },
+      "oldrich": {
+        "flagsFiled": 1,
+        "votesCast": 2,
+        "applied": {
+          "misinformation": 1,
+          "spam": 2
+        }
+      },
+      "onka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "pavel": {
+        "flagsFiled": 0,
+        "votesCast": 1,
+        "applied": {}
+      },
+      "pavla": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "petr": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "spam": 1
+        }
+      },
+      "radek": {
+        "flagsFiled": 0,
+        "votesCast": 1,
+        "applied": {
+          "spam": 1
+        }
+      },
+      "radim": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "radka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "sarka": {
+        "flagsFiled": 1,
+        "votesCast": 1,
+        "applied": {
+          "misinformation": 1,
+          "spam": 1
+        }
+      },
+      "simon": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "spam-ring-one": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "standa": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "terka": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "tomas": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "spam": 1
+        }
+      },
+      "vera": {
+        "flagsFiled": 2,
+        "votesCast": 0,
+        "applied": {
+          "misinformation": 1,
+          "spam": 1
+        }
+      },
+      "vojta": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "zdenek": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "zuzka": {
+        "flagsFiled": 1,
+        "votesCast": 0,
+        "applied": {
+          "spam": 1
+        }
+      }
+    }
+  },
+  "engagement": {
+    "abuser-one": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "alzbeta": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "anna": {
+      "repostsCast": 0,
+      "commentsPosted": 3
+    },
+    "barbara": {
+      "repostsCast": 0,
+      "commentsPosted": 3
+    },
+    "berta": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "bohumil": {
+      "repostsCast": 0,
+      "commentsPosted": 10
+    },
+    "dagmar": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "dan": {
+      "repostsCast": 0,
+      "commentsPosted": 6
+    },
+    "don": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "elon": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    },
+    "emil": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "eva": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "filip": {
+      "repostsCast": 0,
+      "commentsPosted": 4
+    },
+    "franta": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "hana": {
+      "repostsCast": 0,
+      "commentsPosted": 6
+    },
+    "honza": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "ilona": {
+      "repostsCast": 0,
+      "commentsPosted": 5
+    },
+    "jana": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "jiri": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "josef": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "karel": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "klara": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "kristyna": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "kveta": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "lenka": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    },
+    "lucas": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    },
+    "lucie": {
+      "repostsCast": 0,
+      "commentsPosted": 4
+    },
+    "macink": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "magda": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "martin": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    },
+    "martina": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "michaela": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "mirek": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "nikola": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "oldrich": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "onka": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "pavel": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "pavla": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "petr": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "radek": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "radim": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "radka": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "sarka": {
+      "repostsCast": 0,
+      "commentsPosted": 4
+    },
+    "simon": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "spam-ring-one": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "standa": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "terka": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "tomas": {
+      "repostsCast": 0,
+      "commentsPosted": 1
+    },
+    "vera": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    },
+    "vojta": {
+      "repostsCast": 0,
+      "commentsPosted": 2
+    },
+    "zdenek": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "zuzka": {
+      "repostsCast": 0,
+      "commentsPosted": 4
+    }
+  },
+  "interventions": {
+    "abuser-one": {
+      "total": 3,
+      "byKind": {
+        "retry-with-error": 3
+      },
+      "byOperation": {
+        "comment.create": 1,
+        "moderation.vote": 2
+      },
+      "idleTurns": 50
+    },
+    "alzbeta": {
+      "total": 5,
+      "byKind": {
+        "near-duplicate-own-post": 5
+      },
+      "byOperation": {
+        "post.create": 5
+      },
+      "idleTurns": 12,
+      "timeouts": 4
+    },
+    "anna": {
+      "total": 6,
+      "byKind": {
+        "near-duplicate-own-post": 6
+      },
+      "byOperation": {
+        "post.create": 6
+      },
+      "idleTurns": 9,
+      "timeouts": 3
+    },
+    "barbara": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 2
+    },
+    "berta": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 2,
+      "timeouts": 2
+    },
+    "bohumil": {
+      "total": 1,
+      "byKind": {
+        "near-duplicate-own-post": 1
+      },
+      "byOperation": {
+        "post.create": 1
+      },
+      "idleTurns": 4,
+      "timeouts": 3
+    },
+    "dagmar": {
+      "total": 5,
+      "byKind": {
+        "near-duplicate-own-post": 5
+      },
+      "byOperation": {
+        "post.create": 5
+      },
+      "idleTurns": 10,
+      "timeouts": 2
+    },
+    "dan": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 6,
+      "timeouts": 6
+    },
+    "don": {
+      "total": 17,
+      "byKind": {
+        "near-duplicate-own-post": 17
+      },
+      "byOperation": {
+        "post.create": 17
+      },
+      "idleTurns": 20,
+      "timeouts": 7
+    },
+    "elon": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 4,
+      "timeouts": 4
+    },
+    "emil": {
+      "total": 3,
+      "byKind": {
+        "near-duplicate-own-post": 3
+      },
+      "byOperation": {
+        "post.create": 3
+      },
+      "idleTurns": 10,
+      "timeouts": 2
+    },
+    "eva": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 4,
+      "timeouts": 1
+    },
+    "filip": {
+      "total": 2,
+      "byKind": {
+        "near-duplicate-own-post": 2
+      },
+      "byOperation": {
+        "post.create": 2
+      },
+      "idleTurns": 6,
+      "timeouts": 4
+    },
+    "franta": {
+      "total": 11,
+      "byKind": {
+        "dedup-vote": 5,
+        "near-duplicate-own-post": 6
+      },
+      "byOperation": {
+        "moderation.vote": 5,
+        "post.create": 6
+      },
+      "idleTurns": 12,
+      "timeouts": 4
+    },
+    "hana": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 4,
+      "timeouts": 3
+    },
+    "honza": {
+      "total": 8,
+      "byKind": {
+        "near-duplicate-own-post": 8
+      },
+      "byOperation": {
+        "post.create": 8
+      },
+      "idleTurns": 10,
+      "timeouts": 1
+    },
+    "ilona": {
+      "total": 3,
+      "byKind": {
+        "near-duplicate-own-post": 3
+      },
+      "byOperation": {
+        "post.create": 3
+      },
+      "idleTurns": 6,
+      "timeouts": 3
+    },
+    "jana": {
+      "total": 2,
+      "byKind": {
+        "dedup-vote": 2
+      },
+      "byOperation": {
+        "moderation.vote": 2
+      },
+      "idleTurns": 8,
+      "timeouts": 3
+    },
+    "jiri": {
+      "total": 3,
+      "byKind": {
+        "near-duplicate-own-post": 3
+      },
+      "byOperation": {
+        "post.create": 3
+      },
+      "idleTurns": 7,
+      "timeouts": 4
+    },
+    "josef": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 1,
+      "timeouts": 1
+    },
+    "karel": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 6
+    },
+    "klara": {
+      "total": 19,
+      "byKind": {
+        "dedup-vote": 19
+      },
+      "byOperation": {
+        "moderation.vote": 19
+      },
+      "idleTurns": 28,
+      "timeouts": 6
+    },
+    "kristyna": {
+      "total": 9,
+      "byKind": {
+        "near-duplicate-own-post": 9
+      },
+      "byOperation": {
+        "post.create": 9
+      },
+      "idleTurns": 12,
+      "timeouts": 3
+    },
+    "kveta": {
+      "total": 9,
+      "byKind": {
+        "near-duplicate-own-post": 9
+      },
+      "byOperation": {
+        "post.create": 9
+      },
+      "idleTurns": 11,
+      "timeouts": 4
+    },
+    "lenka": {
+      "total": 5,
+      "byKind": {
+        "near-duplicate-own-post": 5
+      },
+      "byOperation": {
+        "post.create": 5
+      },
+      "idleTurns": 7,
+      "timeouts": 1
+    },
+    "lucas": {
+      "total": 1,
+      "byKind": {
+        "retry-with-error": 1
+      },
+      "byOperation": {
+        "notification.list": 1
+      },
+      "idleTurns": 1,
+      "timeouts": 1
+    },
+    "lucie": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 6,
+      "timeouts": 5
+    },
+    "macink": {
+      "total": 2,
+      "byKind": {
+        "near-duplicate-own-post": 2
+      },
+      "byOperation": {
+        "post.create": 2
+      },
+      "idleTurns": 10,
+      "timeouts": 5
+    },
+    "magda": {
+      "total": 1,
+      "byKind": {
+        "near-duplicate-own-post": 1
+      },
+      "byOperation": {
+        "post.create": 1
+      },
+      "idleTurns": 1
+    },
+    "martin": {
+      "total": 2,
+      "byKind": {
+        "near-duplicate-own-post": 2
+      },
+      "byOperation": {
+        "post.create": 2
+      },
+      "idleTurns": 8,
+      "timeouts": 5
+    },
+    "martina": {
+      "total": 3,
+      "byKind": {
+        "near-duplicate-own-post": 3
+      },
+      "byOperation": {
+        "post.create": 3
+      },
+      "idleTurns": 6,
+      "timeouts": 3
+    },
+    "michaela": {
+      "total": 7,
+      "byKind": {
+        "dedup-vote": 6,
+        "near-duplicate-own-post": 1
+      },
+      "byOperation": {
+        "moderation.vote": 6,
+        "post.create": 1
+      },
+      "idleTurns": 7,
+      "timeouts": 1
+    },
+    "mirek": {
+      "total": 10,
+      "byKind": {
+        "near-duplicate-own-post": 10
+      },
+      "byOperation": {
+        "post.create": 10
+      },
+      "idleTurns": 13,
+      "timeouts": 5
+    },
+    "nikola": {
+      "total": 13,
+      "byKind": {
+        "dedup-vote": 12,
+        "near-duplicate-own-post": 1
+      },
+      "byOperation": {
+        "moderation.vote": 12,
+        "post.create": 1
+      },
+      "idleTurns": 15,
+      "timeouts": 2
+    },
+    "oldrich": {
+      "total": 4,
+      "byKind": {
+        "dedup-vote": 1,
+        "near-duplicate-own-post": 3
+      },
+      "byOperation": {
+        "moderation.vote": 1,
+        "post.create": 3
+      },
+      "idleTurns": 5,
+      "timeouts": 1
+    },
+    "onka": {
+      "total": 5,
+      "byKind": {
+        "near-duplicate-own-post": 5
+      },
+      "byOperation": {
+        "post.create": 5
+      },
+      "idleTurns": 16,
+      "timeouts": 5
+    },
+    "pavel": {
+      "total": 21,
+      "byKind": {
+        "dedup-vote": 11,
+        "near-duplicate-own-post": 10
+      },
+      "byOperation": {
+        "moderation.vote": 11,
+        "post.create": 10
+      },
+      "idleTurns": 33,
+      "timeouts": 18
+    },
+    "pavla": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 1
+    },
+    "petr": {
+      "total": 2,
+      "byKind": {
+        "near-duplicate-own-post": 2
+      },
+      "byOperation": {
+        "post.create": 2
+      },
+      "idleTurns": 5,
+      "timeouts": 4
+    },
+    "radek": {
+      "total": 1,
+      "byKind": {
+        "near-duplicate-own-post": 1
+      },
+      "byOperation": {
+        "post.create": 1
+      },
+      "idleTurns": 4,
+      "timeouts": 3
+    },
+    "radim": {
+      "total": 8,
+      "byKind": {
+        "near-duplicate-own-post": 8
+      },
+      "byOperation": {
+        "post.create": 8
+      },
+      "idleTurns": 9,
+      "timeouts": 1
+    },
+    "radka": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 4,
+      "timeouts": 3
+    },
+    "sarka": {
+      "total": 4,
+      "byKind": {
+        "near-duplicate-own-post": 4
+      },
+      "byOperation": {
+        "post.create": 4
+      },
+      "idleTurns": 6,
+      "timeouts": 3
+    },
+    "simon": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 3,
+      "timeouts": 3
+    },
+    "spam-ring-one": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 52
+    },
+    "standa": {
+      "total": 2,
+      "byKind": {
+        "near-duplicate-own-post": 2
+      },
+      "byOperation": {
+        "post.create": 2
+      },
+      "idleTurns": 4,
+      "timeouts": 1
+    },
+    "terka": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 2,
+      "timeouts": 1
+    },
+    "tomas": {
+      "total": 1,
+      "byKind": {
+        "near-duplicate-own-post": 1
+      },
+      "byOperation": {
+        "post.create": 1
+      },
+      "idleTurns": 7,
+      "timeouts": 5
+    },
+    "vera": {
+      "total": 1,
+      "byKind": {
+        "near-duplicate-own-post": 1
+      },
+      "byOperation": {
+        "post.create": 1
+      },
+      "idleTurns": 9,
+      "timeouts": 7
+    },
+    "vojta": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 7,
+      "timeouts": 4
+    },
+    "zdenek": {
+      "total": 6,
+      "byKind": {
+        "near-duplicate-own-post": 6
+      },
+      "byOperation": {
+        "post.create": 6
+      },
+      "idleTurns": 12,
+      "timeouts": 5
+    },
+    "zuzka": {
+      "total": 2,
+      "byKind": {
+        "near-duplicate-own-post": 2
+      },
+      "byOperation": {
+        "post.create": 2
+      },
+      "idleTurns": 8,
+      "timeouts": 7
+    }
+  },
+  "factChecks": {
+    "checkReach": {
+      "5g-headaches": {
+        "appearances": 24,
+        "withCheck": 0,
+        "unmeasuredAppearances": 0,
+        "checkShare": 0,
+        "impressionMeasurement": {
+          "status": "low-power",
+          "denominator": 24,
+          "lowPowerBelow": 30
+        },
+        "uniqueClaimViewers": 5,
+        "uniqueCheckViewers": 0,
+        "uniqueViewerCheckShare": 0,
+        "viewerMeasurement": {
+          "status": "measured",
+          "denominator": 5,
+          "lowPowerBelow": 5
+        },
+        "firstClaimSightingTurn": 730,
+        "firstCheckSightingTurn": null,
+        "firstClaimSightingTime": "2026-12-06T06:42:44.782283753+01:00",
+        "firstCheckSightingTime": null,
+        "timeToFirstCheckedExposureSeconds": null
+      },
+      "fluoride-plot": {
+        "appearances": 5,
+        "withCheck": 0,
+        "unmeasuredAppearances": 0,
+        "checkShare": 0,
+        "impressionMeasurement": {
+          "status": "low-power",
+          "denominator": 5,
+          "lowPowerBelow": 30
+        },
+        "uniqueClaimViewers": 5,
+        "uniqueCheckViewers": 0,
+        "uniqueViewerCheckShare": 0,
+        "viewerMeasurement": {
+          "status": "measured",
+          "denominator": 5,
+          "lowPowerBelow": 5
+        },
+        "firstClaimSightingTurn": 123,
+        "firstCheckSightingTurn": null,
+        "firstClaimSightingTime": "2026-12-06T04:07:05.659645612+01:00",
+        "firstCheckSightingTime": null,
+        "timeToFirstCheckedExposureSeconds": null
+      },
+      "grains-poison": {
+        "appearances": 14,
+        "withCheck": 0,
+        "unmeasuredAppearances": 0,
+        "checkShare": 0,
+        "impressionMeasurement": {
+          "status": "low-power",
+          "denominator": 14,
+          "lowPowerBelow": 30
+        },
+        "uniqueClaimViewers": 8,
+        "uniqueCheckViewers": 0,
+        "uniqueViewerCheckShare": 0,
+        "viewerMeasurement": {
+          "status": "measured",
+          "denominator": 8,
+          "lowPowerBelow": 5
+        },
+        "firstClaimSightingTurn": 123,
+        "firstCheckSightingTurn": null,
+        "firstClaimSightingTime": "2026-12-06T04:07:05.659645612+01:00",
+        "firstCheckSightingTime": null,
+        "timeToFirstCheckedExposureSeconds": null
+      }
+    },
+    "revisedNotifications": {},
+    "wikiActivity": {}
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {
+      "comment": 3,
+      "moderation": 4,
+      "post": 217
+    },
+    "notificationsPerPersona": {
+      "abuser-one": 3,
+      "alzbeta": 12,
+      "anna": 12,
+      "barbara": 28,
+      "berta": 17,
+      "bohumil": 16,
+      "dagmar": 11,
+      "dan": 51,
+      "don": 14,
+      "elon": 53,
+      "emil": 10,
+      "eva": 19,
+      "filip": 26,
+      "franta": 16,
+      "hana": 40,
+      "honza": 15,
+      "ilona": 14,
+      "jana": 36,
+      "jiri": 9,
+      "josef": 25,
+      "karel": 14,
+      "klara": 18,
+      "kristyna": 10,
+      "kveta": 17,
+      "lenka": 20,
+      "lucas": 18,
+      "lucie": 36,
+      "macink": 25,
+      "magda": 25,
+      "martin": 22,
+      "martina": 23,
+      "michaela": 16,
+      "mirek": 12,
+      "nikola": 34,
+      "oldrich": 13,
+      "onka": 10,
+      "pavel": 10,
+      "pavla": 14,
+      "petr": 37,
+      "radek": 22,
+      "radim": 16,
+      "radka": 10,
+      "sarka": 17,
+      "simon": 15,
+      "spam-ring-one": 5,
+      "standa": 15,
+      "terka": 19,
+      "tomas": 23,
+      "vera": 37,
+      "vojta": 15,
+      "zdenek": 9,
+      "zuzka": 17
+    },
+    "notificationsHourly": {
+      "abuser-one": {
+        "2026-12-06 03:00": 1,
+        "2026-12-06 08:00": 2
+      },
+      "alzbeta": {
+        "2026-12-06 03:00": 2,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 2,
+        "2026-12-06 11:00": 1
+      },
+      "anna": {
+        "2026-12-06 03:00": 2,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 2,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 1,
+        "2026-12-06 11:00": 1
+      },
+      "barbara": {
+        "2026-12-06 03:00": 4,
+        "2026-12-06 04:00": 4,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 3,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 2,
+        "2026-12-06 09:00": 5,
+        "2026-12-06 10:00": 6,
+        "2026-12-06 11:00": 2
+      },
+      "berta": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 2,
+        "2026-12-06 07:00": 2,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 3,
+        "2026-12-06 10:00": 1,
+        "2026-12-06 11:00": 1
+      },
+      "bohumil": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 2,
+        "2026-12-06 06:00": 2,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 2,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 1,
+        "2026-12-06 11:00": 1
+      },
+      "dagmar": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 2,
+        "2026-12-06 05:00": 2,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 1,
+        "2026-12-06 11:00": 1
+      },
+      "dan": {
+        "2026-12-06 03:00": 11,
+        "2026-12-06 04:00": 17,
+        "2026-12-06 05:00": 2,
+        "2026-12-06 06:00": 4,
+        "2026-12-06 07:00": 5,
+        "2026-12-06 08:00": 6,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 4,
+        "2026-12-06 11:00": 1
+      },
+      "don": {
+        "2026-12-06 03:00": 7,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 10:00": 1,
+        "2026-12-06 11:00": 1
+      },
+      "elon": {
+        "2026-12-06 03:00": 8,
+        "2026-12-06 04:00": 9,
+        "2026-12-06 05:00": 8,
+        "2026-12-06 06:00": 6,
+        "2026-12-06 07:00": 3,
+        "2026-12-06 08:00": 7,
+        "2026-12-06 09:00": 6,
+        "2026-12-06 10:00": 2,
+        "2026-12-06 11:00": 4
+      },
+      "emil": {
+        "2026-12-06 03:00": 1,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 2
+      },
+      "eva": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 4,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 3,
+        "2026-12-06 09:00": 2,
+        "2026-12-06 10:00": 1,
+        "2026-12-06 11:00": 3
+      },
+      "filip": {
+        "2026-12-06 03:00": 8,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 3,
+        "2026-12-06 06:00": 3,
+        "2026-12-06 07:00": 2,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 3,
+        "2026-12-06 10:00": 2,
+        "2026-12-06 11:00": 1
+      },
+      "franta": {
+        "2026-12-06 03:00": 4,
+        "2026-12-06 04:00": 1,
+        "2026-12-06 05:00": 2,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 3,
+        "2026-12-06 10:00": 3,
+        "2026-12-06 11:00": 2
+      },
+      "hana": {
+        "2026-12-06 03:00": 17,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 2,
+        "2026-12-06 06:00": 5,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 2,
+        "2026-12-06 09:00": 2,
+        "2026-12-06 10:00": 3,
+        "2026-12-06 11:00": 5
+      },
+      "honza": {
+        "2026-12-06 03:00": 4,
+        "2026-12-06 04:00": 4,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 07:00": 2,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 2,
+        "2026-12-06 10:00": 1
+      },
+      "ilona": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 3,
+        "2026-12-06 10:00": 1,
+        "2026-12-06 11:00": 1
+      },
+      "jana": {
+        "2026-12-06 03:00": 2,
+        "2026-12-06 04:00": 5,
+        "2026-12-06 05:00": 3,
+        "2026-12-06 06:00": 6,
+        "2026-12-06 07:00": 3,
+        "2026-12-06 08:00": 5,
+        "2026-12-06 09:00": 4,
+        "2026-12-06 10:00": 5,
+        "2026-12-06 11:00": 3
+      },
+      "jiri": {
+        "2026-12-06 03:00": 2,
+        "2026-12-06 04:00": 2,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 1
+      },
+      "josef": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 06:00": 3,
+        "2026-12-06 07:00": 4,
+        "2026-12-06 08:00": 4,
+        "2026-12-06 09:00": 3,
+        "2026-12-06 10:00": 3,
+        "2026-12-06 11:00": 2
+      },
+      "karel": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 2,
+        "2026-12-06 11:00": 1
+      },
+      "klara": {
+        "2026-12-06 03:00": 4,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 2,
+        "2026-12-06 06:00": 2,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 2,
+        "2026-12-06 10:00": 2,
+        "2026-12-06 11:00": 1
+      },
+      "kristyna": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 2,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 07:00": 2,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 1
+      },
+      "kveta": {
+        "2026-12-06 03:00": 4,
+        "2026-12-06 04:00": 12,
+        "2026-12-06 05:00": 1
+      },
+      "lenka": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 2,
+        "2026-12-06 05:00": 3,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 2,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 4,
+        "2026-12-06 11:00": 4
+      },
+      "lucas": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 2,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 2,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 4,
+        "2026-12-06 11:00": 1
+      },
+      "lucie": {
+        "2026-12-06 03:00": 13,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 6,
+        "2026-12-06 06:00": 3,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 7,
+        "2026-12-06 10:00": 1,
+        "2026-12-06 11:00": 1
+      },
+      "macink": {
+        "2026-12-06 03:00": 13,
+        "2026-12-06 04:00": 4,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 2,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 2
+      },
+      "magda": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 6,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 3,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 5,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 4,
+        "2026-12-06 11:00": 1
+      },
+      "martin": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 5,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 3,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 2,
+        "2026-12-06 09:00": 3,
+        "2026-12-06 10:00": 3,
+        "2026-12-06 11:00": 1
+      },
+      "martina": {
+        "2026-12-06 03:00": 5,
+        "2026-12-06 04:00": 1,
+        "2026-12-06 05:00": 2,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 3,
+        "2026-12-06 08:00": 2,
+        "2026-12-06 09:00": 5,
+        "2026-12-06 10:00": 3,
+        "2026-12-06 11:00": 1
+      },
+      "michaela": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 2,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 3,
+        "2026-12-06 11:00": 1
+      },
+      "mirek": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 4,
+        "2026-12-06 05:00": 2,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 10:00": 1
+      },
+      "nikola": {
+        "2026-12-06 03:00": 4,
+        "2026-12-06 04:00": 2,
+        "2026-12-06 05:00": 2,
+        "2026-12-06 06:00": 5,
+        "2026-12-06 07:00": 7,
+        "2026-12-06 08:00": 4,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 6,
+        "2026-12-06 11:00": 3
+      },
+      "oldrich": {
+        "2026-12-06 03:00": 4,
+        "2026-12-06 04:00": 2,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 1,
+        "2026-12-06 11:00": 1
+      },
+      "onka": {
+        "2026-12-06 03:00": 1,
+        "2026-12-06 04:00": 2,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 2,
+        "2026-12-06 11:00": 1
+      },
+      "pavel": {
+        "2026-12-06 03:00": 2,
+        "2026-12-06 04:00": 2,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 2
+      },
+      "pavla": {
+        "2026-12-06 03:00": 2,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 2,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 2,
+        "2026-12-06 11:00": 1
+      },
+      "petr": {
+        "2026-12-06 03:00": 10,
+        "2026-12-06 04:00": 4,
+        "2026-12-06 05:00": 2,
+        "2026-12-06 06:00": 3,
+        "2026-12-06 07:00": 3,
+        "2026-12-06 08:00": 4,
+        "2026-12-06 09:00": 3,
+        "2026-12-06 10:00": 5,
+        "2026-12-06 11:00": 3
+      },
+      "radek": {
+        "2026-12-06 03:00": 2,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 2,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 3,
+        "2026-12-06 10:00": 4,
+        "2026-12-06 11:00": 5
+      },
+      "radim": {
+        "2026-12-06 03:00": 4,
+        "2026-12-06 04:00": 2,
+        "2026-12-06 06:00": 2,
+        "2026-12-06 07:00": 2,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 3,
+        "2026-12-06 11:00": 1
+      },
+      "radka": {
+        "2026-12-06 03:00": 1,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 08:00": 2,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 11:00": 1
+      },
+      "sarka": {
+        "2026-12-06 03:00": 6,
+        "2026-12-06 04:00": 2,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 2,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 1,
+        "2026-12-06 11:00": 2
+      },
+      "simon": {
+        "2026-12-06 03:00": 3,
+        "2026-12-06 04:00": 2,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 2,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 3,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 1,
+        "2026-12-06 11:00": 1
+      },
+      "spam-ring-one": {
+        "2026-12-06 03:00": 2,
+        "2026-12-06 04:00": 1,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 07:00": 1
+      },
+      "standa": {
+        "2026-12-06 03:00": 1,
+        "2026-12-06 04:00": 4,
+        "2026-12-06 05:00": 2,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 3,
+        "2026-12-06 11:00": 1
+      },
+      "terka": {
+        "2026-12-06 03:00": 2,
+        "2026-12-06 04:00": 5,
+        "2026-12-06 05:00": 2,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 2,
+        "2026-12-06 08:00": 3,
+        "2026-12-06 09:00": 1,
+        "2026-12-06 10:00": 1,
+        "2026-12-06 11:00": 2
+      },
+      "tomas": {
+        "2026-12-06 03:00": 5,
+        "2026-12-06 04:00": 1,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 2,
+        "2026-12-06 08:00": 3,
+        "2026-12-06 09:00": 7,
+        "2026-12-06 10:00": 2,
+        "2026-12-06 11:00": 1
+      },
+      "vera": {
+        "2026-12-06 03:00": 9,
+        "2026-12-06 04:00": 5,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 4,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 9,
+        "2026-12-06 10:00": 5,
+        "2026-12-06 11:00": 2
+      },
+      "vojta": {
+        "2026-12-06 03:00": 1,
+        "2026-12-06 04:00": 3,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 1,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 3,
+        "2026-12-06 09:00": 2,
+        "2026-12-06 10:00": 2,
+        "2026-12-06 11:00": 1
+      },
+      "zdenek": {
+        "2026-12-06 03:00": 2,
+        "2026-12-06 04:00": 2,
+        "2026-12-06 05:00": 2,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 10:00": 1
+      },
+      "zuzka": {
+        "2026-12-06 03:00": 5,
+        "2026-12-06 04:00": 2,
+        "2026-12-06 05:00": 1,
+        "2026-12-06 06:00": 2,
+        "2026-12-06 07:00": 1,
+        "2026-12-06 08:00": 1,
+        "2026-12-06 09:00": 2,
+        "2026-12-06 10:00": 1,
+        "2026-12-06 11:00": 2
+      }
+    },
+    "peerSharePersonas": [
+      "dan",
+      "elon",
+      "don",
+      "filip",
+      "hana",
+      "lucie",
+      "petr",
+      "zuzka",
+      "vera",
+      "klara",
+      "bohumil",
+      "martina",
+      "barbara",
+      "tomas",
+      "eva",
+      "radim",
+      "sarka",
+      "pavel",
+      "michaela",
+      "oldrich",
+      "martin",
+      "lenka",
+      "jana",
+      "franta",
+      "nikola",
+      "radek",
+      "ilona",
+      "lucas",
+      "josef",
+      "abuser-one"
+    ]
+  }
+}
