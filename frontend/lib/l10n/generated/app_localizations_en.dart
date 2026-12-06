@@ -19,14 +19,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mediaTransportBlossomHint =>
-      'Attachments upload to this mirror (NIP-98 signed). Empty uses the built-in default server.';
+      'Attachments upload to this mirror (NIP-98 signed). Empty uses the built-in default server (cdn.hzrd149.com); \"off\" turns the mirror off (P2P-only).';
+
+  @override
+  String get mediaTransportBlossomOff =>
+      'Mirror is off — attachments publish P2P only.';
 
   @override
   String get mediaTransportTurnTitle => 'TURN relays';
 
   @override
   String get mediaTransportTurnHint =>
-      'One relay per line; used when a direct connection fails. Empty uses the built-in default list.';
+      'One relay per line; used when a direct connection fails. Empty uses the built-in default list (metered.ca open relay).';
 
   @override
   String get mediaTransportSave => 'Save';

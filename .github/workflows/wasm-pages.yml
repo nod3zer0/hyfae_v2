@@ -1,0 +1,105 @@
+name: wasm-pages-release
+
+# Builds the wasm browser tier of a tagged commit, deploys the web
+# bundle to GitHub Pages, and attaches the same bundle to the tag's
+# GitHub Release. Every tagged `v*` (and only that) is a release.
+#
+# The bundle is a Flutter web app compiled to wasm (skwasm) that loads
+# the Go engine (`backend make wasm` → hyfae.wasm, the nop2p browser
+# tier) from the SAME origin, so Pages' single-origin hosting is all it
+# needs — no COOP/COEP headers, no service-worker tricks. Base href is
+# `/hyfae_v2/` because the repo is deployed as a project page
+# (https://<owner>.github.io/hyfae_v2/).
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine tag and stamp
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          SHA="${GITHUB_SHA}"
+          # The stamp the app prints: tag + short sha, so a screenshot can
+          # be traced to the exact release commit.
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "stamp=${TAG}+$(echo "$SHA" | cut -c1-8)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.44.3"
+          channel: stable
+          cache: true
+
+      - name: Build the wasm engine
+        working-directory: backend
+        # nop2p is the browser tier's own build contract (backend/Makefile
+        # wasm target); the stamp flows through the Makefile's jj-less
+        # fallback, so pass it explicitly instead.
+        run: |
+          GOOS=js GOARCH=wasm go build -tags nop2p -trimpath \
+            -ldflags "-s -w -checklinkname=0 -X main.buildStamp=${{ steps.meta.outputs.stamp }}" \
+            -o ../frontend/web/hyfae.wasm ./cmd/hyfae_ffi
+          cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" ../frontend/web/wasm_exec.js
+
+      - name: Build the web bundle
+        working-directory: frontend
+        run: |
+          flutter pub get
+          flutter build web --wasm --base-href /hyfae_v2/ \
+            --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}"
+
+      - name: Stamp check
+        run: |
+          # Same byte-level check `make testbuild` runs on the web tier:
+          # the Dart snapshot is main.dart.wasm, and it must contain the
+          # stamp string it claims.
+          sh tool/verify_stamp.sh "${{ steps.meta.outputs.stamp }}" \
+            frontend/build/web/main.dart.wasm
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/build/web
+
+      - name: Zip the bundle for the release asset
+        run: |
+          cd frontend/build && zip -qr "hyfae-${{ steps.meta.outputs.tag }}-web.zip" web
+
+      - name: Attach bundle to the tag's release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: frontend/build/hyfae-${{ steps.meta.outputs.tag }}-web.zip
+          tag_name: ${{ steps.meta.outputs.tag }}
+          make_latest: true
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

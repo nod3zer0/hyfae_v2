@@ -19,14 +19,18 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get mediaTransportBlossomHint =>
-      'Adresa Blossom serveru pro zrcadlení příloh, nebo „off“ pro čisté P2P';
+      'Adresa Blossom serveru pro zrcadlení příloh, nebo „off“ pro čisté P2P; prázdné použije vestavěný výchozí server (cdn.hzrd149.com)';
+
+  @override
+  String get mediaTransportBlossomOff =>
+      'Zrcadlo je vypnuté — přílohy publikují pouze P2P.';
 
   @override
   String get mediaTransportTurnTitle => 'TURN relé';
 
   @override
   String get mediaTransportTurnHint =>
-      'Adresy TURN, oddělené čárkou; prázdné použije vestavěné výchozí';
+      'Adresy TURN, oddělené čárkou; prázdné použije vestavěné výchozí (open relay metered.ca)';
 
   @override
   String get mediaTransportSave => 'Uložit';

@@ -93,6 +93,17 @@ install(DIRECTORY "${NATIVE_ASSETS_DIR}"
    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
    COMPONENT Runtime)
 
+# The Go FFI engine (backend `make windows-engine`): the Dart shell
+# loads it by name (hyfae_loader.dart's Platform.isWindows arm), so it
+# must sit next to the exe in the bundle. OPTIONAL keeps a skipped
+# engine build from producing a bundle that pretends the engine is
+# present — the same rule the Linux runner's CMakeLists carries for
+# libhyfae.so.
+install(FILES "${CMAKE_SOURCE_DIR}/hyfae.dll"
+  DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  COMPONENT Runtime
+  OPTIONAL)
+
 # Fully re-copy the assets directory on each build to avoid having stale files
 # from a previous install.
 set(FLUTTER_ASSET_DIR_NAME "flutter_assets")

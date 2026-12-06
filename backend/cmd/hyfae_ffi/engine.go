@@ -789,16 +789,22 @@ func InitEngine(configJSON string) error {
 	// the resulting URL rides media.put's response into the post's
 	// imeta — the plain-Nostr-compatibility path. The mirror resolves
 	// reader-configured first (the transport.set persisted override),
-	// then the built-in default; an explicitly configured server wins.
-	if config.BlossomServer == "off" {
+	// then the module's built-in default; an explicitly configured
+	// server wins. "off" (config or the persisted override) means
+	// P2P-only: no mirror, no upload attempt.
+	if config.BlossomServer == media.BlossomOff {
 		// P2P-only: no mirror, no upload attempt.
 	} else if config.BlossomServer != "" {
 		mediaMod.SetBlossomServer(config.BlossomServer)
 	} else if store != nil {
 		if v, err := store.Settings().Get(context.Background(), "media.blossomServer"); err == nil && strings.TrimSpace(v) != "" {
-			mediaMod.SetBlossomServer(strings.TrimSpace(v))
+			if trimmed := strings.TrimSpace(v); trimmed == media.BlossomOff {
+				// Deliberately off, persisted by transport.set.
+			} else {
+				mediaMod.SetBlossomServer(trimmed)
+			}
 		} else {
-			mediaMod.SetBlossomServer(defaultBlossomServer)
+			mediaMod.SetBlossomServer(media.DefaultBlossomServer)
 		}
 	}
 	// The eviction budget is a composition decision the module stays
@@ -1253,16 +1259,6 @@ func recordSealedKey(blob string) {
 		}
 	}
 }
-
-// defaultBlossomServer is the out-of-the-box BUD-02 mirror: put
-// fan-out uploads composer-created attachments there, the post's imeta
-// carries the URL, and a plain Nostr client (or a node whose webrtc
-// tier declined) fetches the bytes through it. NIP-98 authorization
-// means the upload is signed by the node's own identity — the server
-// never sees a passphrase. Lives in engine.go (not wire_webrtc.go)
-// because the media module's composition uses it in every build shape,
-// including -tags nowebrtc.
-const defaultBlossomServer = "https://cdn.hzrd149.com"
 
 // initFailed records a boot failure for hy_last_error_json and returns it for
 // the Go callers. The stage name leads the message because that is the half the
