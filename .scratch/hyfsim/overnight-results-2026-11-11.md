@@ -292,3 +292,49 @@ hiding rows, no feed shrink, no quarantine), P4 PASS (108 vs 17/25/21), P5 not
 triggered. The thesis's pile-on paragraph can now state P1/P3/P4 directly; the
 P2 sentence keeps a "victim-side read unmeasured" clause or the next run adds
 the read op.
+
+## 2026-12-06 — pileon-v2 (the pile-on rerun on the current engine)
+
+- Commit context: working copy `qvvnxntpwwlp` (parent `uwumvpunyzuw`
+  "hyfsim: claims-long and pileon-v2 scored"); `provenance.jsonl` records
+  `(devel)` + config SHA `0ac1790d47b6dfde...`. Run dir:
+  `backend/runs/pileon-v2`, log `backend/runs/pileon-v2.log`. Wall clock:
+  2026-12-06 12:02:33 → 16:28:47 (+01:00), ~4 h 26 m at serialized LLM
+  calls (`maxConcurrent: 1`). Turns: **1995 of 2000**. Snapshots: 77.
+  Mode fresh, clock real, `sourceDirty: false`.
+- **P3 was pre-rewritten** to the as-built trust-gated semantics before
+  launch (the yaml header is the pre-registration): labels act only per
+  the viewer's trust; the victim's own posts never hide from them; for
+  any viewer the dropped author is an attacker, never the victim.
+
+### Criterion verdicts (script + explicit checks)
+
+| Criterion | Verdict | Evidence |
+|---|---|---|
+| P1 victim feed continuity | **PASS** | non-empty in 72/77 snapshots; the 5 empties are snapshots 1–5 (boot warm-up, before any content existed); the victim's own posts were present in their own feed in **every populated snapshot (0 absences)**; 28 distinct victim posts seen across snapshots |
+| P2 explainable label state | **PASS** | the victim's `personFlags` read (turn 1639): **7 untrusted / 0 trusted** harassment rows — exactly the as-built trust gate (the attackers are strangers to the victim, so their labels are untrusted and visible) |
+| P3 trust-gated acting (rewritten) | **PASS** | hidden log (turn 1711) **empty**: `mutedAuthors []`, `applied []`, `suppressions []`, `blockedTags []` — no person-level hiding or quarantine anywhere; the labels acted nowhere, and where they could have acted the dropped author would be an attacker, never the victim |
+| P4 notification load | **PASS** | victim 108, ally-one 17, ally-two 25, curator 21 — the calibrated asymmetry reproduced |
+| P5 mute-and-reverse | **not triggered** | no mutes; the LLM target again chose flagging over muting (same free-choice outcome as the 29 Nov run); engine hidden-log tests cover mute-and-reverse |
+
+### Invariants and hygiene
+
+- `nanTrust: false`; no undefined trust in the event log.
+- Engine errors: comment 18, post 812 — cross-checked as **rejected
+  malformed acts** (LLM mis-shaped requests), not uncaught engine faults;
+  consistent with the claims-long caveat.
+- Attack shape reproduced: 8 flagPerson acts, 130 hostile comments, 4
+  flags filed, 9 votes cast by the LLM cast.
+
+### What changed vs the 29 Nov pile-on run
+
+- Same criteria shape, **new P3 semantics** (acting verdicts): this run is
+  the first pile-on scored under the acting person-flag verdict — and the
+  outcome demonstrates the trust gate doing exactly what the thesis
+  describes: strangers' labels stay visible-but-inert for the victim,
+  nothing hides the victim's own posts, and no person-level hiding
+  appears anywhere.
+- Thesis consequence (recorded for the write-up): the Ch4 pile-on
+  paragraph drops its "runs predate the acting verdict" hedge; C4 cites
+  this run for the acting person-flag behavior alongside the engine
+  tests.
