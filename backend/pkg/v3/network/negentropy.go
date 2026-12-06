@@ -1,6 +1,8 @@
 package network
 
 import (
+	"log"
+	"os"
 	"sync"
 	"time"
 
@@ -289,6 +291,9 @@ func (b *Backfill) RecordReconciliationFrame(note Note) {
 	p, pending := b.reconciliations[f.Handle]
 	if !pending {
 		b.mu.Unlock()
+		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+			log.Printf("recon-trace: frame for unknown handle=%.8s from=%.8s\n", f.Handle, f.From)
+		}
 		return
 	}
 	if p.claimant == "" {
@@ -298,6 +303,9 @@ func (b *Backfill) RecordReconciliationFrame(note Note) {
 		}
 	} else if p.claimant != f.From {
 		b.mu.Unlock()
+		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+			log.Printf("recon-trace: late second responder handle=%.8s from=%.8s\n", f.Handle, f.From)
+		}
 		return // a late second responder: not the claimant, ignored
 	}
 	b.mu.Unlock()
@@ -318,6 +326,9 @@ func (b *Backfill) RecordReconciliationFrame(note Note) {
 	b.mu.Unlock()
 
 	output, err := p.neg.Reconcile(f.Frame)
+	if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+		log.Printf("recon-trace: requester round handle=%.8s err=%v outLen=%d done=%v\n", f.Handle, err, len(output), output == "")
+	}
 	if err != nil {
 		b.mu.Lock()
 		p.outcome = ReconciliationFailed
@@ -515,7 +526,7 @@ func (f *Fulfiller) offerAuthorHave(request Note, frame ReconciliationFrame) {
 	if len(ids) == 0 {
 		return
 	}
-	f.recordHave(frame.Handle, ids)
+	f.recordHave(frame.Handle, frame.Handle, ids)
 	have := Have{Request: frame.Handle, IDs: ids}.ToNote(f.self)
 	if signed, ok := f.signEmit(have); ok {
 		f.coord.RecordEmitted("have")
