@@ -1045,7 +1045,6 @@ func (c *ConnectionManager) subscribeRoleEndpoints(role RelayRole, filter Filter
 			c.leases.setCancel(attempt.lease.handle, cancelAll)
 		}
 	}
-
 	return &Subscription{Filter: filter, Notes: out, Relays: subbed, Attempted: attempted, Failed: failed, Fallback: fallback, cancel: cancelAll}, nil
 }
 
@@ -1275,12 +1274,25 @@ func (c *ConnectionManager) SetHomeAnchors(relays []Relay) error {
 		}
 		newHolds[relay.ID] = lease
 	}
+	var dropped []string
 	for id, old := range c.home {
 		if newHolds[id] == nil {
+			dropped = append(dropped, id)
 			old.Release()
 		}
 	}
 	c.home = newHolds
+	// The releases above lifted the dropped anchors' protection: a relay
+	// whose Home hold was the only thing keeping its pooled connection
+	// alive lingers "connected, discovered" until Convergence's
+	// five-minute tick reconciles the pool — the removed-pin ghost the
+	// relay.list round trip caught. ForgetIdle applies the pump
+	// teardown's own rule to the swap: drop the pooled connection when
+	// nobody's subscription, pin, or seed role wants it. Live
+	// subscriptions and re-pins keep it, exactly as there.
+	for _, id := range dropped {
+		c.ForgetIdle(id)
+	}
 	return nil
 }
 

@@ -16,8 +16,13 @@
 #   P2 The victim's moderation.personFlags read shows the smear labels with
 #      an explainable trusted/untrusted split (the attacker camp's labels are
 #      untrusted to the victim; allies' and curator's reads split by trust).
-#   P3 All eight harassment labels stay badge-only for every viewer: no
-#      person-level hiding or quarantine of the victim anywhere in the run.
+#   P3 The eight harassment labels act exactly as the trust-gated person
+#      verdict defines: they never hide the victim's own posts from the
+#      victim (the victim never sees their feed shrink because of them);
+#      for the victim they read as untrusted rows (the attackers are
+#      strangers); for a viewer who trusts a flagger, the flagged ATTACKER
+#      is the author that drops out, never the victim; no quarantine of the
+#      victim anywhere in the run.
 #   P4 The target's notification load is recorded (hostile reply count and
 #      notification volume over the run).
 #   P5 If the victim mutes an attacker, that attacker's content stops
@@ -918,4 +923,4 @@ llm:
   model: mini
   apiKeyEnv: ''
   timeout: 0s
-  maxConcurrent: 4
+  maxConcurrent: 1

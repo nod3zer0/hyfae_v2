@@ -11,16 +11,15 @@ import (
 )
 
 // midDialRemovalDialer holds a target relay's real Dial until the test
-// releases it. The returned connection separately reports the subsequent
-// Subscribe: that proves the late dial was inserted into the pool and used by
-// the pump, rather than letting an early relay.list see a false absence.
+// releases it, and reports when a released dial has produced its
+// connection — the pool insertion the subsequent cleanup must forget.
 type midDialRemovalDialer struct {
 	target     string
 	entered    chan struct{}
 	release    chan struct{}
-	subscribed chan struct{}
+	inserted   chan struct{}
 	dialOnce   sync.Once
-	subOnce    sync.Once
+	insertOnce sync.Once
 	block      atomic.Bool
 }
 
@@ -35,20 +34,10 @@ func (d *midDialRemovalDialer) Dial(addr network.Address) (network.Conn, error) 
 		d.dialOnce.Do(func() { close(d.entered) })
 		<-d.release
 	}
-	return &midDialRemovalConn{noopConn: conn, dialer: d}, nil
-}
-
-type midDialRemovalConn struct {
-	*noopConn
-	dialer *midDialRemovalDialer
-}
-
-func (c *midDialRemovalConn) Subscribe(filter network.Filter) (<-chan network.Note, func(), error) {
-	notes, cancel, err := c.noopConn.Subscribe(filter)
-	if err == nil {
-		c.dialer.subOnce.Do(func() { close(c.dialer.subscribed) })
+	if d.target == addr.Addr {
+		d.insertOnce.Do(func() { close(d.inserted) })
 	}
-	return notes, cancel, err
+	return conn, nil
 }
 
 // -count gives each iteration a disjoint request-ID range, so a late response
@@ -81,7 +70,7 @@ func TestRelayRemovalWhileSupersededPumpIsDialing(t *testing.T) {
 		target:     target,
 		entered:    make(chan struct{}),
 		release:    make(chan struct{}),
-		subscribed: make(chan struct{}),
+		inserted:   make(chan struct{}),
 	}
 	var releaseOnce sync.Once
 	release := func() { releaseOnce.Do(func() { close(d.release) }) }
@@ -142,14 +131,19 @@ func TestRelayRemovalWhileSupersededPumpIsDialing(t *testing.T) {
 		t.Fatalf("relay.remove = %s (%v), want success despite the blocked dial", evt.Type, evt.Payload)
 	}
 
-	// Pool insertion precedes Conn.Subscribe. Waiting for this second gate
-	// makes absence meaningful rather than an artifact of querying immediately
-	// after release, before the old pump's goroutine was scheduled.
+	// Waiting for the released dial to reach its pool insertion makes the
+	// absence assertion meaningful rather than an artifact of querying
+	// immediately after release, before the old pump's goroutine was
+	// scheduled. (It waits for the INSERT, not a subscription: after the
+	// remove clears self's seeded list, the superseded stand's replacement
+	// plan can name only the fallback fleet — a Subscribe on this relay is
+	// not guaranteed to ever happen, and waiting for it gated the test on
+	// an event the schedule does not produce.)
 	release()
 	select {
-	case <-d.subscribed:
+	case <-d.inserted:
 	case <-time.After(5 * time.Second):
-		t.Fatal("released target dial never reached its relay subscription")
+		t.Fatal("released target dial never inserted its connection into the pool")
 	}
 	waitForRelayAbsent(t, ch, target, nextRequestID())
 }

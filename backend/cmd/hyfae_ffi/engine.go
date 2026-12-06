@@ -443,13 +443,18 @@ const (
 // package overrides it before calling InitEngine.
 var peerDialer func() network.Dialer = func() network.Dialer { return &network.WSSDialer{} }
 
-// peerDialerWithMeter is the composition root's dialer with the
-// resource policy's outgoing-bytes meter installed: the WSS layer's
-// Publish and the delivered-note path charge the day meter after each
-// successful wire action. The plain peerDialer stays for tests and the
-// shapes that build their own connection manager.
-func peerDialerWithMeter(meter func(int64)) network.Dialer {
-	return &network.WSSDialer{ByteMeter: meter}
+// SetDialerByteMeter installs the resource policy's outgoing-bytes meter
+// on the dialer the seam provides: a WSS dialer gets its ByteMeter field
+// set; any other dialer (the tests' noop, a future transport) charges
+// nothing — a dialer that never touches the wire has no spend to count.
+// Constructing a fresh WSSDialer here instead of wrapping the seam's
+// answer bypassed the test suite's noopDialer override and made every
+// FFI test dial real hosts; the seam is the one source of the dialer,
+// and this setter edits it in place.
+func SetDialerByteMeter(meter func(int64)) {
+	if d, ok := peerDialer().(*network.WSSDialer); ok {
+		d.ByteMeter = meter
+	}
 }
 
 // InitEngine builds the live engine from a JSON config. It reports failure
@@ -2722,11 +2727,14 @@ func newNetworkPublisher(self string, store repository.Store) network.EnginePubl
 
 	conn := network.NewConnectionManager(network.NewRendezvous(view, self, follows), view)
 	conn.EnableHomeAnchors()
-	// The resource policy's outgoing-bytes charge rides the dialer: the
-	// meter closure reads the policy host's meter (nil when there is no
-	// settings store — the cap-less default). initResourcePolicy ran
-	// before this line, so resourceState is armed; a nil-guard closure
-	// keeps a nil meter a no-op either way.
+	// The resource policy's outgoing-bytes charge rides the dialer the
+	// seam provides: SetDialerByteMeter edits the WSS dialer's meter
+	// field in place, so the tests' noopDialer (and any future
+	// transport) keeps standing while a WSS dialer learns to charge.
+	// initResourcePolicy ran before this line, so the meter is armed;
+	// the closure reads the policy host's meter (nil when there is no
+	// settings store — the cap-less default), and its nil-guard keeps a
+	// nil meter a no-op either way.
 	outMeter := func(n int64) {
 		withResource(func(r *resourcePolicyHost) {
 			if r.meter != nil && n > 0 {
@@ -2734,7 +2742,8 @@ func newNetworkPublisher(self string, store repository.Store) network.EnginePubl
 			}
 		})
 	}
-	conn.RegisterDialer(peerDialerWithMeter(outMeter))
+	SetDialerByteMeter(outMeter)
+	conn.RegisterDialer(peerDialer())
 	if journal, ok := store.(network.ResponseJournal); ok {
 		conn.SetResponseJournal(journal)
 	}

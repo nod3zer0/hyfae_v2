@@ -21,7 +21,9 @@ over the horizon).
    `moduleVersion: "(devel)"`, so the SHA is the only real version stamp.
 3. `echo ${E_INFRA_API_TOKEN:+set}` — must print `set`. If empty, stop and
    ask the user to export it (CERIT gateway, model `mini`,
-   `https://llm.ai.e-infra.cz/v1`, maxConcurrent 4 is already in the yaml).
+   `https://llm.ai.e-infra.cz/v1`; `maxConcurrent: 1` is set in the yaml —
+   LLM requests stay serialized (the CERIT gateway misbehaves under
+   parallel load), so budget the full ~7.5 h plus slack.
 4. `df -h .` — need >5 GB free for the run dir.
 5. `ls runs/claims-long` — must not exist. If a partial dir exists from a
    previous attempt, resume it instead of starting over (see below).
