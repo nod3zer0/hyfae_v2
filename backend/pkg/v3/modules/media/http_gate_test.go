@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 )
 
 // TestFetchToTempRejectsNonHTTPScheme pins the scheme gate (the sweep's
@@ -50,7 +52,13 @@ func TestFetchToTempAllowsPrivateUnderOptOut(t *testing.T) {
 		t.Fatalf("fetchToTemp(%s) refused a loopback origin under AllowPrivate: %v", srv.URL, err)
 	}
 	defer os.Remove(path)
-	if b, err := os.ReadFile(path); err != nil || !strings.Contains(string(b), "blob bytes") {
+	// Through the blobfile seam, not os.ReadFile: the js twin keeps
+	// temp blobs in process memory keyed by path (blobfile.go's package
+	// doc forbids asserting a blob path through os — under the wasmtest
+	// runner Node backs os with the host disk, where a /hyfae-mem key
+	// can never exist, and this test failed there exactly so).
+	b, err := blobfile.ReadFile(path)
+	if err != nil || !strings.Contains(string(b), "blob bytes") {
 		t.Fatalf("fetched bytes = %q err=%v, want the served body", b, err)
 	}
 }
