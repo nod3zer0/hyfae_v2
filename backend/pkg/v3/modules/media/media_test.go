@@ -50,12 +50,16 @@ func newFixture(t *testing.T, content string) fixture {
 	return media.SumFixture([]byte(content))
 }
 
-// user bundles one identity's engine and store.
+// user bundles one identity's engine and store, plus the media module
+// instance itself (the engine's ModuleInfo.New returns it verbatim, so
+// tests that need the live module state — e.g. the transport mirror —
+// read the same object the ops run through).
 type user struct {
 	id     *identity.Identity
 	dir    string
 	store  *sqlstore.SQLStore
 	engine *engine.Engine
+	mod    *media.Media
 }
 
 // newUser boots one engine with the media module and a per-test data
@@ -97,7 +101,7 @@ func newUser(t *testing.T, net *enginetest.FakeNetwork, withSources func(*media.
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 	net.Register(e)
 
-	return &user{id: id, dir: dir, store: store, engine: e}
+	return &user{id: id, dir: dir, store: store, engine: e, mod: mod}
 }
 
 func (u *user) pubkey() string { return u.id.Signer.Pubkey() }

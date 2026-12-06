@@ -119,8 +119,14 @@ abstract class AppLocalizations {
   /// No description provided for @mediaTransportBlossomHint.
   ///
   /// In en, this message translates to:
-  /// **'Attachments upload to this mirror (NIP-98 signed). Empty uses the built-in default server.'**
+  /// **'Attachments upload to this mirror (NIP-98 signed). Empty uses the built-in default server (cdn.hzrd149.com); \"off\" turns the mirror off (P2P-only).'**
   String get mediaTransportBlossomHint;
+
+  /// No description provided for @mediaTransportBlossomOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Mirror is off — attachments publish P2P only.'**
+  String get mediaTransportBlossomOff;
 
   /// No description provided for @mediaTransportTurnTitle.
   ///
@@ -131,7 +137,7 @@ abstract class AppLocalizations {
   /// No description provided for @mediaTransportTurnHint.
   ///
   /// In en, this message translates to:
-  /// **'One relay per line; used when a direct connection fails. Empty uses the built-in default list.'**
+  /// **'One relay per line; used when a direct connection fails. Empty uses the built-in default list (metered.ca open relay).'**
   String get mediaTransportTurnHint;
 
   /// No description provided for @mediaTransportSave.

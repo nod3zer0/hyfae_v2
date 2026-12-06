@@ -348,6 +348,16 @@ func (m *Media) SetBlossomServer(server string) {
 	m.blossomServer = server
 }
 
+// LiveBlossomServerForTest reports the mirror field the put fan-out
+// actually reads — the half a transport.get cannot vouch for, since
+// the "off" sentinel is stored verbatim but applied as empty. Tests
+// only: production code reads the field through handlePut's own lock.
+func (m *Media) LiveBlossomServerForTest() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.blossomServer
+}
+
 // AddSource appends a source at the end of the current priority chain.
 // Callers establish the full order by the order they add: the local
 // store is always first and cannot be reordered.
@@ -490,6 +500,37 @@ const (
 	settingTurnUrls      = "media.turnUrls"
 )
 
+// DefaultBlossomServer and DefaultTurnServers are the out-of-the-box
+// transport settings the module reports through transport.get and the
+// composition root applies when no persisted override exists. They
+// live here, not in cmd/hyfae_ffi, because transport.get must answer
+// the same values the engine boot would use — the settings screen
+// shows what is actually in effect, not blanks that only look empty
+// because the default happens to come from a file it cannot see.
+// The composition root's own constants (cmd/hyfae_ffi's
+// defaultBlossomServer, wire_webrtc.go's defaultTurnServers) are
+// DELETED by this change; this module is their one home now.
+const DefaultBlossomServer = "https://cdn.hzrd149.com"
+
+// The public metered.ca open relay: published credentials, multi-port
+// (media-webrtc ticket 09). A host that runs its own coturn overrides
+// via transport.set; relayed third-party media is the trade the
+// default makes.
+var DefaultTurnServers = []string{
+	"turn:openrelayproject:openrelayproject@openrelay.metered.ca:80?transport=udp",
+	"turn:openrelayproject:openrelayproject@openrelay.metered.ca:80?transport=tcp",
+	"turn:openrelayproject:openrelayproject@openrelay.metered.ca:443?transport=udp",
+	"turn:openrelayproject:openrelayproject@openrelay.metered.ca:443?transport=tcp",
+}
+
+// The wire value that turns the mirror off: "off" in transport.set
+// (or the boot config) means P2P-only — no upload attempt, no HTTP
+// URL in the post's imeta. transport.get reports it verbatim so the
+// settings screen can distinguish "an empty field falling back to the
+// default" from "deliberately off", which the previous
+// stored-values-only answer conflated.
+const BlossomOff = "off"
+
 // TransportConfigResponse is what the settings screen reads.
 type TransportConfigResponse struct {
 	BlossomServer string   `json:"blossomServer"`
@@ -498,26 +539,50 @@ type TransportConfigResponse struct {
 
 // TransportSetRequest names the fields the settings screen writes. Nil
 // leaves the field alone; an empty string/list clears it back to the
-// engine's built-in default.
+// engine's built-in default. The string "off" turns the mirror off
+// entirely (P2P-only puts) — the deliberate-off state transport.get
+// reports verbatim, distinct from empty-falls-back-to-default.
 type TransportSetRequest struct {
 	BlossomServer *string   `json:"blossomServer,omitempty"`
 	TurnUrls      *[]string `json:"turnUrls,omitempty"`
 }
 
-// transportConfigured reads the persisted overrides (nil = none).
+// transportConfigured reads the persisted overrides, resolved against
+// the module's defaults: an unset field answers the default (so
+// transport.get shows what the engine actually uses, and the settings
+// screen's empty-field-save writes nothing surprising), an explicit
+// "off" answers "off" verbatim (deliberate P2P-only, not a blank).
+// The stored-values-only answer this replaces made the screen show
+// blanks that silently meant cdn.hzrd149.com — a default the reader
+// could not see or override knowingly.
 func (m *Media) transportConfigured(ctx context.Context) (string, []string, error) {
 	if m.ownerStore == nil {
-		return "", nil, nil
+		return DefaultBlossomServer, append([]string(nil), DefaultTurnServers...), nil
 	}
 	blossom := ""
 	if v, err := m.ownerStore.Settings().Get(ctx, settingBlossomServer); err == nil {
-		blossom = v
+		blossom = strings.TrimSpace(v)
 	}
-	var turn []string
+	if blossom == "" {
+		blossom = DefaultBlossomServer
+	}
+	turn, turnSet := ([]string)(nil), false
 	if v, err := m.ownerStore.Settings().Get(ctx, settingTurnUrls); err == nil && v != "" {
 		if err := json.Unmarshal([]byte(v), &turn); err != nil {
 			turn = nil
+		} else if len(turn) == 0 {
+			// An explicitly-stored empty list is the settings screen's
+			// "clear" — the same default-falls-back state an unset key
+			// is, not a TURN-less configuration the reader built
+			// on purpose (deliberate-off is the mirror's "off" sentinel;
+			// TURN has no off — the leg always has STUN).
+			turn, turnSet = nil, false
+		} else {
+			turnSet = true
 		}
+	}
+	if !turnSet {
+		turn = append([]string(nil), DefaultTurnServers...)
 	}
 	return blossom, turn, nil
 }
@@ -533,12 +598,23 @@ func (m *Media) handleTransportGet(ctx context.Context, _ struct{}) (TransportCo
 // handleTransportSet persists the reader's overrides and applies the
 // Blossom mirror live (the put fan-out reads the field on the next
 // put). TURN's ICE list is built at engine boot, so it applies on the
-// next boot — the settings screen says so.
+// next boot — the settings screen says so. "off" persists verbatim and
+// empties the live mirror (P2P-only from the next put); an empty
+// string clears the stored override, and the live mirror falls back
+// to the module default.
 func (m *Media) handleTransportSet(ctx context.Context, req TransportSetRequest) (struct{}, error) {
 	if req.BlossomServer != nil {
 		v := strings.TrimSpace(*req.BlossomServer)
 		if err := m.ownerStore.Settings().Save(ctx, settingBlossomServer, v); err != nil {
 			return struct{}{}, err
+		}
+		if v == BlossomOff {
+			v = ""
+		} else if v == "" {
+			// A cleared field restores the module default live too —
+			// the next put would otherwise run P2P-only until reboot,
+			// contradicting what transport.get now reports.
+			v = DefaultBlossomServer
 		}
 		m.SetBlossomServer(v)
 	}

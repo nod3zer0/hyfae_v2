@@ -3,7 +3,7 @@ include go.mk
 STAMP ?= $(shell jj log -r @ --no-graph -T 'change_id.short(8) ++ "+" ++ commit_id.short(8)' 2>/dev/null || echo unstamped)
 LDFLAGS_STAMP = -X main.buildStamp=$(STAMP)
 
-.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy wasm wasmtest docs erd resetdb model model-frontend
+.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy windows-engine wasm wasmtest docs erd resetdb model model-frontend
 
 # Points at the NDK this machine actually has installed (see
 # ~/Android/Sdk/ndk/); override with NDK_ROOT=... if yours differs.
@@ -45,6 +45,22 @@ android-copy:
 	mkdir -p $(JNILIBS)/arm64-v8a $(JNILIBS)/x86_64
 	cp build/android/arm64-v8a/libhyfae.so $(JNILIBS)/arm64-v8a/libhyfae.so
 	cp build/android/x86_64/libhyfae.so $(JNILIBS)/x86_64/libhyfae.so
+
+# === Windows (desktop) ===
+
+# The windows tier's engine DLL. cgo c-shared under GOOS=windows needs a
+# host C toolchain speaking the PE/COFF dialect — MinGW-w64's gcc, the
+# standard pairing (apt install gcc-mingw-w64-x86-64). The DLL lands in
+# frontend/windows/ where the Flutter runner expects to find it next to
+# the built exe; verify_stamp.sh reads it as a bundle directory artifact
+# is not applicable, but the DLL carries the stamp like every engine
+# binary (grep-able bytes).
+windows-engine:
+	CGO_ENABLED=1 \
+	GOOS=windows \
+	GOARCH=amd64 \
+	CC=x86_64-w64-mingw32-gcc \
+	go build -ldflags "-s -w -checklinkname=0 $(LDFLAGS_STAMP)" -buildmode=c-shared -o ../frontend/windows/hyfae.dll ./cmd/hyfae_ffi
 
 # === Browser (wasm) ===
 

@@ -1,15 +1,29 @@
 name: wasm-pages-release
 
-# Builds the wasm browser tier of a tagged commit, deploys the web
-# bundle to GitHub Pages, and attaches the same bundle to the tag's
-# GitHub Release. Every tagged `v*` (and only that) is a release.
+# Every tagged `v*` (and only that) is a release: the four tiers build
+# from the same stamp, the web bundle deploys to GitHub Pages, and all
+# artifacts attach to the tag's GitHub Release.
 #
-# The bundle is a Flutter web app compiled to wasm (skwasm) that loads
-# the Go engine (`backend make wasm` → hyfae.wasm, the nop2p browser
-# tier) from the SAME origin, so Pages' single-origin hosting is all it
-# needs — no COOP/COEP headers, no service-worker tricks. Base href is
-# `/hyfae_v2/` because the repo is deployed as a project page
-# (https://<owner>.github.io/hyfae_v2/).
+#   web      — Flutter wasm bundle + the Go engine (backend make wasm
+#              contract: GOOS=js, nop2p, hyfae.wasm + wasm_exec.js into
+#              frontend/web), Pages at /hyfae_v2/ (project page).
+#   android  — one APK per ABI (backend/Makefile's android target:
+#              NDK cross-compiled libhyfae.so for arm64-v8a + x86_64
+#              only; build.gradle.kts's abiFilters caps the split
+#              there). Signed with an EPHEMERAL per-run keystore: no
+#              owner secrets live in CI, and a release anyone can
+#              reproduce with a fresh key is stated as such in the
+#              release notes — the project-key path stays
+#              `docs/building.md`'s local flow.
+#   linux    — the GTK runner bundle; frontend/linux/CMakeLists builds
+#              the engine itself (the hyfae_backend CMake hook runs
+#              `make all` in backend/).
+#   windows  — the Visual-Studio runner bundle (MSVC is required for
+#              the runner; this cannot build on ubuntu) + hyfae.dll
+#              cross-built via MinGW-w64 (backend make windows-engine).
+#
+# The stamp is tag+sha8 in every artifact; tool/verify_stamp.sh checks
+# each byte-level before anything ships.
 
 on:
   push:
@@ -26,7 +40,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,11 +49,8 @@ jobs:
         id: meta
         run: |
           TAG="${GITHUB_REF_NAME}"
-          SHA="${GITHUB_SHA}"
-          # The stamp the app prints: tag + short sha, so a screenshot can
-          # be traced to the exact release commit.
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "stamp=${TAG}+$(echo "$SHA" | cut -c1-8)" >> "$GITHUB_OUTPUT"
+          echo "stamp=${TAG}+$(echo "${GITHUB_SHA}" | cut -c1-8)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-go@v5
         with:
@@ -71,31 +82,287 @@ jobs:
             --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}"
 
       - name: Stamp check
+        run: sh tool/verify_stamp.sh "${{ steps.meta.outputs.stamp }}" frontend/build/web/main.dart.wasm
+
+      - name: Zip the bundle for the release asset
         run: |
-          # Same byte-level check `make testbuild` runs on the web tier:
-          # the Dart snapshot is main.dart.wasm, and it must contain the
-          # stamp string it claims.
-          sh tool/verify_stamp.sh "${{ steps.meta.outputs.stamp }}" \
-            frontend/build/web/main.dart.wasm
+          cd frontend/build && zip -qr "hyfae-${{ steps.meta.outputs.tag }}-web.zip" web
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: frontend/build/hyfae-${{ steps.meta.outputs.tag }}-web.zip
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: frontend/build/web
 
-      - name: Zip the bundle for the release asset
-        run: |
-          cd frontend/build && zip -qr "hyfae-${{ steps.meta.outputs.tag }}-web.zip" web
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
-      - name: Attach bundle to the tag's release
+      - name: Determine tag and stamp
+        id: meta
+        run: |
+          echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          echo "stamp=${GITHUB_REF_NAME}+$(echo "${GITHUB_SHA}" | cut -c1-8)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r27c
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.44.3"
+          channel: stable
+          cache: true
+
+      - name: Build the engine for both ABIs
+        working-directory: backend
+        # GOFLAGS carries the sqlite_fts5 tag exactly as go.mk exports
+        # it for the Makefile targets (the store requires FTS5; a
+        # direct go build without it compiles but fails at boot in
+        # ftsUnavailable). Same contract, explicit here because these
+        # are direct go invocations, not make.
+        run: |
+          NDK_TOOLCHAIN="${{ steps.ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          GOFLAGS="-tags=sqlite_fts5" \
+          CGO_ENABLED=1 GOOS=android GOARCH=arm64 \
+            CC="$NDK_TOOLCHAIN/aarch64-linux-android30-clang" \
+            go build -ldflags "-s -w -checklinkname=0 -X main.buildStamp=${{ steps.meta.outputs.stamp }}" \
+            -buildmode=c-shared -o build/android/arm64-v8a/libhyfae.so ./cmd/hyfae_ffi
+          GOFLAGS="-tags=sqlite_fts5" \
+          CGO_ENABLED=1 GOOS=android GOARCH=amd64 \
+            CC="$NDK_TOOLCHAIN/x86_64-linux-android30-clang" \
+            go build -ldflags "-s -w -checklinkname=0 -X main.buildStamp=${{ steps.meta.outputs.stamp }}" \
+            -buildmode=c-shared -o build/android/x86_64/libhyfae.so ./cmd/hyfae_ffi
+          # android-copy's contract: the jniLibs the gradle build packs.
+          mkdir -p ../frontend/android/app/src/main/jniLibs/arm64-v8a \
+                   ../frontend/android/app/src/main/jniLibs/x86_64
+          cp build/android/arm64-v8a/libhyfae.so \
+             ../frontend/android/app/src/main/jniLibs/arm64-v8a/libhyfae.so
+          cp build/android/x86_64/libhyfae.so \
+             ../frontend/android/app/src/main/jniLibs/x86_64/libhyfae.so
+
+      - name: Ephemeral release keystore
+        working-directory: frontend/android
+        # The gradle build refuses to produce an unsigned release
+        # (build.gradle.kts throws without key.properties) — the
+        # project's own posture. CI has no owner secret, so the run
+        # mints a per-run key and states the trade in the release
+        # notes; a trusted signed build is the local flow in
+        # docs/building.md.
+        run: |
+          keytool -genkeypair -keystore keystore/hyfae-release.keystore \
+            -storetype PKCS12 -alias hyfae-release \
+            -keyalg RSA -keysize 2048 -validity 10950 \
+            -storepass ci-ephemeral -keypass ci-ephemeral \
+            -dname "CN=hyfae CI, OU=ci, O=hyfae"
+          cat > key.properties <<EOF
+          storeFile=keystore/hyfae-release.keystore
+          keyAlias=hyfae-release
+          keyPassword=ci-ephemeral
+          storePassword=ci-ephemeral
+          EOF
+
+      - name: Build the APKs
+        working-directory: frontend
+        run: |
+          flutter pub get
+          flutter build apk --release --split-per-abi \
+            --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}"
+
+      - name: Stamp check
+        run: |
+          sh tool/verify_stamp.sh "${{ steps.meta.outputs.stamp }}" \
+            frontend/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
+            frontend/build/app/outputs/flutter-apk/app-x86_64-release.apk
+
+      - name: Rename APKs
+        run: |
+          STAMP="${{ steps.meta.outputs.stamp }}"
+          cp frontend/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
+             "hyfae-${STAMP}-android-arm64-v8a.apk"
+          cp frontend/build/app/outputs/flutter-apk/app-x86_64-release.apk \
+             "hyfae-${STAMP}-android-x86_64.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: |
+            hyfae-*-android-arm64-v8a.apk
+            hyfae-*-android-x86_64.apk
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine tag and stamp
+        id: meta
+        run: |
+          echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          echo "stamp=${GITHUB_REF_NAME}+$(echo "${GITHUB_SHA}" | cut -c1-8)" >> "$GITHUB_OUTPUT"
+
+      - name: Linux build dependencies
+        # flutter build linux needs the GTK dev headers, ninja and the
+        # rest of the documented prerequisites; libblkid covers the
+        # runner's cmake probes.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build libgtk-3-dev liblzma-dev libblkid-dev
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.44.3"
+          channel: stable
+          cache: true
+
+      - name: Build the engine (the runner's CMake hook runs make all)
+        working-directory: backend
+        # Explicit rather than relying on the CMake hook's jj-less
+        # stamp fallback: same contract as the Makefile's own target,
+        # including go.mk's GOFLAGS fts5 tag.
+        run: |
+          GOFLAGS="-tags=sqlite_fts5" \
+          go build -ldflags "-s -w -X main.buildStamp=${{ steps.meta.outputs.stamp }}" \
+            -buildmode=c-shared -o libhyfae.so ./cmd/hyfae_ffi
+          mkdir -p ../frontend/linux && cp libhyfae.so ../frontend/linux/libhyfae.so
+
+      - name: Build the Linux bundle
+        working-directory: frontend
+        run: |
+          flutter pub get
+          flutter build linux --release \
+            --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}"
+
+      - name: Stamp check
+        run: |
+          sh tool/verify_stamp.sh "${{ steps.meta.outputs.stamp }}" \
+            frontend/build/linux/x64/release/bundle
+
+      - name: Pack the bundle
+        run: |
+          STAMP="${{ steps.meta.outputs.stamp }}"
+          cp -r frontend/build/linux/x64/release/bundle "hyfae-${STAMP}-linux"
+          tar czf "hyfae-${STAMP}-linux.tar.gz" "hyfae-${STAMP}-linux"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: hyfae-*-linux.tar.gz
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine tag and stamp
+        id: meta
+        shell: bash
+        run: |
+          echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          echo "stamp=${GITHUB_REF_NAME}+$(echo "${GITHUB_SHA}" | cut -c1-8)" >> "$GITHUB_OUTPUT"
+
+      - name: MinGW-w64 for the engine DLL
+        # cgo c-shared under GOOS=windows links with gcc speaking the
+        # PE/COFF dialect; the windows runner ships mingw-w64 at
+        # C:\mingw64 (or via chocolatey). Put it on PATH for both go
+        # and the Makefile target.
+        run: |
+          if (Test-Path "C:\mingw64\bin") { "C:\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append }
+          else { choco install mingw -y --no-progress }
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.44.3"
+          channel: stable
+          cache: true
+
+      - name: Build the engine DLL
+        working-directory: backend
+        shell: bash
+        run: |
+          GOFLAGS="-tags=sqlite_fts5" \
+          CGO_ENABLED=1 GOOS=windows GOARCH=amd64 CC=x86_64-w64-mingw32-gcc \
+            go build -ldflags "-s -w -checklinkname=0 -X main.buildStamp=${{ steps.meta.outputs.stamp }}" \
+            -buildmode=c-shared -o ../frontend/windows/hyfae.dll ./cmd/hyfae_ffi
+
+      - name: Build the Windows bundle
+        working-directory: frontend
+        shell: bash
+        run: |
+          flutter pub get
+          flutter build windows --release \
+            --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}"
+
+      - name: Stamp check
+        shell: bash
+        run: |
+          sh tool/verify_stamp.sh "${{ steps.meta.outputs.stamp }}" \
+            frontend/build/windows/x64/runner/Release
+
+      - name: Pack the bundle
+        shell: bash
+        run: |
+          STAMP="${{ steps.meta.outputs.stamp }}"
+          cp -r frontend/build/windows/x64/runner/Release "hyfae-${STAMP}-windows"
+          zip -qr "hyfae-${STAMP}-windows.zip" "hyfae-${STAMP}-windows"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: hyfae-*-windows.zip
+
+  release:
+    needs: [web, android, linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect artifacts
+        uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+
+      - name: Attach all artifacts to the tag's release
         uses: softprops/action-gh-release@v2
         with:
-          files: frontend/build/hyfae-${{ steps.meta.outputs.tag }}-web.zip
-          tag_name: ${{ steps.meta.outputs.tag }}
+          files: dist/*
+          tag_name: ${{ github.ref_name }}
           make_latest: true
+          body: |
+            Ephemeral CI-signed Android APKs: the release key is minted per run
+            (no owner secret in CI) — treat these as test builds; a trusted
+            signed build is the local flow (docs/building.md).
 
   deploy:
-    needs: build
+    needs: web
     runs-on: ubuntu-latest
     environment:
       name: github-pages
