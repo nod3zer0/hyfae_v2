@@ -114,7 +114,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
+      # The ubuntu runner ships a complete Android SDK (cmdline-tools,
+      # platform-tools, NDK side-by-side slots) at $ANDROID_SDK_ROOT.
+      # android-actions/setup-android v3 dies here trying to install the
+      # obsolete 'tools' package via sdkmanager ("Failed to find package
+      # 'tools'"), so the preinstalled SDK is used directly instead.
 
       - uses: nttld/setup-ndk@v1
         id: ndk
@@ -221,12 +225,15 @@ jobs:
 
       - name: Linux build dependencies
         # flutter build linux needs the GTK dev headers, ninja and the
-        # rest of the documented prerequisites; libblkid covers the
+        # rest of the documented prerequisites; libsecret-1-dev is the
+        # flutter_secure_storage_linux plugin's pkg-config requirement
+        # (its CMakeLists pkg_check_modules fails the generate step
+        # without it — live on the v3.0.1 run); libblkid covers the
         # runner's cmake probes.
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build libgtk-3-dev liblzma-dev libblkid-dev
+            ninja-build libgtk-3-dev liblzma-dev libblkid-dev libsecret-1-dev
 
       - uses: actions/setup-go@v5
         with:
@@ -287,12 +294,22 @@ jobs:
 
       - name: MinGW-w64 for the engine DLL
         # cgo c-shared under GOOS=windows links with gcc speaking the
-        # PE/COFF dialect; the windows runner ships mingw-w64 at
-        # C:\mingw64 (or via chocolatey). Put it on PATH for both go
-        # and the Makefile target.
+        # PE/COFF dialect. windows-2022 images ship mingw-w64 preinstalled
+        # at C:\ProgramData\chocolatey\lib\mingw (not C:\mingw64); find
+        # whichever exists and put its bin on PATH, installing via
+        # chocolatey only when neither does.
         run: |
-          if (Test-Path "C:\mingw64\bin") { "C:\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append }
-          else { choco install mingw -y --no-progress }
+          $candidates = @(
+            "C:\mingw64\bin",
+            "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin"
+          )
+          $found = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $found) {
+            choco install mingw -y --no-progress
+            $found = "C:\ProgramData\chocolatey\lib\mingw\tools\install\mingw64\bin"
+          }
+          $found | Out-File -FilePath $env:GITHUB_PATH -Append
+          Write-Host "mingw bin on PATH: $found"
 
       - uses: actions/setup-go@v5
         with:

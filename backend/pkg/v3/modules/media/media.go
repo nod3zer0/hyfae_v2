@@ -772,17 +772,36 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 	blob, err := m.resolveLocal(ctx, req)
 	if err == nil {
 		if err := m.verifyPath(blob.DataPath, blob.SHA256); err != nil {
-			// Corrupt local bytes fall through to the network sources
-			// like any other miss — the store row is not a promise. The
-			// orphaned file goes too: nothing else will ever claim it,
-			// and eviction walks rows, not the filesystem. Both discards
-			// are best-effort: a failed Remove/Delete here just leaves
-			// the same orphan eviction would have caught anyway, not a
-			// correctness problem for this read.
-			_ = blobfile.Remove(blob.DataPath)
-			_ = m.store.Delete(ctx, blob.CID)
-			if m.chunks != nil {
-				m.chunks.Release(ctx, blob.CID)
+			if blob.Pinned && blobfile.IsVolatilePath(blob.DataPath) {
+				// A PINNED row on the browser tier whose bytes are not
+				// in this tab's memory is not corruption. The js
+				// blobfile twin keeps bytes in a process-lifetime map
+				// (ADR 0038): after a reload EVERY row's path is dead —
+				// the native corrupt-file posture (drop row, re-fetch
+				// heals it) applied here deletes the one durable index
+				// of blobs this node owns or holds by identity, with
+				// no URL mirror to re-fetch from and self as the only
+				// holder. An own upload whose row was dropped was gone
+				// for good (live 2026-12-06: avatars vanished every
+				// restart). The row stays; the walk below still runs
+				// (P2P, then HTTP when the imeta carried a mirror), and
+				// a successful source re-lands the bytes under the
+				// same path via adoptBlob. Unpinned (cache) rows keep
+				// the native drop rule: refetchable by nature.
+				m.warn("media: pinned blob bytes not in tab memory (browser tier)", "cid", blob.CID, "sha256", blob.SHA256)
+			} else {
+				// Corrupt local bytes fall through to the network sources
+				// like any other miss — the store row is not a promise. The
+				// orphaned file goes too: nothing else will ever claim it,
+				// and eviction walks rows, not the filesystem. Both discards
+				// are best-effort: a failed Remove/Delete here just leaves
+				// the same orphan eviction would have caught anyway, not a
+				// correctness problem for this read.
+				_ = blobfile.Remove(blob.DataPath)
+				_ = m.store.Delete(ctx, blob.CID)
+				if m.chunks != nil {
+					m.chunks.Release(ctx, blob.CID)
+				}
 			}
 		} else {
 			// Best-effort: a failed Touch only means this hit doesn't
