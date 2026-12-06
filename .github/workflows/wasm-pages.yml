@@ -353,7 +353,9 @@ jobs:
         run: |
           STAMP="${{ steps.meta.outputs.stamp }}"
           cp -r frontend/build/windows/x64/runner/Release "hyfae-${STAMP}-windows"
-          zip -qr "hyfae-${STAMP}-windows.zip" "hyfae-${STAMP}-windows"
+          # windows runners ship no zip binary; PowerShell's
+          # Compress-Archive is the platform's own tool.
+          powershell -NoProfile -Command "Compress-Archive -Path 'hyfae-${STAMP}-windows' -DestinationPath 'hyfae-${STAMP}-windows.zip' -Force"
 
       - uses: actions/upload-artifact@v4
         with:
