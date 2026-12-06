@@ -226,17 +226,19 @@ jobs:
 
       - name: Linux build dependencies
         # flutter build linux needs the GTK dev headers, ninja and the
-        # rest of the documented prerequisites; libsecret-1-dev is the
-        # flutter_secure_storage_linux plugin's pkg-config requirement
-        # and libasound2-dev the volume_controller one (media_kit's
-        # transitive FindALSA) — both fail the CMake generate step
-        # without their headers (live on the v3.0.1/v3.0.2 runs);
-        # libblkid covers the runner's cmake probes.
+        # rest of the documented prerequisites. The plugin headers a
+        # fresh machine discovers only at the CMake generate step, one
+        # per failed release run so far: libsecret-1-dev
+        # (flutter_secure_storage_linux), libasound2-dev
+        # (volume_controller, media_kit's transitive FindALSA), and
+        # libmpv-dev + libepoxy-dev (media_kit_video's own
+        # pkg_check_modules). libblkid covers the runner's cmake
+        # probes.
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             ninja-build libgtk-3-dev liblzma-dev libblkid-dev \
-            libsecret-1-dev libasound2-dev
+            libsecret-1-dev libasound2-dev libmpv-dev libepoxy-dev
 
       - uses: actions/setup-go@v5
         with:

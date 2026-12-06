@@ -20,9 +20,9 @@ test suite pins, in detail: [`testing.md`](testing.md).
 - Linux desktop builds need the GTK dev headers and ninja
   (`ninja-build libgtk-3-dev liblzma-dev libblkid-dev`), plus the plugin
   headers a fresh machine discovers only at the CMake generate step:
-  `libsecret-1-dev` (flutter_secure_storage_linux) and
-  `libasound2-dev` (volume_controller, media_kit's transitive
-  FindALSA).
+  `libsecret-1-dev` (flutter_secure_storage_linux), `libasound2-dev`
+  (volume_controller, media_kit's transitive FindALSA), and
+  `libmpv-dev` + `libepoxy-dev` (media_kit_video).
 - Android SDK + NDK only for Android artifacts (paths in
   `backend/Makefile` and `frontend/android/local.properties`); Windows
   needs MinGW-w64 for the engine DLL (`gcc-mingw-w64-x86-64`) and
