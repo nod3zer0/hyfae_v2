@@ -11,15 +11,23 @@ import (
 
 type sqlRepostRepo struct {
 	q *db.Queries
+	// pools is the optional materialized feed-pool projection; a repost
+	// save flips its dirty flag so the next read stamps the target's row
+	// with the new count (the W2 spread signal's write side).
+	pools *sqlFeedPoolRepo
 }
 
 func (r *sqlRepostRepo) Save(ctx context.Context, rp repository.Repost) error {
-	return r.q.SaveRepost(ctx, db.SaveRepostParams{
+	err := r.q.SaveRepost(ctx, db.SaveRepostParams{
 		PostID:         rp.PostID,
 		ReposterPubkey: rp.ReposterPubkey,
 		RepostEventID:  rp.RepostEventID,
 		CreatedAt:      rp.CreatedAt,
 	})
+	if err == nil && r.pools != nil {
+		r.pools.refreshAfterMutation(ctx)
+	}
+	return err
 }
 
 func (r *sqlRepostRepo) Get(ctx context.Context, postID, reposter string) (repository.Repost, error) {

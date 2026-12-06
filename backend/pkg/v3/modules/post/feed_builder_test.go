@@ -718,3 +718,46 @@ func TestPost_FeedBuilderOwnAgreementPoolsByOwnSign(t *testing.T) {
 // with one agree pool entirely empty the raw ratio is 0 (or 1), and
 // the clamp holds the split at the bound instead of letting the
 // quota degenerate — the page still fills from whichever pool exists.
+
+// TestPost_FeedBuilderRepostsReorderWithinPools pins the W2 spread
+// half: the materialized repost count reorders inside a pool with a
+// saturating boost, while a zero count is an exact no-op — a repost is
+// a reader action, never an opinion that outranks trust and quality
+// wholesale. Two distinct reposters lift one post above its
+// unreposted, equally-rated peer; the (post, reposter) key means a
+// reposter's second repost of the same post contributes nothing.
+func TestPost_FeedBuilderRepostsReorderWithinPools(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+
+	// Two same-tag posts, same crowd rating: only the repost counts
+	// differ. Timestamps spaced so the storage order is deterministic.
+	a := createAtTime(t, alice, "reposted twice", int64(nostr.Now())-12, "golang")
+	b := createAtTime(t, alice, "reposted once", int64(nostr.Now())-8, "golang")
+	for _, id := range []string{a, b} {
+		rateFor(t, alice, id, "r1", 0.6, 0.0)
+		rateFor(t, alice, id, "r2", 0.6, 0.0)
+	}
+	// Two distinct reposters on a (alice's own act + bob's, the fake
+	// network having delivered alice's post to bob), one on b.
+	alice.handle(t, "repost", post.RepostRequest{PostID: a}, &post.RepostResponse{})
+	bob.handle(t, "repost", post.RepostRequest{PostID: a}, &post.RepostResponse{})
+	bob.handle(t, "repost", post.RepostRequest{PostID: b}, &post.RepostResponse{})
+	// The dedup: alice's second repost of a is the same (post, reposter)
+	// key — a no-op, count stays 2.
+	alice.handle(t, "repost", post.RepostRequest{PostID: a}, &post.RepostResponse{})
+
+	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &feed)
+
+	if len(feed.Posts) != 2 {
+		t.Fatalf("builder returned %d posts, want 2", len(feed.Posts))
+	}
+	if feed.Posts[0].Note.ID != a {
+		t.Errorf("first post = %q, want the twice-reposted %q", feed.Posts[0].Note.ID, a)
+	}
+	if feed.Posts[1].Note.ID != b {
+		t.Errorf("second post = %q, want the once-reposted %q", feed.Posts[1].Note.ID, b)
+	}
+}

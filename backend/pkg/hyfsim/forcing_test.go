@@ -712,6 +712,11 @@ func TestObserveRendersPendingFlagStock(t *testing.T) {
 		{Name: "benton", Card: "flagger persona"},
 		{Name: "vera", Card: "voter persona"},
 	}}
+	// Vera reads the flag stock through her viewport: no tag history,
+	// no subscriptions — the author-composed fallback names tran, whose
+	// post carries the flag. Without a scope the feed read is a caller
+	// error (the unscoped all-tags read is gone).
+	cfg.SeedFollows = [][2]string{{"vera", "tran"}}
 	world, driver, log, err := PrepareRun(RunConfig{Config: cfg, RunDir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("PrepareRun: %v", err)

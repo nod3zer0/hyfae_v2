@@ -28,7 +28,7 @@ func twoPersonaConfig(t *testing.T) *hyfsim.Config {
 				Card: "a sim test persona",
 				Script: []hyfsim.ScriptedAction{
 					{Module: "post", Op: "create", Request: raw(`{"content":"hello from alice","tags":["intro"]}`)},
-					{Module: "post", Op: "feed", Request: raw(`{"limit":10}`)},
+					{Module: "post", Op: "feed", Request: raw(`{"limit":10,"tag":"intro"}`)},
 				},
 			},
 			{

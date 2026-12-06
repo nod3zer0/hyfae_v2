@@ -137,6 +137,16 @@ func shrinkForwardingCadences(t *testing.T) {
 	// land inside the wipe scenario's run — the production 1-minute
 	// tick needs 3+ minutes to convict.
 	network.HealerTick = 2 * time.Second
+	// The explicit shelf ask's bounded wait compresses with the family:
+	// the production 30-second window swallows a measurement's NEXT ask
+	// (the pendingShelves dedup matches the same (author, tag) scope
+	// while a wait is outstanding), so a two-batch measurement — 50, then
+	// 500 — has its second ask silently folded into the first's already-
+	// consumed window and the second batch never recovers. 3s keeps the
+	// wait real (the fetch flow needs a beat to deliver) while letting a
+	// fresh ask open a fresh wait. Prior value captured for the cleanup.
+	shelfWait := network.ShelfContentWait
+	network.ShelfContentWait = 3 * time.Second
 	// The delivery queue's emission meter lifts with the fabric: the
 	// sim's local relays and in-process ingests have none of the
 	// production path's latency the meter exists to respect, and the
@@ -168,6 +178,7 @@ func shrinkForwardingCadences(t *testing.T) {
 		network.FollowReconcileWindow = followWindow
 		network.ReconciliationAnswerTTL = answerTTL
 		network.HealerTick = healerTick
+		network.ShelfContentWait = shelfWait
 		network.BudgetAnswerSuppression = answerSuppression
 	})
 }

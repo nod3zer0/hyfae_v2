@@ -230,6 +230,27 @@ func (r *sqlFeedPoolRepo) rebuildLocked(ctx context.Context) error {
 		return err
 	}
 
+	// The repost spread signal (W2): distinct reposters per post, the
+	// materialized field the composed feeds weigh. One grouped read,
+	// never per-post.
+	reposts := map[string]int{}
+	repostRows, err := r.pool.QueryContext(ctx, `SELECT post_id, COUNT(*) FROM post_reposts GROUP BY post_id`)
+	if err != nil {
+		return err
+	}
+	for repostRows.Next() {
+		var postID string
+		var count int64
+		if err := repostRows.Scan(&postID, &count); err != nil {
+			repostRows.Close()
+			return err
+		}
+		reposts[postID] = int(count)
+	}
+	if err := repostRows.Close(); err != nil {
+		return err
+	}
+
 	out := make([]poolWriteRow, 0, len(candidates))
 	for _, candidate := range candidates {
 		note := candidate.note
@@ -241,6 +262,7 @@ func (r *sqlFeedPoolRepo) rebuildLocked(ctx context.Context) error {
 			Trust:             feedpool.AuthorTrust(r.engine, note.Tags, author),
 			Followed:          followed[author] || (r.self != "" && author == r.self),
 			PostingRatePerDay: rates[author],
+			Reposts:           reposts[note.ID],
 		}}
 		row.InGraph = row.Followed || authorsRated[author] || (r.engine != nil && r.engine.Known(author))
 		row.Unknown = !row.InGraph
@@ -279,14 +301,13 @@ func (r *sqlFeedPoolRepo) rebuildLocked(ctx context.Context) error {
 		return err
 	}
 	for _, row := range out {
-		_, err := tx.ExecContext(ctx, `INSERT INTO feed_pool_posts
+		if _, err := tx.ExecContext(ctx, `INSERT INTO feed_pool_posts
 			(note_id, created_at, rated, crowd_quality, projected_quality, lean, own_rated,
-			 own_agreement, trust, in_graph, followed, unknown, posting_rate_day, campaign_key)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 own_agreement, trust, in_graph, followed, unknown, posting_rate_day, campaign_key, reposts)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			row.Note.ID, row.created, boolInt(row.Rated), row.CrowdQuality, row.Quality, row.Lean,
 			boolInt(row.OwnRated), row.OwnAgreement, row.Trust, boolInt(row.InGraph),
-			boolInt(row.Followed), boolInt(row.Unknown), row.PostingRatePerDay, row.CampaignKey)
-		if err != nil {
+			boolInt(row.Followed), boolInt(row.Unknown), row.PostingRatePerDay, row.CampaignKey, row.Reposts); err != nil {
 			return err
 		}
 	}
@@ -352,7 +373,7 @@ func (r *sqlFeedPoolRepo) List(ctx context.Context) ([]repository.FeedPoolRow, e
 	}
 	rows, err := r.pool.QueryContext(ctx, `SELECT p.note_id, p.rated, p.crowd_quality,
 		p.projected_quality, p.lean, p.own_rated, p.own_agreement, p.trust, p.in_graph,
-		p.followed, p.unknown, p.posting_rate_day, p.campaign_key,
+		p.followed, p.unknown, p.posting_rate_day, p.campaign_key, p.reposts,
 		n.content, n.timestamp, n.author_pubkey, n.kind, n.raw_event
 		FROM feed_pool_posts p JOIN notes n ON n.id = p.note_id
 		ORDER BY n.timestamp DESC, n.id DESC`)
@@ -368,14 +389,16 @@ func (r *sqlFeedPoolRepo) List(ctx context.Context) ([]repository.FeedPoolRow, e
 		var kind int
 		var author string
 		var raw []byte
+		var reposts int64
 		if err := rows.Scan(&row.Note.ID, &rated, &row.CrowdQuality, &row.Quality, &row.Lean,
 			&ownRated, &row.OwnAgreement, &row.Trust, &inGraph, &followed, &unknown,
-			&row.PostingRatePerDay, &row.CampaignKey, &row.Note.Content, &stamp,
+			&row.PostingRatePerDay, &row.CampaignKey, &reposts, &row.Note.Content, &stamp,
 			&author, &kind, &raw); err != nil {
 			return nil, err
 		}
 		row.Rated, row.OwnRated = rated != 0, ownRated != 0
 		row.InGraph, row.Followed, row.Unknown = inGraph != 0, followed != 0, unknown != 0
+		row.Reposts = int(reposts)
 		row.Note.Timestamp = time.Unix(stamp, 0).UTC()
 		row.Note.Author = social.Contact{Node: social.NewNode(author, "")}
 		row.Note.Kind, row.Note.Raw = kind, raw

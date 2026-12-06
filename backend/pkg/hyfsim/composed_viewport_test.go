@@ -55,8 +55,11 @@ func bootComposedWorld(t *testing.T) (*hyfsim.Config, *hyfsim.World, *hyfsim.Dri
 	return cfg, world, driver, func() { hyfsim.ShutdownRun(world, log) }
 }
 
-// postIDsByContent reads alice's plain feed once and maps content to
-// post id — a metric read, marks nothing.
+// postIDsByContent reads alice's golang feed once and maps content to
+// post id — a metric read, marks nothing. The read scopes to golang
+// (the posts this harness seeds carry it); the unscoped all-tags feed
+// read is gone (materialized-pools spec: a no-tag request is a caller
+// error, not a firehose).
 func postIDsByContent(t *testing.T, alice *hyfsim.Persona) map[string]string {
 	t.Helper()
 	var feed struct {
@@ -67,7 +70,7 @@ func postIDsByContent(t *testing.T, alice *hyfsim.Persona) map[string]string {
 			} `json:"note"`
 		} `json:"posts"`
 	}
-	if err := alice.ActJSON(context.Background(), "post", "feed", map[string]any{"limit": 10}, &feed); err != nil {
+	if err := alice.ActJSON(context.Background(), "post", "feed", map[string]any{"limit": 10, "tag": "golang"}, &feed); err != nil {
 		t.Fatalf("feed read: %v", err)
 	}
 	ids := map[string]string{}
@@ -155,11 +158,18 @@ func TestBrain_ObservationFallsBackWithoutTagHistory(t *testing.T) {
 	brain.Decide(context.Background(), alice, driver)
 
 	prompt := lastPrompt(t, bodies)
-	if strings.Contains(prompt, "composed for you") {
-		t.Errorf("observation composed a feed for a persona with no tag history:\n%s", prompt)
+	if strings.Contains(prompt, "composed for you from #") {
+		t.Errorf("observation composed a TAG feed for a persona with no tag history:\n%s", prompt)
+	}
+	// The no-history fallback composes over alice's followed author
+	// (bob): the social graph is the remaining interest signal — a
+	// bare all-tags firehose read is a caller error, never a
+	// fallback. The author feed serves both tags' posts.
+	if !strings.Contains(prompt, "composed for you from your followed authors") {
+		t.Errorf("observation missing the author-composed header:\n%s", prompt)
 	}
 	if !strings.Contains(prompt, "funghi-post") {
-		t.Errorf("the default feed should serve every tag:\n%s", prompt)
+		t.Errorf("the followed-author feed should serve every tag the author uses:\n%s", prompt)
 	}
 }
 

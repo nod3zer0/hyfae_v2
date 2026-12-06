@@ -704,9 +704,57 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 	if err != nil {
 		summary += " (failed: " + err.Error() + ")"
 	}
+	// W13 (Verenia SPEC): a successful comment.list must render its
+	// response — the persona paid a turn for the thread and must see
+	// what came back. The latest two comments, by persona name where
+	// known, clipped to 100 chars: the same budget resurfacedComments
+	// uses, one renderer shape. The render lands in the turn memory
+	// (the next prompt's context), not the raw summary line.
+	if err == nil && action.Module == "comment" && action.Op == "list" {
+		if rendered := renderCommentList(resp, d.world); rendered != "" {
+			p.Remember(rendered)
+		}
+	}
 	p.Remember(summary)
 	p.SetLastAction(summary)
 	return ctx.Err() != nil
+}
+
+// renderCommentList extracts the latest comments from a comment.list
+// response and renders them for the persona's memory (W13). Returns ""
+// when the response carries nothing readable. The shape matches
+// resurfacedComments' decode (comments with content + author pubkey).
+func renderCommentList(resp json.RawMessage, w *World) string {
+	if len(resp) == 0 {
+		return ""
+	}
+	var list struct {
+		Comments []struct {
+			Content string `json:"content"`
+			Author  struct {
+				Node struct {
+					Pubkey string `json:"pubkey"`
+				} `json:"node"`
+			} `json:"author"`
+		} `json:"comments"`
+	}
+	if json.Unmarshal(resp, &list) != nil || len(list.Comments) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	tail := list.Comments
+	if len(tail) > 2 {
+		tail = tail[len(tail)-2:]
+	}
+	sb.WriteString("the thread you read:")
+	for _, c := range tail {
+		who := c.Author.Node.Pubkey
+		if name := w.personaName(who); name != "" {
+			who = name
+		}
+		fmt.Fprintf(&sb, " %s: %q;", who, clip(c.Content, 100))
+	}
+	return sb.String()
 }
 
 // normalizeOwnPost is ticket 07's deterministic normalization: case,

@@ -131,6 +131,10 @@ func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ensure nodes columns: %w", err)
 	}
+	if err := ensureFeedPoolColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure feed_pool_posts columns: %w", err)
+	}
 	if err := ensureWoTEvidenceTables(pool); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("rebuild wot tables as evidence: %w", err)
@@ -448,6 +452,17 @@ func ensureNodeColumns(pool *sql.DB) error {
 	)
 }
 
+// ensureFeedPoolColumns adds the projection's newer columns to a
+// database created by an older build: reposts is the materialized
+// spread signal (W2), a data-preserving column addition whose default 0
+// is corrected by the next rebuild (the boot rebuild runs after these
+// ensures anyway).
+func ensureFeedPoolColumns(pool *sql.DB) error {
+	return ensureColumns(pool, "feed_pool_posts",
+		columnDef{"reposts", "INTEGER NOT NULL DEFAULT 0"},
+	)
+}
+
 // ensureWoTEvidenceTables drops legacy wot_self / wot_peers tables that
 // still carry the pre-ADR-0039 scalar `score` column, so the schema below
 // can recreate them with the (r, w) evidence columns. Unlike the
@@ -592,6 +607,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.ratings.asks = s.asks
 	s.wot.pools = s.pools
 	s.follows.pools = s.pools
+	s.reposts.pools = s.pools
 	return s
 }
 

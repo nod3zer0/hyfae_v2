@@ -152,7 +152,12 @@ func feedHandler(deps OverseerDeps) ToolHandler[FeedInput] {
 			limit = 10
 		}
 		var feed json.RawMessage
-		if err := p.ActJSON(ctx, "post", "feed", map[string]any{"limit": limit}, &feed); err != nil {
+		// The overseer reads the same composed feed the persona's
+		// viewport reads (ADR 0033) — a bare limit-only request is a
+		// caller error now (the unscoped all-tags read is gone), and
+		// the overseer is not a special caller.
+		feedReq, _ := p.composedFeedRequest(ctx, limit)
+		if err := p.ActJSON(ctx, "post", "feed", feedReq, &feed); err != nil {
 			return errResult(fmt.Errorf("hyfsim: feed read: %w", err))
 		}
 		// The read lands in the log like any other observation, marked
