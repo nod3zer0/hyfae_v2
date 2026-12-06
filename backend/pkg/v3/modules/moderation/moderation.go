@@ -2569,6 +2569,59 @@ func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string) (ma
 	return hidden, blurred, detached
 }
 
+// CommentEffects is the comment thread's read-side seam
+// (comment-thread-curation.md): per-comment verdicts for the flags sort,
+// identical in machinery to FeedEffects — the same tally, the same
+// apply rule, the same suppression and preference gates — with one
+// vocabulary difference: off-topic on a comment is a badge (a comment
+// has no tag feed to detach from), so the detach tier folds into the
+// marker set the caller renders. One trust rehydrate and one exclusion
+// load per thread read, the batch path's own economics.
+func (m *Moderation) CommentEffects(ctx context.Context, commentIDs []string) (map[string]bool, map[string]bool, map[string]string) {
+	hidden := map[string]bool{}
+	blurred := map[string]bool{}
+	markers := map[string]string{}
+	if !m.effectsEnabled(ctx) {
+		return hidden, blurred, markers
+	}
+	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	if err != nil {
+		return hidden, blurred, markers
+	}
+	policy := m.loadFlaggerPolicy(ctx)
+	prefs := m.effectPrefs(ctx)
+	cwVerdicts := m.cwSelected(ctx)
+	graph := m.followGraph(ctx)
+	pairMemo := map[[2]string][2]int{}
+	targets := make([]string, 0, len(commentIDs))
+	for _, id := range commentIDs {
+		if author, err := m.postAuthor(ctx, id); err == nil {
+			targets = append(targets, author)
+		}
+	}
+	m.loadStructuralFacts(ctx, engine, targets)
+	for _, id := range commentIDs {
+		tallies, _, _, err := m.tallyLabelsWithPolicy(ctx, policy, engine, graph, pairMemo, id)
+		if err != nil {
+			continue // the zero verdict renders unfiltered, the batch's own shape
+		}
+		h, b, d := m.feedVerdicts(tallies, m.labelSuppressionsFor(ctx, id), prefs, cwVerdicts)
+		if h {
+			hidden[id] = true
+			continue
+		}
+		if b {
+			blurred[id] = true
+		}
+		for tag := range d {
+			// Off-topic's detach has no comment-side target: the tag rides
+			// the marker set as the badge the renderer shows.
+			markers[id] = tag
+		}
+	}
+	return hidden, blurred, markers
+}
+
 // labelSuppressionsFor reads one post's standing suppressions as a keyed
 // set; a store without the verdict table yields an empty set (the
 // suppression is an enhancement, never a load-bearing dependency).

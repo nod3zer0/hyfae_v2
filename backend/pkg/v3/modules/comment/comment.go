@@ -26,7 +26,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -103,6 +105,11 @@ type Comment struct {
 	// host (the module-test setups) — AskNetwork then has nothing to
 	// call and handleList degrades to its pre-ticket-21 local-only read.
 	backfill *network.Backfill
+	// commentModeration is the moderation seam for the thread read (the
+	// FeedEffects precedent), resolved at Provision like post's effects:
+	// nil in an engine without the widening — the flags sort then
+	// renders the raw thread.
+	commentModeration commentModeration
 	// emission and wotStore back the ingest gate (the sweep's security
 	// M2, ticket 03): a comment is a durable row plus a notification on
 	// a held post, and nothing bounded how many a sender may add. Nil
@@ -148,6 +155,15 @@ func (c *Comment) Provision(ctx module.Context) error {
 	if host, err := ctx.Module(relay.HostID); err == nil {
 		if bh, ok := host.(backfillHost); ok {
 			c.backfill = bh.Backfill()
+		}
+	}
+	// The thread curation's moderation seam (comment-thread-curation.md):
+	// resolved the same optional way post resolves its effects — the
+	// widening is moderation's own, the comment module stays narrow.
+	c.commentModeration = nil
+	if anyMod, err := ctx.Module("moderation"); err == nil {
+		if m, ok := anyMod.(commentModeration); ok {
+			c.commentModeration = m
 		}
 	}
 	c.emission = network.NewEmissionLimiter(func() time.Time { return time.Now() })
@@ -213,6 +229,16 @@ type CreateResponse struct {
 // ListRequest asks for every comment in the thread rooted at RootID.
 type ListRequest struct {
 	RootID string `json:"rootId"`
+	// Sort picks the thread's curation: "recency" (the default — the
+	// existing oldest-first contract, unchanged), "trust" (the viewer's
+	// trust in each commenter, highest first), "agreement" (the parent's
+	// mean agreement, highest first), or "flags" (moderation applied
+	// first: the applied tier hides the comment for this viewer, the
+	// prompt tier renders with the marker, the badge tier badged — the
+	// same tier vocabulary the post feed applies; off-topic on a comment
+	// is a badge, there is no tag feed for it to detach from). Ordering
+	// happens after the read; ListByRoot keeps its ASC contract.
+	Sort string `json:"sort,omitempty"`
 	// AskNetwork fires an on-demand want-list ask (relays-as-trackers
 	// ticket 21) for replies to RootID this node may be missing — the
 	// explicit "ask network"/"load more" affordance, sent only when the
@@ -242,6 +268,11 @@ type ListResponse struct {
 	Pending   bool   `json:"pending"`
 	QueryID   string `json:"queryId,omitempty"`
 	AskIssued bool   `json:"askIssued"`
+	// Hidden counts the comments this response filtered out under the
+	// flags sort's applied tier (the viewer's trust weights the
+	// flaggers; the same affordance the post feed's N-hidden renders).
+	// Zero unless the flags sort ran with the moderation seam present.
+	Hidden int `json:"hidden,omitempty"`
 }
 
 func (c *Comment) Operations() []module.Operation {
@@ -429,6 +460,26 @@ func (c *Comment) handleList(ctx context.Context, req ListRequest) (ListResponse
 		}
 	}
 
+	// The thread curation (comment-thread-curation.md): the sort selects
+	// which input dominates. recency keeps the read's own order; trust
+	// and agreement reorder in place; flags asks the moderation seam for
+	// the thread's per-comment verdicts and applies the tiers here. One
+	// trust rehydrate per thread read drives both the trust sort and the
+	// flag weights — the rehydrate lives behind the seam (the tally's
+	// own engine input), so the comment module pays it only through
+	// moderation's batched path.
+	hidden := 0
+	switch strings.ToLower(strings.TrimSpace(req.Sort)) {
+	case "", "recency":
+		// The existing contract, unchanged.
+	case "trust":
+		c.sortByTrust(ctx, comments)
+	case "agreement":
+		c.sortByAgreement(comments, agreementMeans, agreements)
+	case "flags":
+		hidden = c.applyFlagTiers(ctx, comments)
+	}
+
 	// The on-demand ask (ticket 21): fired only when the caller taps it
 	// (AskNetwork), never on every ordinary list read. RootID's own root
 	// note/revision is resolved through resolveRoot so a wiki-rooted
@@ -448,7 +499,108 @@ func (c *Comment) handleList(ctx context.Context, req ListRequest) (ListResponse
 	return ListResponse{
 		Comments: comments, Agreements: agreements, AgreementMeans: agreementMeans,
 		Pending: ask.Pending, QueryID: ask.QueryID, AskIssued: ask.Issued,
+		Hidden: hidden,
 	}, nil
+}
+
+// sortByTrust orders the thread by the viewer's trust in each commenter,
+// highest first. One rehydrate per thread read; ties keep the read's own
+// order (the stable sort's guarantee).
+func (c *Comment) sortByTrust(ctx context.Context, comments []network.Note) {
+	if c.wotStore == nil {
+		return
+	}
+	engine, err := wot.Rehydrate(ctx, c.wotStore)
+	if err != nil {
+		return
+	}
+	trust := make(map[string]float64, len(comments))
+	for _, comment := range comments {
+		pk := comment.Author.Node.Pubkey
+		if pk == "" {
+			continue
+		}
+		if _, seen := trust[pk]; seen {
+			continue
+		}
+		score, _, known := engine.GetOpinion("", pk)
+		if !known {
+			trust[pk] = -1 // unknown sorts under every known commenter
+			continue
+		}
+		trust[pk] = score
+	}
+	sort.SliceStable(comments, func(i, j int) bool {
+		return trust[comments[i].Author.Node.Pubkey] > trust[comments[j].Author.Node.Pubkey]
+	})
+}
+
+// sortByAgreement orders the thread by each comment's parent mean,
+// highest first; a comment whose parent has no mean falls back to its own
+// agreement value, then to the tail in read order.
+func (c *Comment) sortByAgreement(comments []network.Note, means, own map[string]float64) {
+	value := func(i int) float64 {
+		n := comments[i]
+		if n.ReplyTo != nil && n.ReplyTo.ID != "" {
+			if m, ok := means[n.ReplyTo.ID]; ok {
+				return m
+			}
+		}
+		if v, ok := own[n.ID]; ok {
+			return v
+		}
+		return 0
+	}
+	sort.SliceStable(comments, func(i, j int) bool {
+		return value(i) > value(j)
+	})
+}
+
+// commentModeration is the seam the comment module reads the thread's
+// moderation verdicts through — the FeedEffects precedent, retargeted at
+// comment ids (the label machinery is target-agnostic). Nil in an engine
+// whose moderation does not widen: the flags sort then renders the raw
+// thread rather than failing provisioning.
+type commentModeration interface {
+	CommentEffects(ctx context.Context, commentIDs []string) (map[string]bool, map[string]bool, map[string]string)
+}
+
+// applyFlagTiers applies the moderation verdicts to the thread in place:
+// applied hides (the comment is removed from the slice and counted in
+// the response's Hidden), prompt badged, badge badged. The marker/badge
+// rendering is the caller's (the response carries no per-comment tier
+// today; the sim's renderer and the frontend read the same verdicts
+// through the same seam when they need the tier). Returns the hidden
+// count.
+func (c *Comment) applyFlagTiers(ctx context.Context, comments []network.Note) int {
+	if c.commentModeration == nil {
+		return 0
+	}
+	ids := make([]string, len(comments))
+	for i := range comments {
+		ids[i] = comments[i].ID
+	}
+	hidden, blurred, markers := c.commentModeration.CommentEffects(ctx, ids)
+	out := comments[:0]
+	hiddenCount := 0
+	for _, comment := range comments {
+		switch {
+		case hidden[comment.ID]:
+			hiddenCount++
+		case blurred[comment.ID]:
+			// A blurred comment stays in the thread — the caller renders
+			// the marker (the same blur-means-cw decision the post feed
+			// makes); the row's position is unchanged beyond the sort.
+			out = append(out, comment)
+		default:
+			_ = markers[comment.ID]
+			out = append(out, comment)
+		}
+	}
+	// The in-place filter keeps the caller's slice contract: ListResponse
+	// carries the visible thread only, plus the hidden count.
+	clear(comments[len(out):])
+	return hiddenCount
 }
 
 // Subscriptions ingests kind:1111 comments this node's engine sees — its
