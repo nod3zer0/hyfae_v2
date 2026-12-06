@@ -21,6 +21,14 @@ import (
 type Persona struct {
 	Name string
 
+	// feedRank is the Verenia ablation's arm switch (ExperimentControls.
+	// FeedRank): false strips the viewport's rank block — the sim's
+	// composedFeedRequest sends the bare request and the module's
+	// rank-less path (recency plus the hot weave) answers, the
+	// baseline-Nostr feed. True (every existing scenario's default)
+	// keeps the rank block and the trust-guarded composition.
+	feedRank bool
+
 	identity *identity.Identity
 	eng      *engine.Engine
 	store    *sqlstore.SQLStore
@@ -292,10 +300,22 @@ func (p *Persona) subscribedTags(ctx context.Context) []string {
 // is empty (a persona who has never subscribed keeps today's shape).
 func (p *Persona) composedFeedRequest(ctx context.Context, limit int) (map[string]any, string) {
 	req := map[string]any{"limit": limit}
-	if subs := p.subscribedTags(ctx); len(subs) > 0 {
-		req["tags"] = subs
-		req["rank"] = map[string]any{}
-		return req, strings.Join(subs, ",")
+	// The arm switch: a rank-less viewport omits the rank key entirely —
+	// the module's Rank==nil branch answers with recency plus the hot
+	// weave, the baseline the ablation's no-guards arm measures. The
+	// subscription routing (W1) is unaffected: a plain Nostr client's
+	// tag feeds exist in every arm.
+	if p.feedRank {
+		if subs := p.subscribedTags(ctx); len(subs) > 0 {
+			req["tags"] = subs
+			req["rank"] = map[string]any{}
+			return req, strings.Join(subs, ",")
+		}
+	} else {
+		if subs := p.subscribedTags(ctx); len(subs) > 0 {
+			req["tags"] = subs
+			return req, strings.Join(subs, ",")
+		}
 	}
 	tag := p.strongestTag(ctx)
 	if tag == "" {
@@ -310,13 +330,17 @@ func (p *Persona) composedFeedRequest(ctx context.Context, limit int) (map[strin
 		if follows := p.follows.Following(p.Pubkey()); len(follows) > 0 {
 			sort.Strings(follows)
 			req["authors"] = follows
-			req["rank"] = map[string]any{}
+			if p.feedRank {
+				req["rank"] = map[string]any{}
+			}
 			return req, strings.Join(follows, ",")
 		}
 		return req, ""
 	}
 	req["tag"] = tag
-	req["rank"] = map[string]any{}
+	if p.feedRank {
+		req["rank"] = map[string]any{}
+	}
 	return req, tag
 }
 

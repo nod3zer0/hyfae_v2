@@ -20,6 +20,12 @@ const (
 // Pointer fields distinguish "no override" from an explicit false.
 type ExperimentControls struct {
 	ModerationEffects *bool `yaml:"moderationEffects,omitempty" json:"moderationEffects,omitempty"`
+	// FeedRank, when false, strips the viewport's rank block (the sim's
+	// composedFeedRequest sends the bare request) - the rank-less path
+	// runs recency plus the hot weave, the baseline-Nostr feed the
+	// Verenia ablation's no-guards arm measures. Nil means the rank
+	// block stays (every existing scenario's shape).
+	FeedRank *bool `yaml:"feedRank,omitempty" json:"feedRank,omitempty"`
 }
 
 // Config is one run's whole definition: the personas, the scenario

@@ -778,6 +778,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 
 	return &Persona{
 		Name:      name,
+		feedRank:  cfg.Controls.FeedRank == nil || *cfg.Controls.FeedRank,
 		identity:  id,
 		eng:       eng,
 		store:     store,
