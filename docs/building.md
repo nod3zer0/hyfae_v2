@@ -17,8 +17,16 @@ test suite pins, in detail: [`testing.md`](testing.md).
 - Flutter 3.9+ / Dart 3.9+ on PATH.
 - `jj` for the stamp (the Makefile reads jj's change id + commit id; without
   it builds come out `unstamped`).
+- Linux desktop builds need the GTK dev headers and ninja
+  (`ninja-build libgtk-3-dev liblzma-dev libblkid-dev`), plus the plugin
+  headers a fresh machine discovers only at the CMake generate step:
+  `libsecret-1-dev` (flutter_secure_storage_linux) and
+  `libasound2-dev` (volume_controller, media_kit's transitive
+  FindALSA).
 - Android SDK + NDK only for Android artifacts (paths in
-  `backend/Makefile` and `frontend/android/local.properties`).
+  `backend/Makefile` and `frontend/android/local.properties`); Windows
+  needs MinGW-w64 for the engine DLL (`gcc-mingw-w64-x86-64`) and
+  Visual Studio for the Flutter runner.
 
 ## Backend tiers
 
