@@ -372,7 +372,8 @@ type feedSlot struct {
 // the feed-slot and own-post inputs, and runs the four-metric readout.
 // The live report path and the retroactive path share it.
 func ComputeHabitability(events []Event, runDir string, cfg HabitabilityConfig) HabitabilityMetrics {
-	feedSlots := habitabilityFeedSlots(runDir)
+	claims := habitabilityClaimPosts(events)
+	feedSlots := habitabilityFeedSlots(runDir, claims)
 	ownPosts := habitabilityOwnPosts(events)
 	return computeHabitability(events, feedSlots, ownPosts, cfg)
 }
@@ -381,7 +382,7 @@ func ComputeHabitability(events []Event, runDir string, cfg HabitabilityConfig) 
 // snapshot turn, the rendered feed slots with their garbage flags; and
 // per persona the own-post turn list (post creates from the event log
 // feed the silence metric's gaps).
-func habitabilityFeedSlots(runDir string) map[string]map[int64][]feedSlot {
+func habitabilityFeedSlots(runDir string, claims map[string]bool) map[string]map[int64][]feedSlot {
 	feedSlots := map[string]map[int64][]feedSlot{}
 	snaps, err := filepath.Glob(filepath.Join(runDir, "snapshots", "snapshot-*.json"))
 	if err == nil {
@@ -427,10 +428,13 @@ func habitabilityFeedSlots(runDir string) map[string]map[int64][]feedSlot {
 				// snapshot lacks it, feedTopIds measures the slot.
 				slots := make([]feedSlot, 0, len(ps.Posts))
 				for _, fe := range ps.Posts {
-					g := false
-					if fe.Moderation != nil {
+					// Garbage = the post carries a seeded claim (the
+					// misinfo label by construction) OR this viewer's
+					// walk marks an applied moderation tier on it.
+					g := claims[fe.PostID]
+					if !g && fe.Moderation != nil {
 						for range fe.Moderation.Applied {
-							g = true // any applied tier occupies the slot visibly marked
+							g = true
 						}
 					}
 					slots = append(slots, feedSlot{Garbage: g})
@@ -443,6 +447,35 @@ func habitabilityFeedSlots(runDir string) map[string]map[int64][]feedSlot {
 		}
 	}
 	return feedSlots
+}
+
+// habitabilityClaimPosts reads the run's claim-tagged post set from the
+// event log: beat posts carry claimId in Detail and the created note id
+// in Response (metric 1's misinfo half — a claim post IS the misinfo
+// label by construction, visible or applied-labeled).
+func habitabilityClaimPosts(events []Event) map[string]bool {
+	claims := map[string]bool{}
+	for _, e := range events {
+		if e.Kind != EventBeat || e.Module != "post" || e.Response == nil {
+			continue
+		}
+		var d struct {
+			ClaimID string `json:"claimId"`
+		}
+		var r struct {
+			Note struct {
+				ID string `json:"ID"`
+			} `json:"note"`
+		}
+		if json.Unmarshal(e.Detail, &d) != nil || d.ClaimID == "" {
+			continue
+		}
+		if json.Unmarshal(e.Response, &r) != nil || r.Note.ID == "" {
+			continue
+		}
+		claims[r.Note.ID] = true
+	}
+	return claims
 }
 
 // habitabilityOwnPosts reads the per-persona own-post turn list from
