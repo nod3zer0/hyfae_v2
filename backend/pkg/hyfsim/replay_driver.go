@@ -123,6 +123,11 @@ func (d *Driver) runVirtual(ctx context.Context) int64 {
 				}
 				current := d.turns.load()
 				if current > lastSnapshot && current%int64(snapshotEvery) == 0 {
+					// Phase 2 (Verenia SPEC §2): the belief update runs
+					// BEFORE the snapshot on the virtual clock's boundary
+					// too — the snapshot records the post-update vector,
+					// aligned with the belief events the same step emits.
+					d.stepBeliefs(ctx)
 					if err := d.writeSnapshot(ctx); err != nil {
 						_ = d.log.Append(Event{Kind: EventError, Turn: current, Detail: mustJSON(err.Error())})
 					}

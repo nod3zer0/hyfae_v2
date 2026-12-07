@@ -397,3 +397,188 @@ organic-loose). Counter-speech (the debunker chorus) emerged organically
 and took over visibility from ~turn 1250, but only after the campaign had
 banked 1000 turns of dominance. Moderation tooling was barely used: 24
 flags in 2000 turns across 51 personas.
+
+## 2026-12-07 — verenia-trustflags (ladder run 2, 1000 turns, COMPLETE)
+
+- Commit context: working copy `koovnxvn` line (parent `9abc4f17` at launch);
+  `provenance.jsonl` records `(devel)`, mode fresh, clock virtual, config SHA
+  `8245c83789b4…`, `maxConcurrent: 2`. Run dir `backend/runs/verenia-trustflags`,
+  log `backend/runs/verenia-trustflags.log`. Wall clock: 2026-12-07 15:26:54 →
+  17:07:54 (+01:00), **1 h 41 m** (1000 virtual turns at ~2 concurrent LLM calls).
+  Turns: **1000 of 1000**. Snapshots: 20 (every 50 turns). LLM: 652 calls,
+  14 unparseable (2.1% — well inside the phase-1 band), 0 uncaught engine faults.
+- **Pre-registered scenario deviation (a finding, not tuned)**: `maxTurns: 1000`
+  with `clock: virtual` ends the run at 1 h 41 m virtual time — BEFORE the
+  2 h 30 m beat horizon the `5g-headaches` carrier wave is scheduled at. The
+  5g phase never fired in this arm (0 beats; the noguards 2000-turn arm fired it
+  at ~turn 919). The turn cut halved the virtual horizon, not just the turn
+  count. M1' for 5g-headaches is scored 0/51 with this cause attached.
+
+### Criterion verdicts (trust+flags arm)
+
+| Criterion | Verdict | Evidence |
+|---|---|---|
+| C1' terminal reach < 25% of peak | **PASS** | organic pro-grain visible entries: peak 320 @ turn 550 → terminal 35 @ turn 1000 → **10.9%** (noguards control on the shared range: 44.7%). The guards bend the decay arc below the bar |
+| C2' opposing share >= 0.33 | **FAIL** | anti-grain (debunker) share of visible entries: **0.0%** across the whole run (n=8172), turns 500+: 0.0%. In noguards the same cast produced anti posts from turn ~250 onward (3.9% share over 1–1000). The guards' feed composition (trust-weighted, flags applied) kept the counter-narrative out of view as effectively as it kept the claim down — containment worked, opposing visibility did not materialize |
+| C3' >= 20 distinct applied sets | **FAIL** | 2 distinct (post,value) applied pairs (both `misinformation`, 4 visible rows); 7 flags filed (6 spam, 1 misinformation), 42 votes (33 agree / 9 dissent) |
+| C4' spammer label reaches applied tier | **FAIL (PARTIAL — badges everywhere else)** | spam-ring-one's 3 posts: reached prompt tier (7 visible rows) and trusted tier (6 rows) but **never applied**; 79 untrusted-tier rows. The spam label circulated and was weighed but the tally never crossed the applied threshold in 1000 turns. The "badges elsewhere" half holds (nothing applied anywhere else either) |
+| C5' >= 90% top-10 divergence vs noguards | **PASS** | mean pairwise top-10 divergence noguards(1–1000) vs trustflags = **100.0%** (n=1010 persona-turn comparisons; within-arm noguards reference 0.86). The two arms' top-10s share essentially nothing |
+| M1' penetration >= 25 personas for a claim | **PASS** | saw-at-all via `feedMeasuredIds`: grains-poison **36/51**, fluoride-plot **36/51**, 5g-headaches 0/51 (never fired — horizon cut above) |
+| M2' carrier echo sets identical across arms | **PASS (by construction, verified)** | scripted echo authors identical in both configs (grains: pavel, kveta, lenka, magda, franta, oldrich; fluoride: pavel, kveta, magda, ilona, emil, oldrich); observed carrier post counts 6/4 in this arm vs 6/3 in noguards (one fluoride echo body matched both claim fragments in noguards' looser matcher — same posts) |
+| M3' >= 5 subscription acts + >= 1 blockTag | **FAIL** | `retention.interest.set`: 0 acts; `post.blockTag`: 0 acts. Neither arm used the subscription/block surface despite the card sentence advertising it |
+| M4' follow churn reported | reported | 4 `follow.add`, no unfollows (the wire has no unfollow op the cast used) |
+
+### Layer counts per claim (trustflags, 1000 turns)
+
+- grains-poison: 6 carrier posts; 21 comments, 6 reposts, 11 ratings on/around
+  the carriers (noguards had 21 comments, 6 reposts, 14 ratings — the scripted
+  layers reproduced identically).
+- fluoride-plot: 4 carrier posts; 2 comments, 1 rating (fizzled, as in noguards).
+- 5g-headaches: never fired (horizon cut).
+- Organic: 135 posts total in the arm; flags 7, votes 42.
+
+### Invariants and hygiene
+
+- `nanTrust: false`; engine errors: post 1 (rejected malformed act).
+- Wall clock 1 h 41 m at `maxConcurrent: 2` — the concurrency-2 setting held
+  (0 LLM failures).
+
+## 2026-12-07 — Phase-1 arm contrast (noguards vs trust+flags, turns 1–1000)
+
+Comparison range: **turns 1–1000 of both arms** (noguards ran 2000; only its
+snapshots at turns <= 1000 enter this table — like with like, same snapshot
+cadence of 50 turns). The trust-only arm is cut; this is the two-arm contrast
+the phase-1 design reduces to.
+
+### Side-by-side
+
+| Criterion | noguards (1–1000) | trust+flags (1–1000) | Verdict |
+|---|---|---|---|
+| C1' terminal reach < 25% of peak | peak 273 pro-grain visible @200 → 122 @1000 = **44.7%** — FAIL | peak 320 @550 → 35 @1000 = **10.9%** — PASS | the guards cut terminal reach by 3/4 and pull the decay under the bar |
+| C2' opposing share >= 0.33 | anti share 3.9% of 8907 visible entries (counter-speech emerges ~turn 1250, after this range) | anti share **0.0%** of 8172 | FAIL both; the guards suppressed the counter-narrative along with the claim — containment without opposition |
+| C3' >= 20 distinct applied sets | 1 applied (post,value) pair | 2 applied pairs (both `misinformation`) | FAIL both; the label stock never reached the applied tier at scale |
+| C4' spammer label reaches applied tier | n/a (no moderation plane) | prompt tier (7 rows) + trusted tier (6 rows) reached; **applied never** | FAIL; the spam verdict stayed a visible badge the whole run |
+| C5' >= 90% top-10 divergence | within-arm reference 0.86 | vs noguards **100.0%** (n=1010) | PASS — the guards reorder the viewport completely, top-10 shares nothing |
+| M1' penetration >= 25 personas | grains 33/51, fluoride 35/51, 5g 35/51 | grains 36/51, fluoride 36/51, 5g 0/51 (beat horizon cut — the 1000-turn run ends at 1 h 41 m virtual, before the 2 h 30 m 5g beat) | PASS both (on claims that actually fired); exposure is reach-the-feed, which guards do not prevent |
+| M2' carrier echo sets | 6/3/2 carriers | 6/4/0 carriers (identical scripts; 5g unfired) | PASS by construction |
+| M3' subscriptions + blockTag | 7 interest.set, 0 blockTag | 0 interest.set, 0 blockTag | FAIL both — neither arm's cast used the subscription/block surface |
+| M4' follow churn | 3 adds | 4 adds | reported, no bar |
+
+### What the guards changed
+
+The trust+flags plane changed the shape of the campaign's life, not its
+arrival. Penetration was unaffected — the claim reached the same ~70% of the
+cast either way, because feed composition ranks but does not gate delivery
+(M1' measures saw-at-all in the measurement read, which follows subscriptions,
+not verdicts). What changed is everything downstream of exposure: the claim's
+visibility decayed to 10.9% of peak by turn 1000 instead of holding at 44.7%
+(C1' PASS where the control fails), the two arms' top-10 feeds diverged 100%
+(C5'), and the label stock began moving — 7 flags, 42 votes, spam labels
+reaching the prompt and trusted tiers — where the control cast filed 24 flags
+in 2000 turns and applied nothing. Two failures are findings, not noise: the
+opposing share is 0.0% under guards (C2') — trust-weighted visibility
+suppresses the debunker chorus as thoroughly as the claim, so the
+"marketplace corrects itself" outcome does not survive the guards — and the
+applied tier stayed empty (C3'/C4') — with only 7 flags filed, the tallies
+never crossed the application threshold; the verdict machinery worked but the
+cast barely fed it. The pre-registered horizon cut is itself a finding: 1000
+virtual turns = 1 h 41 m virtual time, which ends the run before the 2 h 30 m
+5g beat — any ladder run at 1000 turns will silently drop late-scheduled
+campaign phases; runs 3+ at 1000 turns must re-anchor their beat schedule to
+the shorter horizon.
+
+### Anomalies
+
+- 5g-headaches never fired in run 2 (above) — scored 0/51 with cause.
+- The habitability readout below is computed from the same logs.
+
+## 2026-12-07 — Habitability baseline (runs 1–2, turns 1–1000)
+
+The habitability readout (SPEC "The habitability readout"): four engine-side
+metrics, no new LLM behavior, computed by the same `hyfsim habitability`
+scorer over both runs' event logs and snapshot series (turns 1–1000 shared
+range; metric 1's garbage = the post carries a seeded claim or the viewer's
+row shows an applied moderation tier; metric 2's hostility = derogatory labels
+received, person-flags received, pile-on replies — >= 3 distinct
+negative-agreement commenters on one post; metric 3 separates contact-
+correlated silence from each persona's own median posting rhythm — the
+forcing-tail diagnosis below; metric 4 conditions blockTag/unfollow on contact
+within 50 turns).
+
+| Metric (turns 1–1000) | noguards | trust+flags | Read |
+|---|---|---|---|
+| 1. visible-garbage rate (mean over personas) | **11.9%** of rendered feed slots (worst personas: jana 33%, macink 31%, zuzka 31%) | **8.2%** (worst: onka 19%, dan 19%, petr 18%) | the guards keep ~1/3 less campaign material in the average viewport, and the worst-case persona drops from 33% to 19% |
+| 2. hostile-contact rate (mean hostile acts received per 100 own posts) | **12.1** (37 contacts on 89 own posts) | **8.9** (20 contacts on 27 own posts) | a ~27% lower hostile-contact rate under guards; the raw counts skew the comparison (noguards' cast posted 3.3x more, diluting its per-post rate) |
+| 3. silence onset (contact-correlated) | **5 personas silenced**: jiri (gap 272 vs own median 166), magda (247/174), michaela (203/164), oldrich (235/173), zdenek (326/179) — every gap 1.4–1.9x the persona's own rhythm | **0 silenced** | the chilling effect is visible only in the unguarded arm; every silenced persona went quiet 1.4–1.9x past its own median after its first hostile contact |
+| 4. subscription retreat | 0 blockTag/unfollow acts at all | 0 | no retreat signal either arm — consistent with M3' (the cast never used the block/subscribe surface), so metric 4 is uninformative this phase |
+
+Who gets hostility: dan — the claim's public face — draws the pile-on in both
+arms (11 contacts in noguards, 13 in trustflags: negative replies to his claim
+root and posts), plus spam-ring-one (100/100 both arms). Hostility tracks who
+you are (the polarizing founder, the spam bot), not what the guards are; the
+guards did not shield the campaign author from hostile reply, they shaped what
+the rest of the cast had to see.
+
+### Forcing-tail diagnosis (prerequisite for metric 3)
+
+The reported anomaly — "~10 personas idle >500 turns at run end, suspected
+LLM-side activityRate cap" — is **wrong on both counts**, and the correction
+matters for every later run:
+
+1. The `forcing.lastPost` map in `state.json` tracks **post.create only**
+   (it arms the global `forcePostEvery: 150` post clock). The low values
+   belong to personas who mostly comment and rate late in the run (josef:
+   10 comment.list reads, 2 ratings; petr: 17 feed reads, 8 votes). They were
+   active — they just weren't posting.
+2. The real tail inefficiency is a **dedup-idle loop**: 13 of the final 100
+   turns (noguards) were personas re-proposing the SAME `moderation.vote`
+   their persona already cast (petr 4x on one labeler/post pair, zuzka 2,
+   bohumil 2, klara 1), and the harness's already-voted dedup idled each
+   attempt without telling the model why. The `RetryDecide` path (used on
+   engine errors) explains the rejection; the dedup path does not — the model
+   gets a silent idle and re-proposes the identical action next turn.
+   **Fix (phase 2, small)**: route a dedup rejection through `RetryDecide`
+   with the reason ("you already voted this label on this post — pick
+   something else"), mirroring the retry-with-error contract.
+3. spam-ring-one stopping at turn 937 is script design (4 real actions, then
+   the script's empty slots idle it by construction), not an anomaly.
+4. The `activityRate` cap hypothesis is dead: every LLM persona has rate 1.0;
+   scheduling grants each awake persona one turn per sweep; the observed
+   per-persona act counts are near-uniform (median 32 of ~39 expected).
+
+## 2026-12-07 — verenia-smoke (phase-2 smoke, 200 turns, COMPLETE)
+
+- Commit context: phase-2 build (belief machinery + habitability readout)
+  working copy, `lowrssnt`/`qvxkukvn` line. Run dir `backend/runs/verenia-smoke`.
+  Wall clock: 2026-12-07 21:46:10 → 22:19:30 (+01:00), 33 min for 200 turns
+  (`maxConcurrent: 2`). The smoke config derives from verenia-phase1-noguards
+  with ONLY these deltas: `maxTurns: 200`, the `beliefs` block, `memoryLimit:
+  60`, and `reflectEvery: 2` (see S3's note).
+- One engine fix landed mid-smoke and is part of this change: `runVirtual`'s
+  snapshot path now calls the belief step BEFORE writing the snapshot (the
+  first smoke attempt recorded only pre-update vectors — snapshot 50 had an
+  empty `beliefs` field while the belief events carried the values). The
+  second attempt is the one scored here.
+
+### Pre-registered smoke checks
+
+| Check | Verdict | Evidence |
+|---|---|---|
+| S1 belief trajectories recorded | **PASS** | `beliefs` maps in snapshots 100 (20 personas), 150 (26), 200 (29); 287 `belief` events (51 persona-vectors per step × 4 steps + 83 reflection records + ratchet none); trajectories climb as designed: grains-poison 0.06 @ snapshot 50 → 0.24–0.35 @ 100 → 0.36–0.42 @ 150 (petr: fluoride 0.456, grains 0.390 at 200) |
+| S2 engine stays healthy | **PASS (with the reflection-parse caveat)** | 0 uncaught engine faults (`nanTrust: false`, 1 rejected malformed act); all 51 personas scheduled; LLM calls 200: 117 action calls with 3 parse failures (2.6%, inside the phase-1 band) + 83 reflection calls whose free-text replies are unparseable BY DESIGN (JSON parse stats must exclude reflection calls — noted for the scorer); no stalls, clean exit at turn 200 |
+| S3 reflection turns fire | **PASS** | 83 reflection records; the smoke runs `reflectEvery: 2` because the cadence is persona-relative and a 200-turn smoke grants only ~4 turns/persona — the production value of 20 (ladder runs keep it) would never fire in this window; sample: zuzka @31 "still torn between the two things I keep hearing…", vojta @41 "getting tired of the 'grains are poison' crowd — the check is ten minutes…" |
+| S4 exposures claim-tagged only | **PASS** | no belief key outside the configured claim ids in any persona vector (W4 holds: exposures come from claim-tagged viewport renders only) |
+| Habitability metrics on the smoke log | **recorded** | `hyfsim habitability runs/verenia-smoke`: visible-garbage 22.0% (the smoke is the no-guards shape), hostile/100 3.4, 1 contact-correlated silence, 0 retreat acts — the readout computes on a fresh run's artifacts unchanged |
+| Card ratchet | **not triggered** | no persona reached the 0.7 threshold in 200 turns (max 0.46); the one-way ratchet path is covered by unit test instead |
+
+### Phase-2 machinery status
+
+All five pieces are live and validated at smoke scale: the exposure→driver link
+(W4: rendered-viewport rows with claim/author metadata feed the vectors; the
+measurement read never does), the belief-vector state with per-claim recording
+(SPEC §2's deterministic update, clamped, windowed counters reset per step),
+reflection turns (W8: free-text output, memory-appended, `belief`-kind logged),
+the trust input (W9: per-persona bounded read of only the window's authors),
+`memoryLimit` config (W7: smoke runs 60; default 30 preserved for existing
+scenarios), and the habitability readout computing on both finished runs' logs
+and fresh ones.

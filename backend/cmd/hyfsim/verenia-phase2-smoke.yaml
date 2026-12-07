@@ -6,8 +6,10 @@
 #       in the event log.
 #   S2: the engine stays healthy — no uncaught faults; LLM parse-skip rate
 #       within the phase-1 band (<= ~10%); all 51 personas still scheduled.
-#   S3: reflection turns fire at the configured cadence (one per persona
-#       per 20 persona-turns) and land as reflection records.
+#   S3: reflection turns fire (reflectEvery 2 here — persona-relative, and a
+#       200-turn smoke only grants ~4 turns/persona, so the production value of
+#       20 would never fire in this window; the smoke exercises the path, the
+#       ladder keeps 20) and land as reflection records.
 #   S4: exposures count claim-tagged viewport renders only (W4) — a
 #       persona with no grain/fluoride/5g posts in its viewport has an
 #       empty belief window that step.
@@ -2326,6 +2328,6 @@ beliefs:
   wTrust: 0.01
   wRepost: 0.02
   wCorrection: 0.05
-  reflectEvery: 20
+  reflectEvery: 2
   ratchetAt: 0.7
 memoryLimit: 60
