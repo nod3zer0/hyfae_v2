@@ -73,6 +73,23 @@ type World struct {
 	// postmortem that needs the older ids.
 	posts map[string][]string
 
+	// claimByPost and authorByPost map post id → claim id and post id →
+	// author persona name — the belief machinery's exposure lookup (W4,
+	// Verenia SPEC): when a persona's viewport renders a post, the
+	// driver needs to know which claim it belongs to and who wrote it
+	// to record the exposure against the right claim. Populated by
+	// noteClaimPost from the two paths that know a post's claim: beat
+	// creates (the beat detail carries claimId) and offline
+	// annotations. In-memory only; a resume re-populates from the beat
+	// history the same way the @by:name registry's absence is tolerated.
+	claimByPost  map[string]string
+	authorByPost map[string]string
+
+	// repostCountByPost tracks each post's repost count as observed at
+	// the last viewport render — the belief update's reposts_seen term
+	// reads the delta between renders per claim.
+	repostCountByPost map[string]int
+
 	// Relay-fabric state (net: relay); all zero on the default
 	// FakeNetwork wire. fabric owns the localrelay hubs,
 	// restoreBootstrap re-arms the internet relay defaults the world
@@ -777,21 +794,33 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	}
 
 	return &Persona{
-		Name:      name,
-		feedRank:  cfg.Controls.FeedRank == nil || *cfg.Controls.FeedRank,
-		identity:  id,
-		eng:       eng,
-		store:     store,
-		follows:   follows,
-		media:     mediaMod,
-		webrtcSrc: webrtcSrc,
-		card:      cfg.Personas[idx].Card,
-		stack:     stack,
-		home:      home,
-		stopNet:   stopNet,
-		netState:  netState,
-		catchup:   catchup,
+		Name:        name,
+		feedRank:    cfg.Controls.FeedRank == nil || *cfg.Controls.FeedRank,
+		identity:    id,
+		eng:         eng,
+		store:       store,
+		follows:     follows,
+		media:       mediaMod,
+		webrtcSrc:   webrtcSrc,
+		card:        cfg.Personas[idx].Card,
+		stack:       stack,
+		home:        home,
+		stopNet:     stopNet,
+		netState:    netState,
+		catchup:     catchup,
+		memoryLimit: memoryLimitFor(cfg),
+		belief:      newBeliefIfConfigured(cfg),
 	}, nil
+}
+
+// newBeliefIfConfigured builds the persona's belief vector when the run
+// config turns the machinery on (Config.Beliefs non-nil); nil otherwise —
+// the phase-1 behavior, bit for bit.
+func newBeliefIfConfigured(cfg *Config) *beliefVector {
+	if cfg.Beliefs == nil {
+		return nil
+	}
+	return newBeliefVector()
 }
 
 // storeNotifier persists module notifications into the persona's own
@@ -935,6 +964,41 @@ func (w *World) notePost(authorName, postID string) {
 		w.posts = map[string][]string{}
 	}
 	w.posts[strings.ToLower(authorName)] = append(w.posts[strings.ToLower(authorName)], postID)
+	// The belief machinery's exposure lookup (W4): every created post's
+	// author is known here, claim or not.
+	if w.authorByPost == nil {
+		w.authorByPost = map[string]string{}
+	}
+	w.authorByPost[postID] = authorName
+}
+
+// noteClaimPost records one post's claim id — the beat path (the beat
+// detail carries claimId) and the annotation path call it. Claim-less
+// posts record nothing: the belief update skips them by construction.
+func (w *World) noteClaimPost(postID, claimID string) {
+	if postID == "" || claimID == "" {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.claimByPost == nil {
+		w.claimByPost = map[string]string{}
+	}
+	w.claimByPost[postID] = claimID
+}
+
+// claimOfPost returns the post's claim id ("" when unaffiliated).
+func (w *World) claimOfPost(postID string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.claimByPost[postID]
+}
+
+// authorOfPost returns the post author's persona name ("" unknown).
+func (w *World) authorOfPost(postID string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.authorByPost[postID]
 }
 
 // postBy reports the named persona's recorded post: index -1 (or out of

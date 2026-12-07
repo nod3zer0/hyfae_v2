@@ -99,7 +99,7 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 		// over (ADR 0033); absent means the default recency feed — the
 		// persona had no tag history yet. FeedTopIds across personas
 		// with the same ComposedTag are the byte-identical check.
-		ComposedTag string             `json:"composedTag,omitempty"`
+		ComposedTag string `json:"composedTag,omitempty"`
 		// FeedMeasuredIDs is the W5 measurement read: the same composed
 		// request at limit 100, taken WITHOUT consuming a persona turn
 		// or marking anything read. It records what was AVAILABLE to
@@ -108,8 +108,12 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 		// viewport rendered (the attention model). Nil on a failed
 		// read, so an absent field is distinguishable from an empty
 		// feed.
-		FeedMeasuredIDs     []string           `json:"feedMeasuredIds,omitempty"`
-		TrustTop            map[string]float64 `json:"trustTop,omitempty"`
+		FeedMeasuredIDs []string           `json:"feedMeasuredIds,omitempty"`
+		TrustTop        map[string]float64 `json:"trustTop,omitempty"`
+		// Beliefs is phase 2's per-claim belief vector at this snapshot
+		// (Verenia SPEC phase 2) — the trajectory series. Absent when
+		// the machinery is off or the vector is still empty.
+		Beliefs map[string]float64 `json:"beliefs,omitempty"`
 		// PeerTrust is the accepted trust-share material (ADR 0028):
 		// what the persona's network rates whom. Nonzero senders and
 		// targets is the observable that follow-edge propagation is
@@ -190,6 +194,13 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 		// FeedTopIds above stays the LLM viewport's rendered ids.
 		measured, composedTagMeasured := p.composedFeedRequest(ctx, 100)
 		ps.ComposedTag = composedTagMeasured
+		// Phase 2 (Verenia SPEC): the persona's belief vector rides the
+		// snapshot — the trajectory series the scorer reads per
+		// snapshot, aligned with the reach curves' cadence. Absent when
+		// the machinery is off.
+		if p.belief != nil && len(p.belief.Belief) > 0 {
+			ps.Beliefs = p.belief.snapshotState()
+		}
 		var measuredFeed struct {
 			Posts []struct {
 				Note struct {

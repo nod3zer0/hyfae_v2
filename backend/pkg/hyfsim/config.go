@@ -167,6 +167,20 @@ type Config struct {
 	// bit for bit; LLM brains still answer through a live model, so an
 	// LLM run's transcript reproduces in shape, not verbatim.
 	Seed int64 `yaml:"seed,omitempty" json:"seed,omitempty"`
+
+	// Beliefs configures phase 2's belief machinery (Verenia SPEC
+	// "Phase 2 — belief machinery"). Nil (the zero default) leaves the
+	// machinery entirely off: no belief vectors, no reflection turns,
+	// no card ratchet — exactly the phase-1 behavior. A non-nil block
+	// turns the machinery on with the configured weights (zero weights
+	// resolve to the SPEC's defaults inside the engine).
+	Beliefs *BeliefConfig `yaml:"beliefs,omitempty" json:"beliefs,omitempty"`
+
+	// MemoryLimit bounds each persona's rolling memory. Zero keeps the
+	// historical constant 30 (W7, Verenia SPEC): Verenia's exposure
+	// notes plus own-post notes plus failure notes churn 30 slots in
+	// ~15-30 turns, so phase-2 scenarios set ~60.
+	MemoryLimit int `yaml:"memoryLimit,omitempty" json:"memoryLimit,omitempty"`
 }
 
 // Topic is one contested topic with its named stances — a subject

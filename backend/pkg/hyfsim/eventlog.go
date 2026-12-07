@@ -65,6 +65,12 @@ const (
 	EventError    = "error"
 	EventSnapshot = "snapshot"
 	EventResume   = "resume"
+	// EventBelief is phase 2's belief record: one persona's full
+	// per-claim belief vector after a snapshot-step update, or the
+	// card-ratchet fire (Detail carries "ratchet" for the ratchet
+	// record, "belief" for the trajectory record). The scorer's
+	// primary phase-2 metric source.
+	EventBelief = "belief"
 
 	// EventTurnTimeout marks a turn whose TurnTimeout deadline fired —
 	// the census must be able to tell turns the harness cut from turns

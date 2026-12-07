@@ -80,9 +80,12 @@ type Driver struct {
 	forcingMu       sync.Mutex
 	lastPost        map[string]int64
 	lastPostPersona map[string]int
-	flagged         map[string]bool
-	voted           map[string]bool
-	reposted        map[string]bool
+	// repostSeenByPersona tracks the repost count each persona last saw
+	// per post — the belief update's reposts_seen delta source (phase 2).
+	repostSeenByPersona map[string]int
+	flagged             map[string]bool
+	voted               map[string]bool
+	reposted            map[string]bool
 
 	rngOnce sync.Once
 	rngRef  *rand.Rand
@@ -112,21 +115,22 @@ func (d *Driver) SetBrain(b Brain) { d.brain = b }
 // persona memories, and beat bookkeeping continue rather than restart.
 func NewDriver(world *World, cfg *Config, log *EventLog, state *runState) *Driver {
 	d := &Driver{
-		world:           world,
-		cfg:             cfg,
-		log:             log,
-		fired:           map[string]bool{},
-		dormant:         map[string]bool{},
-		resumeCh:        make(chan struct{}),
-		injectCh:        make(chan Beat, 16),
-		steerCh:         make(chan Steer, 16),
-		injectIDs:       map[string]bool{},
-		lastPost:        map[string]int64{},
-		lastPostPersona: map[string]int{},
-		ownRecent:       map[string][]string{},
-		flagged:         map[string]bool{},
-		voted:           map[string]bool{},
-		reposted:        map[string]bool{},
+		world:               world,
+		cfg:                 cfg,
+		log:                 log,
+		fired:               map[string]bool{},
+		dormant:             map[string]bool{},
+		resumeCh:            make(chan struct{}),
+		injectCh:            make(chan Beat, 16),
+		steerCh:             make(chan Steer, 16),
+		injectIDs:           map[string]bool{},
+		lastPost:            map[string]int64{},
+		lastPostPersona:     map[string]int{},
+		repostSeenByPersona: map[string]int{},
+		ownRecent:           map[string][]string{},
+		flagged:             map[string]bool{},
+		voted:               map[string]bool{},
+		reposted:            map[string]bool{},
 	}
 	if state != nil {
 		d.state = state
@@ -159,6 +163,9 @@ func NewDriver(world *World, cfg *Config, log *EventLog, state *runState) *Drive
 			if p := world.Persona(ps.Name); p != nil {
 				p.memory = ps.Memory
 				p.lastAction = ps.LastAction
+				if ps.Belief != nil && p.belief != nil {
+					*p.belief = *ps.Belief
+				}
 			}
 		}
 	} else {
@@ -303,6 +310,13 @@ func (d *Driver) runLoop(ctx context.Context) int64 {
 			} else if err := d.log.Sync(); err != nil {
 				_ = d.log.Append(Event{Kind: EventError, Detail: mustJSON(err.Error())})
 			}
+			// Phase 2 (Verenia SPEC §2): the deterministic belief update
+			// runs after each snapshot — the exposure windows accumulated
+			// since the last snapshot fold into the belief vector, the
+			// ratchet fires at its threshold, and every claim's author
+			// trust is read once (W9's bounded read). No-op when the
+			// machinery is off (Config.Beliefs nil).
+			d.stepBeliefs(ctx)
 		}
 
 		select {
@@ -431,6 +445,26 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 	}
 	_ = d.log.Append(Event{Kind: EventTurn, Turn: turn, Persona: p.Name})
 	d.checkpoint(turn, p)
+
+	// W8 (Verenia SPEC phase 2 §3): every ReflectEvery turns a
+	// persona's action turn becomes a reflection turn — the output is
+	// free text, appended to memory, logged with the reflection marker.
+	// The machinery is off (plain action turn) when Config.Beliefs is
+	// nil or ReflectEvery is unset. The persona's own turn count drives
+	// the cadence, not the global counter.
+	if d.cfg.Beliefs != nil && d.cfg.Beliefs.ReflectEvery > 0 && d.brain != nil && d.replay == nil &&
+		len(d.cfg.Persona(p.Name).Script) == 0 {
+		done := d.personaTurnsDone(p.Name)
+		if done > 0 && done%d.cfg.Beliefs.ReflectEvery == 0 {
+			if text := d.brainReflect(ctx, p); text != "" {
+				p.Remember("after reflection, you noted: " + text)
+				p.SetLastAction("reflected")
+				_ = d.log.Append(Event{Kind: EventBelief, Turn: turn, Persona: p.Name,
+					Detail: mustJSON(map[string]any{"reflection": text, "belief": p.belief.Belief})})
+			}
+			return ctx.Err() != nil
+		}
+	}
 
 	// Decide. A persona with a Script answers from it (deterministic,
 	// ticket 01); a persona without one asks the brain when one is
@@ -912,6 +946,7 @@ func (d *Driver) checkpoint(turn int64, p *Persona) {
 	ps.Memory = p.Memory()
 	ps.LastAction = p.LastAction()
 	ps.Active = !d.dormant[p.Name]
+	ps.Belief = p.belief
 	d.captureInterventionsLocked()
 	if err := saveState(d.world.RunDir(), d.state); err != nil {
 		_ = d.log.Append(Event{Kind: EventError, Turn: turn, Persona: p.Name,
@@ -1322,6 +1357,9 @@ func (d *Driver) firePostBeat(ctx context.Context, b Beat) {
 		// does — a scenario's seeded disinfo is precisely the post a
 		// later scripted turn needs to name.
 		d.world.notePost(b.Post.Author, createdPostID(resp))
+		// The belief machinery's exposure lookup (W4): a beat post
+		// carrying a claimId registers against that claim.
+		d.world.noteClaimPost(createdPostID(resp), b.Post.ClaimID)
 	}
 	_ = d.log.Append(ev)
 }
@@ -1392,6 +1430,137 @@ type Brain interface {
 	// and the backend's exact reason. Brains without a retry path
 	// (scripts) idle instead.
 	RetryDecide(ctx context.Context, p *Persona, d *Driver, failed ScriptedAction, backendErr error) ScriptedAction
+}
+
+// ExposureSink receives what a brain actually RENDERED into a persona's
+// attention — the viewport's rendered post ids with their repost counts
+// and attached-check presence (W4, Verenia SPEC "available vs seen": the
+// belief function consumes the LLM viewport's rendered ids, the
+// attention model, never the measurement read). The driver implements
+// it; the brain calls it from observe with the same seen list it reports
+// to post.markRead. Nil driver fields make the call a no-op.
+type ExposureSink interface {
+	noteViewportExposure(persona string, rendered []viewportRender)
+}
+
+// viewportRender is one post the persona's prompt actually showed this
+// turn — the attention model's raw material.
+type viewportRender struct {
+	PostID      string
+	Author      string // persona name when known, else pubkey
+	RepostCount int
+	HasCheck    bool // an attached check rode the card (the correction surface)
+}
+
+// noteViewportExposure records one persona-turn's rendered viewport into
+// the persona's belief vector (W4): claim-tagged posts increment the
+// claim's exposure window; the repost delta per post feeds the update's
+// reposts_seen term at the next snapshot step. A persona without a
+// belief vector (Config.Beliefs nil) records nothing — the phase-1
+// behavior has no machinery to feed.
+func (d *Driver) noteViewportExposure(persona string, rendered []viewportRender) {
+	p := d.world.Persona(persona)
+	if p == nil || p.belief == nil || len(rendered) == 0 {
+		return
+	}
+	d.forcingMu.Lock()
+	defer d.forcingMu.Unlock()
+	for _, r := range rendered {
+		claim := d.world.claimOfPost(r.PostID)
+		if claim == "" {
+			continue
+		}
+		prev := d.repostSeenByPersona[persona+"\x00"+r.PostID]
+		if r.RepostCount > prev {
+			p.belief.RepostsSeen[claim] += r.RepostCount - prev
+		}
+		d.repostSeenByPersona[persona+"\x00"+r.PostID] = r.RepostCount
+		p.belief.noteExposure(r.PostID, claim, r.Author, r.RepostCount, r.HasCheck)
+	}
+}
+
+// stepBeliefs runs one snapshot-step of the belief machinery (SPEC
+// phase 2 §2): every persona's accumulated exposure window folds into
+// its belief vector, weighted by the persona's trust in the authors it
+// actually saw (W9's bounded read — trust is read per persona only for
+// the authors the window names), the card ratchet fires at the
+// threshold (one-way amendment), and the trajectory lands in the event
+// log as a belief-record event the scorer reads. Nil machinery: no-op.
+func (d *Driver) stepBeliefs(ctx context.Context) {
+	if d.cfg.Beliefs == nil {
+		return
+	}
+	cfg := *d.cfg.Beliefs
+	ratchetAt := cfg.RatchetAt
+	if ratchetAt == 0 {
+		ratchetAt = 0.7
+	}
+	claimStatements := map[string]string{}
+	for _, cl := range d.cfg.Claims {
+		claimStatements[cl.ID] = cl.Statement
+	}
+	for _, p := range d.world.Personas() {
+		if p.belief == nil {
+			continue
+		}
+		// W9: the bounded trust read — only the authors this window
+		// named, from the persona's own self vector (the same direct
+		// read trustTop uses; no engine op dumps the whole vector).
+		trustByAuthor := map[string]float64{}
+		authors := map[string]bool{}
+		for _, list := range p.belief.DistinctAuthors {
+			for _, a := range list {
+				authors[a] = true
+			}
+		}
+		if len(authors) > 0 {
+			if vec, err := p.Store().WoT().LoadSelfVector(ctx); err == nil {
+				best := map[string]float64{}
+				for _, byPeer := range vec {
+					for peer, ev := range byPeer {
+						if pv := ev.P(); pv > best[peer] {
+							best[peer] = pv
+						}
+					}
+				}
+				for a := range authors {
+					if pk := d.world.personaPubkey(a); pk != "" {
+						trustByAuthor[a] = best[pk]
+					}
+				}
+			}
+		}
+		ratcheted := map[string]bool{}
+		p.belief.update(cfg, trustByAuthor, ratchetAt, ratcheted)
+		for claim := range ratcheted {
+			// The one-way card amendment (SPEC phase 2 §5): the card
+			// gains its conviction sentence once, never reverts.
+			note := cfg.RatchetNote
+			if note == "" {
+				note = fmt.Sprintf("You have become openly convinced of the claim %q — you repeat it as fact.", claimStatements[claim])
+			}
+			p.card = p.card + "\n\n" + note
+			_ = d.log.Append(Event{Kind: EventBelief, Turn: d.turns.load(), Persona: p.Name,
+				Detail: mustJSON(map[string]any{"ratchet": claim, "belief": p.belief.Belief[claim]})})
+		}
+		// The trajectory record: every persona's full vector per step,
+		// the scorer's primary phase-2 metric.
+		_ = d.log.Append(Event{Kind: EventBelief, Turn: d.turns.load(), Persona: p.Name,
+			Detail: mustJSON(map[string]any{"belief": p.belief.Belief})})
+	}
+}
+
+// brainReflect runs one reflection turn through the brain when the
+// brain implements the phase-2 Reflect path; "" otherwise (scripts and
+// brains without the extension just idle the turn).
+func (d *Driver) brainReflect(ctx context.Context, p *Persona) string {
+	type reflecter interface {
+		Reflect(ctx context.Context, p *Persona, d *Driver) string
+	}
+	if r, ok := d.brain.(reflecter); ok {
+		return r.Reflect(ctx, p, d)
+	}
+	return ""
 }
 
 // mustJSON encodes v or returns a JSON null (never panics: Detail

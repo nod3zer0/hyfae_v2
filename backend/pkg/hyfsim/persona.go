@@ -78,6 +78,16 @@ type Persona struct {
 	// lastAction summarizes the persona's previous turn for the next
 	// prompt (empty before the first turn).
 	lastAction string
+
+	// memoryLimit is this persona's rolling-memory bound, resolved from
+	// the run config at boot (W7, Verenia SPEC). Zero (unwired persona,
+	// tests) keeps the historical constant via Remember's guard.
+	memoryLimit int
+
+	// belief is phase 2's durable per-claim belief state (Verenia SPEC
+	// "Phase 2 — belief machinery"). Nil when Config.Beliefs is nil —
+	// the phase-1 behavior, no machinery at all.
+	belief *beliefVector
 }
 
 // Pubkey is the persona's identity on the wire.
@@ -125,9 +135,13 @@ func (p *Persona) Memory() []string {
 // (oldest dropped) — the persona prompt carries the recent past, not
 // the whole run.
 func (p *Persona) Remember(entry string) {
+	limit := p.memoryLimit
+	if limit <= 0 {
+		limit = memoryLimit
+	}
 	p.memory = append(p.memory, entry)
-	if len(p.memory) > memoryLimit {
-		p.memory = p.memory[len(p.memory)-memoryLimit:]
+	if len(p.memory) > limit {
+		p.memory = p.memory[len(p.memory)-limit:]
 	}
 }
 
@@ -137,8 +151,19 @@ func (p *Persona) LastAction() string { return p.lastAction }
 // SetLastAction records the turn summary for the next prompt.
 func (p *Persona) SetLastAction(s string) { p.lastAction = s }
 
-// memoryLimit bounds the rolling memory a persona prompt carries.
+// memoryLimit is the default bound on the rolling memory a persona
+// prompt carries (W7, Verenia SPEC): MemoryLimit in the run config
+// overrides it per run; zero keeps the historical 30.
 const memoryLimit = 30
+
+// memoryLimitFor resolves the persona's memory bound: the run config's
+// MemoryLimit when set, else the historical constant.
+func memoryLimitFor(cfg *Config) int {
+	if cfg != nil && cfg.MemoryLimit > 0 {
+		return cfg.MemoryLimit
+	}
+	return memoryLimit
+}
 
 // Act dispatches one op through the persona's engine — the single
 // write path every simulated action takes, so the event log can wrap

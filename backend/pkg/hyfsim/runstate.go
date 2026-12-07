@@ -42,6 +42,12 @@ type personaState struct {
 	Memory     []string `json:"memory"`
 	LastAction string   `json:"lastAction"`
 	Active     bool     `json:"active"`
+
+	// Belief is phase 2's durable per-claim belief vector (Verenia
+	// SPEC phase 2), nil/absent when the machinery is off. Persisted
+	// so a resumed run continues the trajectory rather than restarting
+	// it flat.
+	Belief *beliefVector `json:"belief,omitempty"`
 }
 
 // statePath is the checkpoint file's location in a run dir.
