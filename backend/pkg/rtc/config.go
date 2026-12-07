@@ -139,6 +139,15 @@ type Config struct {
 	// Native-only by construction (engine_js.go has no SettingEngine to
 	// set it on; the browser gathers what the browser gathers).
 	LoopbackOnlyICE bool
+
+	// VirtualNet replaces pion's real network interface layer with a
+	// virtual one (pion/transport's vnet) for NAT-traversal tests. A
+	// TEST seam, never a production one — like LoopbackOnlyICE it is
+	// applied only in engine_native.go where the SettingEngine exists;
+	// the js build ignores it (the browser owns ICE there and a virtual
+	// net would be unreachable). A nil value runs the real stack. The
+	// field's type is rtc.VNetHook (native-tagged; zero cost on js).
+	VirtualNet VNetHook
 }
 
 func (c Config) withDefaults() Config {

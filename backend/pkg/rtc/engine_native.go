@@ -15,6 +15,11 @@ func newPeerConnection(cfg Config) (*webrtc.PeerConnection, error) {
 		se.SetIncludeLoopbackCandidate(true)
 		se.SetInterfaceFilter(func(name string) bool { return name == "lo" })
 	}
+	if cfg.VirtualNet != nil {
+		if err := cfg.VirtualNet(&se); err != nil {
+			return nil, err
+		}
+	}
 	api := webrtc.NewAPI(webrtc.WithSettingEngine(se))
 	return api.NewPeerConnection(configuration(cfg))
 }
