@@ -33,6 +33,15 @@ class AppLocalizationsCs extends AppLocalizations {
       'Adresy TURN, oddělené čárkou; prázdné použije vestavěné výchozí (open relay metered.ca)';
 
   @override
+  String get mediaTransportTurnUser => 'Uživatelské jméno TURN';
+
+  @override
+  String get mediaTransportTurnPass => 'Heslo TURN';
+
+  @override
+  String get mediaTransportTurnPassReveal => 'Zobrazit nebo skrýt heslo TURN';
+
+  @override
   String get mediaTransportSave => 'Uložit';
 
   @override
@@ -45,6 +54,31 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get mediaTransportTurnNextBoot =>
       'TURN se projeví při dalším spuštění aplikace.';
+
+  @override
+  String get uploadOutboxTitle => 'Uploads';
+
+  @override
+  String get uploadOutboxEmpty =>
+      'Nothing uploading. Attachments upload in the background; this list tracks the mirror copies.';
+
+  @override
+  String get uploadOutboxStatePending => 'Uploading…';
+
+  @override
+  String get uploadOutboxStateUploaded => 'Mirrored';
+
+  @override
+  String get uploadOutboxStateFailed => 'Failed';
+
+  @override
+  String get uploadOutboxStateCanceled => 'Canceled';
+
+  @override
+  String get uploadOutboxRetry => 'Retry upload';
+
+  @override
+  String get uploadOutboxCancel => 'Cancel upload';
 
   @override
   String get settingsMediaTransportTitle => 'Přenos médií';

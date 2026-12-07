@@ -908,6 +908,20 @@ func InitEngine(configJSON string) error {
 	// then declines unseen and the media walk never notices it exists.
 	if webrtcOn {
 		startWebrtcTier(id.Signer, id.Signer.Pubkey(), mediaMod, webrtcSource, webrtcCandidates, config, store)
+		// The tier's leg subscribed at boot — when the relay set was
+		// empty (DisableBootstrapRelays, or simply no pin yet), so the
+		// leg refused to stand ("no direct WebRTC media this session")
+		// and STAYED refused: relay.add's replan rebuilt the pump's
+		// subscriptions but never the media leg's. A hub added mid-
+		// session (the e2e flow's own wiring, and every first-pin on a
+		// fresh node) left media P2P dead until restart. The restart
+		// closure rides the same OnPinsChanged listener: teardown
+		// (Stop is idempotent) then a fresh stand against the by-then-
+		// dialed set. Body lives at restartWebrtcTier (below).
+		restartWebrtcTier = func() {
+			stopWebrtcTier()
+			startWebrtcTier(id.Signer, id.Signer.Pubkey(), mediaMod, webrtcSource, webrtcCandidates, config, store)
+		}
 	}
 
 	purgeFirehose(id.Signer.Pubkey())
@@ -998,6 +1012,22 @@ func InitEngine(configJSON string) error {
 	// subscription's cancel and the new one's dial are simply missed, the
 	// same gap a relay outage leaves.
 	relayMod.OnPinsChanged(replanNetPump)
+	// The media leg's own replan: the pump's subscriptions re-plan on a
+	// landing pin, and the tier's leg must follow or a session's first
+	// relay.add leaves media P2P refused until restart (the e2e flow's
+	// hub wiring hit exactly that). The closure is nil when the tier is
+	// off (nowebrtc builds, config disabled) — a no-op then.
+	if restartWebrtcTier != nil {
+		mediaRestart := restartWebrtcTier
+		relayMod.OnPinsChanged(func() {
+			// firePinsChanged runs listeners synchronously; the leg's
+			// Stop/stand is quick (one Subscribe with the by-then-live
+			// relay set), but the pump's own replan is already running
+			// against the same conn. Serialize through a goroutine —
+			// the leg's stand dials inside Subscribe anyway.
+			go mediaRestart()
+		})
+	}
 	wireCoordinationTelemetry(rendezvousMod, netState, store)
 	// The pump's follow hook: the posts sub's authors set is read at
 	// subscribe time, so a follow change has to re-plan it — the same
@@ -2146,6 +2176,8 @@ var (
 	startMu sync.Mutex // serializes pump starts; never taken by shutdown
 )
 
+var restartWebrtcTier func()
+
 func replanNetPump() {
 	// Teardown synchronously (see the doc comment above): the old
 	// pump's subscriptions must be cancelled — and their SubCount
@@ -2648,11 +2680,15 @@ type engineConfigSpec struct {
 // resolved decision — an optional TURN relay list for the fraction of
 // peers where direct ICE fails (ADR 0038's no-TURN posture amended:
 // TURN serves only those pairs; HTTP/Blossom remains the final
-// fallback). WebRTC is exclusively the media-blob transport.
+// fallback). TURN entries are structured (url + username/credential
+// fields) — the userinfo-in-URL shape turn:user:pass@host is rejected
+// by the browser's RTCPeerConnection constructor and unparseable by
+// pion's native ParseURI. WebRTC is exclusively the media-blob
+// transport.
 type mediaWebrtcSpec struct {
-	Enabled  *bool    `json:"enabled"`
-	StunUrls []string `json:"stunUrls"`
-	TurnUrls []string `json:"turnUrls"`
+	Enabled     *bool              `json:"enabled"`
+	StunUrls    []string           `json:"stunUrls"`
+	TurnServers []media.TurnServer `json:"turnServers"`
 }
 
 // trustGatingSpec is the TrustGating config section: three-state on/off, nil

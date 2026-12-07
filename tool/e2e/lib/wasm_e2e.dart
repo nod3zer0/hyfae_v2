@@ -13,7 +13,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:puppeteer/puppeteer.dart';
 
@@ -22,6 +21,7 @@ import 'flows/compose_image.dart';
 import 'flows/avatar_reload.dart';
 import 'flows/transport_defaults.dart';
 import 'flows/cors_image.dart';
+import 'flows/p2p_two_tabs.dart';
 import 'src/blossom_server.dart';
 
 // ---- static server ----------------------------------------------------
@@ -157,6 +157,12 @@ class Driver {
       args: [
         // The tier's own Chromium-shaped claims only; nothing exotic.
         '--disable-dev-shm-usage',
+        // Two incognito contexts on one host gather mDNS-obfuscated
+        // host candidates (xxxx.local). Without a granted mic/camera
+        // permission Chrome refuses to RESOLVE the peer's mDNS name,
+        // so the pair never connects — the p2p flow's phase=ice
+        // deadline. Plain host IPs make the two nodes dial each other.
+        '--disable-features=WebRtcHideLocalIpsWithMdns',
       ],
       userDataDir:
           '${Directory.systemTemp.createTempSync('hyfae-e2e-').path}/profile',
@@ -165,6 +171,78 @@ class Driver {
   }
 
   Page? _lastPage;
+
+  /// openApp against a SPECIFIC browser context (the P2P flow's two
+  /// identities): the context's first page. Same gate, same settle.
+  Future<Page> openAppIn(BrowserContext context,
+      {required String userDataMarker}) async {
+    final page = await context.newPage();
+    return _settlePage(page);
+  }
+
+  /// relay.add through the engine op — the flow wires the local hub in
+  /// after boot (hermetic boots dial nothing by config). A connect
+  /// failure surfaces: the flow cannot run without the hub.
+  Future<void> addRelay(Page page, String wsUrl) async {
+    await op(page, 'relay', 'add',
+        payload: {'url': wsUrl, 'isCustom': true}, type: 'command');
+    // The dial + REQ handshake is asynchronous; give the leg its head
+    // before the flow's first signaling op.
+    await Future<void>.delayed(const Duration(seconds: 3));
+  }
+
+  /// media.get with a page-side deadline — the P2P handshake is
+  /// asynchronous (who-has → have → ICE → channel), so the caller's
+  /// [wait] is the budget, not the driver's default 20s.
+  Future<Map<String, dynamic>> p2pGet(
+    Page page, {
+    required String cid,
+    required String sha256,
+    required String author,
+    required Duration wait,
+  }) async {
+    final req = jsonEncode({
+      'requestId': DateTime.now().microsecondsSinceEpoch % 100000000,
+      'module': 'media',
+      'operation': 'get',
+      'type': 'query',
+      'payload': {'cid': cid, 'sha256': sha256, 'author': author},
+    });
+    final raw = await page.evaluate<String>(
+      '''
+      async () => {
+        const bridge = window.hyfaeWorkerBridge;
+        if (!bridge) throw new Error('bridge missing');
+        const req = ${jsonEncode(req)};
+        const parsed = JSON.parse(req);
+        const events = [];
+        bridge.onEvent = (json) => { try { events.push(JSON.parse(json)); } catch (_) {} };
+        await bridge.send(req);
+        const deadline = Date.now() + ${(wait.inMilliseconds)};
+        while (Date.now() < deadline) {
+          const hit = events.find((e) =>
+            e.requestId === parsed.requestId &&
+            (e.type === 'result' || e.type === 'error'));
+          if (hit) {
+            bridge.onEvent = null;
+            if (hit.type === 'error') {
+              return JSON.stringify({error: hit.payload?.error ?? hit.payload?.message ?? JSON.stringify(hit.payload)});
+            }
+            return JSON.stringify(hit.payload);
+          }
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        bridge.onEvent = null;
+        return JSON.stringify({error: 'no answer within the budget'});
+      }
+      ''',
+    );
+    final decoded = jsonDecode(raw) as Map<String, dynamic>;
+    if (decoded.containsKey('error')) {
+      throw StateError('p2p get failed: ${decoded['error']}');
+    }
+    return decoded;
+  }
 
   /// One navigation of the app, fresh tab, settled load. The gate is
   /// the bridge: `window.hyfaeWorkerBridge` installs before
@@ -179,15 +257,27 @@ class Driver {
     // the worker dies with it.
     if (_lastPage != null) {
       await _lastPage!.close();
-      await Future<void>.delayed(const Duration(seconds: 2));
+      // 2s was the old head start; the closing worker's exclusive OPFS
+      // sync handles outlived it on slower teardowns and the next
+      // page's createSyncAccessHandle queued forever behind the lock
+      // (the second flow's boot timed out before hy_init ever ran).
+      await Future<void>.delayed(const Duration(seconds: 5));
     }
     final page = await browser.newPage();
+    _lastPage = page;
+    return _settlePage(page);
+  }
+
+  /// The shared settle: console wiring, the bridge gate, the boot's
+  /// head start. Both openApp and openAppIn land here.
+  Future<Page> _settlePage(Page page) async {
     page.onConsole.listen((m) {
       final text = m.text ?? '';
-      if (text.startsWith('E2E') || text.startsWith('[e2e]') || text.contains('media:') || text.contains('WARN') ||
+      if (text.startsWith('E2E') || text.startsWith('[e2e]') || text.contains('media:') || text.contains('WARN') || text.contains('relay') || text.contains('network:') ||
           text.contains('engine init failed') ||
           text.contains('engine initializing') ||
-          text.contains('signaling leg')) {
+          text.contains('signaling leg') ||
+          text.contains('[rtc-host]') || text.contains('unknown pc')) {
         stdout.writeln('[page] $text');
       }
     });
@@ -199,7 +289,6 @@ class Driver {
     // The engine's own boot (no-account on a fresh profile) settles
     // inside initPromise; give it its head before ops fly.
     await Future<void>.delayed(const Duration(seconds: 2));
-    _lastPage = page;
     return page;
   }
 
@@ -338,40 +427,44 @@ class Driver {
 
   /// The byte door (ADR 0038's readBlob) — what Image.memory's bytes
   /// cross through on this tier. The flows assert through it.
-  Future<Uint8List?> readBlob(Page page, String path) async {
-    final raw = await page.evaluate<Map<String, dynamic>>(
-      '''
-      async ([path]) => {
-        const bridge = window.hyfaeWorkerBridge;
-        if (!bridge || !bridge.readBlob) throw new Error('readBlob missing');
-        const bytes = await bridge.readBlob(path);
-        return {miss: bytes == null, len: bytes ? (bytes.byteLength ?? bytes.length) : 0,
-                bytes: bytes ? Array.from(bytes) : []};
-      }
-      ''',
-      args: [path],
-    );
-    if (raw.isEmpty) {
+  ///
+  /// Returns {len, sha256} rather than the bytes: a 98k-element list
+  /// through evaluate's return-by-value serialization is where the
+  /// first P2P run lost its proof (the map came back empty and the
+  /// empty-list fallback read as a 0-byte blob). The digest is the
+  /// assertion the flows actually make; the length pins the size.
+  /// The path interpolates as a JSON literal, not args — the
+  /// args->callFunctionOn path answers {} here (see unlockOrCreate's
+  /// comment below), which read as a miss.
+  Future<Map<String, dynamic>> readBlobVerified(Page page, String path) async {
+    final pathLit = jsonEncode(path);
+    Future<Map<String, dynamic>> once() async {
+      final raw = await page.evaluate<Map<String, dynamic>>(
+        '''
+        async () => {
+          const bridge = window.hyfaeWorkerBridge;
+          if (!bridge || !bridge.readBlob) return {miss: true, noBridge: true};
+          const bytes = await bridge.readBlob($pathLit);
+          if (bytes == null) return {miss: true, called: true};
+          const hex = await crypto.subtle.digest('SHA-256', bytes);
+          return {len: bytes.byteLength,
+                  sha256: Array.from(new Uint8Array(hex))
+                      .map((b) => b.toString(16).padStart(2, '0')).join('')};
+        }
+        ''',
+      );
+      if (raw.isEmpty) return {'miss': true, 'empty': true};
+      return raw;
+    }
+
+    var raw = await once();
+    if (raw.isEmpty || raw['empty'] == true) {
       // A mid-navigation context destroy resolves to null upstream; one
       // retry after the settle.
       await Future<void>.delayed(const Duration(seconds: 2));
-      final raw2 = await page.evaluate<Map<String, dynamic>>(
-        '''
-        async ([path]) => {
-          const bridge = window.hyfaeWorkerBridge;
-          if (!bridge || !bridge.readBlob) throw new Error('readBlob missing');
-          const bytes = await bridge.readBlob(path);
-          return {miss: bytes == null, len: bytes ? bytes.length : 0,
-                  bytes: bytes ? Array.from(bytes) : []};
-        }
-        ''',
-        args: [path],
-      );
-      if (raw2['miss'] == true) return null;
-      return Uint8List.fromList(((raw2['bytes'] ?? const []) as List).cast<int>());
+      raw = await once();
     }
-    if (raw['miss'] == true) return null;
-    return Uint8List.fromList(((raw['bytes'] ?? const []) as List).cast<int>());
+    return raw;
   }
 
   Future<void> close() async {
@@ -387,6 +480,7 @@ final _flows = <String, Future<void> Function(Driver, FlowContext, {required boo
   'avatar_reload': runAvatarReload,
   'transport_defaults': runTransportDefaults,
   'cors_image': runCorsImage,
+  'p2p_two_tabs': runP2PTwoTabs,
 };
 
 class FlowContext {

@@ -49,14 +49,14 @@ const DefaultCandidateLimit = 16
 // DefaultIceServers is the STUN-only default list (ticket 07 amended
 // ADR 0038's no-TURN posture: the DEFAULT stays relay-free — public
 // STUN lets peers learn their reflexive addresses — while a host that
-// runs a TURN relay configures it via mediaWebrtc.turnUrls for the
+// runs a TURN relay configures it via mediaWebrtc TURN entries for the
 // pairs direct ICE cannot serve. HTTP/Blossom stays the final
 // fallback either way). Ordinary public STUN servers, not
 // availability commitments.
-var DefaultIceServers = []string{
-	"stun:stun.l.google.com:19302",
-	"stun:stun1.l.google.com:19302",
-	"stun:stun.framalab.org:3478",
+var DefaultIceServers = []rtc.ICEServer{
+	{URL: "stun:stun.l.google.com:19302"},
+	{URL: "stun:stun1.l.google.com:19302"},
+	{URL: "stun:stun.framalab.org:3478"},
 }
 
 // Deps is everything the leg stands on. Conn, Signer, SelfPubkey,

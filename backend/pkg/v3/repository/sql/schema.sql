@@ -1402,3 +1402,20 @@ CREATE TABLE IF NOT EXISTS vouch_lists (
     pubkeys    TEXT NOT NULL,
     updated_at INTEGER NOT NULL
 );
+
+-- The upload outbox (wasm-e2e ticket 02's store->respond reorder): every
+-- put's mirror fan-out is a row HERE, not a block on the put. The identity
+-- (cid/sha256) is the composer's immediately; the mirror URL arrives when
+-- the background upload lands, or the state says failed/canceled for the
+-- outbox UI to retry or drop. One row per put; the cid is the key.
+CREATE TABLE IF NOT EXISTS media_outbox (
+    cid         TEXT    NOT NULL PRIMARY KEY,
+    sha256      TEXT    NOT NULL,
+    state       TEXT    NOT NULL, -- pending | uploaded | failed | canceled
+    url         TEXT    NOT NULL DEFAULT '',
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    last_error  TEXT    NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_media_outbox_state ON media_outbox(state, updated_at);

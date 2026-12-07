@@ -47,11 +47,31 @@ Future<void> runAvatarReload(Driver d, FlowContext ctx, {required bool create}) 
     type: 'command',
   );
   final cid = put['cid']?.toString() ?? '';
-  final url = put['url']?.toString() ?? '';
   if (cid.isEmpty) throw StateError('avatar media.put returned no cid');
+
+  // The mirror upload no longer holds the put hostage (ticket 02's
+  // store->respond reorder): the put answers the identity at once and
+  // the upload runs in the background, tracked in the outbox. Poll the
+  // row to uploaded and take the URL from there — the reader-visible
+  // contract the outbox screen rides.
+  String url = '';
+  for (var attempt = 0; attempt < 60; attempt++) {
+    final row = await d.op(page, 'media', 'outbox.get',
+        payload: {'cid': cid}, type: 'query');
+    final state = (((row['row'] ?? const {}) as Map)['state'])?.toString() ?? '';
+    if (state == 'uploaded') {
+      url = (((row['row'] ?? const {}) as Map)['url'])?.toString() ?? '';
+      break;
+    }
+    if (state == 'failed') {
+      throw StateError('avatar mirror upload failed: '
+          '${((row['row'] ?? const {}) as Map)['lastError']}');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
   if (!url.contains('127.0.0.1') && !url.contains('localhost')) {
     throw StateError(
-        'avatar put url="$url" — the local mirror did not take the upload');
+        'avatar mirror url="$url" — the local mirror did not take the upload');
   }
 
   final who = await d.op(page, 'identity', 'whoami');

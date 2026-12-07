@@ -77,3 +77,44 @@ ticket).
 - The feed's render assertion should use the post's text (unique
   marker string), not the image pixels — image render timing is
   ticket 05's subject.
+
+
+## Answer
+
+The live finding's root: `media.put` awaited the Blossom upload inside
+the op (blossomUploadTimeout, 60s) before returning, so the composer
+waited for the mirror before `post.create` could run. On the wasm tier
+the mirror attempt also died on DNS, burning the whole budget.
+
+The fix (two halves):
+
+1. **store->respond** — `handlePut` now returns the identity the
+   moment the store has it. The mirror fan-out is a background
+   goroutine (`uploadToMirror`), and imeta stays valid P2P-first
+   (cid+sha is the complete address; the URL is an availability boost,
+   per MediaToImetaTag's optional url field).
+
+2. **the outbox** — because the URL no longer rides the put, the
+   reader needs a window onto the in-flight upload:
+   - `media_outbox` table (state pending/uploaded/failed/canceled,
+     attempts, last_error, timestamps), guarded upsert (a canceled row
+     stays canceled);
+   - ops `outbox.list/get/retry/cancel` (retry only on failed, cancel
+     only on pending — both state-guarded);
+   - `uploadToMirror` re-reads the row before starting, so a cancel
+     issued between the put and the goroutine's first step abandons
+     the mirror copy (TestOutbox_CancelBeatsTheUpload pins the race);
+   - the settings screen gains an Uploads surface (`outbox.list`,
+     retry on failed, cancel on pending, pendingCount badge in the
+     app bar), driving the same ops the store guards.
+
+Tests: TestOutbox_Lifecycle + TestOutbox_CancelBeatsTheUpload (op
+level), TestMedia_PutUploadsToConfiguredBlossomServer /
+TestMedia_PutSucceedsWhenBlossomMirrorFails rewritten to synchronize on
+the row's state instead of sleeping; e2e compose_image asserts the
+put→feed chain under the 15s ceiling (measured ~0.9s).
+
+Deliberately NOT built: a queue that defers the POST itself. The
+reorder removes the wait structurally — the post publishes the moment
+its identity exists, which is the same thing a queue would have been
+waiting for.

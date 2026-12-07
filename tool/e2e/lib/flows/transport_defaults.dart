@@ -21,12 +21,19 @@ Future<void> runTransportDefaults(Driver d, FlowContext ctx, {required bool crea
   // 1. Fresh account: transport.get answers the resolved defaults.
   final cfg = await d.op(page, 'media', 'transport.get');
   final blossom0 = cfg['blossomServer']?.toString() ?? '';
-  final turn0 = (cfg['turnUrls'] as List?)?.cast<String>() ?? const [];
+  // TURN entries are structured {url, username, credential} — the
+  // browser's RTCPeerConnection constructor rejects credentials inside
+  // the URL, so the old turnUrls string list is gone, not aliased.
+  final turn0 = (cfg['turnServers'] as List?) ?? const [];
   if (blossom0 != 'https://cdn.hzrd149.com') {
     throw StateError('fresh-account blossom = "$blossom0", want the default');
   }
-  if (turn0.length != 4 || !turn0.first.contains('openrelay.metered.ca')) {
-    throw StateError('fresh-account turn = $turn0, want the 4-entry default');
+  if (turn0.length != 4 ||
+      !(turn0.first['url'] as String? ?? '').contains('openrelay.metered.ca') ||
+      (turn0.first['username'] as String? ?? '') == '' ||
+      (turn0.first['credential'] as String? ?? '') == '') {
+    throw StateError(
+        'fresh-account turn = $turn0, want the 4-entry default with credentials');
   }
 
   // 2. "off" persists and reads verbatim.

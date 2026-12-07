@@ -63,7 +63,9 @@ cd frontend && flutter run -d chrome                 # browser (wasm)
 The engine initializes from a JSON config (see `engineConfigSpec` in
 `backend/cmd/hyfae_ffi/engine.go`): `dataDir`, optional `dbDsn`, a Blossom
 mirror (`blossomServer`), media-WebRTC settings (`mediaWebrtc.stunUrls` /
-`turnUrls`), the trust gate, and `disabledModules`.
+`mediaWebrtc.turnServers`, each `{url, username, credential}` — credentials
+as fields, never userinfo in the URL: the browser's RTCPeerConnection
+constructor rejects that shape), the trust gate, and `disabledModules`.
 
 Development loop and its rules are in [`developing.md`](developing.md).
 

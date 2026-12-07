@@ -33,6 +33,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'One relay per line; used when a direct connection fails. Empty uses the built-in default list (metered.ca open relay).';
 
   @override
+  String get mediaTransportTurnUser => 'TURN username';
+
+  @override
+  String get mediaTransportTurnPass => 'TURN password';
+
+  @override
+  String get mediaTransportTurnPassReveal => 'Show or hide the TURN password';
+
+  @override
   String get mediaTransportSave => 'Save';
 
   @override
@@ -43,6 +52,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mediaTransportTurnNextBoot => 'applies after restart';
+
+  @override
+  String get uploadOutboxTitle => 'Uploads';
+
+  @override
+  String get uploadOutboxEmpty =>
+      'Nothing uploading. Attachments upload in the background; this list tracks the mirror copies.';
+
+  @override
+  String get uploadOutboxStatePending => 'Uploading…';
+
+  @override
+  String get uploadOutboxStateUploaded => 'Mirrored';
+
+  @override
+  String get uploadOutboxStateFailed => 'Failed';
+
+  @override
+  String get uploadOutboxStateCanceled => 'Canceled';
+
+  @override
+  String get uploadOutboxRetry => 'Retry upload';
+
+  @override
+  String get uploadOutboxCancel => 'Cancel upload';
 
   @override
   String get settingsMediaTransportTitle => 'Media transport';

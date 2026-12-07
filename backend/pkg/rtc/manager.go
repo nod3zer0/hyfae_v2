@@ -187,27 +187,27 @@ func (m *Manager) allowChunk(peer string, bytes int64) bool {
 // Ingest feeds one verified inbound signal. It never blocks on session
 // work: every branch hands off to a buffered channel or a goroutine.
 func (m *Manager) Ingest(s Signal) {
-if s.From != "" && s.From == m.emitter.self() {
-return // our own fan-out echoed back; khatru does this to subscribers who publish
-}
-// An end frees serve state — the claim it retires, the session it
-// closes — so a meaningful end must walk past the intake budget:
-// dropping it leaks the slot until ServeTTL, and a sender stuck in a
-// retry storm (exactly the one the budget throttles) is the one whose
-// ends matter most (live 2026-11-22: dropped ends held "peer serve
-// load full" shut while the storm kept cycling). The exemption stays
-// bounded: an end that maps to nothing we hold is pure flood, and the
-// budget still eats that one.
-endMeansSomething := false
-if s.Op == OpEnd {
-m.mu.Lock()
-endMeansSomething = m.claims[s.Handle] != nil || m.sessions[s.Handle] != nil
-m.mu.Unlock()
-}
-if !endMeansSomething && !m.signalIntake.Allow(s.From) {
-log.Printf("media: signal dropped: sender over intake budget from=%s op=%s\n", shortID(s.From), s.Op)
-return
-}
+	if s.From != "" && s.From == m.emitter.self() {
+		return // our own fan-out echoed back; khatru does this to subscribers who publish
+	}
+	// An end frees serve state — the claim it retires, the session it
+	// closes — so a meaningful end must walk past the intake budget:
+	// dropping it leaks the slot until ServeTTL, and a sender stuck in a
+	// retry storm (exactly the one the budget throttles) is the one whose
+	// ends matter most (live 2026-11-22: dropped ends held "peer serve
+	// load full" shut while the storm kept cycling). The exemption stays
+	// bounded: an end that maps to nothing we hold is pure flood, and the
+	// budget still eats that one.
+	endMeansSomething := false
+	if s.Op == OpEnd {
+		m.mu.Lock()
+		endMeansSomething = m.claims[s.Handle] != nil || m.sessions[s.Handle] != nil
+		m.mu.Unlock()
+	}
+	if !endMeansSomething && !m.signalIntake.Allow(s.From) {
+		log.Printf("media: signal dropped: sender over intake budget from=%s op=%s\n", shortID(s.From), s.Op)
+		return
+	}
 	now := time.Now()
 	m.mu.Lock()
 	fs := m.fetches[s.Handle]
@@ -1044,8 +1044,12 @@ func newHandle() string {
 // the same shape everywhere; what differs is the engine behind it.
 func configuration(cfg Config) webrtc.Configuration {
 	var servers []webrtc.ICEServer
-	if len(cfg.IceServers) > 0 {
-		servers = append(servers, webrtc.ICEServer{URLs: cfg.IceServers})
+	for _, s := range cfg.IceServers {
+		servers = append(servers, webrtc.ICEServer{
+			URLs:       []string{s.URL},
+			Username:   s.Username,
+			Credential: s.Credential,
+		})
 	}
 	return webrtc.Configuration{ICEServers: servers}
 }

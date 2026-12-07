@@ -104,3 +104,15 @@ when it proves itself.
   Chromium-shaped (OPFS sync handles, WASM SIMD).
 - No performance budget beyond ticket 02's timing ceiling; load
   testing is the sim's job.
+
+## Post-spec addition: the outbox (2026-12-07, ticket 02's answer)
+
+The latency finding's fix grew a surface beyond the reorder itself: the
+put's mirror fan-out is a background job, and a background job needs a
+window. `media_outbox` + `outbox.list/get/retry/cancel` + the settings
+screen's Uploads page (pending badge, retry on failed, cancel on
+pending) — the reader watches what is in flight and decides its fate,
+the same honesty the transport settings brought to the mirror/TURN
+defaults. The outbox UI deliberately has no "remove uploaded" button:
+uploaded rows are history, and deleting the local blob is the cached
+media screen's decision, not the upload tracker's.

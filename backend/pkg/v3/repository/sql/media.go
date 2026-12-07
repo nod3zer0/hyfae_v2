@@ -139,3 +139,82 @@ func mediaBlobsFromRows(rows []db.MediaBlob) []repository.MediaBlob {
 	}
 	return out
 }
+
+// --- Upload outbox (wasm-e2e ticket 02's store->respond reorder) ---
+
+func outboxRowFromRow(row db.MediaOutbox) repository.MediaOutboxRow {
+	return repository.MediaOutboxRow{
+		CID:       row.Cid,
+		SHA256:    row.Sha256,
+		State:     repository.MediaUploadState(row.State),
+		URL:       row.Url,
+		Attempts:  int(row.Attempts),
+		LastError: row.LastError,
+		CreatedAt: row.CreatedAt,
+		UpdatedAt: row.UpdatedAt,
+	}
+}
+
+// OutboxPut records a pending mirror upload. The WHERE-guarded upsert
+// means a canceled row stays canceled — a retry the UI drives goes
+// through the module's outbox.retry op, which resets the state
+// explicitly, never through a bare re-put.
+func (r *sqlMediaRepo) OutboxPut(ctx context.Context, cid, sha256 string, at int64) error {
+	return r.q.PutMediaOutbox(ctx, db.PutMediaOutboxParams{
+		Cid:       cid,
+		Sha256:    sha256,
+		CreatedAt: at,
+		UpdatedAt: at,
+	})
+}
+
+func (r *sqlMediaRepo) OutboxSetUploaded(ctx context.Context, cid, url string, at int64) error {
+	return r.q.SetMediaOutboxUploaded(ctx, db.SetMediaOutboxUploadedParams{
+		Url:       url,
+		UpdatedAt: at,
+		Cid:       cid,
+	})
+}
+
+func (r *sqlMediaRepo) OutboxSetFailed(ctx context.Context, cid, lastError string, at int64) error {
+	return r.q.SetMediaOutboxFailed(ctx, db.SetMediaOutboxFailedParams{
+		LastError: lastError,
+		UpdatedAt: at,
+		Cid:       cid,
+	})
+}
+
+func (r *sqlMediaRepo) OutboxSetCanceled(ctx context.Context, cid string, at int64) error {
+	return r.q.SetMediaOutboxCanceled(ctx, db.SetMediaOutboxCanceledParams{
+		UpdatedAt: at,
+		Cid:       cid,
+	})
+}
+
+func (r *sqlMediaRepo) OutboxGet(ctx context.Context, cid string) (repository.MediaOutboxRow, error) {
+	row, err := r.q.GetMediaOutbox(ctx, cid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return repository.MediaOutboxRow{}, repository.ErrNotFound
+	}
+	if err != nil {
+		return repository.MediaOutboxRow{}, err
+	}
+	return outboxRowFromRow(row), nil
+}
+
+func (r *sqlMediaRepo) OutboxList(ctx context.Context, limit int) ([]repository.MediaOutboxRow, error) {
+	rows, err := r.q.ListMediaOutbox(ctx, int64(limit))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.MediaOutboxRow, len(rows))
+	for i, row := range rows {
+		out[i] = outboxRowFromRow(row)
+	}
+	return out, nil
+}
+
+func (r *sqlMediaRepo) OutboxCountPending(ctx context.Context) (int, error) {
+	n, err := r.q.CountPendingMediaOutbox(ctx)
+	return int(n), err
+}

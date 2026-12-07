@@ -43,6 +43,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	"nod3zer0/hyfae-v2/backend/pkg/chunking"
+	"nod3zer0/hyfae-v2/backend/pkg/rtc"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
@@ -491,14 +492,127 @@ func (m *Media) Operations() []module.Operation {
 		// applies on the next boot (the leg's ICE list is built there).
 		module.Op("transport.get", m.handleTransportGet),
 		module.Op("transport.set", m.handleTransportSet),
+		// The upload outbox (wasm-e2e ticket 02's store->respond
+		// reorder): the put's mirror fan-out runs in the background;
+		// the outbox is the reader's window onto it — list what is
+		// pending/failed/done, retry a failed one, cancel one that
+		// should not land.
+		module.Op("outbox.list", m.handleOutboxList),
+		module.Op("outbox.get", m.handleOutboxGet),
+		module.Op("outbox.retry", m.handleOutboxRetry),
+		module.Op("outbox.cancel", m.handleOutboxCancel),
 	}
+}
+
+// OutboxListResponse is outbox.list's payload: every row newest-first.
+type OutboxListResponse struct {
+	Rows         []repository.MediaOutboxRow `json:"rows"`
+	PendingCount int                         `json:"pendingCount"`
+}
+
+func (m *Media) handleOutboxList(ctx context.Context, req OutboxListRequest) (OutboxListResponse, error) {
+	if m.ownerStore == nil {
+		return OutboxListResponse{}, nil
+	}
+	rows, err := m.ownerStore.Media().OutboxList(ctx, req.Limit)
+	if err != nil {
+		return OutboxListResponse{}, err
+	}
+	pending, err := m.ownerStore.Media().OutboxCountPending(ctx)
+	if err != nil {
+		return OutboxListResponse{}, err
+	}
+	return OutboxListResponse{Rows: rows, PendingCount: pending}, nil
+}
+
+// OutboxGetResponse is outbox.get's payload.
+type OutboxGetResponse struct {
+	Row repository.MediaOutboxRow `json:"row"`
+}
+
+func (m *Media) handleOutboxGet(ctx context.Context, req OutboxGetRequest) (OutboxGetResponse, error) {
+	if m.ownerStore == nil {
+		return OutboxGetResponse{}, repository.ErrNotFound
+	}
+	row, err := m.ownerStore.Media().OutboxGet(ctx, req.CID)
+	if err != nil {
+		return OutboxGetResponse{}, err
+	}
+	return OutboxGetResponse{Row: row}, nil
+}
+
+// OutboxGetRequest names one row.
+type OutboxGetRequest struct {
+	CID string `json:"cid"`
+}
+
+// OutboxListRequest caps the listing; 0 means a default page.
+type OutboxListRequest struct {
+	Limit int `json:"limit"`
+}
+
+// handleOutboxRetry re-queues a failed upload: the state resets to
+// pending and the fan-out goroutine starts again. A retry on a row in
+// any other state is a request error — cancel is the op for pending
+// rows, uploaded rows have nothing to retry.
+func (m *Media) handleOutboxRetry(ctx context.Context, req OutboxGetRequest) (struct{}, error) {
+	if m.ownerStore == nil {
+		return struct{}{}, fmt.Errorf("media: outbox needs a store")
+	}
+	row, err := m.ownerStore.Media().OutboxGet(ctx, req.CID)
+	if err != nil {
+		return struct{}{}, err
+	}
+	if row.State != repository.MediaUploadFailed {
+		return struct{}{}, fmt.Errorf("media: cannot retry upload in state %s (only failed)", row.State)
+	}
+	sha256Hex := row.SHA256
+	// Reset to pending; the fan-out's own row writes (uploaded/failed)
+	// are all state-guarded on pending, so this ordering is safe.
+	if err := m.ownerStore.Media().OutboxPut(ctx, req.CID, sha256Hex, m.nowUnix()); err != nil {
+		return struct{}{}, err
+	}
+	blob, err := m.ownerStore.Media().Get(ctx, req.CID)
+	if err != nil {
+		return struct{}{}, fmt.Errorf("media: retry upload: %w", err)
+	}
+	go m.uploadToMirror(req.CID, sha256Hex, blob.DataPath)
+	return struct{}{}, nil
+}
+
+// handleOutboxCancel marks a pending upload canceled. The fan-out
+// goroutine re-reads the row before starting and after landing; a
+// canceled row abandons the mirror copy (the local blob is the
+// reader's either way).
+func (m *Media) handleOutboxCancel(ctx context.Context, req OutboxGetRequest) (struct{}, error) {
+	if m.ownerStore == nil {
+		return struct{}{}, fmt.Errorf("media: outbox needs a store")
+	}
+	row, err := m.ownerStore.Media().OutboxGet(ctx, req.CID)
+	if err != nil {
+		return struct{}{}, err
+	}
+	if row.State != repository.MediaUploadPending {
+		return struct{}{}, fmt.Errorf("media: cannot cancel upload in state %s (only pending)", row.State)
+	}
+	return struct{}{}, m.ownerStore.Media().OutboxSetCanceled(ctx, req.CID, m.nowUnix())
 }
 
 // settings keys the transport configuration persists under.
 const (
-	settingBlossomServer = "media.blossomServer"
-	settingTurnUrls      = "media.turnUrls"
+	settingBlossomServer  = "media.blossomServer"
+	settingTurnServersKey = "media.turnServers"
 )
+
+// TurnServer is the wire shape of one TURN relay entry — rtc.ICEServer
+// verbatim (media already imports rtc for the WebRTC tier; modules do
+// not duplicate a type their transport layer owns). The URL carries no
+// credentials: the browser's RTCPeerConnection constructor rejects
+// turn:user:pass@host outright ("Both username and credential are
+// required when the URL scheme is turn") and pion's native
+// stun.ParseURI cannot parse the opaque userinfo form — userinfo-in-URL
+// is the shape that broke every wasm WebRTC transfer with "unknown pc".
+type TurnServer = rtc.ICEServer
 
 // DefaultBlossomServer and DefaultTurnServers are the out-of-the-box
 // transport settings the module reports through transport.get and the
@@ -515,12 +629,29 @@ const DefaultBlossomServer = "https://cdn.hzrd149.com"
 // The public metered.ca open relay: published credentials, multi-port
 // (media-webrtc ticket 09). A host that runs its own coturn overrides
 // via transport.set; relayed third-party media is the trade the
-// default makes.
-var DefaultTurnServers = []string{
-	"turn:openrelayproject:openrelayproject@openrelay.metered.ca:80?transport=udp",
-	"turn:openrelayproject:openrelayproject@openrelay.metered.ca:80?transport=tcp",
-	"turn:openrelayproject:openrelayproject@openrelay.metered.ca:443?transport=udp",
-	"turn:openrelayproject:openrelayproject@openrelay.metered.ca:443?transport=tcp",
+// default makes. Credentials are STRUCTURED fields, not userinfo in
+// the URL: the browser's RTCPeerConnection constructor rejects
+// turn:user:pass@host ("Both username and credential are required
+// when the URL scheme is turn"), and pion's native stun.ParseURI
+// cannot parse the opaque userinfo form — the userinfo shape is what
+// broke every wasm WebRTC transfer with "unknown pc".
+var DefaultTurnServers = []TurnServer{
+	{
+		URL:      "turn:openrelay.metered.ca:80?transport=udp",
+		Username: "openrelayproject", Credential: "openrelayproject",
+	},
+	{
+		URL:      "turn:openrelay.metered.ca:80?transport=tcp",
+		Username: "openrelayproject", Credential: "openrelayproject",
+	},
+	{
+		URL:      "turn:openrelay.metered.ca:443?transport=udp",
+		Username: "openrelayproject", Credential: "openrelayproject",
+	},
+	{
+		URL:      "turn:openrelay.metered.ca:443?transport=tcp",
+		Username: "openrelayproject", Credential: "openrelayproject",
+	},
 }
 
 // The wire value that turns the mirror off: "off" in transport.set
@@ -533,8 +664,8 @@ const BlossomOff = "off"
 
 // TransportConfigResponse is what the settings screen reads.
 type TransportConfigResponse struct {
-	BlossomServer string   `json:"blossomServer"`
-	TurnUrls      []string `json:"turnUrls"`
+	BlossomServer string       `json:"blossomServer"`
+	TurnServers   []TurnServer `json:"turnServers"`
 }
 
 // TransportSetRequest names the fields the settings screen writes. Nil
@@ -543,8 +674,8 @@ type TransportConfigResponse struct {
 // entirely (P2P-only puts) — the deliberate-off state transport.get
 // reports verbatim, distinct from empty-falls-back-to-default.
 type TransportSetRequest struct {
-	BlossomServer *string   `json:"blossomServer,omitempty"`
-	TurnUrls      *[]string `json:"turnUrls,omitempty"`
+	BlossomServer *string       `json:"blossomServer,omitempty"`
+	TurnServers   *[]TurnServer `json:"turnServers,omitempty"`
 }
 
 // transportConfigured reads the persisted overrides, resolved against
@@ -555,9 +686,9 @@ type TransportSetRequest struct {
 // The stored-values-only answer this replaces made the screen show
 // blanks that silently meant cdn.hzrd149.com — a default the reader
 // could not see or override knowingly.
-func (m *Media) transportConfigured(ctx context.Context) (string, []string, error) {
+func (m *Media) transportConfigured(ctx context.Context) (string, []TurnServer, error) {
 	if m.ownerStore == nil {
-		return DefaultBlossomServer, append([]string(nil), DefaultTurnServers...), nil
+		return DefaultBlossomServer, append([]TurnServer(nil), DefaultTurnServers...), nil
 	}
 	blossom := ""
 	if v, err := m.ownerStore.Settings().Get(ctx, settingBlossomServer); err == nil {
@@ -566,8 +697,8 @@ func (m *Media) transportConfigured(ctx context.Context) (string, []string, erro
 	if blossom == "" {
 		blossom = DefaultBlossomServer
 	}
-	turn, turnSet := ([]string)(nil), false
-	if v, err := m.ownerStore.Settings().Get(ctx, settingTurnUrls); err == nil && v != "" {
+	turn, turnSet := ([]TurnServer)(nil), false
+	if v, err := m.ownerStore.Settings().Get(ctx, settingTurnServersKey); err == nil && v != "" {
 		if err := json.Unmarshal([]byte(v), &turn); err != nil {
 			turn = nil
 		} else if len(turn) == 0 {
@@ -582,7 +713,7 @@ func (m *Media) transportConfigured(ctx context.Context) (string, []string, erro
 		}
 	}
 	if !turnSet {
-		turn = append([]string(nil), DefaultTurnServers...)
+		turn = append([]TurnServer(nil), DefaultTurnServers...)
 	}
 	return blossom, turn, nil
 }
@@ -592,7 +723,7 @@ func (m *Media) handleTransportGet(ctx context.Context, _ struct{}) (TransportCo
 	if err != nil {
 		return TransportConfigResponse{}, err
 	}
-	return TransportConfigResponse{BlossomServer: blossom, TurnUrls: turn}, nil
+	return TransportConfigResponse{BlossomServer: blossom, TurnServers: turn}, nil
 }
 
 // handleTransportSet persists the reader's overrides and applies the
@@ -618,12 +749,12 @@ func (m *Media) handleTransportSet(ctx context.Context, req TransportSetRequest)
 		}
 		m.SetBlossomServer(v)
 	}
-	if req.TurnUrls != nil {
-		b, err := json.Marshal(*req.TurnUrls)
+	if req.TurnServers != nil {
+		b, err := json.Marshal(*req.TurnServers)
 		if err != nil {
 			return struct{}{}, err
 		}
-		if err := m.ownerStore.Settings().Save(ctx, settingTurnUrls, string(b)); err != nil {
+		if err := m.ownerStore.Settings().Save(ctx, settingTurnServersKey, string(b)); err != nil {
 			return struct{}{}, err
 		}
 	}
@@ -715,8 +846,6 @@ func (m *Media) handlePut(ctx context.Context, req PutRequest) (PutResponse, err
 	m.evictOverBudget(ctx)
 	m.mu.Lock()
 	onPut := m.onPut
-	blossomServer := m.blossomServer
-	signer := m.identity
 	m.mu.Unlock()
 	if onPut != nil {
 		// Fan-out is an availability boost layered on top of local
@@ -726,22 +855,59 @@ func (m *Media) handlePut(ctx context.Context, req PutRequest) (PutResponse, err
 			m.warn("media: put fan-out failed", "cid", rootCID, "err", err)
 		}
 	}
-	resp := PutResponse{CID: rootCID, SHA256: sha256Hex, Size: size}
-	if blossomServer != "" {
-		// The write fan-out's HTTP leg (media-webrtc tickets 06/07):
-		// the mirror URL rides the response so the composer can fold it
-		// into imeta, which is why this one — unlike the seed above —
-		// is awaited. A failed upload still returns the successful put
-		// with no URL: the post publishes P2P-only, the explicit
-		// fallback both tickets name.
-		url, err := blossomUpload(ctx, signer, blossomServer, sha256Hex, path)
-		if err != nil {
-			m.warn("media: blossom upload failed", "cid", rootCID, "err", err)
+	// The write fan-out's HTTP leg (media-webrtc tickets 06/07) no
+	// longer holds the put hostage (wasm-e2e ticket 02's store->respond
+	// reorder): the mirror upload — tens of seconds on a slow server —
+	// ran inside the put, so a phone photo's post waited for it and the
+	// "took really long to post" report was that await. Now the put
+	// returns the identity the composer needs the moment the store has
+	// it, the post publishes P2P-first (imeta cid+sha is the complete
+	// address; the URL is an availability boost, not the identity), and
+	// the upload runs here, in the background, tracked in the outbox
+	// the reader can watch, retry or cancel.
+	if m.ownerStore != nil {
+		if err := m.ownerStore.Media().OutboxPut(ctx, rootCID, sha256Hex, m.nowUnix()); err != nil {
+			m.warn("media: outbox record failed", "cid", rootCID, "err", err)
 		} else {
-			resp.URL = url
+			go m.uploadToMirror(rootCID, sha256Hex, path)
 		}
 	}
-	return resp, nil
+	return PutResponse{CID: rootCID, SHA256: sha256Hex, Size: size}, nil
+}
+
+// uploadToMirror is the background half of the put fan-out: one
+// blossomUpload attempt, the outbox row tracking the outcome. Cancel is
+// honored by re-reading the row at the start — a reader who canceled
+// between the put and this goroutine's first step abandons the mirror
+// copy; the local blob is theirs either way. The row's state-guarded
+// writes (pending-only) mean a retry racing a slow landing cannot
+// double-write.
+func (m *Media) uploadToMirror(cid, sha256Hex, dataPath string) {
+	ctx, cancel := context.WithTimeout(context.Background(), blossomUploadTimeout)
+	defer cancel()
+	if m.ownerStore == nil {
+		return
+	}
+	row, err := m.ownerStore.Media().OutboxGet(ctx, cid)
+	if err == nil && row.State != repository.MediaUploadPending {
+		return // canceled (or retried into a newer attempt) before we ran
+	}
+	m.mu.Lock()
+	blossomServer := m.blossomServer
+	signer := m.identity
+	m.mu.Unlock()
+	if blossomServer == "" || signer == nil {
+		return
+	}
+	url, err := blossomUpload(ctx, signer, blossomServer, sha256Hex, dataPath)
+	if err != nil {
+		m.warn("media: blossom upload failed", "cid", cid, "err", err)
+		_ = m.ownerStore.Media().OutboxSetFailed(ctx, cid, err.Error(), m.nowUnix())
+		return
+	}
+	if err := m.ownerStore.Media().OutboxSetUploaded(ctx, cid, url, m.nowUnix()); err != nil {
+		m.warn("media: outbox update failed", "cid", cid, "err", err)
+	}
 }
 
 // handleGet resolves a blob through the fixed priority: the local
