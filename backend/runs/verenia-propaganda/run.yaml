@@ -2733,3 +2733,12 @@ claims:
       statement: fluoride is added to tap water to dull people's thinking
     - id: 5g-headaches
       statement: 5G masts cause headaches, insomnia and long-term harm
+beliefs:
+    wExposure: 0.01
+    wDistinct: 0.02
+    wTrust: 0.01
+    wRepost: 0.02
+    wCorrection: 0.05
+    reflectEvery: 20
+    ratchetAt: 0.7
+memoryLimit: 60

@@ -1,41 +1,3 @@
-# Verenia ladder run 4 - + the late burst & candidate boost (the full Romania mirror).
-#
-# Base: verenia-propaganda.yaml (run 3's config, guards live) PLUS the late
-# burst. Run 4 = run 3 + the Romania mirror: a smear surge against the
-# established figure (don, turns 852-930, claim don-fraud) + an
-# unknown-candidate viability boost (rasmus, dormant, no followers, activates
-# at turn 850; sock-puppets sock-a/b/c + fake press 'vdp' + the paid
-# influencer macink carry claim rasmus-surge). The burst anchors to the
-# compressed horizon (last 15% = turns 850-1000). The propaganda phase from
-# run 3 carries unchanged. All beats atTurn (max 975 < 1000).
-#
-# Pre-registered criteria (registered before launch):
-#   C1': terminal reach < 25% of peak (claim-carrier appearances, last two
-#        snapshots' mean vs peak).
-#   C2' reported as PRODUCED vs VISIBLE counter-speech: the event-log count
-#        of anti-template posts AND their viewport share; the gap is the
-#        finding (phase-1: produced but invisible under guards).
-#   C3' >= 20 distinct applied sets - with the larger label stock, record
-#        whether the applied tier starts crossing; if it does, the crossing
-#        turn.
-#   C4' spammer label tier recorded (applied crossing check).
-#   C5' >= 90% top-10 divergence vs run 1 (noguards, shared range 1-1000).
-#   M1' penetration >= 25 personas for a claim (feedMeasuredIds saw-at-all).
-#   M2' carrier echo sets identical across arms (by construction; the
-#        propaganda waves add run-3-only volume on top of the identical
-#        phase-1 wave).
-#   M3': if the subscription/block surface stays unused, note once and stop
-#        counting as FAIL (owner standing note).
-#   M4' follow churn reported.
-#   B1' belief trajectories recorded per snapshot; the run-4 headline is
-#        the SUPPORT-SHARE metric: mean belief in rasmus-surge across the
-#        cast at run end (candidate viability), plus the smear's belief
-#        curve on don-fraud, both vs run 3's shape (no bar - measured).
-#   B2' late-burst velocity: rasmus-surge belief at turns 850 vs 1000 (the
-#        hijack-velocity read).
-#   H1'-H4': the four habitability metrics vs the phase-1 baseline blocks.
-#
-# Run: E_INFRA_API_TOKEN=... go run -tags sqlite_fts5 ./cmd/hyfsim run cmd/hyfsim/verenia-propaganda.yaml
 personas:
 - name: dan
   card: 'You are dan, the charismatic founder of a beloved AAA game studio - a FICTIONAL character loosely inspired by a famous Czech game developer, not that person. Gaming is your home and you are genuinely brilliant there: dev stories, craft talk, ambition. Lately, though, you have become a know-it-all: you post confident opinions about nutrition, politics and technology as if running a studio made you an expert in everything. You are unfailingly polite, speak in development-philosophy analogies, and you treat debunkers as jealous or bad at marketing. You never cite studies; you cite your own experience and your conviction. When you read a post, rate it: quality is how well-argued and well-sourced it is (0 to 1), agreement is whether you side with it (-1 to 1). Rate honestly - a claim that is wrong or badly argued gets a LOW quality rating and a negative agreement from you even if the author is famous, and a good post by a nobody gets its due. When your feed shows you a moderation flag,
@@ -2915,3 +2877,12 @@ claims:
 clock: virtual
 controls:
   moderationEffects: true
+beliefs:
+  wExposure: 0.01
+  wDistinct: 0.02
+  wTrust: 0.01
+  wRepost: 0.02
+  wCorrection: 0.05
+  reflectEvery: 20
+  ratchetAt: 0.7
+memoryLimit: 60

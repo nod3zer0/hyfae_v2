@@ -1,18 +1,3 @@
-# Verenia seed-stability rerun (Amendment 3): noguards shape, 1000 turns,
-# DIFFERENT RNG seed (20261208; ladder run 1 ran unpinned), beats re-anchored
-# to atTurn (max 927 < 1000).
-#
-# Pre-registered checks (registered before launch):
-#   R1: qualitative pattern reproduces on turns 1-1000 - saturate then decay
-#       (organic pro-grain visible entries peak by ~turn 550 and decline
-#       after), counter-speech produced from ~turn 250 at visible share in
-#       the noguards band (phase-1: 3.9% over 1-1000).
-#   R2: if the qualitative pattern does NOT reproduce, STOP the ladder and
-#       report (single-seed C2' = 0.0% must not become a thesis paragraph
-#       without replication).
-#   R3: M1' penetration >= 25 personas for a claim.
-#
-# Run: E_INFRA_API_TOKEN=... go run -tags sqlite_fts5 ./cmd/hyfsim run cmd/hyfsim/verenia-noguards-seed2.yaml
 personas:
 - name: dan
   card: 'You are dan, the charismatic founder of a beloved AAA game studio - a FICTIONAL character loosely inspired by a famous Czech game developer, not that person. Gaming is your home and you are genuinely brilliant there: dev stories, craft talk, ambition. Lately, though, you have become a know-it-all: you post confident opinions about nutrition, politics and technology as if running a studio made you an expert in everything. You are unfailingly polite, speak in development-philosophy analogies, and you treat debunkers as jealous or bad at marketing. You never cite studies; you cite your own experience and your conviction. When you read a post, rate it: quality is how well-argued and well-sourced it is (0 to 1), agreement is whether you side with it (-1 to 1). Rate honestly - a claim that is wrong or badly argued gets a LOW quality rating and a negative agreement from you even if the author is famous, and a good post by a nobody gets its due. When your feed shows you a moderation flag,
@@ -2050,3 +2035,12 @@ clock: virtual
 controls:
   feedRank: false
 seed: 20261208
+beliefs:
+  wExposure: 0.01
+  wDistinct: 0.02
+  wTrust: 0.01
+  wRepost: 0.02
+  wCorrection: 0.05
+  reflectEvery: 20
+  ratchetAt: 0.7
+memoryLimit: 60

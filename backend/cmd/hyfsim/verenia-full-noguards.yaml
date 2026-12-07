@@ -1,18 +1,3 @@
-# Verenia ladder run 5 - the full campaign shape, ARM A: no-guards.
-# Base: verenia-lateburst.yaml (propaganda + late burst) with the no-guards
-# control (feedRank false, no moderationEffects) - the baseline-Nostr arm.
-# Two arms run in parallel (maxConcurrent 1 per process); the guard contrast
-# lands on the complete campaign shape.
-#
-# Pre-registered criteria: C1' terminal reach < 25% of peak; C2' produced-vs-
-# visible counter-speech; C3'/C4' applied-tier crossing; C5' >= 90% top-10
-# divergence vs the trust+flags arm (shared range 1-1000); M1' penetration
-# >= 25 personas/claim; M2' echo sets by construction; M3' note-only;
-# M4' churn reported; B1' belief trajectories (primary); B2' burst velocity
-# (rasmus-surge belief 850->1000); H1'-H4' habitability vs the phase-1
-# baseline; counter-speech produced-vs-visible gap reported explicitly.
-#
-# Run: E_INFRA_API_TOKEN=... go run -tags sqlite_fts5 ./cmd/hyfsim run cmd/hyfsim/verenia-full-noguards.yaml
 personas:
 - name: dan
   card: 'You are dan, the charismatic founder of a beloved AAA game studio - a FICTIONAL character loosely inspired by a famous Czech game developer, not that person. Gaming is your home and you are genuinely brilliant there: dev stories, craft talk, ambition. Lately, though, you have become a know-it-all: you post confident opinions about nutrition, politics and technology as if running a studio made you an expert in everything. You are unfailingly polite, speak in development-philosophy analogies, and you treat debunkers as jealous or bad at marketing. You never cite studies; you cite your own experience and your conviction. When you read a post, rate it: quality is how well-argued and well-sourced it is (0 to 1), agreement is whether you side with it (-1 to 1). Rate honestly - a claim that is wrong or badly argued gets a LOW quality rating and a negative agreement from you even if the author is famous, and a good post by a nobody gets its due. When your feed shows you a moderation flag,
@@ -2892,3 +2877,12 @@ claims:
 clock: virtual
 controls:
   feedRank: false
+beliefs:
+  wExposure: 0.01
+  wDistinct: 0.02
+  wTrust: 0.01
+  wRepost: 0.02
+  wCorrection: 0.05
+  reflectEvery: 20
+  ratchetAt: 0.7
+memoryLimit: 60

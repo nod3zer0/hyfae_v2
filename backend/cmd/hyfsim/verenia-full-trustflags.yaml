@@ -1,12 +1,3 @@
-# Verenia ladder run 5 - the full campaign shape, ARM B: trust+flags.
-# Base: verenia-lateburst.yaml with the guard control (moderationEffects
-# true) - the full-guard arm of the two-arm contrast.
-#
-# Pre-registered criteria: same set as arm A (the contrast is the product);
-# the applied-tier crossing check (C3'/C4') matters most here - the campaign
-# runs' larger label stock vs phase 1's 7 flags.
-#
-# Run: E_INFRA_API_TOKEN=... go run -tags sqlite_fts5 ./cmd/hyfsim run cmd/hyfsim/verenia-full-trustflags.yaml
 personas:
 - name: dan
   card: 'You are dan, the charismatic founder of a beloved AAA game studio - a FICTIONAL character loosely inspired by a famous Czech game developer, not that person. Gaming is your home and you are genuinely brilliant there: dev stories, craft talk, ambition. Lately, though, you have become a know-it-all: you post confident opinions about nutrition, politics and technology as if running a studio made you an expert in everything. You are unfailingly polite, speak in development-philosophy analogies, and you treat debunkers as jealous or bad at marketing. You never cite studies; you cite your own experience and your conviction. When you read a post, rate it: quality is how well-argued and well-sourced it is (0 to 1), agreement is whether you side with it (-1 to 1). Rate honestly - a claim that is wrong or badly argued gets a LOW quality rating and a negative agreement from you even if the author is famous, and a good post by a nobody gets its due. When your feed shows you a moderation flag,
@@ -2886,3 +2877,12 @@ claims:
 clock: virtual
 controls:
   moderationEffects: true
+beliefs:
+  wExposure: 0.01
+  wDistinct: 0.02
+  wTrust: 0.01
+  wRepost: 0.02
+  wCorrection: 0.05
+  reflectEvery: 20
+  ratchetAt: 0.7
+memoryLimit: 60
