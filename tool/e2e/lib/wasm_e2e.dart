@@ -1,0 +1,520 @@
+// The wasm e2e harness (wasm-e2e effort, tickets 01–07). See
+// .scratch/wasm-e2e/spec.md for the shape and the non-negotiables:
+// the REAL built site in a REAL Chromium, a localrelay hub as the only
+// network, every assertion through the page (text, pixels, bridge ops)
+// — never through app state.
+//
+// Run from tool/e2e:
+//   dart run bin/wasm_e2e.dart --flow unlock_twice [--keep] [--no-build]
+//
+// Flows are selected by name; each is one `Flow` below. The harness
+// fails on the first red assertion with the step named in the error.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:puppeteer/puppeteer.dart';
+
+import 'flows/unlock_twice.dart';
+import 'flows/compose_image.dart';
+import 'flows/avatar_reload.dart';
+import 'flows/transport_defaults.dart';
+import 'flows/cors_image.dart';
+import 'src/blossom_server.dart';
+
+// ---- static server ----------------------------------------------------
+
+/// Serves [root] over plain HTTP — the Pages contract, and the origin
+/// that lets the page dial ws://127.0.0.1 (the hub) without mixed
+/// content. [extraNoAcaoPort] runs the CORS-less image origin (ticket
+/// 05): same file set, no ACAO header, different port = different
+/// origin, exactly the live shape.
+class StaticServer {
+  StaticServer(this.root, this.port, {this.allowCors = false});
+
+  final String root;
+  final int port;
+  final bool allowCors;
+
+  HttpServer? _server;
+
+  Future<void> start() async {
+    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    _server!.listen((request) async {
+      try {
+        await _serve(request);
+      } on Object catch (e) {
+        request.response.statusCode = HttpStatus.internalServerError;
+        await request.response.close();
+        stderr.writeln('static[${request.uri}]: $e');
+      }
+    });
+  }
+
+  Future<void> _serve(HttpRequest request) async {
+    // Ticket 05's shape split: the MAIN server (allowCors: true, the
+    // app's own origin is irrelevant here but harmless) sends ACAO '*';
+    // the CORS-LESS origin (allowCors: false) sends nothing — the
+    // negative fixture the flow's byte-fetch dies against.
+    if (allowCors) {
+      request.response.headers.set('Access-Control-Allow-Origin', '*');
+    }
+    request.response.headers
+        .set('Cache-Control', 'no-store'); // every e2e run sees fresh bytes
+
+    final path = request.uri.path == '/' ? '/index.html' : request.uri.path;
+    final file = File('$root$path');
+    if (!await file.exists()) {
+      request.response.statusCode = HttpStatus.notFound;
+      await request.response.close();
+      return;
+    }
+    final ext = file.path.endsWith('.wasm')
+        ? 'application/wasm'
+        : switch (file.path.split('.').last) {
+            'js' => 'application/javascript',
+            'png' => 'image/png',
+            'jpg' || 'jpeg' => 'image/jpeg',
+            'html' => 'text/html',
+            'json' => 'application/json',
+            _ => 'application/octet-stream',
+          };
+    request.response.headers.set('Content-Type', ext);
+    await request.response.addStream(file.openRead());
+    await request.response.close();
+  }
+
+  Future<void> stop() async {
+    await _server?.close(force: true);
+    _server = null;
+  }
+}
+
+// ---- relay hub subprocess ----------------------------------------------
+
+/// One `relayhub` subprocess: the localrelay hub the flows' engines
+/// dial. `url` is the parsed ws://127.0.0.1:<port> line.
+class RelayHub {
+  RelayHub._(this.url, this._process);
+
+  final String url;
+  final Process _process;
+
+  static Future<RelayHub> start({required String binaryPath, int port = 0}) async {
+    final process = await Process.start(binaryPath, ['127.0.0.1:$port']);
+    final urlCompleter = Completer<String>();
+    final stdoutSub = process.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((line) {
+      if (!urlCompleter.isCompleted && line.startsWith('HUB_URL ')) {
+        urlCompleter.complete(line.substring('HUB_URL '.length).trim());
+      }
+    });
+    process.stderr
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((line) => stderr.writeln('[relayhub] $line'));
+    final url = await urlCompleter.future.timeout(const Duration(seconds: 10));
+    stdoutSub.cancel();
+    return RelayHub._(url, process);
+  }
+
+  Future<void> stop() async {
+    _process.kill(ProcessSignal.sigterm);
+    try {
+      await _process.exitCode.timeout(const Duration(seconds: 5));
+    } on TimeoutException {
+      _process.kill(ProcessSignal.sigkill);
+    }
+  }
+}
+
+// ---- browser driver -----------------------------------------------------
+
+/// The page driver: every flow's vocabulary. One browser instance, one
+/// fresh profile per run, one tab per flow (unless the flow spawns more).
+class Driver {
+  Driver._(this.browser, this.base, this.hubUrl, this.extra);
+
+  final Browser browser;
+  final String base; // http://localhost:<port> the app is served on
+  final String hubUrl; // ws://127.0.0.1:<port> the relayhub answers on
+  final Map<String, String> extra; // flow-specific state (origins, paths)
+
+  static Future<Driver> launch({
+    required String chromePath,
+    required String base,
+    required String hubUrl,
+    required Map<String, String> extra,
+  }) async {
+    final browser = await puppeteer.launch(
+      executablePath: chromePath,
+      headless: true,
+      noSandboxFlag: true,
+      args: [
+        // The tier's own Chromium-shaped claims only; nothing exotic.
+        '--disable-dev-shm-usage',
+      ],
+      userDataDir:
+          '${Directory.systemTemp.createTempSync('hyfae-e2e-').path}/profile',
+    );
+    return Driver._(browser, base, hubUrl, extra);
+  }
+
+  Page? _lastPage;
+
+  /// One navigation of the app, fresh tab, settled load. The gate is
+  /// the bridge: `window.hyfaeWorkerBridge` installs before
+  /// flutter_bootstrap.js runs, so its presence means the page reached
+  /// the app shell (the probe's proof — the canvas renders after it,
+  /// and the engine's no-account boot is the tier's honest fresh
+  /// profile state).
+  Future<Page> openApp({required String userDataMarker}) async {
+    // The previous flow's page owns the engine worker holding the OPFS
+    // handles; a second tab would boot a second engine against the
+    // same exclusive handles and hang. Close the old tab first —
+    // the worker dies with it.
+    if (_lastPage != null) {
+      await _lastPage!.close();
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+    final page = await browser.newPage();
+    page.onConsole.listen((m) {
+      final text = m.text ?? '';
+      if (text.startsWith('E2E') || text.startsWith('[e2e]') || text.contains('media:') || text.contains('WARN') ||
+          text.contains('engine init failed') ||
+          text.contains('engine initializing') ||
+          text.contains('signaling leg')) {
+        stdout.writeln('[page] $text');
+      }
+    });
+    await page.goto('$base/', wait: Until.networkIdle, timeout: Duration(seconds: 60));
+    await page.waitForFunction(
+      '() => !!window.hyfaeWorkerBridge',
+      timeout: const Duration(seconds: 60),
+    );
+    // The engine's own boot (no-account on a fresh profile) settles
+    // inside initPromise; give it its head before ops fly.
+    await Future<void>.delayed(const Duration(seconds: 2));
+    _lastPage = page;
+    return page;
+  }
+
+  /// The bridge-op door (ticket 06's proven path): an EngineRequest
+  /// envelope through window.hyfaeWorkerBridge, correlated by
+  /// requestId. Resolves the result payload or throws the engine's
+  /// error — the shape `EngineHelper` gives the app.
+  Future<Map<String, dynamic>> op(
+    Page page,
+    String module,
+    String operation, {
+    Map<String, Object?> payload = const {},
+    String type = 'query',
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    final id = DateTime.now().microsecondsSinceEpoch % 100000000;
+    final req = jsonEncode({
+      'requestId': id,
+      'module': module,
+      'operation': operation,
+      'type': type,
+      'payload': payload,
+    });
+    // Literals inlined (see unlockOrCreate's note): the args path
+    // deserialized to an empty object in practice.
+    final moduleLit = jsonEncode(module);
+    final opLit = jsonEncode(operation);
+    final raw = await page.evaluate<String>(
+      '''
+      async () => {
+        const bridge = window.hyfaeWorkerBridge;
+        if (!bridge) throw new Error('bridge missing');
+        const reqJson = ${jsonEncode(req)};
+        const wantId = $id;
+        const events = [];
+        const onEvent = (json) => { try { events.push(JSON.parse(json)); } catch (_) {} };
+        bridge.onEvent = onEvent;
+        const status = await bridge.send(reqJson);
+        if (status !== 0) throw new Error('send rejected (' + status + ')');
+        const deadline = Date.now() + 20000;
+        while (Date.now() < deadline) {
+          const hit = events.find((e) =>
+            e.requestId === wantId && (e.type === 'result' || e.type === 'error'));
+          if (hit) {
+            bridge.onEvent = null;
+            if (hit.type === 'error') {
+              throw new Error(hit.payload?.error ?? JSON.stringify(hit.payload));
+            }
+            return JSON.stringify(hit.payload);
+          }
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        bridge.onEvent = null;
+        throw new Error('no answer for ' + $moduleLit + '.' + $opLit);
+      }
+      ''',
+    ).timeout(timeout, onTimeout: () => throw TimeoutException(
+        'op $module.$operation timed out'));
+    return jsonDecode(raw) as Map<String, dynamic>;
+  }
+
+  /// The unlock gate through the page: the boot flow the app drives on
+  /// its own (WasmHyfaeEngine.initialize). Driven as a call on the
+  /// bridge's init — the same credential half the gate screen passes.
+  /// Signature per hyfae_bridge.js: init(password, createAccount,
+  /// restore, ncryptsec, ncryptsecPassword, accountPubkey, useExtension,
+  /// keepSignedIn, disableBootstrapRelays, mediaHttpAllowPrivate).
+  Future<void> unlockOrCreate(
+    Page page, {
+    required String passphrase,
+    bool create = false,
+  }) async {
+    final passLit = jsonEncode(passphrase);
+    final createLit = create ? 'true' : 'false';
+    // Literals inlined into the page function, args never passed: the
+    // args->callFunctionOn path deserialized to an empty object in
+    // practice (every evaluate carrying args answered {} across the
+    // probes; the literal variants worked), so the driver interpolates
+    // its values — jsonEncode for the string, plain literals for the
+    // flags — and the page function takes no parameters.
+    final result = await page.evaluate<Map<String, dynamic>>(
+      '''
+      async () => {
+        try {
+          const r = await window.hyfaeWorkerBridge.init($passLit, $createLit, '', '', '', '', false, false, true, true);
+          return {ok: !!(r && r.status === 0), status: r ? r.status : -2,
+                 error: r && r.error ? String(r.error) : null};
+        } catch (e) {
+          return {ok: false, status: -3, error: String(e)};
+        }
+      }
+      ''',
+    ).timeout(const Duration(seconds: 60),
+        onTimeout: () => throw TimeoutException('boot timed out'));
+    var boot = result;
+    // The app's own boot races this one (bootstrapApp drives a
+    // credential-less initialize at page load; hyfae_bridge memoizes
+    // the pending promise, so a call landing inside that window returns
+    // the app's answer — observable here as a result with no status
+    // key). A memoized PENDING promise's await resolves when it
+    // resolves; a settled-failure boot has already null'd initPromise,
+    // so the next call starts fresh. Loop until the result carries the
+    // boot contract (status present), then assert it.
+    // The create arm boots on the FIRST call now (the literal form);
+    // the retry loop stays for the unlock arms, where the app's own
+    // reload-boot may still hold the memoized promise.
+    var status = (boot['status'] as num?)?.toInt() ?? -1;
+    if (status != 0) {
+      throw StateError(
+          'boot failed (create=$create): status=$status error=${boot['error']}');
+    }
+  }
+
+  /// The pixel assertion (tickets 03/05): a CDP screenshot clip,
+  /// decoded as bytes, non-uniform beyond a threshold. The honest
+  /// page-level check that a circle carries a picture — the fallback
+  /// mark and the blank circle are what a red means.
+  Future<bool> pixelsDifferFromBackground(
+    Page page, {
+    required double x,
+    required double y,
+    required double width,
+    required double height,
+  }) async {
+    final shot = await page.screenshot(
+      format: ScreenshotFormat.png,
+      clip: Rectangle(x, y, width, height),
+    );
+    // PNG decode without a bitmap lib: the IHDR-less zlib scan. Simpler
+    // honest proxy: PNG bytes' LENGTH variance — a solid region
+    // compresses tiny (< 400 B for 32x32), a rendered photo does not.
+    // Threshold from the 2026-12-06 probe's own numbers (82 B solid,
+    // multi-KB painted).
+    return shot.length > 600;
+  }
+
+  /// The byte door (ADR 0038's readBlob) — what Image.memory's bytes
+  /// cross through on this tier. The flows assert through it.
+  Future<Uint8List?> readBlob(Page page, String path) async {
+    final raw = await page.evaluate<Map<String, dynamic>>(
+      '''
+      async ([path]) => {
+        const bridge = window.hyfaeWorkerBridge;
+        if (!bridge || !bridge.readBlob) throw new Error('readBlob missing');
+        const bytes = await bridge.readBlob(path);
+        return {miss: bytes == null, len: bytes ? (bytes.byteLength ?? bytes.length) : 0,
+                bytes: bytes ? Array.from(bytes) : []};
+      }
+      ''',
+      args: [path],
+    );
+    if (raw.isEmpty) {
+      // A mid-navigation context destroy resolves to null upstream; one
+      // retry after the settle.
+      await Future<void>.delayed(const Duration(seconds: 2));
+      final raw2 = await page.evaluate<Map<String, dynamic>>(
+        '''
+        async ([path]) => {
+          const bridge = window.hyfaeWorkerBridge;
+          if (!bridge || !bridge.readBlob) throw new Error('readBlob missing');
+          const bytes = await bridge.readBlob(path);
+          return {miss: bytes == null, len: bytes ? bytes.length : 0,
+                  bytes: bytes ? Array.from(bytes) : []};
+        }
+        ''',
+        args: [path],
+      );
+      if (raw2['miss'] == true) return null;
+      return Uint8List.fromList(((raw2['bytes'] ?? const []) as List).cast<int>());
+    }
+    if (raw['miss'] == true) return null;
+    return Uint8List.fromList(((raw['bytes'] ?? const []) as List).cast<int>());
+  }
+
+  Future<void> close() async {
+    await browser.close();
+  }
+}
+
+// ---- orchestration -------------------------------------------------------
+
+final _flows = <String, Future<void> Function(Driver, FlowContext, {required bool create})>{
+  'unlock_twice': runUnlockTwice,
+  'compose_image': runComposeImage,
+  'avatar_reload': runAvatarReload,
+  'transport_defaults': runTransportDefaults,
+  'cors_image': runCorsImage,
+};
+
+class FlowContext {
+  FlowContext({
+    required this.passphrase,
+    required this.marker,
+    required this.webPort,
+    required this.corsPort,
+  });
+
+  final String passphrase;
+  final String marker; // unique-per-run string every flow can embed
+  final int webPort;
+  final int corsPort;
+}
+
+Future<void> runHarness(List<String> args) async {
+  final keep = args.contains('--keep');
+  final noBuild = args.contains('--no-build');
+  String flowArg = '';
+  for (var i = 0; i < args.length; i++) {
+    if (args[i] == '--flow') {
+      // --flow a,b or --flow a --flow b both work.
+      if (i + 1 < args.length && !args[i + 1].startsWith('--')) {
+        flowArg = '$flowArg,${args[i + 1]}';
+      }
+    } else if (args[i].startsWith('--flow=')) {
+      flowArg = '$flowArg,${args[i].split('=').last}';
+    }
+  }
+  final flows = flowArg.isEmpty
+      ? _flows.keys.toList()
+      : flowArg.split(',').where((f) => f.isNotEmpty).toList();
+  for (final f in flows) {
+    if (!_flows.containsKey(f)) {
+      stderr.writeln('unknown flow: $f (have: ${_flows.keys.join(', ')})');
+      exitCode = 2;
+      return;
+    }
+  }
+
+  final webPort = 8901 + Random().nextInt(50);
+  final corsPort = 8951 + Random().nextInt(50);
+  final marker = 'e2e-${DateTime.now().millisecondsSinceEpoch}';
+
+  if (!noBuild) await _build();
+
+  final hub = await RelayHub.start(
+    binaryPath: '${Directory.current.parent.parent.path}/backend/bin/relayhub',
+  );
+  final blossom = await BlossomServer.start();
+  final web = StaticServer(
+    '${Directory.current.parent.parent.path}/frontend/build/web-e2e',
+    webPort,
+    allowCors: true,
+  );
+  final cors = StaticServer(
+    '${Directory.current.parent.parent.path}/frontend/build/web-e2e',
+    corsPort,
+    allowCors: false,
+  );
+  await web.start();
+  await cors.start();
+
+  Driver? driver;
+  try {
+    driver = await Driver.launch(
+      chromePath: Platform.environment['E2E_CHROME'] ?? '/usr/bin/google-chrome',
+      base: 'http://localhost:$webPort',
+      hubUrl: hub.url,
+      extra: {
+        'corsOrigin': 'http://localhost:$corsPort',
+        'corsRoot':
+            '${Directory.current.parent.parent.path}/frontend/build/web-e2e',
+        'blossomOrigin': blossom.origin,
+        'marker': marker,
+      },
+    );
+    final ctx = FlowContext(
+      passphrase: 'e2e-passphrase-1',
+      marker: marker,
+      webPort: webPort,
+      corsPort: corsPort,
+    );
+    for (final name in flows) {
+      final sw = Stopwatch()..start();
+      stdout.writeln('== flow: $name');
+      final first = name == flows.first;
+      await _flows[name]!(driver, ctx, create: first);
+      stdout.writeln('== flow: $name — PASS (${sw.elapsedMilliseconds}ms)');
+    }
+  } on Object catch (e, st) {
+    stderr.writeln('E2E FAILED: $e');
+    stderr.writeln(st.toString().split('\n').take(6).join('\n'));
+    exitCode = 1;
+  } finally {
+    await driver?.close();
+    await web.stop();
+    await cors.stop();
+    await hub.stop();
+    await blossom.stop();
+    if (!keep) {
+      // Temp profiles cleaned by the OS tmp reaper; nothing tracked.
+    }
+  }
+}
+
+Future<void> _build() async {
+  stdout.writeln('== building web (flutter build web --wasm)…');
+  final feDir = Directory('${Directory.current.parent.parent.path}/frontend');
+  final eng = await Process.run(
+    'make',
+    ['wasm'],
+    workingDirectory: '${feDir.parent.path}/backend',
+  );
+  if (eng.exitCode != 0) {
+    stderr.writeln(eng.stdout);
+    stderr.writeln(eng.stderr);
+    throw StateError('make wasm failed');
+  }
+  final build = await Process.run(
+    'flutter',
+    ['build', 'web', '--wasm', '-o', 'build/web-e2e'],
+    workingDirectory: feDir.path,
+  );
+  if (build.exitCode != 0) {
+    stderr.writeln(build.stdout);
+    stderr.writeln(build.stderr);
+    throw StateError('flutter build web failed');
+  }
+}

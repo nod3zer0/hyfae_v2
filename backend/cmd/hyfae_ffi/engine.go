@@ -783,7 +783,7 @@ func InitEngine(configJSON string) error {
 	if webrtcOn {
 		mediaMod.AddSource(webrtcSource)
 	}
-	mediaMod.AddSource(media.HTTPSource{})
+	mediaMod.AddSource(media.HTTPSource{AllowPrivate: config.MediaHTTPAllowPrivate})
 	// The write fan-out's HTTP leg (media-webrtc tickets 06/07): a
 	// configured BUD-02 mirror receives composer-created attachments and
 	// the resulting URL rides media.put's response into the post's
@@ -2530,6 +2530,14 @@ type engineConfigSpec struct {
 	// standing pump stands, so a hermetic test engine dials nothing.
 	// Production never sets it.
 	DisableBootstrapRelays bool `json:"disableBootstrapRelays"`
+	// MediaHTTPAllowPrivate lifts the HTTP fetch source's
+	// public-address-only gate (media/http.go's AllowPrivate) for this
+	// boot: a hermetic test harness serves its mirror on loopback —
+	// the sim tier's documented posture, never a production one (a
+	// wire-authored URL pointing at loopback is a probe of whatever
+	// the host can reach). The same tier-scoped exception the sim
+	// composition sets directly; production leaves it unset.
+	MediaHTTPAllowPrivate bool `json:"mediaHttpAllowPrivate,omitempty"`
 	// VerboseLogging asks for the widened log sink: every record, including
 	// Info and Debug, forwarded with all its attrs, into the on-screen
 	// diagnostics buffer and the console — and into nothing that leaves the
