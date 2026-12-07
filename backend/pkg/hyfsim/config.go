@@ -250,6 +250,15 @@ type PersonaConfig struct {
 	// THIS PERSONA, not global turns. Zero leaves posting unforced. This
 	// makes standardized workload cadence independent of cast size.
 	PostEveryTurns int `yaml:"postEveryTurns,omitempty" json:"postEveryTurns,omitempty"`
+
+	// LlmEvery is the audience-class LLM-call economy (Verenia phase 2,
+	// owner note): when > 1, this persona consults the LLM brain only on
+	// every Nth of its scheduled turns; the other turns idle WITHOUT an
+	// LLM call (engine-side only, logged with the llm-economy marker).
+	// The featured cast keeps 0 (= every turn). The belief machinery's
+	// exposure recording rides the rendered viewport, so an economy
+	// persona still records what its snapshot-step read consumed.
+	LlmEvery int `yaml:"llmEvery,omitempty" json:"llmEvery,omitempty"`
 }
 
 // ScriptedAction is one deterministic turn: an op call, exactly the

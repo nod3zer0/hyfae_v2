@@ -446,6 +446,22 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 	_ = d.log.Append(Event{Kind: EventTurn, Turn: turn, Persona: p.Name})
 	d.checkpoint(turn, p)
 
+	// The audience-class LLM-call economy (Verenia phase 2, owner note):
+	// LlmEvery > 1 idles the persona's off-cadence turns without an LLM
+	// call — engine-side reads still run (the snapshot measurement, the
+	// belief exposure), the model is simply not consulted. Zero/one
+	// means every turn, the featured cast's unchanged behavior.
+	if n := d.cfg.Persona(p.Name).LlmEvery; n > 1 && d.brain != nil && d.replay == nil &&
+		len(d.cfg.Persona(p.Name).Script) == 0 {
+		if done := d.personaTurnsDone(p.Name); done > 0 && done%n != 0 {
+			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name, Op: "idle",
+				Detail: mustJSON(map[string]any{"harness": "llm-economy"})})
+			p.Remember("idled (rest turn)")
+			p.SetLastAction("idled")
+			return ctx.Err() != nil
+		}
+	}
+
 	// W8 (Verenia SPEC phase 2 §3): every ReflectEvery turns a
 	// persona's action turn becomes a reflection turn — the output is
 	// free text, appended to memory, logged with the reflection marker.
