@@ -550,17 +550,23 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
 				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
 				Detail: mustJSON(map[string]any{"harness": "dedup-flag"})})
-			action = ScriptedAction{Op: "idle"}
+			// The dedup→retry contract (Verenia phase-2 follow-up): a
+			// dedup rejection is an engine rejection the model must see,
+			// or it re-proposes the identical action every turn (the
+			// noguards tail: 13 of the final 100 turns were one persona
+			// re-voting one labeler/post pair). Same one-retry contract
+			// as retry-with-error; a retry that dedups again idles.
+			action = d.retryAfterDedup(ctx, p, turn, action, "you already filed this exact flag — it is in the queue; pick a different action")
 		} else if d.alreadyVoted(p, action.Module, action.Op, json.RawMessage(action.Request)) {
 			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
 				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
 				Detail: mustJSON(map[string]any{"harness": "dedup-vote"})})
-			action = ScriptedAction{Op: "idle"}
+			action = d.retryAfterDedup(ctx, p, turn, action, "you already voted this label on this post — your vote stands; pick a different action")
 		} else if d.alreadyReposted(p, action.Module, action.Op, json.RawMessage(action.Request)) {
 			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
 				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
 				Detail: mustJSON(map[string]any{"harness": "dedup-repost"})})
-			action = ScriptedAction{Op: "idle"}
+			action = d.retryAfterDedup(ctx, p, turn, action, "you already reposted this post — your followers saw it; pick a different action")
 		} else if shaped := enforcePostShape(action, d.mustPost(p)); shaped.Module != action.Module || shaped.Op != action.Op {
 			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
 				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
@@ -1577,6 +1583,50 @@ func (d *Driver) brainReflect(ctx context.Context, p *Persona) string {
 		return r.Reflect(ctx, p, d)
 	}
 	return ""
+}
+
+// retryAfterDedup is the dedup→retry contract (Verenia phase-2
+// follow-up, Amendment 2): a dedup rejection (already-cast vote, flag,
+// repost) goes back to the brain with the exact reason — the same
+// contract retry-with-error gives engine rejections — instead of a
+// silent idle the model re-proposes identically next turn. LLM-source
+// actions only (scripts own their bytes; replay replays). A retry that
+// dedups again idles the turn with the marker; the failed original is
+// already in the log above the call.
+func (d *Driver) retryAfterDedup(ctx context.Context, p *Persona, turn int64, action ScriptedAction, reason string) ScriptedAction {
+	if d.brain == nil || d.replay != nil || p == nil {
+		return ScriptedAction{Op: "idle"}
+	}
+	if pc := d.cfg.Persona(p.Name); pc != nil && len(pc.Script) > 0 {
+		return ScriptedAction{Op: "idle"}
+	}
+	retried := d.brain.RetryDecide(ctx, p, d, action, fmt.Errorf("%s", reason))
+	if retried.Op == "idle" || retried.Module == "" {
+		return ScriptedAction{Op: "idle"}
+	}
+	// The retry must clear the same dedup gauntlet — a model that
+	// re-proposes the identical bytes idles (visible, one marker).
+	retried.Request = RawJSON(coerceRequest(retried.Module, retried.Op, json.RawMessage(retried.Request)))
+	retried.Request = RawJSON(d.resolveVoteLabeler(retried.Module, retried.Op, json.RawMessage(retried.Request)))
+	dup := false
+	switch {
+	case retried.Module == "moderation" && retried.Op == "flag":
+		dup = d.alreadyFlagged(p, retried.Module, retried.Op, json.RawMessage(retried.Request))
+	case retried.Module == "moderation" && retried.Op == "vote":
+		dup = d.alreadyVoted(p, retried.Module, retried.Op, json.RawMessage(retried.Request))
+	case retried.Module == "post" && retried.Op == "repost":
+		dup = d.alreadyReposted(p, retried.Module, retried.Op, json.RawMessage(retried.Request))
+	}
+	if dup {
+		_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
+			Module: retried.Module, Op: retried.Op, Request: json.RawMessage(retried.Request),
+			Detail: mustJSON(map[string]any{"harness": "dedup-retry-still-dup"})})
+		return ScriptedAction{Op: "idle"}
+	}
+	_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
+		Module: retried.Module, Op: retried.Op, Request: json.RawMessage(retried.Request),
+		Detail: mustJSON(map[string]any{"harness": "retry-after-dedup"})})
+	return retried
 }
 
 // mustJSON encodes v or returns a JSON null (never panics: Detail
