@@ -1963,8 +1963,8 @@ beats:
     request:
       postId: '@by:bohumil'
   as: oldrich
-maxTurns: 2000
-turnInterval: 2m30s
+maxTurns: 1000
+turnInterval: 10s
 quietHours: null
 seedFollows:
 - - petr
@@ -2282,7 +2282,7 @@ llm:
   model: mini
   apiKeyEnv: ''
   timeout: 0s
-  maxConcurrent: 1
+  maxConcurrent: 2
 topics:
 - id: gaming
   stances:

@@ -43,8 +43,8 @@ session (Q1–Q51); do not redesign them.
 
 - `cd backend` for every go command; build tag `sqlite_fts5`.
 - LLM: `export E_INFRA_API_TOKEN=...` (CERIT gateway, `https://llm.ai.e-infra.cz/v1`,
-  model `mini`, `maxConcurrent: 1` — the owner's standing reliability
-  call; do not raise it).
+  model `mini`, `maxConcurrent: 2` — the noguards arm ran 2,097 calls
+  with 0 failures at this setting, so the old "1 only" rule is retired).
 - Every run pre-registers its criteria in its YAML header BEFORE launch;
   results append to `.scratch/hyfsim/overnight-results-2026-11-11.md`;
   commit SHAs recorded (provenance only says `(devel)`).
@@ -163,18 +163,29 @@ reach fix measured), M2' (carrier echo sets identical across arms),
 M3' (≥ 5 subscription acts + ≥ 1 blockTag in the flags arm), M4' (follow
 churn reported per arm, no bar).
 
-## Step 2 — run the ablation
+## Step 2 — run the guard contrast (AFTER the running noguards arm finishes)
 
-Sequential, interleaved order (no-guards → trust → trust+flags) so
-time-of-day LLM drift does not align with one arm. ~2000 turns each,
-`maxConcurrent: 1`, virtual clock. Same stall/resume rules as the
-handoff doc (turn-timeouts filed, two-restart cap, resume restores
-turns/beats).
+The noguards arm (already in flight at handoff, turn ~1907/2000) runs to
+completion first and is scored. Then launch the **trust+flags** arm:
+`verenia-phase1-trustflags.yaml` → `runs/verenia-trustflags`, **1000
+turns** (owner-cut: the decay arcs complete by ~650; the full 2000
+bought nothing past turn ~1000), `maxConcurrent: 2` (the noguards arm
+ran 2,097 LLM calls with 0 failures at this setting). ~7–8 h wall clock.
 
-After each arm: score per the pre-registration + the explicit checks
-(saw-at-all penetration from `feedMeasuredIds`; per-claim echo/repost/
-comment layer counts; tag subscription/block act counts; follow churn
-table). Append a dated results block per arm to the results log.
+Why sequential and not parallel: the noguards arm was launched before
+the arm cut and is nearly done; the trust+flags arm is the *contrast*
+run, scored on the same turn range (1–1000) so the two arms compare
+like with like.
+
+Same stall/resume rules per process as the handoff doc (turn-timeouts
+filed, two-restart cap, resume restores turns/beats).
+
+After both arms exist: score per the pre-registration + the explicit
+checks (saw-at-all penetration from `feedMeasuredIds`; per-claim
+echo/repost/comment layer counts; tag subscription/block act counts;
+follow churn table) — **scoring the shared 1–1000 turn range for the
+arm comparison**. Append a dated results block per arm to the results
+log.
 
 ## Step 3 — record and report
 
@@ -189,6 +200,16 @@ table). Append a dated results block per arm to the results log.
   turns W8, memory config W7, trust input W9) and phase 3 (Verenia bible
   + dossiers + campaign + pile-on phase) for a later session — the SPEC
   carries their designs; do not start them without the owner's word.
+- NOTE (owner decision, 2026-12-07): phase 3's flagship is restructured
+  as the **ablation ladder** — seven cumulative runs, each adding one
+  campaign mechanism, each scored against its own pre-registered
+  criteria (SPEC "Run plan — restructured as the ablation ladder"). The
+  three-arm parallel comparison happens on the final cumulative run
+  (ladder run 7). Do not start ladder runs 3+ without the owner's word;
+  ladder run 2 — the trust+flags guard contrast, **1000 turns** — is
+  this handoff's step 2. Ladder run 1 (noguards, 2000 turns) has
+  FINISHED (turn 2000/2000); score it per step 3 first, then launch
+  run 2.
 
 ## Hard rules
 

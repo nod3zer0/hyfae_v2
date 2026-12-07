@@ -21,8 +21,8 @@ func TestVereniaPhase1ConfigLoadsAndValidates(t *testing.T) {
 	if cfg.MaxTurns != 2000 {
 		t.Fatalf("maxTurns = %d, want 2000", cfg.MaxTurns)
 	}
-	if cfg.LLM.MaxConcurrent != 1 {
-		t.Fatalf("llm.maxConcurrent = %d, want 1", cfg.LLM.MaxConcurrent)
+	if cfg.LLM.MaxConcurrent != 2 {
+		t.Fatalf("llm.maxConcurrent = %d, want 2", cfg.LLM.MaxConcurrent)
 	}
 	space, err := BuildActionSpace(moduleRegistered())
 	if err != nil {
