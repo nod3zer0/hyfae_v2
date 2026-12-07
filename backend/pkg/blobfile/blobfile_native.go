@@ -110,6 +110,13 @@ func ReadDir(path string) ([]DirEntry, error) {
 // ReadFile returns the whole blob at path.
 func ReadFile(path string) ([]byte, error) { return os.ReadFile(path) }
 
+// IsVolatilePath is always false on the native tier: every path here
+// names a real file on durable storage, whose absence IS corruption
+// and the corrupt-row posture applies unmodified. The js twin answers
+// true for its in-memory keys — media's pinned-row rule reads this
+// instead of importing build tags.
+func IsVolatilePath(path string) bool { return false }
+
 // WriteFile writes data as the whole content of the blob at path.
 func WriteFile(path string, data []byte) error { return os.WriteFile(path, data, 0o644) }
 

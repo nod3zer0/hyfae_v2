@@ -48,5 +48,10 @@ app.*.map.json
 /web/hyfae.wasm
 /web/wasm_exec.js
 
+# Native engine build artifacts (produced by backend `make all` / the
+# linux runner's CMake hook / `make windows-engine`)
+/linux/libhyfae.so
+/windows/hyfae.dll
+
 # Screenshot harness artifacts (integration_test/screenshot_test.dart)
 .screenshots/

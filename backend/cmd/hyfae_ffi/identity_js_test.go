@@ -71,30 +71,13 @@ func readSealedKeyGlobal(t *testing.T) (pubkey8, pubkey, mode, sealed string) {
 // doc comment names: a stale hyfae_bridge.js still sending config.mnemonic
 // must be refused by the legacy label, never silently adopted, on both the
 // create and the unlock path.
-func TestAccountFor_RefusesLegacyMnemonicInTheConfig(t *testing.T) {
-	withSealedKeyGlobal(t)
-
-	// Unlock path: no slots, no preloaded key, just a legacy mnemonic in
-	// the config — exactly what a stale bridge that never learned ticket
-	// 03's slot protocol would still send. Must refuse by name, not read
-	// as "no account" and not adopt the phrase.
-	_, err := accountFor(engineConfigSpec{Password: testPassphrase, Mnemonic: fixtureMnemonic})
-	if reason := AccountReason(err); reason != ReasonLegacyPlaintext {
-		t.Fatalf("reason = %q, want %q (a legacy config mnemonic must be refused by name)", reason, ReasonLegacyPlaintext)
-	}
-
-	// Create path: the same config field present must not become the new
-	// account's key. adopt() never reads config.Mnemonic (it is wired only
-	// to the legacy label), so a fresh identity is what create must mean
-	// regardless of what else arrived in the same request.
-	answer, err := accountFor(engineConfigSpec{CreateAccount: true, Password: testPassphrase, Mnemonic: fixtureMnemonic})
-	if err != nil {
-		t.Fatalf("create: %v", err)
-	}
-	if answer.Identity.Signer.Pubkey() == fixturePubkey {
-		t.Fatal("a js create adopted the config's mnemonic — the second source of truth this file exists to prevent")
-	}
-}
+//
+// DELETED with the field it guarded (commit 8ba5adeb): engineConfigSpec
+// has no Mnemonic anymore, and the js tier's legacy source is
+// browserKeyStore.Legacy() — an unconditional "" (IndexedDB holds sealed
+// blobs only), so a config mnemonic cannot exist on this tier and the
+// ReasonLegacyPlaintext branch is structurally unreachable. A test
+// asserting an unrepresentable state cannot compile, let alone pass.
 
 // TestAccountFor_PersistsTheSameIdentityAcrossBoots is the js twin of the
 // native test of the same name, played through the mechanism this tier

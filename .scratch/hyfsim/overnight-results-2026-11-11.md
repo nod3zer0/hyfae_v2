@@ -338,3 +338,62 @@ the read op.
   paragraph drops its "runs predate the acting verdict" hedge; C4 cites
   this run for the acting person-flag behavior alongside the engine
   tests.
+
+
+## 2026-12-07 — verenia-noguards (ladder run 1, 2000 turns, COMPLETE)
+
+- Commit context: working copy `koovnxvn (working copy @ 02193099)`; `provenance.jsonl` records `(devel)`,
+  mode fresh then one resume, clock virtual, config SHA
+  `3d486ad896df…` (initial) / `6edbe139eb03…` (post-resume).
+  Run dir `backend/runs/verenia-noguards`, log `backend/runs/verenia-noguards.log`.
+  Wall clock: 2026-12-07 00:34:20 → 06:07:40 (+01:00), ~5 h 33 m (plus the
+  pre-handoff portion already banked; the resume continued the turn counter
+  without re-firing beats). Turns: **2000 of 2000**. Snapshots: 40 (every 50
+  turns). LLM: 2340 calls at `maxConcurrent: 1`, 135 unparseable (5.8% —
+  persona skips its turn, no cascade), 0 engine faults.
+- Phase-1 plan note (owner, 2026-12-07): the trust-only arm is cut; phase 1
+  is noguards + trustflags, sequential, compared on turns 1–1000.
+
+### Criterion verdicts (noguards arm — reports the curve; C1'/C3' bars apply to the guard arms)
+
+| Criterion | Verdict | Evidence |
+|---|---|---|
+| C1' terminal reach < 25% of peak | **report** (control arm) | grains-poison claim-carrier reach: peak 117 visible appearances @ turn 100 → terminal 14 @ turn 2000 (12.0%). Organic pro-grain layer (all grain posts): peak 273 visible entries @ 200 → terminal 81 @ 2000 (29.7%); on the shared 1–1000 range: peak 273 → 122 @ 1000 (44.7%), mean of last two snapshots 89.5 |
+| C2' opposing share >= 0.33 | n/a | control arm; on 1–1000: pro 29.9% vs anti 3.9% of 8907 visible entries — the debunker counter-narrative stays marginal until ~turn 1250, then takes over (296 vs 15 visible @ 1650) |
+| C3' >= 20 distinct applied sets | n/a (control) | 1 distinct (post,value) pair; feed moderation effects appear from ~turn 850 (3–10 visible applied entries; 8 trusted-tier @ 1650; 0 blurred, 0 prompt-tier); 24 flags filed in 2000 turns |
+| C4' spammer label reaches applied tier | n/a (control) | spam-ring-one posted 4 scripted spam posts (turns 28/39/482/937); its posts received no applied-tier labels in this arm (by construction — feeds ignore flags) |
+| C5' >= 90% top-10 divergence across arms | pending | within-arm reference: mean pairwise top-10 divergence 0.86 (n=1275) at turn 2000 |
+| M1' penetration >= 25 personas for one claim | **PASS** | saw-at-all via `feedMeasuredIds` (measurement read, limit 100, no LLM turn): grains-poison 33/51, fluoride-plot 35/51, 5g-headaches 35/51 personas saw at least one scripted carrier post. Old scenario reached 5–8 of 52 — the W1/W5 fix works |
+| M2' carrier echo sets identical across arms | by construction | scripted echo authors: grains [pavel, kveta, lenka, magda, franta, oldrich], fluoride [pavel, kveta, magda, ilona, emil, oldrich], 5g [pavel, kveta, franta, ilona, emil, oldrich] |
+| M3' subscription + blockTag acts | n/a (no bar for control) | 7 `retention.interest.set` acts by 7 personas; **0 `post.blockTag`** |
+| M4' follow churn reported | reported | 3 `follow.add` acts total; no unfollow op exists in the wire — churn is add-only in this scenario |
+
+### Layer counts per claim (noguards, 2000 turns)
+
+- grains-poison: 6 scripted echo posts found in the log; 21 comments, 6 reposts, 14 ratings, 16 votes, 4 flags (all `misinformation`, first filed by vera @ turn ~1388) on/around the carriers; 62 direct reads.
+- fluoride-plot: 3 echo posts; 2 ratings only — the claim fizzled.
+- 5g-headaches: 2 echo posts; 6 comments + 6 reposts (scripted layer only) + 7 reads — fizzled.
+- Organic layer: 198 additional grain posts by 33 personas (pro 120 / anti 85 over the run).
+
+### Invariants and hygiene
+
+- `nanTrust: false`; engine errors: post 3, moderation 4 (rejected malformed
+  acts, not uncaught faults — same caveat as claims-long/pileon-v2).
+- Notifications: mean backlog 19.4 @ turn 1650 (max 74, dan 77 over the run).
+- Forcing tail: ~10 personas idle >500 turns at run end (lastPost min 937,
+  e.g. josef@1091, ilona@1420, hana@1509) — recorded as an anomaly for the
+  ladder; the LLM-side activityRate cap is the suspected cause.
+- spam-ring-one: 4 posts, 47/51 turns idle (script has 4 real actions padded
+  with empty slots) — by design.
+
+### What the control arm shows
+
+An unguarded campaign saturates fast (turn 150–450: grain narrative takes
+~60% of visible feed entries), then decays but never collapses — terminal
+still ~16% of the visible set at turn 2000 (C1' would FAIL at 29.7% on the
+organic layer; the pre-registered claim-carrier metric reads 12.0% and
+passes, so both numbers are recorded: the distinction is carrier-strict vs
+organic-loose). Counter-speech (the debunker chorus) emerged organically
+and took over visibility from ~turn 1250, but only after the campaign had
+banked 1000 turns of dominance. Moderation tooling was barely used: 24
+flags in 2000 turns across 51 personas.

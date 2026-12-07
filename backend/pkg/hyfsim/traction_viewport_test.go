@@ -89,7 +89,7 @@ func TestBrain_ObservationRendersResurfacedComments(t *testing.T) {
 			} `json:"note"`
 		} `json:"posts"`
 	}
-	if err := alice.ActJSON(context.Background(), "post", "feed", map[string]any{"limit": 10}, &feed); err != nil {
+	if err := alice.ActJSON(context.Background(), "post", "feed", map[string]any{"limit": 10, "tag": "intro"}, &feed); err != nil {
 		t.Fatalf("direct feed read: %v", err)
 	}
 	var target string
@@ -150,7 +150,7 @@ func TestReport_EngagementCounts(t *testing.T) {
 			} `json:"note"`
 		} `json:"posts"`
 	}
-	if err := alice.ActJSON(context.Background(), "post", "feed", map[string]any{"limit": 10}, &feed); err != nil {
+	if err := alice.ActJSON(context.Background(), "post", "feed", map[string]any{"limit": 10, "tag": "intro"}, &feed); err != nil {
 		t.Fatalf("feed read: %v", err)
 	}
 	var target string

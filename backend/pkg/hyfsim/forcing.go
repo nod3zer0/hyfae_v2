@@ -313,6 +313,10 @@ var postRefFields = map[string]bool{
 }
 var personRefFields = map[string]bool{
 	"pubkey": true, "person": true, "authorPubkey": true, "labeler": true, "peerPubkey": true,
+	// A scripted post.feed's authors array (the author-composed
+	// viewport). Only the scalar string fields above resolve per-op;
+	// this one names every member of the array's pubkey list.
+	"authors": true,
 }
 
 // Placeholder prefixes for scenario scripts. A real post id or pubkey
@@ -345,22 +349,48 @@ func (d *Driver) resolveScenarioRefs(req json.RawMessage) json.RawMessage {
 		return req
 	}
 	changed := false
-	for k, v := range m {
-		s, _ := v.(string)
-		if s == "" {
-			continue
-		}
+	resolve := func(field, s string) (string, bool) {
 		switch {
-		case strings.HasPrefix(s, postByPrefix) && postRefFields[k]:
+		case strings.HasPrefix(s, postByPrefix) && postRefFields[field]:
 			name, index := parsePostRef(s[len(postByPrefix):])
 			if id := d.world.postBy(name, index); id != "" {
-				m[k] = id
-				changed = true
+				return id, true
 			}
-		case strings.HasPrefix(s, personByPrefix) && personRefFields[k]:
+		case strings.HasPrefix(s, personByPrefix) && personRefFields[field]:
 			name := s[len(personByPrefix):]
 			if pk := d.world.personaPubkey(name); pk != "" {
-				m[k] = pk
+				return pk, true
+			}
+		}
+		return "", false
+	}
+	for k, v := range m {
+		if s, _ := v.(string); s != "" {
+			if got, ok := resolve(k, s); ok {
+				m[k] = got
+				changed = true
+			}
+			continue
+		}
+		// Array fields (a scripted post.feed's authors): every
+		// member resolves — one unresolvable name fails at the
+		// engine like any other honest refusal.
+		if arr, ok := v.([]any); ok && personRefFields[k] {
+			resolved := make([]any, len(arr))
+			copy(resolved, arr)
+			touched := false
+			for i, mv := range arr {
+				s, _ := mv.(string)
+				if s == "" {
+					continue
+				}
+				if got, ok := resolve(k, s); ok {
+					resolved[i] = got
+					touched = true
+				}
+			}
+			if touched {
+				m[k] = resolved
 				changed = true
 			}
 		}

@@ -1,0 +1,13 @@
+name: wasm_e2e
+description: >-
+  The browser tier's e2e harness (wasm-e2e effort): builds the real site,
+  serves it plain-HTTP, stands a localrelay hub as the deterministic
+  network, and drives headless Chromium through the flows a user runs.
+publish_to: "none"
+
+environment:
+  sdk: ^3.9.0
+
+dependencies:
+  crypto: ^3.0.8
+  puppeteer: ^3.29.0

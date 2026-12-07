@@ -59,6 +59,7 @@ class BootRequest {
     this.extensionAccount = false,
     this.keepSignedIn = false,
     this.disableBootstrapRelays = false,
+    this.mediaHttpAllowPrivate = false,
   });
 
   /// The boot the app attempts on its own initiative: open whatever this
@@ -140,6 +141,11 @@ class BootRequest {
   /// answer. Sent to both tiers.
   final bool disableBootstrapRelays;
 
+  /// The HTTP fetch source's public-address gate lifts for this boot
+  /// (the sim tier's posture, e2e harnesses included; production never
+  /// sets it). Web tier only — the worker passes it to hy_init.
+  final bool mediaHttpAllowPrivate;
+
   /// This boot also asks the browser to remember [passphrase], so the next load
   /// opens the account without asking again (ADR 0044).
   ///
@@ -185,6 +191,7 @@ class BootRequest {
       'ncryptsecPassword': ncryptsecPassword,
     if (accountPubkey.isNotEmpty) 'accountPubkey': accountPubkey,
     if (disableBootstrapRelays) 'disableBootstrapRelays': true,
+    if (mediaHttpAllowPrivate) 'mediaHttpAllowPrivate': true,
   };
 
   /// Never a blob and never a password. This type is what a boot logs on its way

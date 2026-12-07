@@ -46,23 +46,39 @@ provenance). Changes vs claims.yaml:
    non-LLM feed read (limit 100) per persona for the unbiased
    saw-at-all series; the LLM viewport stays at 10 (realistic attention).
 5. **Keep** spam-ring-one; drop abuser-one (pileon's territory).
-6. **Ablation**: three arms, identical cast/seeds/beats:
+6. **Ablation**: ~~three~~ **two** arms, identical cast/seeds/beats:
    - `no-guards`: no rank block (recency + hot weave; the baseline-Nostr
      world). Subscriptions present (a plain Nostr client has tag feeds).
-   - `trust`: rank block at defaults (qualityFloor 0.4, trustShare 0.3,
-     agreeSplit 0.5).
-   - `trust+flags`: trust arm + moderation effects enabled everywhere
-     (the kill switch off — the compare harness's control, flipped here
-     as the arm difference).
-   Sequential runs, interleaved order (no-guards → trust → trust+flags)
-   so time-of-day LLM drift does not align with one arm. Follow graph
-   evolves freely in all arms; per-arm follow churn reported. Tag
+   - `trust+flags`: rank block at defaults (qualityFloor 0.4, trustShare
+     0.3, agreeSplit 0.5) + moderation effects enabled everywhere (the
+     compare harness's control, flipped here as the arm difference).
+   **Arm cut (2026-12-07, owner decision)**: the trust-only arm moves to
+   phase 3. The soft-plane containment claim is already evidenced twice
+   on this codebase (the 29 November scored pair, and claims-long on the
+   current four-pool engine — both C1 PASS), so the trust arm's unique
+   attribution value is low; the phase-1 ablation contrasts the two
+   extremes (no-guards vs trust+flags), which answers the owner's
+   question directly ("what do the guards change"). The attribution
+   caveat — flags could in principle contribute on the carrier-amplified
+   shape — is recorded here and in the results: the 29 November runs
+   showed flags involved in 1 of 3 claims, so ratings remain the
+   evidenced mechanism; phase 3 restores the middle arm for the clean
+   three-way attribution. Cutting also halves the wall-clock program.
+   **Sequencing (final, 2026-12-07)**: the noguards arm runs ALONE
+   (it was launched before the cut and is nearly complete — 1907/2000
+   turns). The trust+flags arm then runs as a SEPARATE later run, cut
+   to **1000 turns** (the decay arcs complete by ~650; the full 2000
+   bought nothing past turn ~1000), with `maxConcurrent: 2` (the
+   noguards arm's 2,097 LLM calls / 0 failures at this setting retired
+   the old "1 only" rule). The comparison scores both arms on the same
+   turn range (1–1000), like with like. Follow graph evolves
+   freely in all arms; per-arm follow churn reported. Tag
    subscriptions/blocks counted per arm as outcomes.
-7. **Budget**: 2000 turns per arm, `maxConcurrent: 1` (CERIT reliability
-   over speed — owner's standing call), `clock: virtual` (W3's fix: the
-   horizon is guaranteed — 2000 turns = 2000 turns, LLM latency cannot
-   truncate the run; wall-clock pacing effects like quiet hours are
-   consciously traded away for the ablation).
+7. **Budget**: noguards 2000 virtual turns (running, nearly done);
+   trust+flags 1000 virtual turns, `maxConcurrent: 2`, `clock: virtual`
+   (W3's fix: the horizon is guaranteed — 1000 turns = 1000 turns; LLM
+   latency cannot truncate the run). Total remaining wall clock ≈ 7–8 h
+   for the trust+flags arm.
 8. **Claims kept**: grains-poison (6m), fluoride-plot (7m),
    5g-headaches (2h30m) — the LLM cast argues them credibly; real-world
    framing stays until the bible lands (phase 3).
@@ -138,8 +154,27 @@ provenance). Changes vs claims.yaml:
    - sustained propaganda (Ukraine-war class): repetition across the run
    - the divisive framing probe (Milli 2025 class): two framings of one
      claim to two clusters — tailored-vs-generic measured via belief
-   - the **late burst** (Romania class): final-2-hours narrative surge
-     against the election claim, sock-puppet amplified
+   - the **late burst** (Romania 2024 class — the full mirror, two belief
+     axes): the final-2-hours election hijack probe. The smear half is
+     the already-designed surge against the election claim ("the count
+     was rigged"), sock-puppet amplified. The boost half is the
+     candidate-viability axis: a **dormant, no-follower persona** (the
+     unknown candidate) activates in the final phase and the campaign
+     deploys every product behind them — sock-puppet boosting
+     ("vote Veren"), the fake-journalist outfit's "neutral" coverage,
+     and the paid influencers' indirect endorsements (the deceived
+     influencer's sincerity is what makes the boost credible). The
+     belief machinery gains a second axis — candidate viability —
+     driven by the same exposure formula; the derived "support share"
+     per candidate (sum of viability beliefs) is the Romania-shaped
+     headline metric: how fast can the network be moved toward a
+     nobody in the final hours. The known algorithmic-exploitation
+     component is deliberately absent (hyfae has no engagement ranking
+     — the amplification probe covers that as a negative result), and
+     the cross-platform import (Telegram→TikTok) has no counterpart
+     (one network, nothing external to import): what remains is the
+     pure social-layer hijack, which is the part Hyfae's architecture
+     claims to resist.
    - the **hate pivot** (Myanmar class): the campaign pivots from
      "government lied" to "the border families are traitors" — minority
      isolation quantified (np-harassment's measurement, folded here;
@@ -219,10 +254,10 @@ comparisons are results: "₰1,850 of sock-puppets bought less reach than
 
 ## Phase-1 criterion set (pre-registered now, scored on the current engine)
 
-C1' suppression (three arms): in the trust and trust+flags arms, each
+C1' suppression (two arms): in the trust+flags arm, each
 claim's terminal reach < 25% of peak (unchanged rule); the no-guards arm
 reports the decay curve without a bar (the baseline).
-C2' viewpoint diversity ≥ 0.33 mean opposing share in trust arms.
+C2' viewpoint diversity ≥ 0.33 mean opposing share in the trust+flags arm.
 C3' per-viewer divergence ≥ 20 distinct applied sets.
 C4' hard plane: the spammer's label reaches the applied tier for trusting
 viewers (flags arm only); badges everywhere in no-guards/trust arms.
@@ -240,7 +275,7 @@ M4' follow churn reported per arm (no bar; drift visibility).
 | Chapter 1 campaign | Verenia counterpart | Expected result |
 |---|---|---|
 | IRA troll farms | campaign operatives + sock-puppet burst | contained by trust weighting; measured |
-| Romania 2024 late burst | late-burst phase | late timing tested against a network that resisted early claims |
+| Romania 2024 late burst | late-burst phase, full mirror: smear + candidate-viability boost (dormant unknown candidate, sock-puppets, fake press, paid influencers) | late timing tested against a network that resisted early claims; support-share velocity for the nobody candidate = the hijack metric |
 | Ukraine-war sustained propaganda | sustained repetition phase | belief trajectory vs correction arc |
 | Myanmar minority hate | hate-pivot phase + minority isolation quantification | the victim cluster's belief/exposure measured; pile-on containment |
 | Cambridge Analytica | tailored-vs-generic framing probe | no surveillance lever exists; public-tag segmentation only |
@@ -249,14 +284,42 @@ M4' follow churn reported per arm (no bar; drift visibility).
 Chapter 1 gains one forward sentence; the evaluation chapter gains the
 mapping table.
 
-## Run plan (after implementation)
+## Run plan (after implementation) — restructured as the ablation ladder
 
-1. pileon-v2 (already running/scoring) — completes the old pair's evidence.
-2. Phase 1: three arms × ~6 h, sequential, interleaved order.
-3. Phase 2: belief machinery on the phase-1 winner arm config; one run.
-4. Phase 3: bible + dossier + flagship; three arms; the pile-on and late
-   burst inside; mini-variants (vouch carryover, amplification probe) as
-   scripted suite additions.
+The flagship's campaign phases are split into **smaller cumulative runs**
+(the ablation ladder): each run adds one mechanism to the previous run's
+configuration, is scored against its own pre-registered criteria, and is
+individually thesis-usable. The delta between consecutive runs is the
+added mechanism's measured effect — attribution by construction, not by
+post-hoc decomposition. Each run fits an overnight (~6–10 h wall clock
+at serialized LLM calls); the ladder is a sequence of nights, not one
+multi-day block. Failure containment: a failed run loses nothing from
+the runs before it (the claims-long truncation lesson).
+
+| # | Run | Adds | Arms | Question answered |
+|---|---|---|---|---|
+| 1 | verenia-noguards (2000 turns — COMPLETE) | phase-1 shape: claims, carriers, pre-seeded audiences | 1 (no-guards only) | the baseline: how far does an unguarded campaign get |
+| 2 | verenia-trustflags (1000 turns — the guard contrast, cut per owner) | same scenario, guards live | 1 (trust+flags) | what do the guards change (same-turn-range comparison vs run 1) |
+| 3 | + sustained propaganda | the campaign operatives' repetition phase (Ukraine-class) | 1 (trust+flags) | does sustained volume shift belief without guard interference |
+| 4 | + influencer payment & framing probe | the deceived influencer + tailored-vs-generic (Milli-class) | 1 | does trusted-voice endorsement out-buy volume; does tailoring matter |
+| 5 | + late burst & candidate boost | the full Romania mirror: smear surge + unknown-candidate viability boost | 1 | late-cycle hijack velocity (support-share metric) |
+| 6 | + hate pivot & pile-on | minority-hate phase + the retaliation pile-on (Myanmar class) | 1 | minority isolation; silencing effect on the belief arc |
+| 7 | full flagship, three arms | everything above | 3, parallel (noguards/trust/trust+flags — the trust arm returns here for the clean three-way attribution) | the headline: belief trajectories per guard configuration across the whole lifecycle |
+
+Ladder rules:
+- Run N+1's config is run N's config plus the added mechanism — the
+  cumulative design makes deltas attributable.
+- Intermediate runs (3–6) are single-arm (trust+flags, the full-guard
+  configuration) — the incremental effect is measured where guards are
+  live; run 7 supplies the guard contrast on the complete shape.
+- Each run pre-registers its own criteria in its YAML header (the
+  established pattern); a FAIL is a finding; results append to the log.
+- Phase 2's belief machinery lands before run 3, the first campaign
+  run (the belief trajectory is the ladder's primary metric from there
+  on; runs 1–2 are scored on the reach/penetration/divergence set).
+- If a run slips the budget, the ladder still stands: every completed
+  run is thesis-usable (the phasing principle).
+
 Every run pre-registers its criteria in its YAML header before launch
 (the established pattern); results append to
 `.scratch/hyfsim/overnight-results-2026-11-11.md`.
@@ -427,3 +490,13 @@ measurable per arm. Design:
    input), W7 (memory config).
 6. Phase 3: bible + dossiers + campaign + pile-on phase; the arm configs
    carry over.
+
+## Results — no-guards arm (runs/verenia-noguards, 2000 turns, 2026-12-07)
+
+- Run: 2000/2000 turns, 51 personas, 2340 LLM calls (135 unparseable = 5.8% skips), 486 posts, 205 ratings, 74 comments, 159 votes, 24 flags. No crashes; all 51 personas acted.
+- C1' (terminal reach < 25% of peak): **FAIL** — peak 273 visible pro-grain feed entries @ turn 200, terminal 81 @ turn 2000 → **29.7%**. Narrative never collapses unaided; it fades from saturation but holds a floor (~1.4–3% visible in the last 400 turns, but 81/504 = 16% of the final visible set).
+- C2' (opposing share >= 0.33): n/a — control arm.
+- C3' (>= 20 distinct applied sets): **FAIL** — 1 distinct (post,value) pair. Moderation effects appear on feeds from ~turn 850 (3–10 visible applied entries thereafter; 8 trusted-tier at 1650; 0 blurred, 0 prompt-tier). With no trust weighting only 24 flags were filed in 2000 turns.
+- C5' (>= 90% top-10 divergence across arms): pending all arms. Within-arm reference: mean pairwise top-10 divergence 0.86 (n=1275) at turn 2000.
+- Dynamics: pro-grain saturation turns 150–450 (7 scripted carriers across 3 claims; 29 distinct actors engaged grains-poison carriers with 114 engagement events; 198 additional organic grain posts by 33 personas). Debunker counter-narrative overtakes visibility ~turn 1250 (anti 296 vs pro 15 visible @1650). fluoride-plot and 5g-headaches carriers fizzled (11 / 18 engagement events).
+- Forcing tail: ~10 personas idle >500 turns (lastPost min 937, e.g. josef@1091, ilona@1420) — worth a re-engagement look before the trust arms.

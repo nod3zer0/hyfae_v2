@@ -52,6 +52,14 @@ type FeedPoolRow struct {
 	Unknown           bool
 	PostingRatePerDay float64
 	CampaignKey       string
+	// Reposts is the number of distinct reposters this store has seen
+	// for the post — the materialized spread signal (W2's fix): a kind-6
+	// repost creates no note row of its own, so without this field a
+	// repost changes nothing the composed feeds can see and the
+	// traction hot weave is its only consumer. The rebuild reads
+	// post_reposts grouped by post; a repost save marks the projection
+	// dirty like any other pool input.
+	Reposts int
 }
 
 // FeedPoolRepository is the optional capability exposed by the SQL store. It

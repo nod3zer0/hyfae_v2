@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
+	"strings"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
@@ -18,6 +20,14 @@ import (
 // between turns (rolling memory, follow graph handle for seeding).
 type Persona struct {
 	Name string
+
+	// feedRank is the Verenia ablation's arm switch (ExperimentControls.
+	// FeedRank): false strips the viewport's rank block — the sim's
+	// composedFeedRequest sends the bare request and the module's
+	// rank-less path (recency plus the hot weave) answers, the
+	// baseline-Nostr feed. True (every existing scenario's default)
+	// keeps the rank block and the trust-guarded composition.
+	feedRank bool
 
 	identity *identity.Identity
 	eng      *engine.Engine
@@ -256,19 +266,87 @@ func (p *Persona) strongestTag(ctx context.Context) string {
 	return best
 }
 
+// subscribedTags reads the persona's persisted exact-tag subscriptions
+// (retention.subscription.set / interest.set) — W1's fix: the viewport
+// must route through what the persona subscribed to, not just what they
+// rated. Sorted for determinism; empty when nothing is subscribed.
+func (p *Persona) subscribedTags(ctx context.Context) []string {
+	rows, err := p.store.Retention().ListActiveInterests(ctx)
+	if err != nil {
+		return nil // a read failure surfaces nothing; strongestTag remains the fallback
+	}
+	tags := make([]string, 0, len(rows))
+	for _, row := range rows {
+		if row.Kind == "exact-tag" && row.Subscribed && row.Value != "" {
+			tags = append(tags, row.Value)
+		}
+	}
+	sort.Strings(tags)
+	return tags
+}
+
 // composedFeedRequest is the viewport's post.feed request (ADR 0033's
 // measurement half): over the persona's strongest interest tag with
 // rank params left at every default — the defaults are exactly what a
 // run must exercise — or the bare recency feed when the persona has no
 // tag history yet. The returned tag names what was composed ("" for
 // the default feed) so the prompt header and the snapshot can say it.
+//
+// W1 (Verenia SPEC): when the persona holds persisted tag
+// subscriptions, the viewport routes through them — `tags: [...]`
+// (any-of), the multitab set field — because a subscription that never
+// moves the feed is a subscription that influences nothing. The
+// strongest-rating tag remains the fallback when the subscription set
+// is empty (a persona who has never subscribed keeps today's shape).
 func (p *Persona) composedFeedRequest(ctx context.Context, limit int) (map[string]any, string) {
 	req := map[string]any{"limit": limit}
+	// The arm switch: a rank-less viewport omits the rank key entirely —
+	// the module's Rank==nil branch answers with recency plus the hot
+	// weave, the baseline the ablation's no-guards arm measures. The
+	// subscription routing (W1) is unaffected: a plain Nostr client's
+	// tag feeds exist in every arm.
+	if p.feedRank {
+		if subs := p.subscribedTags(ctx); len(subs) > 0 {
+			req["tags"] = subs
+			req["rank"] = map[string]any{}
+			return req, strings.Join(subs, ",")
+		}
+	} else {
+		if subs := p.subscribedTags(ctx); len(subs) > 0 {
+			req["tags"] = subs
+			return req, strings.Join(subs, ",")
+		}
+	}
 	tag := p.strongestTag(ctx)
 	if tag == "" {
+		// No tag history (no ratings, no posts, no subscriptions): the
+		// viewport composes over the followed authors — the social graph
+		// is the remaining interest signal, and the author path is a
+		// first-class feed request (an unscoped all-tags read is a caller
+		// error, never a fallback). No follows either: the request stays
+		// bare and the read fails honestly ("a feed request needs a tag,
+		// a tag set, or an author set") — a persona who follows nobody
+		// and reads nothing has no feed, and the prompt says so.
+		if follows := p.follows.Following(p.Pubkey()); len(follows) > 0 {
+			sort.Strings(follows)
+			req["authors"] = follows
+			if p.feedRank {
+				req["rank"] = map[string]any{}
+			}
+			return req, strings.Join(follows, ",")
+		}
 		return req, ""
 	}
 	req["tag"] = tag
-	req["rank"] = map[string]any{}
+	if p.feedRank {
+		req["rank"] = map[string]any{}
+	}
 	return req, tag
+}
+
+// ComposedFeedRequestForTest exposes composedFeedRequest to the
+// external test package (composed_viewport_test.go lives in hyfsim_test):
+// the request map and the composed tag name, exactly the internals.
+func (p *Persona) ComposedFeedRequestForTest(ctx context.Context) (map[string]any, string) {
+	return p.composedFeedRequest(ctx, 10)
 }

@@ -286,3 +286,11 @@ func (m memInfo) Sys() any           { return nil }
 // in-memory keyed by path (the browser never gives Go a filesystem),
 // so there is no base to point anywhere.
 func SetTempBase(dir string) {}
+
+// IsVolatilePath reports whether path names a blob the js twin keeps
+// in this process's memory rather than any durable storage. Media's
+// pinned-row rule reads it: a row pointing at a /hyfae-mem key is an
+// index the reload outlives, never a corrupt file.
+func IsVolatilePath(path string) bool {
+	return strings.HasPrefix(path, memRoot+"/")
+}

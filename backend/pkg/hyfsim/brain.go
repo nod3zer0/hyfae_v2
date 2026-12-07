@@ -245,11 +245,16 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 	}
 
 	var sb strings.Builder
-	// The feed header says which tag was composed — the persona should
-	// know their viewport is theirs, ranked by their own trust and
-	// rating history, not the room's timeline.
+	// The feed header says which scope was composed — the persona
+	// should know their viewport is theirs, ranked by their own trust
+	// and rating history, not the room's timeline. An author-composed
+	// fallback names the count, not one hash-marked tag.
 	if composedTag != "" && len(feed.Posts) > 0 {
-		fmt.Fprintf(&sb, "(composed for you from #%s, ranked by your trust in authors and your own agreement history)\n", composedTag)
+		if _, byAuthor := req["authors"]; byAuthor {
+			fmt.Fprintf(&sb, "(composed for you from your followed authors, ranked by your trust in authors and your own agreement history)\n")
+		} else {
+			fmt.Fprintf(&sb, "(composed for you from #%s, ranked by your trust in authors and your own agreement history)\n", composedTag)
+		}
 	}
 	seen := make([]string, 0, len(feed.Posts))
 	// ONE batched verdict read for the whole page (the sweep's ticket

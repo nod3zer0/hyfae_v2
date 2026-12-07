@@ -185,7 +185,7 @@ func TestRelayScriptedFollowChurnReplans(t *testing.T) {
 			{Name: "bob", Card: "scripted reader", Script: []ScriptedAction{
 				{Module: "follow", Op: "remove", Request: jsonBytes(t, map[string]any{"pubkey": "@pk:alice"})},
 				{Module: "follow", Op: "add", Request: jsonBytes(t, map[string]any{"pubkey": "@pk:alice"})},
-				{Module: "post", Op: "feed", Request: jsonBytes(t, map[string]any{"limit": 10})},
+				{Module: "post", Op: "feed", Request: jsonBytes(t, map[string]any{"limit": 10, "authors": []string{"@pk:alice"}})},
 			}},
 		},
 		SeedFollows: [][2]string{{"bob", "alice"}}, // supplies the initial NIP-65 introduction

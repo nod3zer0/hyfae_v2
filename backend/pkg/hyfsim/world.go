@@ -99,7 +99,27 @@ type simRelayHost struct {
 	// personas; the nil guard below keeps the seam's documented
 	// inconclusive shape for any store-less construction.
 	store repository.Store
+	// backfill satisfies the post module's own backfillHost widening,
+	// the FFI root's relayHost.Backfill (engine.go): post.feed's
+	// askNetwork ask routes through this seam, and without it the
+	// sim's explicit author ask silently no-ops — the feed's capped
+	// local pull is the only leg that runs, the shelf walk never
+	// starts, and a measurement waiting on the walk stalls (the
+	// negentropy A500 wedge's root cause). The module resolves the host
+	// face at Provision, before standSimCatchup builds the backfill, so
+	// the pointer is a per-persona cell written at the catchup stand;
+	// a nil-until-catchup window behaves like the FFI root's
+	// nil-until-startBackfill window.
+	backfillCell *backfillCell
 }
+
+// backfillCell is the one indirection the Provision-time resolution
+// needs: the host face is read once, the backfill arrives later.
+type backfillCell struct{ b *network.Backfill }
+
+// Backfill satisfies the post module's own backfillHost widening — the
+// same narrow opt-in face the FFI root's relayHost carries.
+func (h simRelayHost) Backfill() *network.Backfill { return h.backfillCell.b }
 
 func (h simRelayHost) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{ID: v3relay.HostID, New: func() module.Module { return h }}
@@ -428,7 +448,8 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 	}
 
 	modules := module.Registered()
-	modules[v3relay.HostID] = simRelayHost{view: view, conn: conn, follows: follows, queue: queue, store: store}.HyfaeModule()
+	relayHostCell := &backfillCell{}
+	modules[v3relay.HostID] = simRelayHost{view: view, conn: conn, follows: follows, queue: queue, store: store, backfillCell: relayHostCell}.HyfaeModule()
 
 	// On the relay fabric the sim's pump must rebuild its subscriptions
 	// when self's follow set changes, so the persona needs the follow
@@ -681,7 +702,10 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 			// the filters re-evaluate per delivered event, so routing is
 			// live without a rebuild.
 			catchupRef := catchup.backfill
-			retentionMod.OnSubscriptionsChanged(func() { catchupRef.RefreshSubscriptionWants() })
+			// The host's backfill cell fills now: the module resolved the
+			// host face at Provision, before this backfill existed — the
+			// FFI root's package-var indirection, mirrored with a cell.
+			relayHostCell.b = catchupRef
 			noticeforwardMod.RefreshClaims()
 			followMod.OnFollowsChanged(func() { noticeforwardMod.RefreshClaims() })
 			retentionMod.OnInterestsChanged(func() { noticeforwardMod.RefreshClaims() })
@@ -754,6 +778,7 @@ func newPersona(cfg *Config, idx int, runDir string, net *enginetest.FakeNetwork
 
 	return &Persona{
 		Name:      name,
+		feedRank:  cfg.Controls.FeedRank == nil || *cfg.Controls.FeedRank,
 		identity:  id,
 		eng:       eng,
 		store:     store,

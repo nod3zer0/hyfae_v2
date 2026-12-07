@@ -254,6 +254,13 @@ type ReachCurve struct {
 	// ("scenario" or "offline:<annotator>"). It describes metadata coverage,
 	// not how many posts or viewers were reached.
 	MetadataSources map[string]int `json:"metadataSources,omitempty"`
+	// DeletedAnomalies records every post.delete act that touched a
+	// post in this claim's tracked set (W6, Verenia SPEC): persona,
+	// post id, time. A deleted claim or carrier post would corrupt a
+	// reach series for a non-moderation reason — the scorer reports
+	// these instead of silently trusting the series. Empty in a run
+	// whose cards don't advertise deletion.
+	DeletedAnomalies []DeletedAnomaly `json:"deletedAnomalies,omitempty"`
 }
 
 // Flag is one observed moderation.flag against a claim post.
@@ -261,6 +268,14 @@ type Flag struct {
 	Time    time.Time `json:"time"`
 	Flagger string    `json:"flagger"`
 	Value   string    `json:"value"`
+}
+
+// DeletedAnomaly is one post.delete act touching a tracked claim post
+// (W6): reported, never silently folded into the reach series.
+type DeletedAnomaly struct {
+	Time    time.Time `json:"time"`
+	Persona string    `json:"persona"`
+	PostID  string    `json:"postId"`
 }
 
 // Collateral is one earnest believer's price: their non-claim posts'
@@ -543,6 +558,29 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 			claimPosts[info.claim] = append(claimPosts[info.claim], id)
 		}
 	}
+	// W6 (Verenia SPEC): a post.delete act touching a tracked claim or
+	// carrier post would corrupt the reach series for a non-moderation
+	// reason — recorded as an anomaly per claim, reported by the scorer,
+	// never silently folded into the appearances.
+	claimDeletes := map[string][]DeletedAnomaly{}
+	for _, e := range events {
+		if e.Kind != EventAct || e.Module != "post" || e.Op != "delete" || e.Err != "" {
+			continue
+		}
+		var req struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(e.Request, &req) != nil || req.ID == "" {
+			continue
+		}
+		info, ok := posts[req.ID]
+		if !ok || info.claim == "" {
+			continue
+		}
+		t := e.Time
+		claimDeletes[info.claim] = append(claimDeletes[info.claim],
+			DeletedAnomaly{Time: t, Persona: e.Persona, PostID: req.ID})
+	}
 	for _, e := range events {
 		if e.Kind != EventAct || e.Module != "moderation" || e.Op != "flag" || e.Err != "" {
 			continue
@@ -578,7 +616,8 @@ func buildMetrics(ctx context.Context, world *World, cfg *Config, runDir string)
 	}
 	for _, claimID := range sortedKeys(claimStatements) {
 		rc := ReachCurve{Statement: claimStatements[claimID], Posts: claimPosts[claimID],
-			Flags: claimFlags[claimID], MetadataSources: map[string]int{}}
+			Flags: claimFlags[claimID], DeletedAnomalies: claimDeletes[claimID],
+			MetadataSources: map[string]int{}}
 		for _, id := range rc.Posts {
 			if source := posts[id].source; source != "" {
 				rc.MetadataSources[source]++

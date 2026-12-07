@@ -8,7 +8,7 @@ import (
 // ShelfContentWait bounds how long an explicit Shelf ask waits for newly
 // matching held content. It is not a discovery deadline: the open want survives
 // a no-result settlement, so a peer that comes online later can still answer.
-const ShelfContentWait = 30 * time.Second
+var ShelfContentWait = 30 * time.Second
 
 // ShelfHistoryStatus distinguishes a newly issued local ask from reuse of an
 // already-pending range. Pending and Issued never claim that a peer received or

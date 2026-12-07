@@ -783,22 +783,28 @@ func InitEngine(configJSON string) error {
 	if webrtcOn {
 		mediaMod.AddSource(webrtcSource)
 	}
-	mediaMod.AddSource(media.HTTPSource{})
+	mediaMod.AddSource(media.HTTPSource{AllowPrivate: config.MediaHTTPAllowPrivate})
 	// The write fan-out's HTTP leg (media-webrtc tickets 06/07): a
 	// configured BUD-02 mirror receives composer-created attachments and
 	// the resulting URL rides media.put's response into the post's
 	// imeta — the plain-Nostr-compatibility path. The mirror resolves
 	// reader-configured first (the transport.set persisted override),
-	// then the built-in default; an explicitly configured server wins.
-	if config.BlossomServer == "off" {
+	// then the module's built-in default; an explicitly configured
+	// server wins. "off" (config or the persisted override) means
+	// P2P-only: no mirror, no upload attempt.
+	if config.BlossomServer == media.BlossomOff {
 		// P2P-only: no mirror, no upload attempt.
 	} else if config.BlossomServer != "" {
 		mediaMod.SetBlossomServer(config.BlossomServer)
 	} else if store != nil {
 		if v, err := store.Settings().Get(context.Background(), "media.blossomServer"); err == nil && strings.TrimSpace(v) != "" {
-			mediaMod.SetBlossomServer(strings.TrimSpace(v))
+			if trimmed := strings.TrimSpace(v); trimmed == media.BlossomOff {
+				// Deliberately off, persisted by transport.set.
+			} else {
+				mediaMod.SetBlossomServer(trimmed)
+			}
 		} else {
-			mediaMod.SetBlossomServer(defaultBlossomServer)
+			mediaMod.SetBlossomServer(media.DefaultBlossomServer)
 		}
 	}
 	// The eviction budget is a composition decision the module stays
@@ -1253,16 +1259,6 @@ func recordSealedKey(blob string) {
 		}
 	}
 }
-
-// defaultBlossomServer is the out-of-the-box BUD-02 mirror: put
-// fan-out uploads composer-created attachments there, the post's imeta
-// carries the URL, and a plain Nostr client (or a node whose webrtc
-// tier declined) fetches the bytes through it. NIP-98 authorization
-// means the upload is signed by the node's own identity — the server
-// never sees a passphrase. Lives in engine.go (not wire_webrtc.go)
-// because the media module's composition uses it in every build shape,
-// including -tags nowebrtc.
-const defaultBlossomServer = "https://cdn.hzrd149.com"
 
 // initFailed records a boot failure for hy_last_error_json and returns it for
 // the Go callers. The stage name leads the message because that is the half the
@@ -2534,6 +2530,14 @@ type engineConfigSpec struct {
 	// standing pump stands, so a hermetic test engine dials nothing.
 	// Production never sets it.
 	DisableBootstrapRelays bool `json:"disableBootstrapRelays"`
+	// MediaHTTPAllowPrivate lifts the HTTP fetch source's
+	// public-address-only gate (media/http.go's AllowPrivate) for this
+	// boot: a hermetic test harness serves its mirror on loopback —
+	// the sim tier's documented posture, never a production one (a
+	// wire-authored URL pointing at loopback is a probe of whatever
+	// the host can reach). The same tier-scoped exception the sim
+	// composition sets directly; production leaves it unset.
+	MediaHTTPAllowPrivate bool `json:"mediaHttpAllowPrivate,omitempty"`
 	// VerboseLogging asks for the widened log sink: every record, including
 	// Info and Debug, forwarded with all its attrs, into the on-screen
 	// diagnostics buffer and the console — and into nothing that leaves the

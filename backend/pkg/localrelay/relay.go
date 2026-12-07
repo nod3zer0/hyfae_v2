@@ -250,7 +250,7 @@ func Start(addr string) (*LocalRelay, error) {
 			if len(filter.Authors) > 0 && len(filter.Authors[0]) > 8 {
 				author = filter.Authors[0][:8]
 			}
-			log.Printf("hubquery-trace: ENTER hub=%s ctxErr=%v kinds=%v authors=%d author=%.8s", wsURL, ctx.Err(), filter.Kinds, len(filter.Authors), author)
+			log.Printf("hubquery-trace: ENTER hub=%s ctxErr=%v kinds=%v authors=%d author=%.8s limit=%d", wsURL, ctx.Err(), filter.Kinds, len(filter.Authors), author, filter.Limit)
 		}
 		storeMu.RLock()
 		ch, err := store.QueryEvents(ctx, filter)

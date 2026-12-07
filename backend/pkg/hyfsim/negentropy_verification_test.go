@@ -106,27 +106,36 @@ func publishNPosts(t *testing.T, ctx context.Context, p *Persona, n int) []strin
 	return ids
 }
 
-// waitShelfCount polls until the shelf reaches want and returns the achieved
-// count; the caller decides whether a shortfall is a failure (the artifact
-// records the partial numbers either way).
+// waitShelfCount polls until the reader holds `want` of the holder's
+// posts and returns the achieved count; the caller decides whether a
+// shortfall is a failure (the artifact records the partial numbers
+// either way). The poll reads the durable held-count (ListByAuthor),
+// never the shelf op: the shelf renders every held post with full
+// engagement attachment — one EditionGroup walk per note — and a
+// 500-post shelf makes each poll cost thousands of queries, which at
+// the 100ms cadence starves the very delivery goroutines the
+// measurement is trying to observe (the 2026-12-06 4-minute timeout
+// with zero negmeas prints after got=50).
 func waitShelfCount(ctx context.Context, p *Persona, author string, want int, deadline time.Time) int {
 	for {
-		var shelf struct {
-			Posts []struct {
-				ID string `json:"id"`
-			} `json:"posts"`
-		}
-		if err := p.ActJSON(ctx, "post", "shelf", map[string]any{"author": author}, &shelf); err != nil {
-			fmt.Fprintf(os.Stderr, "negmeas: poll error want=%d got=%d err=%v\n", want, len(shelf.Posts), err)
+		notes, err := p.Store().Notes().ListByAuthor(ctx, author)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "negmeas: poll error want=%d err=%v\n", want, err)
 			return -1
 		}
-		if len(shelf.Posts) >= want {
-			fmt.Fprintf(os.Stderr, "negmeas: poll target reached want=%d got=%d\n", want, len(shelf.Posts))
-			return len(shelf.Posts)
+		got := 0
+		for _, n := range notes {
+			if n.Kind == 1 {
+				got++
+			}
+		}
+		if got >= want {
+			fmt.Fprintf(os.Stderr, "negmeas: poll target reached want=%d got=%d\n", want, got)
+			return got
 		}
 		if time.Now().After(deadline) {
-			fmt.Fprintf(os.Stderr, "negmeas: poll deadline hit want=%d got=%d\n", want, len(shelf.Posts))
-			return len(shelf.Posts)
+			fmt.Fprintf(os.Stderr, "negmeas: poll deadline hit want=%d got=%d\n", want, got)
+			return got
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -227,12 +236,30 @@ func TestNegentropyShelfVerificationRun(t *testing.T) {
 		network.KindFulfillmentMarker, network.KindReconciliation,
 	})
 
+	// The measurement's windows assume the shrunk forwarding cadences
+	// (the shrinkForwardingCadences family): the production 5-minute
+	// delivery-retry ladder and 5-minute served-answer suppression both
+	// outlive the 300s recovery window, so a fetch whose first publish
+	// failed (or whose answer was suppressed) can never complete inside
+	// the measured budget — the 2026-12-06 got=0 wedges. The sweep is
+	// 10s, so a 2s suppression keeps the exceeds-the-sweep guarantee.
+	shrinkForwardingCadences(t)
+
 	// The follow graph, each edge with its NIP-65 introduction (the
 	// seedFollows order): the bridge learns the holder's outbox, the
-	// reader learns the bridge's.
+	// reader learns the bridge's. The edge is BIDIRECTIONAL by need: the
+	// fulfiller's direct delivery publishes a fetch's notes onto the
+	// RECIPIENT's inbox relays read from the local view, and the only
+	// way the bridge's view learns the reader's inbox is a follow edge
+	// carrying the reader's relay-list edition — without it the delivery
+	// plan is empty and the notes go nowhere (the got=0's second half).
 	bridge.seedOutbox(holder)
 	if err := bridge.ActJSON(ctx, "follow", "add", map[string]any{"pubkey": holder.Pubkey()}, nil); err != nil {
 		t.Fatalf("bridge follow holder: %v", err)
+	}
+	holder.seedOutbox(bridge)
+	if err := holder.ActJSON(ctx, "follow", "add", map[string]any{"pubkey": bridge.Pubkey()}, nil); err != nil {
+		t.Fatalf("holder follow bridge: %v", err)
 	}
 	// The bridge's second relay: the reader's hub. The recovery's
 	// want/fetch crosses there, and the bridge's verbatim delivery lands
@@ -245,6 +272,14 @@ func TestNegentropyShelfVerificationRun(t *testing.T) {
 		t.Fatalf("bridge add hub2: %v", err)
 	}
 	reader.seedOutbox(bridge)
+	// The reader's shelf-history walk (RequestShelfHistory's paginate)
+	// queries GetHistoricalRelays([holder]) = the holder's outbox from
+	// the READER's own view. The bridge's edge only seeds the bridge's
+	// fact; without this, the walk's plan is empty and it answers zero
+	// silently — recordAuthorGapFloor closes the gap and the recovery
+	// never starts (the A500 stall: want delivered 50 via the relay-
+	// mediated flow, the direct walk delivered nothing).
+	reader.seedOutbox(holder)
 	if err := reader.ActJSON(ctx, "follow", "add", map[string]any{"pubkey": bridge.Pubkey()}, nil); err != nil {
 		t.Fatalf("reader follow bridge: %v", err)
 	}

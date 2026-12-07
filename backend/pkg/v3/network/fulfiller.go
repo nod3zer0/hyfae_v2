@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"log"
 	"math/rand"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -104,6 +105,17 @@ type Fulfiller struct {
 	// globally unique across this codebase's registry.
 	emission *EmissionLimiter
 
+	// announced is the cross-handle delta ledger: the ids this node has
+	// already named for a want's CONTENT identity (wantKey), across the
+	// fresh handles every re-ask mints. Per-handle haveSeen alone cannot
+	// advance a repeat: the requester's sweep re-asks under a new handle,
+	// the per-handle set is empty, and the answer names the same first
+	// BudgetWantIDsPerRequest ids of the store's stable order forever —
+	// the requester starves past the clip even though the repeat path is
+	// the protocol's stated way to pull the rest. Keyed by content so a
+	// narrowed ask (Until moved) starts its own ledger.
+	announced map[string]map[string]struct{}
+	announcedOrder []string
 	// haves is the discovery answer's own budget ledger (ticket 07's
 	// BudgetHaveAnswersPerWantPerRelay): how many Haves one want — by
 	// content identity, not handle — has drawn from this node per relay in
@@ -238,6 +250,7 @@ func NewFulfiller(conn *ConnectionManager, store ContentSource, self social.Cont
 		sleep:            time.Sleep,
 		rng:              rand.Int63n,
 		states:           make(map[string]*handleState),
+		announced:        make(map[string]map[string]struct{}),
 		answered:         make(map[string]time.Time),
 		emission:         NewEmissionLimiter(nil),
 		done:             make(chan struct{}),
@@ -533,6 +546,14 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	if isNameSearch && dec.Verdict == VerdictUnknown {
 		refuse = ""
 	}
+	hookResolved := false
+	// The want's content identity PLUS the audience it was seen on — the
+	// same two axes the answer budget binds — key the cross-handle delta
+	// ledger: a re-ask under a fresh handle must ADVANCE past what
+	// earlier handles already announced to this audience, not repeat
+	// their prefix, while the same want heard on a relay that never saw
+	// it still earns its own first answer.
+	key := wantKey(w) + "\x00" + fieldJoin(request.SeenOn)
 
 	// A Query-carrying want never touches the note matcher: kind 0 selects
 	// the name index, while kind 1/8818 selects the local content FTS hook.
@@ -593,7 +614,8 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 			// A peer answers only its own local index, never fabricating a
 			// result or assuming the network as a whole has no match.
 			f.coord.RecordSearch("content", len(found))
-			ids = f.undiscovered(handle, found)
+			hookResolved = true
+			ids = f.undiscoveredHandleOnly(handle, found)
 			break
 		}
 		if f.searchNames == nil {
@@ -609,7 +631,8 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		// always misses means the index behind the hook is empty or stale,
 		// which looks identical to "nobody asked" from the wire.
 		f.coord.RecordSearch("name", len(found))
-		ids = f.undiscovered(handle, found)
+		hookResolved = true
+		ids = f.undiscoveredHandleOnly(handle, found)
 		if len(ids) > 0 {
 			for _, n := range f.heldNotes(ids) {
 				if pk := n.Author.Node.Pubkey; pk != "" && !slices.Contains(nameSearchAuthors, pk) {
@@ -628,10 +651,11 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		}
 		found := f.searchDTag(w.DTag, kind)
 		f.coord.RecordSearch("dtag", len(found))
-		ids = f.undiscovered(handle, found)
+		hookResolved = true
+		ids = f.undiscoveredHandleOnly(handle, found)
 	default:
 		held = w.matchingIDs(f.store.Snapshot())
-		ids = f.undiscovered(handle, held)
+		ids = f.undiscovered(handle, key, held)
 	}
 	if len(ids) == 0 {
 		// Nothing to announce. A refused requester keeps the gate's reason;
@@ -641,12 +665,15 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 			decline = refuse
 		}
 		f.coord.RecordDeclined(decline)
+		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+			log.Printf("coord: want declined reason=%s from=%s handle=%s\n", decline, shortID(w.From), shortID(w.Handle))
+		}
 		return false
 	}
 
 	// Jitter, then re-check the delta: peers announcing during our wait shrink it.
 	f.sleep(f.jitter())
-	ids = f.undiscovered(handle, ids)
+	ids = f.undiscovered(handle, key, ids)
 	if len(ids) == 0 {
 		f.coord.RecordDeclined("nothing-new")
 		return false
@@ -675,6 +702,9 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		audience = f.claimHaves(wantKey(w), audience, time.Now())
 		if len(audience) == 0 {
 			f.coord.RecordDeclined("answer-budget")
+			if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+				log.Printf("coord: want declined reason=answer-budget from=%s handle=%s\n", shortID(w.From), shortID(w.Handle))
+			}
 			return false
 		}
 	}
@@ -683,7 +713,11 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// the budget claim — never a destination named in the payload (that is the
 	// reflection hole). That is both where the requester reads and where peers
 	// still choosing their own delta see what we already claimed.
-	f.recordHave(handle, ids)
+	haveKey := key
+	if hookResolved {
+		haveKey = handle
+	}
+	f.recordHave(handle, haveKey, ids)
 	nameSearchQuery := ""
 	if isNameSearch {
 		nameSearchQuery = w.Query
@@ -748,7 +782,7 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	held := f.heldNotes(fr.IDs)
 	if len(held) == 0 {
 		f.coord.RecordDeclined("nothing-held")
-		log.Printf("coord: fetch declined reason=nothing-held from=%s handle=%s ids=%d", shortID(fr.From), shortID(handle), len(fr.IDs))
+		log.Printf("coord: fetch declined reason=nothing-held self=%s from=%s handle=%s ids=%d", shortID(f.self.Node.Pubkey), shortID(fr.From), shortID(handle), len(fr.IDs))
 		return false // nothing we can offer
 	}
 	if !f.claim(handle) {
@@ -783,6 +817,9 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	f.sleep(f.jitter())
 	if f.markerCount(handle) >= f.MaxFulfillers {
 		f.coord.RecordDeclined("fulfiller-cap")
+		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+			log.Printf("coord: fetch declined reason=fulfiller-cap from=%s handle=%s", shortID(fr.From), shortID(handle))
+		}
 		return false
 	}
 
@@ -798,6 +835,9 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	send, booked := f.charge(fr.From, dec, held)
 	if len(send) == 0 {
 		f.coord.RecordDeclined(dec.Reason)
+		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+			log.Printf("coord: fetch declined reason=%s (charge zero, held=%d) from=%s handle=%s", dec.Reason, len(held), shortID(fr.From), shortID(handle))
+		}
 		return false
 	}
 
@@ -823,6 +863,10 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		_ = f.conn.Fulfill([]Note{signed}, request.SeenOn)
 	}
 	err := f.conn.FulfillOn(send, targets, prefer)
+	if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
+		log.Printf("coord: fetch fulfilled from=%s handle=%s ids=%d targets=%v err=%v\n",
+			shortID(fr.From), fr.Handle, len(send), targets, err)
+	}
 	if f.serveQueue != nil {
 		f.serveQueue.End(fr.From, AskContent, queueClass)
 	}
@@ -944,7 +988,7 @@ func (f *Fulfiller) RecordHave(note Note) {
 		return
 	}
 	f.coord.RecordReceived("have")
-	f.recordHave(h.Request, h.IDs)
+	f.recordHave(h.Request, h.Request, h.IDs)
 }
 
 // RecordReject notes that a peer has already rejected a fetch handle on transport
@@ -1115,8 +1159,42 @@ func (f *Fulfiller) mkStateLocked(handle string) *handleState {
 	return st
 }
 
-// undiscovered filters ids down to those not already announced for handle.
-func (f *Fulfiller) undiscovered(handle string, ids []string) []string {
+// undiscovered filters ids down to those not already announced for handle,
+// and not announced for the want's content identity under any earlier
+// handle — the cross-handle half is what makes a re-ask advance instead of
+// repeating the same prefix (see the announced ledger's comment).
+func (f *Fulfiller) undiscovered(handle, contentKey string, ids []string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st := f.states[handle]
+	if st != nil && st.haveSeen != nil {
+		var out []string
+		for _, id := range ids {
+			if _, seen := st.haveSeen[id]; !seen {
+				out = append(out, id)
+			}
+		}
+		ids = out
+	}
+	seen := f.announced[contentKey]
+	if len(seen) == 0 {
+		return ids
+	}
+	var out []string
+	for _, id := range ids {
+		if _, was := seen[id]; !was {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// undiscoveredHandleOnly filters ids against the per-handle announcement
+// set alone. The hook-resolved answers (name search, content search, d-tag)
+// use it: their result sets are a responder's own directory view, not an
+// inventory delta — a re-ask SHOULD relearn the result, and the
+// cross-handle ledger would freeze the answer at its first edition.
+func (f *Fulfiller) undiscoveredHandleOnly(handle string, ids []string) []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	st := f.states[handle]
@@ -1132,16 +1210,32 @@ func (f *Fulfiller) undiscovered(handle string, ids []string) []string {
 	return out
 }
 
-// recordHave marks ids as announced for handle, so later deltas exclude them.
-func (f *Fulfiller) recordHave(handle string, ids []string) {
+// recordHave marks ids as announced for handle, and for the want's content
+// identity across handles — the ledger later deltas read.
+func (f *Fulfiller) recordHave(handle, contentKey string, ids []string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	st := f.mkStateLocked(handle)
 	if st.haveSeen == nil {
 		st.haveSeen = make(map[string]struct{})
 	}
+	seen := f.announced[contentKey]
+	if seen == nil {
+		seen = make(map[string]struct{})
+		f.announced[contentKey] = seen
+		f.announcedOrder = append(f.announcedOrder, contentKey)
+	}
 	for _, id := range ids {
 		st.haveSeen[id] = struct{}{}
+		seen[id] = struct{}{}
+	}
+	// Bounded like every ledger here: the oldest content identity expires
+	// first, and a stale entry's cost is one re-announced id the
+	// requester already holds (RecordHave's held-check drops it).
+	for len(f.announced) > maxAnswered && len(f.announcedOrder) > 0 {
+		oldest := f.announcedOrder[0]
+		f.announcedOrder = f.announcedOrder[1:]
+		delete(f.announced, oldest)
 	}
 }
 
@@ -1255,6 +1349,13 @@ func wantKey(w WantList) string {
 	return w.From + "\x00" + field(w.IDs) + "\x00" + field(w.Authors) + "\x00" +
 		field(kinds) + "\x00" + field(w.Tags) + "\x00" + field(w.RefEvents) + "\x00" +
 		field(w.RefPubkeys) + "\x00" + w.DTag + "\x00" + w.Query
+}
+
+// fieldJoin is the sorted-join the ledger keys share.
+func fieldJoin(ss []string) string {
+	out := append([]string(nil), ss...)
+	slices.Sort(out)
+	return strings.Join(out, ",")
 }
 
 // haveLedger is the discovery phase's per-want answer budget
@@ -1424,6 +1525,15 @@ func (f *Fulfiller) prune(now time.Time) {
 	// sentence: a capped answer per window means this node also forgets the
 	// window, or the cap becomes a ban.
 	f.haves.prune(now, f.AnswerTTL)
+	// The cross-handle delta ledger ages the same way: an entry that
+	// outlived the window would read as "nothing new" forever for a
+	// requester whose re-asks legitimately start over after the budget's
+	// own expiry — the ledger's whole point is advancing a repeat inside
+	// a live exchange, not remembering it across windows.
+	for key := range f.announced {
+		delete(f.announced, key)
+	}
+	f.announcedOrder = f.announcedOrder[:0]
 }
 
 // Stop signals Loop to exit.

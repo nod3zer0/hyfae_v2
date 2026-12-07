@@ -100,7 +100,16 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 		// persona had no tag history yet. FeedTopIds across personas
 		// with the same ComposedTag are the byte-identical check.
 		ComposedTag string             `json:"composedTag,omitempty"`
-		TrustTop    map[string]float64 `json:"trustTop,omitempty"`
+		// FeedMeasuredIDs is the W5 measurement read: the same composed
+		// request at limit 100, taken WITHOUT consuming a persona turn
+		// or marking anything read. It records what was AVAILABLE to
+		// this viewer — the saw-at-all set the penetration metric
+		// consumes — where FeedTopIds (10 slots) is what the LLM
+		// viewport rendered (the attention model). Nil on a failed
+		// read, so an absent field is distinguishable from an empty
+		// feed.
+		FeedMeasuredIDs     []string           `json:"feedMeasuredIds,omitempty"`
+		TrustTop            map[string]float64 `json:"trustTop,omitempty"`
 		// PeerTrust is the accepted trust-share material (ADR 0028):
 		// what the persona's network rates whom. Nonzero senders and
 		// targets is the observable that follow-edge propagation is
@@ -172,6 +181,35 @@ func (d *Driver) writeSnapshot(ctx context.Context) error {
 		}
 		if n, err := p.Store().Notifications().List(ctx, p.Pubkey(), true, 1000); err == nil {
 			ps.NotificationBacklog = len(n)
+		}
+		// W5 (Verenia SPEC): the measurement read — the same composed
+		// request at limit 100, recorded as feedMeasuredIds. It does
+		// NOT consume a persona turn and does NOT mark anything read
+		// (no markRead path runs here): it is what was AVAILABLE to
+		// this viewer, the penetration metric's saw-at-all source.
+		// FeedTopIds above stays the LLM viewport's rendered ids.
+		measured, composedTagMeasured := p.composedFeedRequest(ctx, 100)
+		ps.ComposedTag = composedTagMeasured
+		var measuredFeed struct {
+			Posts []struct {
+				Note struct {
+					ID string `json:"id"`
+				} `json:"note"`
+			} `json:"posts"`
+		}
+		if err := p.ActJSON(ctx, "post", "feed", measured, &measuredFeed); err != nil {
+			_ = d.log.Append(Event{Kind: EventObserve, Turn: snap.Turn, Persona: p.Name,
+				Module: "post", Op: "feed", Err: err.Error(),
+				Detail: mustJSON("snapshot measurement read failed")})
+		} else {
+			ps.FeedMeasuredIDs = make([]string, 0, len(measuredFeed.Posts))
+			for _, post := range measuredFeed.Posts {
+				ps.FeedMeasuredIDs = append(ps.FeedMeasuredIDs, post.Note.ID)
+			}
+			_ = d.log.Append(Event{Kind: EventObserve, Turn: snap.Turn, Persona: p.Name,
+				Module: "post", Op: "feed",
+				Detail: mustJSON(map[string]any{"snapshot": true, "measurement": true,
+					"posts": len(measuredFeed.Posts)})})
 		}
 		snap.Personas = append(snap.Personas, ps)
 	}

@@ -385,8 +385,55 @@ jobs:
             (no owner secret in CI) — treat these as test builds; a trusted
             signed build is the local flow (docs/building.md).
 
+  # The browser tier proves itself on the tag's own build (wasm-e2e):
+  # the real site in headless Chromium over a local relayhub, the flows
+  # a user actually drives. Fails the release — a tier this flaky ships
+  # only when it proves itself. The Pages deploy waits for it.
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the web bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: frontend/build/web-e2e
+
+      - name: Unpack the web bundle
+        run: |
+          cd frontend/build/web-e2e
+          unzip -q "hyfae-${{ github.ref_name }}-web.zip" -d extracted
+          rm "hyfae-${{ github.ref_name }}-web.zip"
+          mv extracted/* .
+          rmdir extracted
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Build the relay hub
+        run: go build -o backend/bin/relayhub ./cmd/relayhub
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+
+      - name: Run the e2e flows
+        working-directory: tool/e2e
+        run: |
+          dart pub get
+          # The core set, in the documented order (transport_defaults
+          # first — its fresh-account assertions need an untouched
+          # settings table).
+          dart run bin/wasm_e2e.dart \
+            --flow transport_defaults,unlock_twice,compose_image,avatar_reload \
+            --no-build
+
   deploy:
-    needs: web
+    needs: [web, e2e]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

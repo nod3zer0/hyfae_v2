@@ -29,6 +29,10 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
   bool _loaded = false;
   bool _saving = false;
   String? _saved;
+  // The engine's transport.get answered "off": the mirror is
+  // deliberately disabled, which the field cannot say. Shown as its own
+  // line; saving an empty field restores the default.
+  bool _deliberatelyOff = false;
   // The failed-load state: the form stays hidden (blank fields must never
   // reach _save) until a retry lands the stored config. Retrying re-runs
   // _load rather than showing blanks as truth.
@@ -55,8 +59,18 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
         type: EngineOperationType.query,
       );
       final cfg = evt.payload;
-      _blossom.text = (cfg['blossomServer'] ?? '').toString();
+      final String blossom = (cfg['blossomServer'] ?? '').toString();
       final turn = (cfg['turnUrls'] as List?) ?? const [];
+      // The engine answers the RESOLVED config: a stored override, the
+      // "off" sentinel, or the module's built-in defaults when nothing
+      // is stored. The fields show exactly what is in effect — the
+      // stored-only answer this replaced rendered blanks that silently
+      // meant cdn.hzrd149.com, invisible to the reader. "off" is the
+      // one state a plain field cannot express, so it gets its own
+      // line and the field goes empty; saving an empty field restores
+      // the default, never silence.
+      _deliberatelyOff = blossom == 'off';
+      _blossom.text = _deliberatelyOff ? '' : blossom;
       _turn.text = turn.join('\n');
       if (mounted) setState(() => _loaded = true);
     } catch (e) {
@@ -230,6 +244,14 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
                       color: _blossomPing!.reachable
                           ? HyfaeColors.accent
                           : HyfaeColors.red,
+                      fontSize: 12,
+                    ),
+                  ),
+                if (_deliberatelyOff)
+                  Text(
+                    l10n.mediaTransportBlossomOff,
+                    style: const TextStyle(
+                      color: HyfaeColors.red,
                       fontSize: 12,
                     ),
                   ),

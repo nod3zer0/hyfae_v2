@@ -20,6 +20,14 @@ const (
 	interestBoostScale   = 0.25
 	lightTrustWeight     = 0.15
 	rateFairnessWeight   = 0.15
+	// repostBoostScale caps what any repost count can add to a pool
+	// score: the saturating sqrt keeps one extra reposter worth less
+	// than the last (1 reposter ≈ +0.15, 4 ≈ +0.3, 16 ≈ the cap), so a
+	// repost wall cannot dominate trust and quality — it reorders, not
+	// overrules (the same bounded-boost guardrail the rated pool's
+	// quality boost obeys). W2's composed-path half: a repost now
+	// changes what the ranked feeds show, not only the hot weave.
+	repostBoostScale = 0.45
 )
 
 var composedPoolOrder = []string{
@@ -205,15 +213,27 @@ func poolScore(row repository.FeedPoolRow, pool string, interests map[string]flo
 			interest = weight
 		}
 	}
+	// The spread term is pool-agnostic: a repost is a reader action, not
+	// a trust or quality opinion, so it adds the same bounded boost in
+	// every pool (W2). Zero reposts contribute zero. The sqrt curve
+	// saturates: one reposter ≈ +0.15, four ≈ +0.3, and sixteen-plus
+	// reach the 0.45 cap — a repost wall reorders, never overrules.
+	repostBoost := 0.0
+	if row.Reposts > 0 {
+		repostBoost = repostBoostScale * math.Sqrt(float64(row.Reposts)/16)
+		if repostBoost > repostBoostScale {
+			repostBoost = repostBoostScale
+		}
+	}
 	switch pool {
 	case repository.PoolTrusted:
-		return row.Trust + interestBoostScale*interest
+		return row.Trust + interestBoostScale*interest + repostBoost
 	case repository.PoolRated:
-		return row.Quality*(1-lightTrustWeight*row.Trust) + lightTrustWeight*row.Trust + interestBoostScale*interest
+		return row.Quality*(1-lightTrustWeight*row.Trust) + lightTrustWeight*row.Trust + interestBoostScale*interest + repostBoost
 	case repository.PoolBoD:
-		return 0.5 + interestBoostScale*interest
+		return 0.5 + interestBoostScale*interest + repostBoost
 	default:
-		score := row.Quality + interestBoostScale*interest
+		score := row.Quality + interestBoostScale*interest + repostBoost
 		if row.Trust < defaultDistrustFloor {
 			score -= 2
 		}
