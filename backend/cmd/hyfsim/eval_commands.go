@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -115,4 +116,46 @@ func cmdCompare(args []string) {
 		fatal(err)
 	}
 	fmt.Printf("hyfsim: wrote %s\n", *out)
+}
+
+// habitabilityCmd computes the habitability readout (Verenia SPEC
+// "The habitability readout") over one or more completed run dirs from
+// their event log and snapshot series — the same function the live
+// report uses, so the retroactive baseline and any later run's live
+// readout are one implementation.
+func habitabilityCmd(args []string) {
+	if len(args) == 0 {
+		usage()
+	}
+	fs := flag.NewFlagSet("habitability", flag.ExitOnError)
+	out := fs.String("out", "", "write JSON here instead of stdout")
+	pileOn := fs.Int("pileon", 0, "pile-on threshold (0 = engine default 3)")
+	window := fs.Int64("retreat-window", 0, "retreat window in turns (0 = engine default 50)")
+	_ = fs.Parse(args)
+	dirs := fs.Args()
+	if len(dirs) == 0 {
+		usage()
+	}
+	for _, dir := range dirs {
+		events, err := hyfsim.ReadEvents(dir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "habitability %s: %v\n", dir, err)
+			os.Exit(1)
+		}
+		cfg := hyfsim.HabitabilityConfig{PileOnThreshold: *pileOn, RetreatWindow: *window}
+		m := hyfsim.ComputeHabitability(events, dir, cfg)
+		data, err := json.MarshalIndent(m, "", "  ")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "habitability %s: encode: %v\n", dir, err)
+			os.Exit(1)
+		}
+		if *out != "" {
+			if err := os.WriteFile(*out, data, 0o644); err != nil {
+				fmt.Fprintf(os.Stderr, "habitability: write: %v\n", err)
+				os.Exit(1)
+			}
+		} else {
+			fmt.Println(string(data))
+		}
+	}
 }

@@ -50,13 +50,15 @@ func main() {
 		cmdArchitectures(os.Args[2:])
 	case "compare":
 		cmdCompare(os.Args[2:])
+	case "habitability":
+		habitabilityCmd(os.Args[2:])
 	default:
 		usage()
 	}
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: hyfsim run <config.(yaml|json)> [--rundir DIR] [--max-turns N] [--mcp]\n       hyfsim resume <rundir> [--max-turns N]\n       hyfsim serve <rundir>\n       hyfsim trace <rundir>\n       hyfsim annotations <rundir> [--out FILE]\n       hyfsim compare <control-rundir> <treatment-rundir> [--out DIR]\n       hyfsim architectures <rundir>\n       hyfsim gennet [--red N] [--blue N] [--bridges N] [--m M] [--homophily F] [--seed S] [--out FILE]")
+	fmt.Fprintln(os.Stderr, "usage: hyfsim run <config.(yaml|json)> [--rundir DIR] [--max-turns N] [--mcp]\n       hyfsim resume <rundir> [--max-turns N]\n       hyfsim serve <rundir>\n       hyfsim trace <rundir>\n       hyfsim annotations <rundir> [--out FILE]\n       hyfsim compare <control-rundir> <treatment-rundir> [--out DIR]\n       hyfsim habitability <rundir>... [--out FILE] [--pileon N] [--retreat-window T]\n       hyfsim architectures <rundir>\n       hyfsim gennet [--red N] [--blue N] [--bridges N] [--m M] [--homophily F] [--seed S] [--out FILE]")
 	os.Exit(2)
 }
 
