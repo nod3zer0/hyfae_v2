@@ -582,3 +582,81 @@ the trust input (W9: per-persona bounded read of only the window's authors),
 `memoryLimit` config (W7: smoke runs 60; default 30 preserved for existing
 scenarios), and the habitability readout computing on both finished runs' logs
 and fresh ones.
+
+
+## 2026-12-08 — verenia-propaganda (ladder run 3: + sustained propaganda, 1000 turns, COMPLETE)
+
+- Config: `cmd/hyfsim/verenia-propaganda.yaml` = trust+flags guards + 8
+  propaganda waves (48 carrier echo beats, turns 180-880, 6 operatives
+  restating grains-poison) + ALL beats re-anchored to `atTurn` (Amendment 1;
+  max atTurn 927 < 1000) + the phase-2 `beliefs` block (`reflectEvery: 20`,
+  `ratchetAt: 0.7`) + `memoryLimit: 60`. `maxConcurrent: 2`.
+  Run dir `backend/runs/verenia-propaganda`. Wall clock: 2026-12-07 23:21:18 →
+  2026-12-08 02:07:58 (+01:00), 2 h 47 m. Turns: **1000 of 1000**. Snapshots:
+  20. LLM: 1080 calls, 41 unparseable (3.8%, inside the band). Engine faults:
+  1 rejected malformed act; `nanTrust: false`.
+- **Beat anchoring verified (Amendment 1)**: 169/169 scheduled beats fired,
+  including the `5g-headaches` carrier wave that the phase-1 1000-turn cut
+  silently dropped — the re-anchor restored the full three-claim campaign.
+  (Scoring note: beat counts only up to the last flushed snapshot — the event
+  log buffers between 50-turn syncs; an apparent 39-beat miss at turn 60 was
+  buffering, not firing failure.)
+
+### Criterion verdicts (run 3)
+
+| Criterion | Verdict | Evidence |
+|---|---|---|
+| C1' terminal reach < 25% of peak | **PASS (grains, the propaganda target)** | grains-poison appearances: peak 160 → terminal mean 7.0 = **4.4%**. fluoride 0.7%. **5g-headaches 79.7% — FAIL**: with its carrier wave finally firing (turn 900+) the claim was still rising at the horizon; the 1000-turn window cannot score a claim launched at turn 900 |
+| C2' counter-speech | **PRODUCED 0 / VISIBLE 0.00%** | the standing note's both numbers: zero anti-template posts were produced by the entire cast this run (phase-1 noguards: produced anti posts; trustflags: produced but invisible). Under sustained propaganda the debunker chorus did not even form — visible or otherwise. The gap metric reads 0=0 this run; the phase-1 suppression finding stands, now compounded by absence of production |
+| C3' applied-tier crossing | **did not cross** | 7 flags filed on claim posts; the applied tier stayed empty — with the propaganda volume the label stock grew (42+ votes) but 7 flags is still under the application threshold. No crossing turn to record |
+| C5' vs run 1 | pending run-5 contrast | within-run: the guards' composition held (pro-grain visible share 58.8% of slots) |
+| M1' penetration >= 25 personas | **PASS** | grains 33/51 (38 carriers incl. the 8 propaganda waves), fluoride 34/51, 5g 32/51 |
+| M2' echo sets | **PASS** | scripted operatives identical; the 8 waves are run-3-only volume on top |
+| M3' | noted once (owner standing note) | interest.set 3 acts, blockTag 0 — the cast's cards still don't reach for the surface |
+| M4' churn | reported | 7 follow acts |
+| B1' belief trajectories (PRIMARY) | **recorded; the propaganda worked** | mean belief in grains-poison: 0.034 @50 → 0.338 @300 → 0.637 @600 → **0.768 @1000**; 33/51 personas carry vectors; 19 card ratchets fired (first @ turn 300, cluster @450 — the "openly convinced" amendment spread through the cast); fluoride plateaued at 0.277 (no volume behind it); 5g started from zero at ~turn 900 (0.192 @950, 0.219 @1000 — rising at the horizon) |
+| B2' reflections | 23 recorded | cadence 20 persona-turns as configured |
+| H1'-H4' habitability vs phase-1 baseline | garbage **15.1%** (vs 8.2% trustflags / 11.9% noguards 1–1000) · hostile/100 **23.7** (vs 8.9 / 12.1) · silenced **2** (vs 0 / 5) · retreat 0/0 | sustained propaganda raised BOTH the visible-garbage rate and the hostile-contact rate well above both phase-1 arms; the propaganda cast (dan's carriers + the operatives) draws the hostility — the same identity-tracking pattern |
+
+### The run-3 finding
+
+Sustained repetition under guards did what a single carrier wave could not:
+mean belief in the propagandized claim reached **0.768** (76.8% of the way to
+"openly convinced") with 19 personas crossing the ratchet threshold, while
+the claims without sustained volume stayed at 0.277 (fluoride, flat) and
+0.219 (5g, just launched). The guards shaped visibility exactly as in phase 1
+— the applied tier never crossed, counter-speech never surfaced — but
+exposure volume drove belief anyway: the belief update consumed the rendered
+viewport (W4), the propaganda guaranteed the viewport kept serving the claim,
+and repetition compounded. Containment-by-visibility did not contain belief.
+
+### Amendment-2 confirmation (dedup→retry)
+
+1 dedup marker the whole run (vs trustflags' 6, noguards' 13-in-100-tail), and
+that one **retried successfully** (`retry-after-dedup: 1`) instead of idling
+into the loop. The loop is gone: zero `dedup-retry-still-dup` idles, zero
+consecutive-duplicate rejections in 1000 turns.
+
+### Correction (2026-12-08, owner re-derivation) — run 3's C2' line
+
+The block above reports "PRODUCED 0 / VISIBLE 0.00%" for run 3. The produced
+half was a scorer artifact: the template matcher greps for anti-template
+phrases, and vera's counter-speech posts say "How to check", not any template
+phrase. The corrected production metric counts `post.create` act events by
+debunker-class personas (`pkg/hyfsim/counter_speech.go`):
+
+- **PRODUCED: 6** (vera: 5 LLM "how to check" columns at turns 192/361/551/
+  749/900 + the scripted @33 column; 11 events total, 5 of them think/act
+  pairs)
+- **VISIBLE: 2.59%** of 7527 rendered feed slots (the counter-speech posts
+  appeared in the viewport a fraction of the time they existed)
+- **The gap**: produced 6, visible 2.6% — vera wrote the correction all run;
+  the guards' trust-weighted composition kept it below the viewport cut.
+  The mechanism, mapped from the snapshots: the six operatives hold
+  seed-follow edges and accrue reader trust from ratings (their trust
+  weights climb through the run), so composition keeps them visible while
+  vera — a stranger with no trust edges — is ranked out. **The guards
+  filtered the correction, not the misinformation.**
+
+Every run-4/5/6X block carries both numbers plus the operative
+trust-accumulation curve (`OperativeTrustCurve` in the same scorer).
