@@ -52,6 +52,12 @@ type FeedPoolRow struct {
 	Unknown           bool
 	PostingRatePerDay float64
 	CampaignKey       string
+	// RaterPubkeys is the post's rater set (the endorsement set the 6c
+	// bridge-agreement visibility term reads): who rated this post, as
+	// the viewer's store saw it. Materialized beside the other
+	// viewer-specific consequences; the rebuild collects them from the
+	// ratings table like the quality/lean aggregates.
+	RaterPubkeys []string
 	// Reposts is the number of distinct reposters this store has seen
 	// for the post — the materialized spread signal (W2's fix): a kind-6
 	// repost creates no note row of its own, so without this field a

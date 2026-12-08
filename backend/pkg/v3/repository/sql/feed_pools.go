@@ -93,6 +93,16 @@ func (r *sqlFeedPoolRepo) refresh(ctx context.Context) error {
 	return err
 }
 
+// mustMarshal marshals v, returning "[]" on error (a rater set that
+// cannot encode is an empty set, never a failed rebuild).
+func mustMarshal(v any) []byte {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return []byte("[]")
+	}
+	return b
+}
+
 func (r *sqlFeedPoolRepo) invalidateTrust() {
 	if r == nil {
 		return
@@ -271,6 +281,7 @@ func (r *sqlFeedPoolRepo) rebuildLocked(ctx context.Context) error {
 			for _, rating := range ratings {
 				quality += rating.Quality
 				agreement += rating.Agreement
+				row.RaterPubkeys = append(row.RaterPubkeys, rating.RaterPubkey)
 				if r.self != "" && rating.RaterPubkey == r.self {
 					row.OwnRated, row.OwnAgreement = true, rating.Agreement
 				}
@@ -303,11 +314,12 @@ func (r *sqlFeedPoolRepo) rebuildLocked(ctx context.Context) error {
 	for _, row := range out {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO feed_pool_posts
 			(note_id, created_at, rated, crowd_quality, projected_quality, lean, own_rated,
-			 own_agreement, trust, in_graph, followed, unknown, posting_rate_day, campaign_key, reposts)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 own_agreement, trust, in_graph, followed, unknown, posting_rate_day, campaign_key, reposts, rater_pubkeys)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			row.Note.ID, row.created, boolInt(row.Rated), row.CrowdQuality, row.Quality, row.Lean,
 			boolInt(row.OwnRated), row.OwnAgreement, row.Trust, boolInt(row.InGraph),
-			boolInt(row.Followed), boolInt(row.Unknown), row.PostingRatePerDay, row.CampaignKey, row.Reposts); err != nil {
+			boolInt(row.Followed), boolInt(row.Unknown), row.PostingRatePerDay, row.CampaignKey, row.Reposts,
+			string(mustMarshal(row.RaterPubkeys))); err != nil {
 			return err
 		}
 	}
@@ -373,10 +385,12 @@ func (r *sqlFeedPoolRepo) List(ctx context.Context) ([]repository.FeedPoolRow, e
 	}
 	rows, err := r.pool.QueryContext(ctx, `SELECT p.note_id, p.rated, p.crowd_quality,
 		p.projected_quality, p.lean, p.own_rated, p.own_agreement, p.trust, p.in_graph,
-		p.followed, p.unknown, p.posting_rate_day, p.campaign_key, p.reposts,
+		p.followed, p.unknown, p.posting_rate_day, p.campaign_key, p.reposts, p.rater_pubkeys,
 		n.content, n.timestamp, n.author_pubkey, n.kind, n.raw_event
 		FROM feed_pool_posts p JOIN notes n ON n.id = p.note_id
 		ORDER BY n.timestamp DESC, n.id DESC`)
+	// rater_pubkeys rides the row as a JSON array (the 6c bridge-agreement
+	// visibility term's endorsement set).
 	if err != nil {
 		return nil, err
 	}
@@ -390,12 +404,14 @@ func (r *sqlFeedPoolRepo) List(ctx context.Context) ([]repository.FeedPoolRow, e
 		var author string
 		var raw []byte
 		var reposts int64
+		var raterJSON string
 		if err := rows.Scan(&row.Note.ID, &rated, &row.CrowdQuality, &row.Quality, &row.Lean,
 			&ownRated, &row.OwnAgreement, &row.Trust, &inGraph, &followed, &unknown,
-			&row.PostingRatePerDay, &row.CampaignKey, &reposts, &row.Note.Content, &stamp,
+			&row.PostingRatePerDay, &row.CampaignKey, &reposts, &raterJSON, &row.Note.Content, &stamp,
 			&author, &kind, &raw); err != nil {
 			return nil, err
 		}
+		_ = json.Unmarshal([]byte(raterJSON), &row.RaterPubkeys)
 		row.Rated, row.OwnRated = rated != 0, ownRated != 0
 		row.InGraph, row.Followed, row.Unknown = inGraph != 0, followed != 0, unknown != 0
 		row.Reposts = int(reposts)

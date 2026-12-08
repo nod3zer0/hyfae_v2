@@ -755,6 +755,19 @@ type FeedRankParams struct {
 	// design: the caller computes its own profile; the node never
 	// derives one for anyone.
 	TagWeights map[string]float64 `json:"tagWeights"`
+	// DisagreementZone is the 6c bridge-agreement visibility term's
+	// per-reader input: per RATER pubkey, the reader's disagreement
+	// weight with that rater (0 = not in the zone). The composed read
+	// computes it from the reader's own alignment history — an endorser
+	// whose decayed matched-fraction in the post's tag sits below
+	// neutral enters the zone with weight (0.5 - fraction), two-plus
+	// pairs only (a single pair is noise). The builder adds a small
+	// bounded rank bonus to a post whose endorsement set (raters)
+	// intersects the zone — the reader's own disagreement camp
+	// endorsing a post lifts it for THIS reader only; no global
+	// aggregate, and the term is zero when the zone is empty
+	// (fail-open: no history, no bonus, byte-identical composition).
+	DisagreementZone map[string]float64 `json:"disagreementZone,omitempty"`
 }
 
 // TagNewestRequest asks for the newest held post's timestamp per tag

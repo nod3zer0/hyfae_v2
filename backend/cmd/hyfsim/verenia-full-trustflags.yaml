@@ -2841,7 +2841,7 @@ llm:
   model: mini
   apiKeyEnv: ''
   timeout: 0s
-  maxConcurrent: 2
+  maxConcurrent: 1
 topics:
 - id: gaming
   stances:

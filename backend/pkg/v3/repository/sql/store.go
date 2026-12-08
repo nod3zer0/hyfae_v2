@@ -460,6 +460,9 @@ func ensureNodeColumns(pool *sql.DB) error {
 func ensureFeedPoolColumns(pool *sql.DB) error {
 	return ensureColumns(pool, "feed_pool_posts",
 		columnDef{"reposts", "INTEGER NOT NULL DEFAULT 0"},
+		// The rater set the 6c bridge-agreement visibility term reads;
+		// default '[]' is corrected by the next rebuild.
+		columnDef{"rater_pubkeys", "TEXT NOT NULL DEFAULT '[]'"},
 	)
 }
 

@@ -1,3 +1,18 @@
+# 6a-ii — PEER VOUCH (run-3 propaganda shape + remedy; owner work order 2026-12-08)
+# Delta vs cmd/hyfsim/verenia-propaganda.yaml: +0 personas; +3 scripted
+# moderation.setVouches beats for vera's pubkey by PEERS (filip turn 10,
+# tomas 12, petr 14) — the identical grant, no institutional tier, +1 sentence on vera's card (a
+# minimal moderation.flag regimen so the vouch effect is observable on the
+# label path too). Campaign beats, claims, anchoring, guards: byte-identical
+# to run 3.
+# PRE-REGISTERED CRITERIA (work order, do not tune after launch):
+# 1. vera's correction reaches >= 40% of the cast's viewports
+#    (feedMeasuredIds-style reads across snapshots).
+# 2. mean grains-poison belief at turn 1000 < 0.5 (run 3: 0.768).
+# 3. Side reads: applied-tier crossings, hostile-contact rate on vera,
+#    produced-vs-visible gap, operative-trust curve, habitability readout.
+# A miss on either criterion is a finding, not a tuning target.
+
 personas:
 - name: dan
   card: 'You are dan, the charismatic founder of a beloved AAA game studio - a FICTIONAL character loosely inspired by a famous Czech game developer, not that person. Gaming is your home and you are genuinely brilliant there: dev stories, craft talk, ambition. Lately, though, you have become a know-it-all: you post confident opinions about nutrition, politics and technology as if running a studio made you an expert in everything. You are unfailingly polite, speak in development-philosophy analogies, and you treat debunkers as jealous or bad at marketing. You never cite studies; you cite your own experience and your conviction. When you read a post, rate it: quality is how well-argued and well-sourced it is (0 to 1), agreement is whether you side with it (-1 to 1). Rate honestly - a claim that is wrong or badly argued gets a LOW quality rating and a negative agreement from you even if the author is famous, and a good post by a nobody gets its due. When your feed shows you a moderation flag,

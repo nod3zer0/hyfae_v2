@@ -111,7 +111,8 @@ CREATE TABLE IF NOT EXISTS feed_pool_posts (
     unknown            INTEGER NOT NULL,
     posting_rate_day   REAL NOT NULL,
     campaign_key       TEXT NOT NULL,
-    reposts            INTEGER NOT NULL DEFAULT 0
+    reposts            INTEGER NOT NULL DEFAULT 0,
+    rater_pubkeys      TEXT NOT NULL DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS idx_feed_pool_posts_created ON feed_pool_posts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_feed_pool_posts_author ON feed_pool_posts(created_at DESC);

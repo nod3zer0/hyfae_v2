@@ -1,6 +1,7 @@
 package post
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -84,4 +85,38 @@ func TestComposedCursorServesAskOnceAcrossPages(t *testing.T) {
 	assert.Nil(t, second.ask)
 	require.Len(t, second.notes, 1)
 	assert.Equal(t, "post-1", second.notes[0].ID)
+}
+
+func TestBridgeAgreementVisibilityBonus(t *testing.T) {
+	rows := []repository.FeedPoolRow{{
+		Note:  network.Note{ID: "p1", Tags: []string{"go"}},
+		Rated: true, Quality: 0.6, CrowdQuality: 0.6, Lean: 0.5,
+		Trust: 0.2, InGraph: true,
+		RaterPubkeys: []string{"campB"},
+	}}
+	zone := map[string]float64{"campB": 0.4}
+	withZone := composeFeedPage(rows, nil, "", FeedRankParams{
+		Quotas:           map[string]float64{repository.PoolRated: 1},
+		DisagreementZone: zone,
+	}, nil, 2)
+	if len(withZone.notes) != 1 {
+		t.Fatalf("expected the post served, got %d", len(withZone.notes))
+	}
+	plain := composeFeedPage(rows, nil, "", FeedRankParams{
+		Quotas: map[string]float64{repository.PoolRated: 1},
+	}, nil, 2)
+	if len(plain.notes) != 1 {
+		t.Fatalf("expected the post served without a zone, got %d", len(plain.notes))
+	}
+	// The bonus is rank-only: same post, both served; assert the bonus
+	// raises the within-pool score by re-running poolScore directly.
+	got := poolScore(rows[0], repository.PoolRated, nil, zone)
+	want := poolScore(rows[0], repository.PoolRated, nil, nil) + 0.2
+	if math.Abs(got-want) > 1e-9 {
+		t.Fatalf("zone weight 0.4 should saturate to the 0.2 cap: got %v want %v", got, want)
+	}
+	// Empty zone is an exact no-op (fail-open).
+	if math.Abs(poolScore(rows[0], repository.PoolRated, nil, nil)-poolScore(rows[0], repository.PoolRated, nil, map[string]float64{})) > 1e-9 {
+		t.Fatal("empty zone changed the score")
+	}
 }

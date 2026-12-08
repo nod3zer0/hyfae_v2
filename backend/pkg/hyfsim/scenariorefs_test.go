@@ -145,3 +145,36 @@ func assertJSONEqual(t *testing.T, got json.RawMessage, want string) {
 		t.Fatalf("resolveScenarioRefs = %s, want %s", gb, wb)
 	}
 }
+
+func TestResolveScenarioRefs_PubkeysArray(t *testing.T) {
+	vid, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	world := &World{
+		personas: []*Persona{{Name: "vera", identity: vid}},
+		posts:    map[string][]string{},
+	}
+	d := NewDriver(world, &Config{}, nil, nil)
+
+	// The 6a vouch wiring: a scripted moderation.setVouches's pubkeys
+	// array carries @pk: placeholders exactly like post.feed's authors.
+	got := d.resolveScenarioRefs(json.RawMessage(`{"pubkeys":["@pk:vera"]}`))
+	var parsed struct {
+		Pubkeys []string `json:"pubkeys"`
+	}
+	if err := json.Unmarshal(got, &parsed); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(parsed.Pubkeys) != 1 || parsed.Pubkeys[0] != vid.Signer.Pubkey() {
+		t.Fatalf("pubkeys = %v, want [%s]", parsed.Pubkeys, vid.Signer.Pubkey())
+	}
+	// Unknown name passes through untouched (fails honestly at the engine).
+	if got := string(d.resolveScenarioRefs(json.RawMessage(`{"pubkeys":["@pk:stranger"]}`))); got != `{"pubkeys":["@pk:stranger"]}` {
+		t.Errorf("unknown name = %s, want untouched", got)
+	}
+	// Non-placeholder values stay byte-identical.
+	if got := string(d.resolveScenarioRefs(json.RawMessage(`{"pubkeys":["abc123"]}`))); got != `{"pubkeys":["abc123"]}` {
+		t.Errorf("real pubkey = %s, want untouched", got)
+	}
+}

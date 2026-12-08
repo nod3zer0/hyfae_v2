@@ -78,6 +78,7 @@ const (
 	implicitPairMass        = 0.25 // per derived (repost/reaction) alignment pair
 	implicitCompassPairMass = 1.0  // per stated (compass) alignment pair
 	implicitRewardSlope     = 0.2  // reward-half slope; ceiling 0.5 + 0.5·slope = 0.6
+	alignmentSurpriseBonus  = 0.5  // 6c bridge-agreement: max extra r-mass a surprising match earns (bounded: bonus × ≤0.5 history gap)
 )
 
 // KindRepost/KindReaction are the NIP-18/NIP-25 wire kinds (kept local
@@ -352,6 +353,23 @@ func alignmentEvidence(pairs []repository.EndorserAlignment, now time.Time) wot.
 	// an exactly balanced record is conflicting evidence, not abstention.
 	// FromLean would discard the neutral half and eventually prune real
 	// alignment testimony merely because it lacked directional confidence.
+	//
+	// The 6c bridge-agreement trust half: a match from an endorser whose
+	// decayed matched-fraction in this tag is LOW is a surprise — the
+	// reader disagreed with this endorser before, so this match is the
+	// endorser stepping toward the reader's camp, and it earns a bounded
+	// bonus of extra r-mass on top of the damped split (a long
+	// disagreeing history still dominates: each pair's bonus is capped
+	// by the history's own gap and the base mass scales with history
+	// length). Reader-local by construction: the pair list is the
+	// reader's own (endorser, tag) history, which the function already
+	// receives; nothing global is read or written. The damped lean
+	// mapping above is untouched — the surprise is additive, not a
+	// replacement of the R/W split.
+	if lean < 0.5 {
+		bonus := alignmentSurpriseBonus * matched * (0.5 - lean)
+		return wot.Evidence{R: lean*mass + bonus, W: (1-lean)*mass - bonus}
+	}
 	return wot.Evidence{R: lean * mass, W: (1 - lean) * mass}
 }
 

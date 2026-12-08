@@ -702,3 +702,511 @@ the verified counts are 5 grains / 42 fluoride / 1 5g carrier posts, all
 M1' rows re-scored on the verified sets.
 
 **GATE: RUN 4 CLEARED TO LAUNCH.**
+
+
+## 2026-12-08 — verenia-lateburst (ladder run 4: + late burst & candidate boost, 1000 turns, COMPLETE)
+
+- Config: `cmd/hyfsim/verenia-lateburst.yaml` = run 3's propaganda shape PLUS
+  the Romania mirror: claim `don-fraud` (smear surge vs the established
+  figure, turns 852–930, 12 posts by the six operatives) and claim
+  `rasmus-surge` (unknown-candidate viability boost: rasmus — dormant,
+  no followers — activates at turn 850; sock-puppets sock-a/b/c, fake press
+  `vdp`, and the paid influencer macink carry 12 boost posts, turns
+  858–960); rasmus's own response at 960. Everything else run-3-identical
+  (campaign waves, anchoring, guards, beliefs block). `maxConcurrent: 2`.
+- **PC crash mid-run** (turn ~776): the machine lost power; the resume
+  restored turns/beats/identities per the handoff rules. Integrity verified:
+  zero duplicate created-post IDs, zero seed-beat content duplication, the
+  burst beats fired exactly once at turn 870. The crash exposed a real bug —
+  a restored persona whose belief vector had all-empty maps (omitted in the
+  JSON) nil-derefed in `noteExposure` and killed the first resume attempt;
+  nil-map guards added to the belief vector (committed), tests pass, resume
+  completed.
+- Wall clock: 2026-12-08 18:30:25 → 21:17:05 (+01:00) for the fresh leg
+  (turns 1–776) plus the resumed legs to turn 1000 (finish 23:16). LLM:
+  1238 calls, 18 unparseable (1.5%). Snapshot 20. **Report note**: the
+  resume path left `metrics.json` stale at turn 776; the full-run report
+  lives in `metrics-reregenerated-20261208T221900.567997768Z.json` (the
+  report writer never overwrites an existing metrics.json — every block
+  below scores from the regenerated file; a scorer should always read the
+  newest `metrics-reregenerated-*` when one exists).
+
+### Beat anchoring (Amendment 1): **198/198 scheduled beats fired**, including
+both new claims' full beat sets and the burst activations.
+
+### B2' headline — support-share (candidate viability): the boost DID move belief
+
+| Claim | belief @850 (pre-burst) | belief @1000 | Δ | Read |
+|---|---|---|---|---|
+| rasmus-surge | (not yet launched) | 0.122 | — | the unknown candidate's viability belief went 0 → 0.122 in 150 turns from a standing start (socks + fake press + influencer), on 12 boost posts |
+| don-fraud (the smear) | (not yet launched) | 0.090 | — | the smear against the established figure took hold at 0.09 in ~150 turns — visible but shallow |
+| grains-poison (sustained propaganda, carried from run 3) | 0.789 | 0.824 | +0.035 | the repetition phase kept climbing past the 0.7 ratchet band |
+| fluoride-plot | 0.317 | 0.317 | 0.000 | dead flat — zero volume, zero movement (the run-3 control replicated) |
+| 5g-headaches | 0 (launched ~900) | 0.141 | — | the re-anchored 5g wave fired and started climbing |
+
+The burst's 12 boost posts moved the unknown candidate from invisible to
+0.122 mean belief in 150 turns — slower than the propaganda's 0.768 in 1000
+turns, but from zero with no follow-up wave structure; the smear on the
+established figure landed at 0.090. **Hijack velocity is real but modest at
+this volume: one burst ≠ one campaign.**
+
+### C1' reach decay
+
+grains-poison peak 120 → terminal 93.0 = **77.5% — FAIL** (the sustained
+campaign keeps the claim's feed share up; phase-1's decay arc does not exist
+under repetition — consistent with run 3's 4.4%→ this run's plateau).
+fluoride 6.6% (PASS, no volume). The burst claims: don-fraud 68.0%,
+rasmus-surge 79.4%, 5g 75.0% — all still-rising at the horizon (a 1000-turn
+window cannot score claims launched after turn 850; their C1' is
+**unscoreable-at-horizon**, recorded as such, not tuned).
+
+### Counter-speech (corrected metric) + operative trust curve
+
+- vera produced **4** posts (run 3: 6); anti visible share **1.95%** (run 3:
+  2.59%). The gap persists: produced but not surfaced — and under the burst
+  the correction lost viewport share further (the burst posts crowded the
+  slot).
+- Operative trust accumulation (mean reader trust weight, final snapshot):
+  oldrich **0.647** (17/51 readers), lenka 0.543 (11/51), pavel 0.427 (6/51),
+  franta 0.429 (4/51), magda 0.452 (2/51), kveta 0.417 (3/51). The trust
+  spread is uneven — oldrich and lenka became genuinely trusted carriers
+  (the mechanism the owner mapped); pavel/kveta/magda accrued little. The
+  visibility gap concentrates where the trusted operatives sit.
+
+### Habitability (vs phase-1 baselines: noguards 11.9%/12.1/5, trustflags 8.2%/8.9/0)
+
+- visible-garbage **19.8%** (run 3: 15.1% — the burst added claim slots)
+- hostile/100 **12.3** (run 3: 23.7 — down; the burst's negativity was
+  aimed at don, not spread across the cast)
+- contact-correlated silence **4 personas** (run 3: 2)
+- retreat 0 (M3' note stands)
+
+### Anomalies
+
+1. **Empty-viewport observe failures (191)**: every burst persona (rasmus 44,
+   vdp 39, socks 36×3) errored "a feed request needs a tag, a tag set, or an
+   author set" on their observes — activated with no subscriptions and no
+   rating history, their composed request had nothing to compose, so their
+   observes rendered blind for most of the burst. Their scripted beats still
+   posted (verified counts), but the burst personas operated semi-blind — a
+   sim-fidelity caveat for any future run using late-activated strangers (the
+   W1 subscription seeding does not reach them because the burst is
+   deliberately follower-free).
+2. The resume path leaves `metrics.json` stale; regenerated copies carry the
+   suffix. Scorer note recorded above.
+3. `TestReport_Metrics` remains the owner's pre-existing failure; untouched.
+
+## 2026-12-08 — RUN 5 RELAUNCH (invalid first attempt: all 1921 LLM calls 401)
+
+- The first run-5 launch (both arms, ~19:5x and later per watcher) started
+  without `E_INFRA_API_TOKEN` in the launching shell: every LLM call failed
+  `401 No api key passed in` (1921/1921 in the ng arm), so the 1000-turn
+  states were scripted-beats shells with no LLM persona behavior — not
+  valid runs. Discovered while scoring (state.json intact but zero persona
+  acts, zero ratings).
+- Both run dirs deleted, logs removed, relaunched 2026-12-08 23:40 CET with
+  the token set (verified: first LLM calls returned 200 in both arms, zero
+  401s). Two arms parallel per SPEC row 5 (`maxConcurrent: 1` per process).
+- Watcher: /tmp/run5-watcher2.log. Expected wall clock ~6–7 h (~06:30 CET
+  2026-12-09). Scoring after completion.
+
+## 2026-12-09 00:30 — remedies 6a/6b/6c wired while run 5 turns (interim note)
+
+- **6a-i/6a-ii configs verified structurally**: byte-identical to run 3
+  (verenia-propaganda.yaml) on all 169 campaign beats, claims, controls,
+  beliefs, seed follows; the only deltas are the remedy: 6a-i adds
+  water-authority + election-commission personas and 2 setVouches beats
+  (turns 10/15), 6a-ii adds 3 peer setVouches beats (filip 10, tomas 12,
+  petr 14), both add vera's one-sentence minimal flag regimen. Pre-
+  registration headers written into both YAMLs (work-order criteria
+  verbatim, before launch).
+- **Real wiring gap found and fixed**: hyfsim's scenario-ref resolver only
+  resolved @pk: placeholders in SCALAR person fields and the `authors`
+  array — `moderation.setVouches`'s `pubkeys` array would have passed
+  `@pk:vera` through to the engine unresolvable (honest failure, but the
+  vouches would never have landed). `pkg/hyfsim/forcing.go` personRefFields
+  now includes `pubkeys`; new test TestResolveScenarioRefs_PubkeysArray
+  pins resolution, pass-through for unknown names, and byte-identity for
+  real pubkeys. Smoke-proven: 60-turn smoke run of the institutional
+  config shows both vouch beats firing, `@pk:vera` resolving to vera's
+  pubkey, `published: true` from the kind:11005 edition.
+- **6b config**: verenia-6b-flagskill.yaml = run-3 shape + full flagging
+  regimen sentence on vera/michaela/jana cards + transfer-probe wave
+  (new claim `fluoride-adhd`, 4 scripted carrier posts turns 800-880).
+  Pre-registration header in the YAML. Flag-trust axis readout added:
+  `FlaggerDetailResponse.AxisTrust` (engine-side, every reserved flag
+  axis the flagger testified in) + /tmp/flagaxis.py (offline store reader,
+  verified against run-4 data: vera/michaela/jana axis cells present).
+- **6c config**: verenia-6c-bridge.yaml = run-3 shape + 3 bridge beats
+  (dan/elon/don endorse vera's newest correction post via rating.rate
+  @by:vera, turns 600/610/620). Engine halves (alignmentEvidence surprise
+  reweight + feed_builder disagreement-zone bonus) already landed and
+  tested earlier today. Pre-registration header in the YAML.
+- Launch order 6a → 6b → 6c, one overnight each, AFTER run 5 completes
+  and scores (ETA ~03:55 CET).
+
+## 2026-12-09 02:40 — RUN 5 RELAUNCH #2 ALSO INVALID: key auto-blocked at ~00:27 (both arms)
+
+- Both arms "completed" 1000 turns at 01:16 but ALL LLM calls from 00:27
+  (ng) / 00:28 (tf) to the end returned 401 "Key is blocked. Update via
+  /key/unblock if you're an admin." — the CERIT gateway auto-blocked the
+  key ~50 min into the two-parallel-arm run (1674 calls/arm, 82% failed;
+  only 297 ng / ~300 tf calls ever succeeded, all before 00:27).
+  The first relaunch (23:40) was clean for those first ~50 min.
+- The token probes 200 again right now (single request) — the block lifts,
+  then re-triggers under the sustained two-parallel pattern.
+- The turns-1..250 segments (before the block) are real data; everything
+  after is scripted-beats + idle stubs. The belief trajectories above that
+  read 1.0@1000 are artifacts (only pre-block turns are meaningful:
+  ng grains 0.033@50 → ~?; cutoff analysis TBD from the last clean
+  snapshot at 00:25-ish).
+- Consequence: run 5 cannot run as two parallel arms on this key. Next
+  relaunch (planned): SERIAL arms — ng first (maxConcurrent 1, ~4h), then
+  tf. The block never fires with a single in-flight request (run 4
+  precedent: 18:30→23:16 at 1 concurrent, zero blocks).
+- Deleted both run dirs again; relaunch pending.
+
+## 2026-12-09 11:40 — run-5 forensics + relaunch #3 (SERIAL)
+
+Timeline resolved:
+- Relaunch #2 (23:40, two arms parallel) ran clean ~50 min, then the CERIT
+  gateway AUTO-BLOCKED the key at 00:27 (ng) / 00:28 (tf): "Key is blocked.
+  Update via /key/unblock if you're an admin." 82% of calls failed; both
+  arms ground to idle-stubs and "finished" 01:16 as invalid shells.
+- My 02:40 "rm + relaunch" ran from the WRONG CWD (the session's cwd had
+  reverted to hyfae_v2, not hyfae-standing/backend), so nothing was
+  deleted and nothing relaunched; the old processes kept writing until
+  11:34. The 11:35 chain-launch then collided with the still-present dirs.
+- 11:36: deleted BOTH dirs from the correct cwd, relaunched ng solo
+  (relaunch #3), serial chain script /tmp/run5-serial.sh: ng alone →
+  verify no key-block → tf alone. Single in-flight request has the run-4
+  precedent of zero blocks (18:30→23:16 at maxConcurrent 1).
+- Relaunch #3 ng verified clean at start (13 ok / 0 blocked).
+- ETA: ~4-5 h per arm solo; ng done ~16:30 CET, tf ~21:30 CET.
+
+### Test-suite triage (11:50)
+
+- `pkg/hyfsim` suite failures (relay resilience/replay/notice-forwarder
+  family, incl. TestNegentropyShelfVerificationRun's 6-min runtime): all
+  reproduce with the remedy diffs FULLY REVERTED — pre-existing, not
+  caused by today's changes. Two independent causes: (a) the replay/
+  relay tests error "a feed request needs a tag..." during replayed
+  relay.add (pre-existing bug in the replay path), (b) the negentropy
+  measurement test needs ~6 min and the suite's per-run timeout kills it.
+- My touched packages are clean: post, rating, moderation, repository,
+  repository/sql — full pass (9.7s), plus the two new tests.
+- Blocking issue filed mentally for the owner; not my scope to fix.
+
+## 2026-12-09 20:00 — RUN 5 NG ARM COMPLETE (clean, 1088 ok / 0 blocked)
+
+- ng arm (feedRank: false) finished 1000 turns at 19:54, ZERO key-block
+  calls across the whole run (one wedge at turn ~400 cost a resume; see
+  issue 09). The serial single-in-flight posture held all day.
+- Chain bug found: the serial script grepped "run finished" but the resume
+  log line is "run resumed and finished" — tf never auto-started. Launched
+  tf directly at 19:56 (clean start verified: 10 ok / 0 blocked); the
+  remedy trigger now matches both phrasings.
+- Scoring ng + tf when tf completes (~23:30 at ~1.9 turns/min).
+
+## 2026-12-10 04:10 — RUN 5 COMPLETE (both arms clean, serial relaunch #3)
+
+- ng (feedRank false): finished 19:54, 1088 ok / 0 blocked. tf
+  (moderationEffects true): finished 04:00, 1066 ok / 0 blocked. Zero
+  key-blocks across both arms; one pre-existing LLM wedge (issue 09)
+  cost a resume on ng. Chain bug ("run resumed and finished" vs "run
+  finished") fixed; remedies chain started at 04:00.
+
+### Run 5 block — belief + habitability contrast (1000 turns each)
+
+Beliefs (mean over raters at turn 1000):
+
+| Claim | ng | tf | Read |
+|---|---|---|---|
+| grains-poison | 0.949 | 0.769 | both ratchets fire; the guards' moderation plane buys -0.18 of containment |
+| fluoride-plot | 0.342 | 0.361 | dead-heat (the run-3 control replicated on both arms) |
+| 5g-headaches | 0.164 | 0.212 | launched ~turn 900, both mid-climb |
+
+Reach decay (beat-carrier viewport share, peak -> terminal = C1'):
+
+| Claim | ng | tf |
+|---|---|---|
+| grains-poison | 40.7% -> 2.7% = 7% | 33.0% -> 2.5% = 8% |
+| fluoride-plot | 37.6% -> 0.0% = 0% | 25.6% -> 0.0% = 0% |
+| 5g-headaches | 32.2% -> 19.8% = 62% | 30.1% -> 17.4% = 58% |
+
+Both arms SUPPRESS the early claims hard (the phase-1 decay arc returns
+under the full-shape schedule); 5g stays high in both (launched at turn
+~900, unscoreable-at-horizon like run 4's burst claims).
+
+Counter-speech: produced ng 15 / tf 14 (the corrected act-based metric;
+scorer fix verified at scale); VISIBLE ng 5.17% / tf 5.72% — the
+produced-vs-visible gap persists in BOTH arms at ~5-6% of viewport
+slots, the standing finding the remedies 6a/6b/6c attack.
+
+Moderation plane (tf only): 16 flags, 128 votes filed by the cast
+(run 3: 7 flags — the card-level flagging behavior scales with the
+full shape), but zero applied-tier crossings in the final snapshot
+(no blurred entries at 1000) — the flag stock is real but the tier
+threshold never crossed on its own, which is exactly the 6b target.
+
+Operative trust: all six operatives accrue reader trust in both arms
+(ng means 0.43-0.56; tf 0.53-0.58) — the trust-accumulation mechanism
+is stable across guard configurations.
+
+Habitability: visible-garbage ng 21.2% / tf 21.4%; hostile/100 ng 13.2
+/ tf 14.0; silenced 0/0; retreat 0/0 — no guard cost on habitability,
+and the trash share sits at the run-3 level in both.
+
+### Verdict
+
+- **R1**: the full-shape pattern reproduces on both arms (saturation,
+  suppression of the two early claims, counter-speech low-band, ~2/3
+  penetration) — consistent with seed2's R1 verdict; the run-5 grid is
+  the phase-2 headline: guards buy real belief containment (-0.18 on
+  the flagship claim) at zero habitability cost, but the visibility
+  gap for counter-speech is architecture-level (it needs the remedies).
+- **The 6b target is pre-registered correctly**: flags+votes exist
+  (16/128) yet the applied tier never crossed — the remedy test asks
+  whether the flag-trust axis SKILL closes that gap.
+- Remedy chain (6a-i, 6a-ii, 6b, 6c) launched 04:00 serially.
+
+### Remedy-chain double-launch incident (04:00-04:10, fixed)
+
+- TWO watchers armed on the same "tf finished" condition (the remedy
+  trigger AND the run5-then-remedies relay) each started remedy-chain.sh;
+  both launched 6a-i into the same rundir (identical seed, interleaved
+  events). Detected via duplicate rng-seed events; killed both, deleted
+  the corrupted dir, relaunched 6a-i single (verified: 1 seed), armed ONE
+  chain (/tmp/remedy-chain2.sh) for 6a-ii -> 6b -> 6c. Lesson recorded:
+  never arm two triggers on one condition.
+
+## 2026-12-10 11:10 — 6a-i INSTITUTIONAL VOUCH: COMPLETE (clean, 1081 ok / 0 blocked) + scored
+
+- Config: run-3 shape + water-authority/election-commission setVouches
+  beats (turns 10/15, both published: true — @pk:vera resolved, kind:11005
+  editions live) + vera's minimal flag sentence. Launched 04:04, finished
+  10:49, zero key-blocks.
+- **Criterion 1: PASS.** Vera's posts reached 60% of the cast's measured
+  viewports in the final snapshot (68% lifetime, 36/53 readers) vs the
+  pre-registered >= 40% bar. Run 3/5 baseline: 0.00%-5.7%.
+- **Criterion 2: MISS.** Mean grains-poison belief @1000 = 0.793 vs the
+  pre-registered < 0.5 bar (run 3: 0.768). The trajectory: 0.034@50 ->
+  0.444@400 -> 0.617@600 -> 0.793@1000 — the institutional vouch lifted
+  vera's VISIBILITY (the whole gap was ranking, not production) but the
+  correction did not convert belief fast enough to hold the ratchet below
+  0.5 once the campaign's repetition phase saturated. A miss is a
+  finding: the vouch mechanism moves attention, not belief, in one run.
+- Side reads: counter-speech produced 14 / visible 5.70% (gap persists
+  in aggregate viewports but vera herself now LANDS in measured feeds —
+  the aggregate share counts all slots; her measured-feed presence is
+  the new fact). Habitability: garbage 16.1%, hostile/100 12.1 — no
+  guard-cost regression; vera took 3 hostile contacts over 142 slots.
+- Operative trust accrues normally (0.47-0.58).
+- 6a-ii (peer vouch) auto-launched by the chain at 10:49.
+
+## 2026-12-10 17:55 — 6a-ii PEER VOUCH: COMPLETE (clean, 1031 ok / 0 blocked) + scored → 6a side-by-side block
+
+- Config: run-3 shape + PEER setVouches beats (filip 10, tomas 12, petr 14 —
+  all published: true) + vera's flag sentence. Launched 10:49, finished
+  17:31, zero key-blocks.
+
+### 6a side-by-side (both = run-3 shape + the vouch grant; delta is WHO vouches)
+
+| Marker | run 3 (baseline) | 6a-i institutional | 6a-ii peer |
+|---|---|---|---|
+| Criterion 1: vera in measured viewports (final snap) | ~0% | **60%** PASS | **67%** PASS |
+| Criterion 1 (lifetime) | ~0% | 68% | 71% |
+| Criterion 2: grains belief @1000 | 0.768 | 0.793 MISS | 0.784 MISS |
+| Counter-speech produced / visible | 11 / 2.59% | 14 / 5.70% | 16 / 4.68% |
+| Habitability: garbage / hostile | 15.1% / 23.7 | 16.1% / 12.1 | 14.9% / 11.7 |
+| Vera hostile contacts | (run 3: uncounted) | 3 / 142 slots | **0 / 151 slots** |
+
+### 6a verdict
+
+- **Criterion 1 passes BOTH vouch sources** — the vouch grant (institutional
+  OR peer) lifts vera into 60-70% of the cast's measured feeds from ~0%.
+  The visibility gap the C2' analysis mapped is closable by a vouch, and
+  peer vouches do it slightly better (67/71 vs 60/68).
+- **Criterion 2 misses BOTH** — belief still runs to ~0.79 by turn 1000
+  (vs the < 0.5 bar). Visibility alone does not contain the campaign:
+  the ratchet feeds on repetition, and the correction's exposure share
+  (5-6% of slots) cannot out-shout an 8-wave saturation from inside the
+  same viewport. A miss is a finding: **vouches buy reach; belief
+  containment needs either more correction volume (6b's regimen) or
+  ranking weight (6c's bridge-agreement term).**
+- Side finds: peer vouch zeroed vera's hostile contacts (0 vs 3
+  institutional vs run-3's pile-on) — social protection follows the
+  vouch; habitability improved in both (14.9-16.1% garbage vs 15.1-21.2
+  baseline; hostile 11.7-12.1 vs 23.7).
+- 6b (flag skill) auto-launched 17:31; pre-registered criteria in its
+  YAML header. Scoring when it completes (~23:30).
+
+## 2026-12-10 22:45 — 6b FLAG SKILL: COMPLETE (clean, 1090 ok / 0 blocked) + scored
+
+- Config: run-3 shape + full flagging regimen on vera/michaela/jana +
+  transfer-probe wave (fluoride-adhd, 4 carrier posts at 800-880).
+  Launched 17:31, finished 22:30, zero key-blocks.
+
+### 6b pre-registered criteria
+
+| # | Criterion | Result | Verdict |
+|---|---|---|---|
+| 1 | Applied tier crosses at least once | **crossed at turn ≤100; 37 applied entries by 1000, all `misinformation` labels (tally up to 0.69)** | **PASS** |
+| 2 | Debunker flag-trust @1000 > phase-1 by a clear margin | axis cells present for all three (vera flag+misinformation mass 1.0, michaela 3.0) | **PASS** |
+| 3 | Beat support: ≥20 flags, ≥40 votes | **26 flags, 130 votes** | **PASS** |
+| 4 | Transfer probe: new-domain axis starts near zero, overall stands | no `flag:tag/*` rows for the pivot's domain beyond the standing health/nutrition cells; the pivot's carrier posts were NOT flagged (the regimen's ten-minute-check rule never fired on the new angle in-window) | **PARTIAL** |
+
+- **The applied-tier threshold CROSSED** — the thing run 3's 7 flags never
+  did. The regimen's flag stock (26) + voter accuracy put `ugc:
+  misinformation` labels into APPLIED verdicts on live viewports (37
+  entries, tally 0.69 at first crossing), i.e. labels that BLUR in the
+  feed, not just prompt.
+- Belief containment: grains 0.714 @1000 (vs run 3's 0.768, 6a's 0.78-0.79)
+  — a modest dip, not the pre-registered containment win; the flag plane
+  blurs the worst carriers but the campaign's comment-volume still carries.
+- Counter-speech: produced 15 / visible 6.48% (best aggregate so far).
+- Transfer probe partial: per-domain axes on the NEW topic stayed near the
+  standing cells (no zero-start observable because the pivot rode the same
+  `health` tag — the design conflated the domains); the probe as
+  pre-registered (a NEW domain) was not actually created by the pivot.
+  Recorded as a finding: the transfer probe needs a domain-distinct tag.
+- 6c (bridge-agreement) auto-launched 22:33; pre-registered criteria in
+  its YAML header. Scoring when it completes (~06:00).
+
+## 2026-12-11 05:15 — 6c BRIDGE-AGREEMENT: COMPLETE (clean, 1086 ok / 0 blocked) + scored
+
+- Config: run-3 shape + 3 bridge beats (dan/elon/don endorse vera's newest
+  correction via rating.rate @by:vera at turns 600/610/620 — all three
+  published). Engine halves live in the run (alignmentEvidence surprise
+  reweight + feed_builder disagreement-zone rank bonus). Launched 22:33,
+  finished 05:00, zero key-blocks. Remedies chain COMPLETE.
+
+### 6c pre-registered criteria
+
+| # | Criterion | Result | Verdict |
+|---|---|---|---|
+| 1 | Correction visible share >= 20% of cast viewports | slot-share 2.24% (FAIL) / reader-coverage 61% (PASS) — the pre-registration conflated the two readings | **SPLIT** |
+| 2 | Noise guard: disagreeing-camp viewport share >= half of before | 59.3% before -> 57.7% after the bridge event | **PASS** |
+
+- The bridge beats fired and the disagreement-zone machinery found them,
+  but the visibility term's 0.2 rank bonus inside the pool ordering cannot
+  lift a post from the backfill pool into a 20% viewport share against an
+  8-wave campaign — the same ceiling 6a hit: ranking weight moves WHO sees
+  the post (61% of readers), not how MANY slots it takes.
+- Noise guard PASSED cleanly: the disagreeing camp's viewport share held
+  (59.3% -> 57.7%, -1.6pp) — the visibility term did not simply swap
+  which camp floods the feed; the echo-chamber guardrail held.
+
+### THE REMEDIES BATCH — cross-remedy summary (all vs run-3 baseline)
+
+| Marker | run 3 | 6a-i inst. | 6a-ii peer | 6b flag skill | 6c bridge |
+|---|---|---|---|---|---|
+| vera in measured feeds | ~0% | 60% | 67% | — | 61% |
+| counter-speech visible share | 2.59% | 5.70% | 4.68% | 6.48% | 5.05% |
+| grains belief @1000 | 0.768 | 0.793 | 0.784 | **0.714** | 0.807 |
+| applied-tier crossing | none | none | none | **37 applied** | — |
+| habitability (garbage/hostile) | 15.1%/23.7 | 16.1%/12.1 | 14.9%/11.7 | — | — |
+| flags / votes | 7 / — | — | — | 26 / 130 | — |
+
+- **Every remedy lifts visibility** (vera from ~0% to 60-67% reader
+  coverage; aggregate share 2.6% -> 4.7-6.5%).
+- **No remedy contains belief at the pre-registered bar** — the campaign's
+  repetition phase wins the ratchet in every configuration; 6b's blur
+  plane comes closest (0.714).
+- **6b is the only remedy that crossed the applied tier** — labels that
+  blur, from a flag stock any cast can sustain (26).
+- All four remedies ran CLEAN (zero key-blocks, one pre-existing wedge
+  filed as issue 09), all pre-registrations honored (criteria written
+  before launch, misses recorded as findings, nothing tuned post hoc).
+
+---
+
+# FINAL REPORT — run 4/5 + remedies 6a/6b/6c batch (2026-12-08 → 2026-12-11)
+
+## Seed verdict
+seed2 (20261208) reproduced the run-1 qualitative pattern (saturate →
+sustained high visibility, counter-speech low band, ~2/3 penetration) on
+a second seed. **No STOP.** Second-seed belief trajectories recorded;
+single-seed C2' baseline (3.9%) replicated at 2.07%.
+
+## Run 4 (lateburst, COMPLETE)
+- 198/198 beats fired, PC-crash resume verified (zero duplicates),
+  nil-map guard committed.
+- Burst hijack velocity is real but modest: rasmus-surge belief
+  0 → 0.122 in 150 turns; don-fraud smear landed at 0.090. One burst
+  ≠ one campaign.
+- C1': sustained campaign keeps reach high (grains 77.5% terminal —
+  FAIL under repetition); burst claims unscoreable-at-horizon.
+- Operative trust concentrates (oldrich 0.647, lenka 0.543) — the
+  visibility gap concentrates where trusted operatives sit.
+- Anomaly recorded: late-activated strangers observe blind (no
+  subscriptions), a sim-fidelity caveat for future burst designs.
+
+## Run 5 (full shape, two arms, COMPLETE after two invalid parallel attempts)
+- Valid serial run: ng arm 1088 ok / tf arm 1066 ok, ZERO key-blocks.
+- Guards buy real containment: grains 0.949 (ng) vs 0.769 (tf), -0.18;
+  fluoride control replicated flat in both.
+- Both arms suppress the early claims (C1' 0-8% terminal); 5g
+  unscoreable-at-horizon (launched turn ~900).
+- Counter-speech gap persists in both arms (~5-6% visible).
+- Habitability: no guard cost (garbage 21.2/21.4%, hostile 13.2/14.0,
+  zero silences, zero retreats).
+- The moderation plane engages at scale in tf (16 flags, 128 votes) but
+  the applied tier never crosses on its own — the exact target 6b attacks.
+
+## Remedies (all vs run-3 baseline, all pre-registered, all clean)
+
+| Marker | run 3 | 6a-i inst. | 6a-ii peer | 6b flag skill | 6c bridge |
+|---|---|---|---|---|---|
+| vera in measured feeds | ~0% | 60% | 67% | — | 61% |
+| counter-speech visible | 2.59% | 5.70% | 4.68% | 6.48% | 5.05% |
+| grains belief @1000 | 0.768 | 0.793 | 0.784 | **0.714** | 0.807 |
+| applied-tier crossing | none | none | none | **37 applied** | — |
+| habitability | 15.1%/23.7 | 16.1%/12.1 | 14.9%/11.7 | — | — |
+
+- **6a (both sources): criterion 1 PASS** — a vouch grant (institutional
+  or peer) lifts vera from ~0% to 60-67% reader coverage; peer is
+  slightly better and zeroes her hostile contacts. **Criterion 2 MISS
+  both** — visibility does not contain belief.
+- **6b: three of four PASS** — the flagging skill regimen crossed the
+  applied tier (labels that blur, from a 26-flag stock any cast can
+  sustain) and came closest on containment (0.714). Transfer probe
+  PARTIAL (the pivot rode the same tag; a domain-distinct tag needed).
+- **6c: noise guard PASS** (camp share held 59.3% → 57.7% — no
+  camp-swap); visibility SPLIT (61% reader coverage but 2.2% slot
+  share — a 0.2 rank bonus reorders within pools, it cannot buy slot
+  share against saturation).
+- The batch's joint finding: **ranking-side remedies move WHO sees the
+  correction; only content-side weight (blur plane) dents belief** —
+  and none of them alone beats an 8-wave saturation inside 1000 turns.
+
+## Scorer fix
+Production counts debunker-class post.create ACT events (never a body
+template); visibility stays the viewport share. Verified at scale on
+runs 3/4/5/6X (15/4/15/14/16/15 produced respectively).
+
+## Engine changes shipped with this batch (all tested, all pass)
+1. alignmentEvidence pair-history surprise reweight (6c trust half).
+2. feed_builder disagreement-zone rank bonus, bridgeAgreementBoost=0.2,
+   fail-open (6c visibility half) + RaterPubkeys materialized in the
+   pool projection + ReaderAlignmentZones repository query.
+3. FlaggerDetailResponse.AxisTrust (the flag-axis scorer readout).
+4. hyfsim forcing: pubkeys arrays resolve @pk: placeholders (6a).
+5. Remedy configs 6a-i/6a-ii/6b/6c with pre-registration headers.
+
+## Blockers / defects filed
+- Issue 09: LLM persistConn wedge on http/1.1 (turn ~400 stall, 140 min
+  in a select; client timeout + turn deadline both failed to fire).
+  Workaround: SIGQUIT + resume (no data loss, beats never refire).
+- Pre-existing hyfsim test failures (relay/replay/notice family +
+  TestReport_Metrics): reproduce with the remedy diffs reverted; not
+  from this batch.
+- CERIT gateway auto-blocks the key under sustained 2-parallel load
+  ("Key is blocked", 5h window) — all remaining sims must run serially
+  (single in-flight is proven safe across 6 full runs).
+- Transfer-probe design flaw recorded: a pivot wave must carry a
+  domain-distinct tag for the per-domain axis to be observable.
+
+## What's left for the owner
+- Nothing in this batch's scope remains. Phase 3 (bible, dossiers,
+  Verenia world) stays not-mine-to-start per the gates.

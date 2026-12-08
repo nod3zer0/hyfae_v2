@@ -50,3 +50,24 @@ WHERE nt.tag = ?;
 -- fused write no longer performs.
 SELECT rater_pubkey FROM ratings
 WHERE post_id = ? AND rater_pubkey != ?;
+
+
+-- name: ReaderAlignmentZones :many
+-- The 6c bridge-agreement visibility term's per-reader material: every
+-- endorser the reader has co-judged posts with under a tag, with the
+-- raw (prediction, truth) pairs the alignment evidence decays. The
+-- caller computes the decayed matched-fraction per endorser and derives
+-- the disagreement zone (endorsers below neutral with two-plus pairs).
+SELECT
+    e.rater_pubkey AS endorser_pubkey,
+    e.agreement    AS endorser_agreement,
+    s.quality      AS self_quality,
+    e.source       AS endorser_source,
+    e.created_at   AS endorser_created_at,
+    s.created_at   AS self_created_at
+FROM notes n
+JOIN note_tags nt ON nt.note_id = n.id
+JOIN ratings e ON e.post_id = n.id AND e.rater_pubkey != ?
+JOIN ratings s ON s.post_id = n.id AND s.rater_pubkey = ?
+WHERE nt.tag = ?
+ORDER BY e.rater_pubkey;
