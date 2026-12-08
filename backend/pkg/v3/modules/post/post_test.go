@@ -190,7 +190,7 @@ func TestPost_PersonMentionNotifiesButReplyParticipantsDoNot(t *testing.T) {
 	signAs(t, alice, evt)
 	bob.engine.DeliverEvent(evt)
 
-	notifs := bob.notifier.All()
+	notifs := mentionNotifications(bob.notifier.All())
 	if len(notifs) != 1 || notifs[0].Type != "post.personMentioned" {
 		t.Fatalf("person mention notifications = %+v, want one post.personMentioned", notifs)
 	}
@@ -214,10 +214,25 @@ func TestPost_PersonMentionNotifiesButReplyParticipantsDoNot(t *testing.T) {
 	signAs(t, alice, reply)
 	bob.engine.DeliverEvent(reply)
 
-	notifs = bob.notifier.All()
-	if len(notifs) != 1 {
-		t.Fatalf("reply participant notifications = %+v, want no post.personMentioned row", notifs)
+	notifs = mentionNotifications(bob.notifier.All())
+	if len(notifs) != 1 || notifs[0].Type != "post.personMentioned" {
+		t.Fatalf("reply participant notifications = %+v, want still exactly the one mention row", notifs)
 	}
+}
+
+// mentionNotifications keeps only the mention-class rows: the
+// live-ingest signal (post.ingested) rides the same notifier and is
+// presentation traffic, not an alert — the assertions here are about
+// who got told WHAT, and a bare "bytes landed" is neither.
+func mentionNotifications(all []module.Notification) []module.Notification {
+	out := make([]module.Notification, 0, len(all))
+	for _, n := range all {
+		if n.Type == "post.ingested" {
+			continue
+		}
+		out = append(out, n)
+	}
+	return out
 }
 
 func TestPost_CreateRequiresAtLeastOneTag(t *testing.T) {

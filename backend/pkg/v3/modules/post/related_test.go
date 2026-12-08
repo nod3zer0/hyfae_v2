@@ -330,7 +330,7 @@ func TestPost_CreateMentionPersistsTheEdgeRoutesAndNotifies(t *testing.T) {
 	// The mentioned author's notifier fired with For set to them (the
 	// notification is recorded on the author side, over the FakeNetwork's
 	// delivery of the same event).
-	notifs := author.notifier.All()
+	notifs := mentionNotifications(author.notifier.All())
 	if len(notifs) != 1 || notifs[0].Type != "post.mentioned" {
 		t.Fatalf("author's notifications = %+v, want one post.mentioned", notifs)
 	}
@@ -380,7 +380,7 @@ func TestPost_IncomingMentionEdgeIsPersistedOnIngest(t *testing.T) {
 	// holder. The notification holder fires is For: the mentioned post's
 	// author, recorded against the holder's own notifier as the
 	// locally-running node.
-	notifs := holder.notifier.All()
+	notifs := mentionNotifications(holder.notifier.All())
 	if len(notifs) != 1 || notifs[0].Type != "post.mentioned" {
 		t.Fatalf("notifications = %+v, want one post.mentioned on receive", notifs)
 	}

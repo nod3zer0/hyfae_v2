@@ -9,6 +9,7 @@ import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
+import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 import 'feed_page_size.dart';
@@ -73,6 +74,36 @@ final homeFeedProvider = NotifierProvider.autoDispose
 final Map<HomeFeedKey, FeedState> homeUnionPageCache =
     <HomeFeedKey, FeedState>{};
 
+/// The live-ingest counter (the "optimistic feed" ask): bumps every
+/// time the engine's posts handler reports new bytes landed
+/// (post.ingested, throttled backend-side to one signal per window).
+/// The home feed listens and re-reads the store — the read IS the
+/// optimistic render; the signal only says when there is new material.
+/// A counter, not a bool: two signals inside one listener's scheduler
+/// microtask must both count, and listeners compare nothing.
+final postIngestedSignalProvider = NotifierProvider<PostIngestedSignal, int>(
+  PostIngestedSignal.new,
+);
+
+class PostIngestedSignal extends Notifier<int> {
+  @override
+  int build() {
+    final StreamSubscription<EngineEvent> sub = ref
+        .read(engineProvider)
+        .events
+        .listen(_onEvent);
+    ref.onDispose(sub.cancel);
+    return 0;
+  }
+
+  void _onEvent(EngineEvent event) {
+    if (event.type != 'notification') return;
+    if (event.module != BackendEndpoints.postModule) return;
+    if (event.operation != 'post.ingested') return;
+    state = state + 1;
+  }
+}
+
 class HomeFeedController extends Notifier<FeedState> {
   HomeFeedController(this.tags, this.objects);
 
@@ -104,6 +135,16 @@ class HomeFeedController extends Notifier<FeedState> {
     // state across navigation — re-entering a tab re-renders instantly
     // from the held page instead of a blank re-fetch.
     ref.keepAlive();
+    // The optimistic-backfill signal (the live-ingest ask): reads
+    // answer from the local store, so when the engine reports new
+    // bytes LANDED (a throttled post.ingested notification from the
+    // posts subscription handler — one per window, never one per
+    // event), a quiet re-read picks up whatever arrived while this
+    // slice was open, without a pull-to-refresh and without waiting
+    // for a navigation. The provider reads; the signal only says when.
+    ref.listen(postIngestedSignalProvider, (_, _) {
+      if (ref.mounted) unawaited(_refreshHeadQuietly());
+    });
     // Cache-first (the live report): the held union page renders while
     // the two reads fly.
     // The subscription-widen carry (the Join-clears-the-page report):
@@ -185,6 +226,21 @@ class HomeFeedController extends Notifier<FeedState> {
     _authorsHasMore = _tagsHasMore = _objectsHasMore = _allHasMore = false;
     _appending = false;
     state = state.copyWith(loading: true);
+    await _requestFeed();
+  }
+
+  /// The ingest signal's re-read: quieter than a refresh — no spinner
+  /// (the reader never asked for anything), the held posts stay until
+  /// the merged page replaces them. The branch cursors reset the same
+  /// way refresh's do: the read is the page top, not the next page.
+  Future<void> _refreshHeadQuietly() async {
+    if (state.loading) return; // a refresh/load-more is already flying
+    _authorsCursor = null;
+    _tagsCursor = null;
+    _objectsCursor = null;
+    _allCursor = null;
+    _authorsHasMore = _tagsHasMore = _objectsHasMore = _allHasMore = false;
+    _appending = false;
     await _requestFeed();
   }
 

@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -106,6 +107,14 @@ type Post struct {
 	// Nil in an engine without such a host — related then returns empty,
 	// the same optional-by-design degrade conn's own nil carries.
 	follows *social.FollowGraph
+	// ingestSignalMu/lastIngestSignal throttle the live-ingest
+	// notification (the "optimistic feed" ask): one signal per window
+	// no matter how many events the burst delivers, the window being
+	// the gap a reader's re-read needs to actually land. Guarded by
+	// the mutex because the posts subscription handler runs per event
+	// on the engine's dispatch.
+	ingestSignalMu    sync.Mutex
+	lastIngestSignal  time.Time
 	// backfillHost is the relayhost pseudo-module itself, resolved the
 	// same optional way as follows. The backfill it exposes is read
 	// per ask, not snapshotted: the host face exists at Provision but
@@ -4386,6 +4395,42 @@ func (p *Post) attachedCheckSummary(ctx context.Context, contexts []repository.P
 // landing here at all (the Handle below). Volume bounding rides the
 // emission limiter's per-(pubkey, kind) budget and the node-wide
 // aggregate, which kind:1 delivery pays like every other kind.
+// noteArrivedSignalWindow is the live-ingest notification's minimum
+// spacing: one "new bytes landed" signal per window no matter how many
+// events arrived inside it. The window is the gap a reader's re-read
+// needs to actually run (the store's single pooled connection serves
+// the re-read between burst events, so a faster re-signal would only
+// queue identical refreshes behind each other), and it keeps a
+// 500-event backfill burst from refreshing the feed 500 times.
+const noteArrivedSignalWindow = 3 * time.Second
+
+// noteArrived emits the throttled live-ingest notification. Best-effort
+// by construction: a nil notifier (test shapes), a nil context Notify,
+// or an emission error all degrade to "no signal" — the next window
+// retries, and the feed's pull-to-refresh never depended on this.
+func (p *Post) noteArrived(ctx module.Context) {
+	if p.notify == nil {
+		return
+	}
+	p.ingestSignalMu.Lock()
+	now := time.Now()
+	if !p.lastIngestSignal.IsZero() && now.Sub(p.lastIngestSignal) < noteArrivedSignalWindow {
+		p.ingestSignalMu.Unlock()
+		return
+	}
+	p.lastIngestSignal = now
+	p.ingestSignalMu.Unlock()
+	if err := p.notify.Notify(ctx, module.Notification{
+		Type: "post.ingested",
+		For:  p.self,
+		Payload: struct {
+			PostID string `json:"postId"`
+		}{PostID: ""}, // no single post: the signal names the landing, not one row
+	}); err != nil && p.log != nil {
+		p.log.Error("post: notify ingest signal", "err", err)
+	}
+}
+
 func (p *Post) Subscriptions() []module.Subscription {
 	return []module.Subscription{
 		{
@@ -4424,6 +4469,16 @@ func (p *Post) Subscriptions() []module.Subscription {
 					}
 					return err
 				}
+				// The live-ingest signal (the "optimistic feed" ask):
+				// reads answer from the local store, so the moment new
+				// bytes LAND is the moment the open feed may have more
+				// to show. The handler emits a throttled live-only
+				// notification — at most one per window, NOT one per
+				// event (a 500-event backfill burst would otherwise
+				// refresh the feed 500 times) — and the UI's listener
+				// re-reads the store, which is where the ingest just
+				// landed. Live-only: a row refresh, never a bell.
+				p.noteArrived(ctx)
 				// Grow the suggestion corpus with every ingested post,
 				// same best-effort shape as create's own embed.
 				p.embedNote(ctx, note)

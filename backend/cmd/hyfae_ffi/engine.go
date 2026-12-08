@@ -1395,6 +1395,11 @@ var liveOnlyNotifications = map[string]bool{
 	// profile's Posts tab): self's own create is a row refresh on the
 	// author-feed surfaces, not a bell ring — you authored it.
 	"post.post.created": true,
+	// The live-ingest signal (the "optimistic feed" ask): remote bytes
+	// landing in the store are a row refresh on every open feed, not a
+	// bell — and the type carries no single post id, so persisting it
+	// would only fill the center with identical empty rows.
+	"post.post.ingested": true,
 }
 
 func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {
