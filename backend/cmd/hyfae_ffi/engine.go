@@ -2946,6 +2946,38 @@ func (s savedArticleSource) HasRevision(ctx context.Context, authorPubkey, dTag 
 	return false, nil
 }
 
+// contentSearchIDs is one content-search pass, split out of the
+// SetContentSearcher closure in startBackfill so that closure's retry
+// loop stays readable. kind is exactly KindTextNote or KindWikiRevision.
+func contentSearchIDs(store repository.Store, query string, kind int, limit int) ([]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	switch kind {
+	case network.KindTextNote:
+		posts, err := store.Notes().SearchPosts(ctx, query, limit)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]string, 0, len(posts))
+		for _, post := range posts {
+			ids = append(ids, post.ID)
+		}
+		return ids, nil
+	case network.KindWikiRevision:
+		revisions, err := store.Wiki().Search(ctx, query, int32(limit))
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]string, 0, len(revisions))
+		for _, revision := range revisions {
+			ids = append(ids, revision.ID)
+		}
+		return ids, nil
+	default:
+		return nil, nil
+	}
+}
+
 func startBackfill(self social.Contact, store repository.Store, signer network.SignerOfEvents, config engineConfigSpec, noticeWants network.NoticeWantObserver) *network.Backfill {
 	source := network.NewMultiSource(repobridge.New(store), netNotes)
 	// One source answers every relay request, so serving and fetching observe the
@@ -3129,47 +3161,48 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// unsigned, the relay refuses them and the requester never hears back.
 	ful.Signer = signer
 	ful.SetNameSearcher(func(query string, limit int) []string {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		ids, err := store.Nodes().SearchEventIDs(ctx, query, limit)
-		if err != nil {
-			log.Printf("Name-search answer: %v\n", err)
-			return nil
+		// The lookup rides the store's single pooled connection. An
+		// ingest burst (a backfill's event storm, a relay reconnect's
+		// replay) holds that connection for seconds, the search waits
+		// for it, and its context dies mid-wait — modernc surfaces the
+		// ctx cancel as SQLITE_INTERRUPT. One bounded retry: the burst
+		// is finite, and a second attempt lands after it. A search that
+		// dies twice answers no-hits (the honest answer it can still
+		// give), and the log line says so — a want that always misses
+		// because of contention must not look like an empty index.
+		for attempt := 1; ; attempt++ {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ids, err := store.Nodes().SearchEventIDs(ctx, query, limit)
+			cancel()
+			if err == nil {
+				return ids
+			}
+			log.Printf("Name-search answer (attempt %d): %v\n", attempt, err)
+			if attempt >= 2 || !strings.Contains(err.Error(), "interrupted") {
+				return nil
+			}
+			time.Sleep(time.Second)
 		}
-		return ids
 	})
 	// Content search is the same discovery protocol with a different local
 	// index selected by Kinds. Only this peer's own cached posts/revisions
 	// can answer; the ordinary Have/fetch exchange remains responsible for
 	// moving the signed originals to the requester (full-text-search 02).
+	// Same single-connection contention as the name searcher above: one
+	// bounded retry on SQLITE_INTERRUPT, honest no-hits after that.
 	ful.SetContentSearcher(func(query string, kind int, limit int) []string {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		switch kind {
-		case network.KindTextNote:
-			posts, err := store.Notes().SearchPosts(ctx, query, limit)
-			if err != nil {
-				log.Printf("Post content-search answer: %v\n", err)
+		// contentSearchIDs owns the per-attempt context; this loop owns
+		// only the retry discipline around it.
+		for attempt := 1; ; attempt++ {
+			ids, err := contentSearchIDs(store, query, kind, limit)
+			if err == nil {
+				return ids
+			}
+			log.Printf("Content-search answer (attempt %d): %v\n", attempt, err)
+			if attempt >= 2 || !strings.Contains(err.Error(), "interrupted") {
 				return nil
 			}
-			ids := make([]string, 0, len(posts))
-			for _, post := range posts {
-				ids = append(ids, post.ID)
-			}
-			return ids
-		case network.KindWikiRevision:
-			revisions, err := store.Wiki().Search(ctx, query, int32(limit))
-			if err != nil {
-				log.Printf("Wiki content-search answer: %v\n", err)
-				return nil
-			}
-			ids := make([]string, 0, len(revisions))
-			for _, revision := range revisions {
-				ids = append(ids, revision.ID)
-			}
-			return ids
-		default:
-			return nil
+			time.Sleep(time.Second)
 		}
 	})
 	// The d-tag twin (the wiki ghost-node fetch): a DTag-carrying want is
