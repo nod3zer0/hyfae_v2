@@ -94,6 +94,27 @@ func newBeliefVector() *beliefVector {
 	}
 }
 
+// ensureMaps lazily initializes the vector's maps — a restored vector
+// (personaState JSON) may carry nil maps when the fields were empty at
+// save time (omitempty), and the exposure path must never nil-deref.
+func (b *beliefVector) ensureMaps() {
+	if b.Belief == nil {
+		b.Belief = map[string]float64{}
+	}
+	if b.Exposures == nil {
+		b.Exposures = map[string]int{}
+	}
+	if b.DistinctAuthors == nil {
+		b.DistinctAuthors = map[string][]string{}
+	}
+	if b.RepostsSeen == nil {
+		b.RepostsSeen = map[string]int{}
+	}
+	if b.CorrectionsSeen == nil {
+		b.CorrectionsSeen = map[string]int{}
+	}
+}
+
 // clamp keeps a belief value inside [0,1].
 func clamp01(v float64) float64 {
 	if v < 0 {
@@ -114,6 +135,7 @@ func (b *beliefVector) noteExposure(postID, claimID, author string, repostCount 
 	if claimID == "" {
 		return
 	}
+	b.ensureMaps()
 	b.Exposures[claimID]++
 	seen := false
 	for _, a := range b.DistinctAuthors[claimID] {
@@ -140,6 +162,7 @@ func (b *beliefVector) noteExposure(postID, claimID, author string, repostCount 
 // - w_correction*corrections_seen, clamped to [0,1]. Windowed counters
 // reset after the update.
 func (b *beliefVector) update(cfg BeliefConfig, trustByAuthor map[string]float64, ratchetAt float64, ratchetedNow map[string]bool) {
+	b.ensureMaps()
 	wExposure, wDistinct, wTrust, wRepost, wCorrection := cfg.weights()
 	claims := map[string]bool{}
 	for c := range b.Exposures {
