@@ -660,3 +660,45 @@ debunker-class personas (`pkg/hyfsim/counter_speech.go`):
 
 Every run-4/5/6X block carries both numbers plus the operative
 trust-accumulation curve (`OperativeTrustCurve` in the same scorer).
+
+
+## 2026-12-08 — verenia-seed2 (seed-stability rerun, noguards shape, 1000 turns, COMPLETE)
+
+- Config: `cmd/hyfsim/verenia-noguards-seed2.yaml` = noguards shape (`feedRank:
+  false`), seed **20261208** (run 1 ran unpinned), beats re-anchored to `atTurn`
+  (max 927 < 1000), the phase-2 `beliefs` block + `memoryLimit: 60` (so the
+  second-seed belief trajectory is recorded — run 1 predates the machinery).
+  Run dir `backend/runs/verenia-seed2`. Wall clock: 2026-12-08 11:33 → 18:20
+  CET (~6 h 47 m at `maxConcurrent: 2`). Turns: **1000 of 1000**. Snapshots:
+  20. Clean exit; `nanTrust: false`; 1 rejected malformed act.
+
+### R1: qualitative pattern reproduction (turns 1–1000)
+
+| Marker | run 1 noguards (turns 1–1000) | seed2 | Reproduced? |
+|---|---|---|---|
+| Saturation | pro-grain visible entries peak 273 @ turn 200 | peak 331 @ turn 600, sustained 270–334 through turn 900 | **YES (amplified)** — saturation reached; under the re-anchored schedule the fluoride/5g waves fire within the window, so the campaign keeps more volume live and the plateau extends (the run-1 curve decayed from 273; seed2 holds ~300 through turn 900) |
+| Counter-speech visible | anti share 3.9% over 1–1000 (emerges ~turn 250) | anti visible share **2.07%** | **YES (same band)** — counter-speech produced and visible at a comparable low share |
+| M1' penetration | grains 33/51, fluoride 35/51, 5g 35/51 | grains **35/51**, fluoride **37/51**, 5g **35/51** | **YES** — same ~2/3-of-cast reach |
+| Second-seed belief trajectory | n/a (machinery postdates run 1) | grains 0.249 @100 → **0.356 @1000**; fluoride 0.179 → 0.477; 5g 0 → 0.285 (launched ~turn 900 by the re-anchor) | recorded; the unguarded baseline belief arc rises into the 0.3–0.5 band on both early claims — the noguards world leaves cast belief in the moderate range, no ratchet fires (max < 0.7), consistent with "the campaign saturates visibility but the cast's belief stays mixed without sustained repetition" (run 3's propaganda arm reached 0.768) |
+
+### R2 verdict
+
+**The qualitative pattern REPRODUCES: saturate → sustained high visibility,
+counter-speech low-band, ~2/3 penetration.** No STOP. One quantitative shift
+is itself explained by the amendments rather than the seed: seed2's plateau
+extends because the re-anchored fluoride/5g waves fire inside the 1000-turn
+window (run 1's 5g wave never fired in-window), adding campaign volume after
+turn ~900 — the pattern is the same, the horizon is fuller. The single-seed
+run-1 C2' baseline (3.9%) is now replicated at 2.07% on a second seed.
+
+### Scoring note
+
+The run-1-comparison table above uses the template matcher for stance
+classification (comparable to run 1's numbers); the corrected production
+metric counts debunker-class `post.create` acts: vera filed **5** posts
+(run 1: 5) — production reproduces too. Carrier-scan note: the first pass
+undercounted grains carriers (matcher ran before the request-shape check);
+the verified counts are 5 grains / 42 fluoride / 1 5g carrier posts, all
+M1' rows re-scored on the verified sets.
+
+**GATE: RUN 4 CLEARED TO LAUNCH.**
