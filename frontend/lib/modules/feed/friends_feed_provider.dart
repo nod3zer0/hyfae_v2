@@ -153,6 +153,9 @@ class AuthorPostsController extends Notifier<FeedState> {
     final identity = await ref.read(engineProvider).query(
       module: BackendEndpoints.identityModule,
       operation: BackendEndpoints.identityWhoami,
+      // The boot burst holds the single connection; read retries are
+      // idempotent (demo-account ticket 07's rule).
+      retries: 2,
     );
     _resolvedAuthor = identity['pubkey']?.toString() ?? '';
     return _resolvedAuthor!;
@@ -358,6 +361,7 @@ class FriendsFeedController extends Notifier<FeedState> {
       final followed = await engine.query(
         module: BackendEndpoints.followModule,
         operation: BackendEndpoints.followList,
+        retries: 2, // boot-burst contention: reads re-issue idempotently
       );
       if (!ref.mounted || generation != _refreshGeneration) return;
       final List<String> authors = (followed['pubkeys'] as List? ?? <String>[])
@@ -375,6 +379,7 @@ class FriendsFeedController extends Notifier<FeedState> {
       final payload = await engine.query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postFeedGet,
+        retries: 2, // boot-burst contention: reads re-issue idempotently
         payload: <String, Object?>{
           'authors': authors,
           // Viewport-computed page (spec Q13): the screen pushes

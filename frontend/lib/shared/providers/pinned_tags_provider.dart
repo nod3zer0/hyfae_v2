@@ -30,6 +30,7 @@ class PinnedTagsController extends Notifier<List<String>> {
     final Map<String, Object?> response = await ref.read(engineProvider).query(
       module: BackendEndpoints.retentionModule,
       operation: BackendEndpoints.retentionInterestGet,
+      retries: 2, // boot-burst contention: reads re-issue idempotently
     );
     final List<Object?> rows =
         (response['rows'] as List<Object?>? ?? const <Object?>[]);

@@ -91,6 +91,11 @@ class FollowsController extends Notifier<AsyncValue<List<String>>> {
       final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.followModule,
         operation: BackendEndpoints.followList,
+        // The boot window's ingest burst holds the store's single
+        // connection; the default 4s budget dies mid-wait. A read
+        // re-issues idempotently (demo-account ticket 07's rule), so
+        // the burst costs one retry, not an error surface.
+        retries: 2,
       );
 
       if (!ref.mounted || generation != _refreshGeneration) return;
