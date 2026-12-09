@@ -817,6 +817,14 @@ Object? _tapTarget(AppNotification n) {
     return pubkey.isEmpty ? null : _ProfileRequestRef(pubkey);
   }
   // (wiki.revised rows no longer navigate: the wiki module is retired.)
+  if (n.type == 'search.wantAnswered') {
+    // The standing search want's first answer (2026-12-09): the row's
+    // "who" is the answering peer, and their profile is the tap target
+    // that answers "answered from whom" — the same _ProfileRequestRef
+    // follow.received rides. A peer-less payload stays inert.
+    final String peer = n.payload['peer']?.toString() ?? '';
+    return peer.isEmpty ? null : _ProfileRequestRef(peer);
+  }
   if (n.type == 'content.requestReady') {
     // ticket 21: an on-demand ask (the "ask network" button on an empty
     // profile or thread) completed — return the user to what they asked

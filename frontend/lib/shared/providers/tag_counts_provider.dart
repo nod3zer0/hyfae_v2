@@ -56,6 +56,11 @@ final tagCountsProvider = FutureProvider.autoDispose
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postTagCounts,
         payload: <String, Object?>{'prefix': prefix},
+        // A tag census over the FTS index is a real await on the
+        // browser tier (the OPFS congestion family, ticket 09): the
+        // 4s default died here on every boot; idempotent read, retry.
+        timeout: const Duration(seconds: 20),
+        retries: 2,
       );
       final Object? raw = payload['tags'];
       if (raw is! List) return const <TagCountView>[];
@@ -75,6 +80,8 @@ final tagNewestProvider = FutureProvider.autoDispose<Map<String, int>>((
   final payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postTagNewest,
+    // Same OPFS congestion family: idempotent read, retry.
+    retries: 2,
   );
   final raw = payload['newest'];
   if (raw is! Map) return const <String, int>{};

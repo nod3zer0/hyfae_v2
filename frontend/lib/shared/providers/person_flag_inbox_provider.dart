@@ -128,6 +128,8 @@ class PersonFlagInboxController extends Notifier<PersonFlagInboxState> {
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationPersonFlagInbox,
         payload: <String, Object?>{'limit': 30},
+        // OPFS congestion family (ticket 09): idempotent read, retry.
+        retries: 2,
       );
       if (!ref.mounted || generation != _refreshGeneration) return;
       final raw = payload['items'] as List? ?? const <dynamic>[];

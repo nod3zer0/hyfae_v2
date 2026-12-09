@@ -47,6 +47,8 @@ class RelayListNotifier extends AsyncNotifier<List<RelayModel>> {
     final payload = await ref.read(engineProvider).query(
       module: BackendEndpoints.relayModule,
       operation: BackendEndpoints.relayList,
+      // OPFS congestion family (ticket 09): idempotent read, retry.
+      retries: 2,
     );
 
     final items = payload['items'] as List<dynamic>? ?? [];

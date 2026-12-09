@@ -116,6 +116,8 @@ class DmConversationsController extends Notifier<DmConversationsState> {
       final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.dmModule,
         operation: BackendEndpoints.dmConversations,
+        // OPFS congestion family (ticket 09): idempotent read, retry.
+        retries: 2,
       );
       if (!ref.mounted || generation != _refreshGeneration) return;
       final raw = payload['conversations'] as List? ?? [];

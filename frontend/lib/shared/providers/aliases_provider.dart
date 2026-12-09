@@ -337,6 +337,8 @@ final aliasPromptProvider =
         module: BackendEndpoints.ratingModule,
         operation: BackendEndpoints.ratingAliasOverview,
         payload: <String, Object?>{'tag': ''},
+        // OPFS congestion family (ticket 09): idempotent read, retry.
+        retries: 2,
       );
       final AliasOverview overview = AliasOverview.fromJson(payload);
       return overview.pending.isEmpty ? null : overview.pending.first;

@@ -131,6 +131,8 @@ class NotificationCenterController extends Notifier<NotificationCenterState> {
       final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.notificationModule,
         operation: BackendEndpoints.notificationList,
+        // OPFS congestion family (ticket 09): idempotent read, retry.
+        retries: 2,
       );
       if (!ref.mounted || generation != _refreshGeneration) return;
       final raw = payload['items'] as List? ?? [];
@@ -162,6 +164,9 @@ class NotificationCenterController extends Notifier<NotificationCenterState> {
         module: BackendEndpoints.notificationModule,
         operation: BackendEndpoints.notificationMarkRead,
         payload: {'ids': ids ?? const <String>[]},
+        // OPFS congestion family (ticket 09): the read-back rides the
+        // same budget; mark-read on the same ids is idempotent.
+        retries: 2,
       );
       if (!ref.mounted) return;
       final unread = (payload['unreadCount'] as num?)?.toInt() ?? 0;
