@@ -7,7 +7,6 @@ import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
-import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import 'feed_page_size.dart';
 import 'hidden_feed_summary.dart';
@@ -21,14 +20,12 @@ import 'feed_provider.dart';
 /// which returns the same PostWithEngagement shape the ordinary feeds
 /// do, so a discovery card carries the compass readout and a stranger
 /// is evaluable exactly like a followed author (spec Q22).
-final discoveryFeedProvider = NotifierProvider.autoDispose<
-    DiscoveryFeedController, FeedState>(
-  DiscoveryFeedController.new,
-);
+final discoveryFeedProvider =
+    NotifierProvider.autoDispose<DiscoveryFeedController, FeedState>(
+      DiscoveryFeedController.new,
+    );
 
 class DiscoveryFeedController extends Notifier<FeedState> {
-  StreamSubscription<EngineEvent>? _subscription;
-
   /// Viewport-computed page size (spec Q13), pushed in by the feed
   /// screen; defaultFeedPageSize until a widget has measured the
   /// viewport (build runs pre-layout).
@@ -46,17 +43,12 @@ class DiscoveryFeedController extends Notifier<FeedState> {
   /// by every refresh.
   bool _exhausted = false;
 
-  /// The newest head request (build, refresh, page-size grow). Request
-  /// ids are one app-wide monotonic counter now, so this single int is
-  /// the whole bookkeeping: an event with this id rewrites the list, an
-  /// event with a LARGER id is an append (issued after this head), and
-  /// anything SMALLER is stale — an old head, or an append issued
-  /// before the latest refresh — and is dropped. The old shape kept a
-  /// set of append ids that refresh() cleared, which turned an in-flight
-  /// append into a destructive rewrite of the freshly refreshed list,
-  /// and gave stale head results no guard at all (out-of-order arrivals
-  /// won).
-  int _headRequestId = 0;
+  /// The newest head read's generation. Requests and their responses
+  /// both ride [EngineHelper]'s awaited query now — no event-listener
+  /// bookkeeping to race — so this one int still orders the writes: a
+  /// response from a superseded read (a refresh that started mid-scroll,
+  /// a page-size grow) must not overwrite the newer page.
+  int _generation = 0;
 
   @override
   FeedState build() {
@@ -64,8 +56,6 @@ class DiscoveryFeedController extends Notifier<FeedState> {
     // across navigation — re-entering a tab re-renders instantly from the
     // held page instead of a blank re-fetch.
     ref.keepAlive();
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
-    ref.onDispose(() => _subscription?.cancel());
     unawaited(_requestDiscoveryFeed());
     return const FeedState(posts: <Post>[], loading: true);
   }
@@ -81,122 +71,14 @@ class DiscoveryFeedController extends Notifier<FeedState> {
     unawaited(refresh());
   }
 
-  Future<void> _requestDiscoveryFeed({int offset = 0}) async {
-    final int requestId = EngineHelper.nextRequestId();
-    if (offset == 0) {
-      _headRequestId = requestId;
-    }
-    try {
-      await ref.read(engineProvider).send(
-            EngineRequest(
-              requestId: requestId,
-              module: BackendEndpoints.postModule,
-              operation: BackendEndpoints.postDiscoveryFeed,
-              type: EngineOperationType.query,
-              payload: <String, Object?>{
-                // Viewport-computed page (spec Q13): the screen pushes
-                // feedPageSizeOf(context) in once it can measure; the
-                // backend ceiling clamps the top. The ring itself is
-                // bounded (~150), so this page is a chunk of a bounded
-                // sample, never a full ring dump.
-                'limit': _pageSize,
-                // The scroll cursor: the page's position in the
-                // newest-first ring.
-                'offset': offset,
-              },
-            ),
-          );
-    } catch (e) {
-      // Named rather than silent. A failed read never blanks the feed:
-      // the held posts stay (a head failure over held data keeps them; a
-      // first-load failure keeps the empty list the build started with),
-      // and the spinner goes — the old shape wiped the screen on every
-      // failure, including an append failure mid-scroll.
-      debugPrint('discovery feed fetch failed: $e');
-      if (ref.mounted) {
-        state = state.copyWith(loading: false);
-      }
-    }
-  }
-
   /// Fetches the next ring page and appends it (the Discovery slice's
-  /// scroll-to-bottom trigger, the user's live report: scrolling the
-  /// discovery feed showed no new posts because nothing re-queried past
-  /// the head page). A page that comes back short of the limit marks
-  /// the ring exhausted so the trigger stops firing until a refresh
-  /// resets it.
+  /// scroll-to-bottom trigger). A page that comes back short of the
+  /// limit marks the ring exhausted so the trigger stops firing until a
+  /// refresh resets it.
   Future<void> loadMore() async {
     if (_exhausted || state.loading) return;
     state = state.copyWith(loading: true);
     await _requestDiscoveryFeed(offset: _offset);
-  }
-
-  void _onEvent(EngineEvent event) {
-    if (event.module != 'post') return;
-    if (event.operation != BackendEndpoints.postDiscoveryFeed) return;
-    if (event.type != 'result' && event.type != 'error') return;
-    // The subscription is cancelled in onDispose, but an event
-    // already delivered to _onEvent races the dispose — the same
-    // mounted guard the fetch path needs.
-    if (!ref.mounted) return;
-    final int requestId = event.requestId ?? 0;
-    if (event.type == 'error') {
-      // An error result must clear the spinner the same way a result
-      // does — the send succeeded, so no catch runs — and only the
-      // live head's error qualifies: stale ids drop below.
-      if (requestId == _headRequestId) {
-        state = state.copyWith(loading: false);
-      }
-      return;
-    }
-    if (requestId == _headRequestId) {
-      // The head page (build, refresh, page-size grow): a rewrite.
-      final List<dynamic> rawPosts = event.payload['posts'] as List? ?? [];
-      final List<Post> page = rawPosts
-          .map((raw) =>
-              PostSerializer.fromJson((raw as Map).cast<String, Object?>()))
-          .toList(growable: false);
-      state = state.copyWith(
-        posts: page,
-        loading: false,
-        hidden: HiddenFeedSummary.fromJson(event.payload['hidden']),
-      );
-      _offset = page.length;
-      _exhausted = page.length < _pageSize;
-      return;
-    }
-    if (requestId < _headRequestId) {
-      // Stale: an old head, or an append issued before the latest
-      // refresh (its window described the pre-refresh ring — appending
-      // it would duplicate rows the refresh already replaced). Dropped.
-      return;
-    }
-    // A scroll page: dedupe against what's already shown — the ring
-    // keeps sampling in the background, so a later page's window can
-    // overlap the head page's (rows shifted by newly ingested newer
-    // posts). A post is identified by its note id.
-    final List<dynamic> rawPosts = event.payload['posts'] as List? ?? [];
-    final List<Post> page = rawPosts
-        .map((raw) =>
-            PostSerializer.fromJson((raw as Map).cast<String, Object?>()))
-        .toList(growable: false);
-    final Set<String> shown = state.posts.map((p) => p.id).toSet();
-    final List<Post> fresh =
-        page.where((p) => !shown.contains(p.id)).toList(growable: false);
-    state = state.copyWith(
-      posts: <Post>[...state.posts, ...fresh],
-      loading: false,
-      hidden: HiddenFeedSummary.fromJson(event.payload['hidden']),
-    );
-    if (page.length < _pageSize) {
-      _exhausted = true;
-    } else {
-      // The offset is the ring position CONSUMED, so it advances by the
-      // page's raw length: advancing by the deduped count stalled the
-      // ring whenever a page came back entirely duplicated — the same
-      // window was re-fetched forever and the scroll never moved.
-      _offset += page.length;
-    }
   }
 
   Future<void> refresh() async {
@@ -204,5 +86,90 @@ class DiscoveryFeedController extends Notifier<FeedState> {
     _exhausted = false;
     state = state.copyWith(loading: true);
     await _requestDiscoveryFeed();
+  }
+
+  Future<void> _requestDiscoveryFeed({int offset = 0}) async {
+    final int generation = ++_generation;
+    final bool head = offset == 0;
+    try {
+      final payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.postModule,
+            operation: BackendEndpoints.postDiscoveryFeed,
+            payload: <String, Object?>{
+              // Viewport-computed page (spec Q13): the screen pushes
+              // feedPageSizeOf(context) in once it can measure; the
+              // backend ceiling clamps the top. The ring itself is
+              // bounded (~150), so this page is a chunk of a bounded
+              // sample, never a full ring dump.
+              'limit': _pageSize,
+              // The scroll cursor: the page's position in the
+              // newest-first ring.
+              'offset': offset,
+            },
+            // The boot-burst discipline every other feed read keeps
+            // (the user's live report: an empty Discovery that never
+            // resolved). The old shape awaited the shared events
+            // stream with NO timeout — a response shed by the
+            // browser tier's bounded queue under the boot burst left
+            // the spinner up forever and the screen blank. sendQuery
+            // re-issues on a bare timeout and throws on a real
+            // failure, so the state below always settles.
+            retries: 2,
+          );
+      if (!ref.mounted || generation != _generation) return;
+
+      final List<dynamic> rawPosts = payload['posts'] as List? ?? [];
+      final List<Post> page = rawPosts
+          .map(
+            (raw) =>
+                PostSerializer.fromJson((raw as Map).cast<String, Object?>()),
+          )
+          .toList(growable: false);
+      if (head) {
+        // The head read (build, refresh, page-size grow): a rewrite.
+        state = state.copyWith(
+          posts: page,
+          loading: false,
+          hidden: HiddenFeedSummary.fromJson(payload['hidden']),
+        );
+        _offset = page.length;
+        _exhausted = page.length < _pageSize;
+        return;
+      }
+      // A scroll page: dedupe against what's already shown — the ring
+      // keeps sampling in the background, so a later page's window can
+      // overlap the head page's (rows shifted by newly ingested newer
+      // posts). A post is identified by its note id.
+      final Set<String> shown = state.posts.map((p) => p.id).toSet();
+      final List<Post> fresh = page
+          .where((p) => !shown.contains(p.id))
+          .toList(growable: false);
+      state = state.copyWith(
+        posts: <Post>[...state.posts, ...fresh],
+        loading: false,
+        hidden: HiddenFeedSummary.fromJson(payload['hidden']),
+      );
+      if (page.length < _pageSize) {
+        _exhausted = true;
+      } else {
+        // The offset is the ring position CONSUMED, so it advances by the
+        // page's raw length: advancing by the deduped count stalled the
+        // ring whenever a page came back entirely duplicated — the same
+        // window was re-fetched forever and the scroll never moved.
+        _offset += page.length;
+      }
+    } catch (e) {
+      // Named rather than silent. A failed read never blanks the feed:
+      // the held posts stay (a head failure over held data keeps them; a
+      // first-load failure keeps the empty list the build started with),
+      // and the spinner goes — the old shape wiped the screen on every
+      // failure, including an append failure mid-scroll.
+      debugPrint('discovery feed fetch failed: $e');
+      if (ref.mounted && generation == _generation) {
+        state = state.copyWith(loading: false);
+      }
+    }
   }
 }

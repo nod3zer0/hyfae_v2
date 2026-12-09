@@ -2963,6 +2963,18 @@ class AppLocalizationsCs extends AppLocalizations {
   String get feedRailSubscriptions => 'Odběry';
 
   @override
+  String get feedSubscribedStripTitle => 'VAŠE ŠTÍTKY';
+
+  @override
+  String feedSubscribedStripMore(int count) {
+    return '+$count další';
+  }
+
+  @override
+  String get feedSubscribedStripEmpty =>
+      'Odebírejte štítky a objeví se zde, nejživější jako první.';
+
+  @override
   String feedEmptyAggregate(String name) {
     return 'Zatím nic - příspěvky se štítky agregace $name se tu shromáždí.';
   }

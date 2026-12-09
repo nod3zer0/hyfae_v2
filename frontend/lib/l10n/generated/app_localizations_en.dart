@@ -2874,6 +2874,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedRailSubscriptions => 'Subscriptions';
 
   @override
+  String get feedSubscribedStripTitle => 'YOUR TAGS';
+
+  @override
+  String feedSubscribedStripMore(int count) {
+    return '+$count more';
+  }
+
+  @override
+  String get feedSubscribedStripEmpty =>
+      'Subscribe to tags and they surface here, busiest first.';
+
+  @override
   String feedEmptyAggregate(String name) {
     return 'Nothing here yet - posts carrying any of the $name tags will gather here.';
   }

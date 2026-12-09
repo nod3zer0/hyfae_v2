@@ -68,8 +68,14 @@ class MenuSheet extends ConsumerWidget {
   }
 
   void _push(BuildContext context, Widget screen, {String? name}) {
-    Navigator.of(context).pop();
-    Navigator.of(context).push(
+    // The ROOT navigator, captured before the drawer pops: this
+    // context's element unmounts with the drawer, and any callback the
+    // pushed screen fires later (the Tags page's open-tag rows) needs
+    // a navigator that outlives the drawer — a defunct-context lookup
+    // is the dead-tap report.
+    final NavigatorState root = Navigator.of(context, rootNavigator: true);
+    root.pop();
+    root.push(
       MaterialPageRoute<void>(
         settings: name == null ? null : RouteSettings(name: name),
         builder: (_) => screen,
@@ -156,15 +162,13 @@ class MenuSheet extends ConsumerWidget {
                               const SizedBox(width: HyfaeTokens.space2),
                               Expanded(
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: <Widget>[
                                     Text(
                                       name ??
                                           (selfPubkey == null
                                               ? 'hyfae'
-                                              : npub.shortPubkey(
-                                                  selfPubkey)),
+                                              : npub.shortPubkey(selfPubkey)),
                                       style: HyfaeText.heading,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -222,25 +226,38 @@ class MenuSheet extends ConsumerWidget {
                               // the menu). Same merged sheet widget —
                               // it is a Scaffold with its own app bar,
                               // so it stands alone as a route.
+                              //
+                              // The sheet's deferred callbacks (open a
+                              // tag, manage aliases) cannot use THIS
+                              // context: _push pops the drawer first,
+                              // unmounting it, so a callback that runs
+                              // later finds a defunct Navigator and the
+                              // tap dies silently (the user's report:
+                              // menu tag chips did nothing). The ROOT
+                              // navigator outlives the drawer; the
+                              // pushed Tags page's own row callbacks
+                              // run against it.
                               onTap: () => _push(
                                 context,
                                 TagSubscriptionsSheet(
                                   onOpenTag: (tag) =>
-                                      Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) =>
-                                          FeedScreen(initialTag: tag),
-                                    ),
-                                  ),
+                                      Navigator.of(
+                                        context,
+                                        rootNavigator: true,
+                                      ).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              FeedScreen(initialTag: tag),
+                                        ),
+                                      ),
                                   onManageAliases: (tag) =>
-                                      TagAliasSheet.show(
-                                          context,
-                                          seedTag: tag),
+                                      TagAliasSheet.show(context, seedTag: tag),
                                   onOpenAggregate: (TagAggregate group) {
                                     if (group.tags.isNotEmpty) {
                                       TagAliasSheet.show(
-                                          context,
-                                          seedTag: group.tags.first);
+                                        context,
+                                        seedTag: group.tags.first,
+                                      );
                                     }
                                   },
                                 ),
@@ -327,28 +344,28 @@ class MenuSheet extends ConsumerWidget {
                                 name: 'network-diagnostics',
                               ),
                             ),
-_MenuTile(
-icon: Icons.hub_outlined,
-label: l10n.menuNetworkMap,
-onTap: () => _push(
-context,
-const NetworkMapScreen(),
-name: 'network-map',
-),
-),
-// network view (network-view ticket 11): the coverage screen —
-// relays held, follow coverage, and the forwarding layer — its
-// own destination next to the map, because "how am I connected"
-// is its own mental object (the ticket's settled placement).
-_MenuTile(
-icon: Icons.route_outlined,
-label: l10n.menuNetworkCoverage,
-onTap: () => _push(
-context,
-const NetworkViewScreen(),
-name: 'network-coverage',
-),
-),
+                            _MenuTile(
+                              icon: Icons.hub_outlined,
+                              label: l10n.menuNetworkMap,
+                              onTap: () => _push(
+                                context,
+                                const NetworkMapScreen(),
+                                name: 'network-map',
+                              ),
+                            ),
+                            // network view (network-view ticket 11): the coverage screen —
+                            // relays held, follow coverage, and the forwarding layer — its
+                            // own destination next to the map, because "how am I connected"
+                            // is its own mental object (the ticket's settled placement).
+                            _MenuTile(
+                              icon: Icons.route_outlined,
+                              label: l10n.menuNetworkCoverage,
+                              onTap: () => _push(
+                                context,
+                                const NetworkViewScreen(),
+                                name: 'network-coverage',
+                              ),
+                            ),
                             // The report flow (product-insights
                             // ticket 02): the drawer is the one entry
                             // point, and the drawer opens from the

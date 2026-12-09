@@ -262,7 +262,9 @@ class HomeFeedController extends Notifier<FeedState> {
       final Map<String, Object?> followed = await engine.query(
         module: BackendEndpoints.followModule,
         operation: BackendEndpoints.followList,
-        timeout: const Duration(seconds: 8),
+        // Boot-burst contention: an idempotent read re-issued beats the
+        // blank reload (the friends provider's same rule).
+        retries: 2,
       );
       if (!_stillCurrent(generation)) return;
       final List<String> authors = (followed['pubkeys'] as List? ?? <String>[])
@@ -299,11 +301,15 @@ class HomeFeedController extends Notifier<FeedState> {
           payload: <String, Object?>{
             'authors': authors,
             'limit': _pageSize,
+            // Boot-burst contention: idempotent read re-issued.
             // Same composed request for the follows slice.
             'rank': ref.read(feedFilterProvider).filter.toRankParams(),
             if (_authorsCursor != null) 'before': _authorsCursor!,
           },
-          timeout: const Duration(seconds: 12),
+          // Boot-burst contention (the blank-reload report): the three
+          // branch reads re-issue idempotently, the same rule the
+          // friends provider's reads keep.
+          retries: 2,
         );
         if (!_stillCurrent(generation)) return;
         posts.addAll(_parsePosts(payload));
@@ -331,7 +337,8 @@ class HomeFeedController extends Notifier<FeedState> {
             if (widen) 'widen': true,
             if (_tagsCursor != null) 'before': _tagsCursor!,
           },
-          timeout: const Duration(seconds: 12),
+          // Boot-burst contention: retries like the authors branch.
+          retries: 2,
         );
         if (!_stillCurrent(generation)) return;
         posts.addAll(_parsePosts(payload));
@@ -358,7 +365,8 @@ class HomeFeedController extends Notifier<FeedState> {
               'limit': _pageSize,
               if (_objectsCursor != null) 'before': _objectsCursor!,
             },
-            timeout: const Duration(seconds: 12),
+            // Boot-burst contention: retries like the authors branch.
+            retries: 2,
           );
           if (!_stillCurrent(generation)) return;
           posts.addAll(_parsePosts(payload));

@@ -3707,6 +3707,23 @@
   "@feedRailSubscriptions": {
     "placeholders": null
   },
+  "feedSubscribedStripTitle": "YOUR TAGS",
+  "@feedSubscribedStripTitle": {
+    "description": "Overline above the subscribed-tags strip at the top of the Home feed."
+  },
+  "feedSubscribedStripMore": "+{count} more",
+  "@feedSubscribedStripMore": {
+    "description": "The strip's tail chip naming how many subscribed tags past the cap are not shown.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedSubscribedStripEmpty": "Subscribe to tags and they surface here, busiest first.",
+  "@feedSubscribedStripEmpty": {
+    "description": "The strip's one-line stand-in while no tags are subscribed."
+  },
   "feedEmptyAggregate": "Nothing here yet - posts carrying any of the {name} tags will gather here.",
   "@feedEmptyAggregate": {
     "placeholders": {

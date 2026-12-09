@@ -4609,6 +4609,24 @@ abstract class AppLocalizations {
   /// **'Subscriptions'**
   String get feedRailSubscriptions;
 
+  /// Overline above the subscribed-tags strip at the top of the Home feed.
+  ///
+  /// In en, this message translates to:
+  /// **'YOUR TAGS'**
+  String get feedSubscribedStripTitle;
+
+  /// The strip's tail chip naming how many subscribed tags past the cap are not shown.
+  ///
+  /// In en, this message translates to:
+  /// **'+{count} more'**
+  String feedSubscribedStripMore(int count);
+
+  /// The strip's one-line stand-in while no tags are subscribed.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscribe to tags and they surface here, busiest first.'**
+  String get feedSubscribedStripEmpty;
+
   /// No description provided for @feedEmptyAggregate.
   ///
   /// In en, this message translates to:

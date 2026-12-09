@@ -188,7 +188,13 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
       setState(() {
         _selectedTags.add(normalized);
         _tagSearchController.clear();
-        _showTagSearch = false;
+        // Multi-pick (2026-12-09 live finding): picking one tag kept the
+        // search OPEN only when the field still had text — but every
+        // pick cleared it, so the second tap re-landed on the closed
+        // "+ Add tags" button and the picker closed after every pick.
+        // Stay open while the user is mid-picking; the ✕ (or a pick
+        // with an empty field followed by outside work) closes it.
+        _showTagSearch = true;
       });
     }
   }
@@ -1186,6 +1192,9 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                     if (value.trim().isNotEmpty) {
                       final normalized = value.trim().toLowerCase();
                       _addTag(normalized);
+                    } else {
+                      // Enter on an empty field: done picking.
+                      setState(() => _showTagSearch = false);
                     }
                   },
                   style: const TextStyle(color: HyfaeColors.text, fontSize: 12),

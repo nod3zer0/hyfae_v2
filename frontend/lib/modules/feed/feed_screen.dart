@@ -63,6 +63,7 @@ import 'widgets/tag_activity_card.dart';
 import 'widgets/tag_alias_sheet.dart';
 import 'widgets/tag_subscriptions_sheet.dart';
 import 'widgets/tag_browser_sheet.dart';
+import 'widgets/subscribed_tags_strip.dart';
 import 'widgets/post_card.dart';
 import '../../shared/widgets/wot_score_badge.dart';
 import 'widgets/block_mute_sheet.dart';
@@ -818,6 +819,25 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               onAddTag: _showTagBrowser,
             ),
           ),
+          // The subscribed-tags strip (the owner's UI rework ask): the
+          // tags the reader subscribes to, busiest first with each
+          // chip's held count beside it, capped — the glance surface at
+          // the top of Home so subscriptions are not that hidden.
+          // Subscriptions (the sheet) keeps the config surface; the
+          // strip only routes. Home slice only: Friends/Discover/tag
+          // slices have their own heads.
+          if (_slice is _HomeSlice)
+            SliverToBoxAdapter(
+              child: SubscribedTagsStrip(
+                tags: subscribed,
+                onTag: (String tag) => setState(() {
+                  _slice = _TagSlice(tag);
+                  _activeBackfillQueryId = null;
+                  _recordTagVisit(tag, tagCounts[tag] ?? 0);
+                }),
+                onSubscriptions: _openSubscriptions,
+              ),
+            ),
           if (activeTag != null)
             SliverToBoxAdapter(child: TagAliasSuggestionCard(tag: activeTag)),
           if (_slice is _TagSlice)
@@ -1132,10 +1152,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 // verdicts removed — the hidden log is one tap away.
                 // The affordance widget already renders the summary;
                 // the banner variant keeps it collapsed.
-                FeedHiddenEntry() =>
-                    HiddenFeedAffordance.bannerOnly(
-                      hidden: feedState.hidden,
-                    ),
+                FeedHiddenEntry() => HiddenFeedAffordance.bannerOnly(
+                  hidden: feedState.hidden,
+                ),
               };
             }, childCount: feedItems.length),
           ),

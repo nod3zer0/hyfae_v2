@@ -27,11 +27,13 @@ class PinnedTagsController extends Notifier<List<String>> {
   }
 
   Future<List<String>> _readBackend() async {
-    final Map<String, Object?> response = await ref.read(engineProvider).query(
-      module: BackendEndpoints.retentionModule,
-      operation: BackendEndpoints.retentionInterestGet,
-      retries: 2, // boot-burst contention: reads re-issue idempotently
-    );
+    final Map<String, Object?> response = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.retentionModule,
+          operation: BackendEndpoints.retentionInterestGet,
+          retries: 2, // boot-burst contention: reads re-issue idempotently
+        );
     final List<Object?> rows =
         (response['rows'] as List<Object?>? ?? const <Object?>[]);
     return rows
@@ -46,15 +48,17 @@ class PinnedTagsController extends Notifier<List<String>> {
   }
 
   Future<void> _writeBackend(List<String> tags) async {
-    await ref.read(engineProvider).query(
-      module: BackendEndpoints.retentionModule,
-      operation: BackendEndpoints.retentionInterestSet,
-      payload: <String, Object?>{'tags': tags},
-      // The whole-list set is idempotent: a retry after the boot
-      // burst's connection hold lands the same state, so a failed
-      // write cannot strand the picker mid-multi-pin.
-      retries: 2,
-    );
+    await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.retentionModule,
+          operation: BackendEndpoints.retentionInterestSet,
+          payload: <String, Object?>{'tags': tags},
+          // The whole-list set is idempotent: a retry after the boot
+          // burst's connection hold lands the same state, so a failed
+          // write cannot strand the picker mid-multi-pin.
+          retries: 2,
+        );
   }
 
   Future<void> _load() async {
@@ -128,6 +132,11 @@ class PinnedTagsController extends Notifier<List<String>> {
         .toList(growable: false);
     if (fresh.isEmpty) return true;
     final List<String> previous = state;
+    // The plans this call has written so far, in order — the rollback
+    // below retracts exactly these, never the tags a previous call
+    // planned (the single-tag pinTag has no list to retract: one tag,
+    // one write, no partial state).
+    final List<String> plansWritten = <String>[];
     _revision += 1;
     final List<String> next = <String>[...state, ...fresh];
     state = next;
@@ -150,8 +159,24 @@ class PinnedTagsController extends Notifier<List<String>> {
         } on Exception catch (e) {
           debugPrint('active-interest pinAll rollback failed: $e');
         }
+        // The plans written BEFORE the failure must go too: the
+        // subscription home lists pins UNION notice subscriptions, so a
+        // left-behind plan resurrects the tag after the rollback — the
+        // user's report: a multi-pick saved one tag. Best-effort in
+        // reverse order; a failed retraction leaves the orphaned plan
+        // visible in the sheet where unpinning retracts it honestly.
+        for (final String plannedTag in plansWritten.reversed) {
+          try {
+            await ref
+                .read(noticeSubscriptionsProvider.notifier)
+                .remove(subject: noticeSubjectTag, value: plannedTag);
+          } on Exception catch (e) {
+            debugPrint('active-interest pinAll plan retraction failed: $e');
+          }
+        }
         return false;
       }
+      plansWritten.add(tag);
     }
     return true;
   }
