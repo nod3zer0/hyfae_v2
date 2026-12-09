@@ -7019,6 +7019,9 @@ class AppLocalizationsCs extends AppLocalizations {
       'Držte QR druhého zařízení v záběru — follow se otevře hned tady.';
 
   @override
+  String get qrScanCameraError => 'Kamera není dostupná';
+
+  @override
   String urlShapeInvalid(Object line) {
     return 'Neplatný tvar URL: $line';
   }

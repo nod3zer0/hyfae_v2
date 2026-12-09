@@ -2749,6 +2749,7 @@
   },
   "qrScanImageTypeGroup": "Obrázky",
   "qrScanHint": "Držte QR druhého zařízení v záběru — follow se otevře hned tady.",
+  "qrScanCameraError": "Kamera není dostupná",
   "@qrScanHint": {
     "description": "framing hint over the camera"
   },

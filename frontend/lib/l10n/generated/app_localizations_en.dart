@@ -6790,6 +6790,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Hold the other device\'s QR in view — it opens the follow right here.';
 
   @override
+  String get qrScanCameraError => 'Camera unavailable';
+
+  @override
   String urlShapeInvalid(Object line) {
     return 'Not a valid URL shape: $line';
   }

@@ -363,10 +363,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   ) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final TextEditingController npubController = TextEditingController();
-    // The camera is a mobile capability (mobile_scanner's native tiers);
-    // desktop and web keep the paste field, no dead scanner control.
+    // The camera runs on the mobile native tiers and on the web tier:
+    // mobile_scanner's web implementation feeds the browser's
+    // BarcodeDetector API (Chrome/Edge/Safari 17+) or, on Firefox and
+    // older browsers, its bundled zxing-wasm reader — so a phone's
+    // browser scans the same QR the native app does. Desktop keeps the
+    // paste field; no dead scanner control.
     final bool scanAvailable =
-        !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+        kIsWeb || Platform.isAndroid || Platform.isIOS;
 
     // The controller outlives the sheet's builders; dispose it once the
     // sheet is gone (the showQuoteDialog rule — a leaked

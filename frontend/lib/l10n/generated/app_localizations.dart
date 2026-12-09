@@ -10383,6 +10383,12 @@ abstract class AppLocalizations {
   /// **'Hold the other device\'\'s QR in view — it opens the follow right here.'**
   String get qrScanHint;
 
+  /// headline when the camera fails to start (permission declined, insecure context, no camera)
+  ///
+  /// In en, this message translates to:
+  /// **'Camera unavailable'**
+  String get qrScanCameraError;
+
   /// the first line that failed the shape regex; line is a string
   ///
   /// In en, this message translates to:

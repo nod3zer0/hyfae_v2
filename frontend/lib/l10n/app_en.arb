@@ -8702,6 +8702,10 @@
   "@qrScanHint": {
     "description": "framing hint over the camera"
   },
+  "qrScanCameraError": "Camera unavailable",
+  "@qrScanCameraError": {
+    "description": "headline when the camera fails to start (permission declined, insecure context, no camera)"
+  },
   "urlShapeInvalid": "Not a valid URL shape: {line}",
   "@urlShapeInvalid": {
     "description": "the first line that failed the shape regex; line is a string"
