@@ -58,6 +58,13 @@ rebuild is forced by the stamp, not assumed.
 ```sh
 cd frontend && flutter pub get && flutter run        # desktop/mobile
 cd frontend && flutter run -d chrome                 # browser (wasm)
+# Firefox is NOT a supported dev target for `flutter run --wasm`: the
+# dev server emits a wasm-only build and Flutter's loader allowlists
+# skwasm to Chromium, so Firefox throws "could not find a build
+# compatible with configuration and environment". To test in Firefox,
+# serve the built bundle instead — it carries both targets and Firefox
+# falls back to the dart2js/canvaskit build automatically:
+#   flutter build web --wasm && (cd build/web && python3 -m http.server 8082)
 ```
 
 The engine initializes from a JSON config (see `engineConfigSpec` in
