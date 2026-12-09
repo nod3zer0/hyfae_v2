@@ -96,6 +96,13 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
       final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.identityModule,
         operation: BackendEndpoints.identityReveal,
+        // Reads straight out of the freshly sealed custody — a keychain
+        // read, not a store walk — but the account was created seconds
+        // ago and the boot's backfill replay may still hold the single
+        // OPFS connection (the name-screen timeout family, ticket 09).
+        // Idempotent read; the log line it emits says "revealed" per
+        // call, which is the honest record of a retry too.
+        retries: 2,
       );
       final Object? mnemonic = payload['mnemonic'];
       if (!mounted) return;
@@ -129,6 +136,9 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
       final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.identityModule,
         operation: BackendEndpoints.identityWhoami,
+        // Pure memory read; retries cover the boot-window congestion
+        // (ticket 09) the same way the reveal above them does.
+        retries: 2,
       );
       final Object? pubkey = payload['pubkey'];
       if (!mounted || pubkey is! String || pubkey.isEmpty) return;
@@ -170,6 +180,11 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
         module: BackendEndpoints.identityModule,
         operation: BackendEndpoints.identityExportEncrypted,
         payload: <String, Object?>{'password': password},
+        // Same deterministic derivation of the same phrase under the same
+        // password — the ciphertext is a pure function of its inputs, so
+        // a re-issue cannot corrupt anything; retries cover the
+        // boot-window congestion (ticket 09).
+        retries: 2,
       );
       if (!mounted) return;
 

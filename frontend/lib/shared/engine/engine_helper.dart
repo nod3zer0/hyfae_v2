@@ -328,15 +328,35 @@ class EngineHelper {
     required String operation,
     Map<String, Object?>? payload,
     Duration timeout = const Duration(seconds: 4),
+
+    /// Re-issues the request on a bare timeout, up to [retries] times —
+    /// the same contract [sendQuery]'s retries document. Commands default
+    /// to 0 ON PURPOSE: most commands are not idempotent (a re-issued
+    /// post.create posts twice), so only an op whose effect survives a
+    /// second application may opt in. A bare timeout is the retryable
+    /// shape either way: the engine accepted the request (status 0) and
+    /// the response event was shed or is still queued behind congestion —
+    /// an error event or a refused send is never retried.
+    int retries = 0,
   }) async {
-    final event = await sendRequest(
-      engine: engine,
-      module: module,
-      operation: operation,
-      type: EngineOperationType.command,
-      payload: payload,
-      timeout: timeout,
-    );
+    EngineEvent event;
+    var attempt = 0;
+    while (true) {
+      try {
+        event = await sendRequest(
+          engine: engine,
+          module: module,
+          operation: operation,
+          type: EngineOperationType.command,
+          payload: payload,
+          timeout: timeout,
+        );
+        break;
+      } on TimeoutException {
+        if (attempt >= retries) rethrow;
+        attempt++;
+      }
+    }
 
     if (event.type == 'error') {
       throw Exception(event.payload['message'] ?? 'Command failed');
@@ -370,6 +390,7 @@ extension HyfaeEngineOps on HyfaeEngine {
     required String operation,
     Map<String, Object?>? payload,
     Duration timeout = const Duration(seconds: 4),
+    int retries = 0,
   }) =>
       EngineHelper.sendCommand(
         engine: this,
@@ -377,6 +398,7 @@ extension HyfaeEngineOps on HyfaeEngine {
         operation: operation,
         payload: payload,
         timeout: timeout,
+        retries: retries,
       );
 
   Future<EngineEvent> request({

@@ -67,6 +67,13 @@ class ProfileService {
     String? avatarCid,
     String? avatarSha256,
   }) async {
+    // retries: 2 on a bare timeout — the op is effect-idempotent (an
+    // upsert of self's row; the kind-0 it publishes carries created_at,
+    // so a re-push can never outrank a newer set), and the account
+    // creation window is exactly where the boot's backfill replay holds
+    // the single OPFS connection past the 4s default (live 2026-12-09:
+    // "sometimes when setting name when creating new account it times
+    // out", the firehose delivered 1042 events inside the window).
     await engine.command(
       module: BackendEndpoints.profileModule,
       operation: BackendEndpoints.profileSet,
@@ -77,6 +84,7 @@ class ProfileService {
         if (avatarSha256 != null && avatarSha256.isNotEmpty)
           'avatarSha256': avatarSha256,
       },
+      retries: 2,
     );
   }
 

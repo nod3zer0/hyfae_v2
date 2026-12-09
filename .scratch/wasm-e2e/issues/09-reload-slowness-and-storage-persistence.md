@@ -149,3 +149,38 @@ reload — probes must wrap-and-restore around the CURRENT sink value
 in one synchronous window, never restore to a captured-then-stale
 reference. Two rounds of this poisoned the session before the clean
 reload separated app bugs from instrumentation damage.
+
+## Update (2026-12-09, fourth round — the account-creation window)
+
+**"Sometimes when setting name when creating new account it times
+out" — same congestion family, one more uncovered call shape.** The
+owner's 17:33 log pins it: account created 17:33:53, a live relay
+(primal) delivered the firehose replay — `network backfill: delivered
+1042 knowledge events` at 17:34:06 — and the 4s TimeoutException lands
+inside that window. The name step's `profile.set` rides
+`EngineHelper.sendCommand`, which never got the retries mechanism
+`sendQuery` received in the earlier rounds; `command`'s default is
+4s/0-retries.
+
+Fixes:
+
+- `EngineHelper.sendCommand` grows `retries`, with the same bare-
+  timeout-only contract as sendQuery — and an explicit warning that
+  the DEFAULT stays 0 because most commands are not idempotent
+  (re-issued post.create posts twice). Only ops whose effect survives
+  a second application may opt in.
+- `ProfileService.set` opts in (retries: 2): the op is effect-
+  idempotent — an upsert of self's nodes row, and the kind-0 it
+  publishes carries created_at so a re-push can never outrank a newer
+  set (the module's own doc words it "the next SetProfile call is
+  this edition's retry"). Covers the name step AND the profile
+  editor, its only two callers.
+- The recovery-phrase screen's three reads in the same window
+  (`identity.reveal`, `identity.whoami`, `identity.exportEncrypted`)
+  get retries: 2 — all three are pure reads/derivations (reveal reads
+  sealed custody; export is a deterministic function of phrase +
+  password). NOT retried: `moderation.declareCompromised` (the
+  module's own doc: irreversible by design, no all-clear exists).
+
+`engine_helper_test.dart` green (5/5); analyzer clean on all touched
+files.
