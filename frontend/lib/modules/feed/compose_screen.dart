@@ -192,8 +192,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
         // search OPEN only when the field still had text — but every
         // pick cleared it, so the second tap re-landed on the closed
         // "+ Add tags" button and the picker closed after every pick.
-        // Stay open while the user is mid-picking; the ✕ (or a pick
-        // with an empty field followed by outside work) closes it.
+        // Stay open while the user is mid-picking; the close mark (or a
+        // pick with an empty field followed by outside work) closes it.
         _showTagSearch = true;
       });
     }

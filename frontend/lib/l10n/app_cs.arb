@@ -968,6 +968,19 @@
   "notificationsProfileReady": "požadovaný profil je připravený",
   "notificationsRepliesReady": "nové odpovědi jsou připravené",
   "notificationsShelfReady": "nové příspěvky na Shelf jsou připravené",
+  "notificationsSearchAnswered": "Někdo odpovídá: {query}",
+  "@notificationsSearchAnswered": {
+    "description": "Title of a search.wantAnswered notification row: a peer's first Have answered one of the reader's standing search wants. The query text names the ask the want carried.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationsSearchAnsweredGeneric": "Někdo odpovídá na váš dotaz",
+  "@notificationsSearchAnsweredGeneric": {
+    "description": "Title of a search.wantAnswered notification row whose payload carried no query text (a tag-shaped want has no query). The row still carries the answering peer as its preview."
+  },
   "notificationsReadyQuery": "Požadavek {queryId}",
   "notificationsActionFailed": "{action} selhalo",
   "notificationsActionFailedTarget": "{action} selhalo — {target}",
@@ -1925,6 +1938,22 @@
   "hiddenContentAppliedTitle": "Skryto označením",
   "hiddenContentNoApplied": "Žádný příspěvek není aktuálně skryt označením.",
   "hiddenContentAppliedRow": "„{value}“ — skrývá tento příspěvek ({count, plural, one{{count} označovatel} few{{count} označovatelé} many{{count} označovatele} other{{count} označovatelů}})",
+  "hiddenContentDetails": "Podrobnosti",
+  "@hiddenContentDetails": {
+    "description": "Applied-verdict row action: opens the verdict details sheet."
+  },
+  "hiddenContentDetailsCarriers": "Kdo nese toto rozhodnutí",
+  "@hiddenContentDetailsCarriers": {
+    "description": "Details sheet section header above the carrier rows."
+  },
+  "hiddenContentDetailsNoCarriers": "Právě teď se nedrží žádné řádky nosičů — výsledek stojí jen na hlasech.",
+  "@hiddenContentDetailsNoCarriers": {
+    "description": "Details sheet empty state when the labels read carries no carrier rows."
+  },
+  "hiddenContentDetailsTitle": "Proč „{value}“ skrývá tento příspěvek",
+  "@hiddenContentDetailsTitle": {
+    "description": "Verdict details sheet title; {value} is the label value that acts."
+  },
   "hiddenContentAppliedReason": "Verdikt tvých důvěryhodných označovatelů, aplikovaný součtem.",
   "hiddenContentSuppressedTitle": "Přesto zobrazeno",
   "hiddenContentNoSuppressions": "Žádný verdikt není aktuálně potlačen.",
@@ -2384,6 +2413,38 @@
   "@mediaTransportSaving": {},
   "mediaTransportSaved": "Uloženo. TURN se projeví při dalším spuštění.",
   "@mediaTransportSaved": {},
+  "uploadOutboxTitle": "Nahrávání",
+  "@uploadOutboxTitle": {
+    "description": "Upload outbox screen title."
+  },
+  "uploadOutboxEmpty": "Právě se nic nenahrává. Přílohy se nahrávají na pozadí; tento seznam sleduje zrcadlené kopie.",
+  "@uploadOutboxEmpty": {
+    "description": "Upload outbox empty state."
+  },
+  "uploadOutboxCancel": "Zrušit nahrávání",
+  "@uploadOutboxCancel": {
+    "description": "Row action: cancel a pending upload."
+  },
+  "uploadOutboxRetry": "Zkusit znovu",
+  "@uploadOutboxRetry": {
+    "description": "Row action: retry a failed upload."
+  },
+  "uploadOutboxStatePending": "Nahrává se…",
+  "@uploadOutboxStatePending": {
+    "description": "Row state: upload queued or in flight."
+  },
+  "uploadOutboxStateUploaded": "Zrcadleno",
+  "@uploadOutboxStateUploaded": {
+    "description": "Row state: the mirror took the bytes."
+  },
+  "uploadOutboxStateFailed": "Selhalo",
+  "@uploadOutboxStateFailed": {
+    "description": "Row state: the upload failed."
+  },
+  "uploadOutboxStateCanceled": "Zrušeno",
+  "@uploadOutboxStateCanceled": {
+    "description": "Row state: the reader canceled the upload."
+  },
   "mediaTransportTurnNextBoot": "TURN se projeví při dalším spuštění aplikace.",
   "@mediaTransportTurnNextBoot": {},
   "settingsMediaTransportTitle": "Přenos médií",
@@ -3065,6 +3126,10 @@
   "boostQueuedOffline": "Boostováno (offline — zveřejní se po připojení)",
   "@boostQueuedOffline": {
     "description": "Confirmation when a boost was signed and stored but the wire refused delivery; the local row is authoritative and the retry loop owns publication."
+  },
+  "searchStandingQueriesOtherTitle": "Další běžící dotazy",
+  "@searchStandingQueriesOtherTitle": {
+    "description": "Sub-header above the standing search wants that do NOT match the text currently typed: an ask the reader forgot about stays visible instead of hidden behind the live query."
   },
   "searchStandingQueriesTitle": "Běžící dotazy",
   "@searchStandingQueriesTitle": {

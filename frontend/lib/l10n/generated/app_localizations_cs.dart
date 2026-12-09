@@ -56,29 +56,29 @@ class AppLocalizationsCs extends AppLocalizations {
       'TURN se projeví při dalším spuštění aplikace.';
 
   @override
-  String get uploadOutboxTitle => 'Uploads';
+  String get uploadOutboxTitle => 'Nahrávání';
 
   @override
   String get uploadOutboxEmpty =>
-      'Nothing uploading. Attachments upload in the background; this list tracks the mirror copies.';
+      'Právě se nic nenahrává. Přílohy se nahrávají na pozadí; tento seznam sleduje zrcadlené kopie.';
 
   @override
-  String get uploadOutboxStatePending => 'Uploading…';
+  String get uploadOutboxStatePending => 'Nahrává se…';
 
   @override
-  String get uploadOutboxStateUploaded => 'Mirrored';
+  String get uploadOutboxStateUploaded => 'Zrcadleno';
 
   @override
-  String get uploadOutboxStateFailed => 'Failed';
+  String get uploadOutboxStateFailed => 'Selhalo';
 
   @override
-  String get uploadOutboxStateCanceled => 'Canceled';
+  String get uploadOutboxStateCanceled => 'Zrušeno';
 
   @override
-  String get uploadOutboxRetry => 'Retry upload';
+  String get uploadOutboxRetry => 'Zkusit znovu';
 
   @override
-  String get uploadOutboxCancel => 'Cancel upload';
+  String get uploadOutboxCancel => 'Zrušit nahrávání';
 
   @override
   String get settingsMediaTransportTitle => 'Přenos médií';
@@ -4316,12 +4316,12 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String notificationsSearchAnswered(String query) {
-    return 'Someone is answering: $query';
+    return 'Někdo odpovídá: $query';
   }
 
   @override
   String get notificationsSearchAnsweredGeneric =>
-      'Someone is answering your search';
+      'Někdo odpovídá na váš dotaz';
 
   @override
   String get compassDragHint =>
@@ -6342,19 +6342,19 @@ class AppLocalizationsCs extends AppLocalizations {
       'Verdikt tvých důvěryhodných označovatelů, aplikovaný součtem.';
 
   @override
-  String get hiddenContentDetails => 'Details';
+  String get hiddenContentDetails => 'Podrobnosti';
 
   @override
   String hiddenContentDetailsTitle(Object value) {
-    return 'Why \"$value\" hides this post';
+    return 'Proč „$value“ skrývá tento příspěvek';
   }
 
   @override
-  String get hiddenContentDetailsCarriers => 'Who carries this verdict';
+  String get hiddenContentDetailsCarriers => 'Kdo nese toto rozhodnutí';
 
   @override
   String get hiddenContentDetailsNoCarriers =>
-      'No carrier rows are held right now — the tally stands on votes only.';
+      'Právě teď se nedrží žádné řádky nosičů — výsledek stojí jen na hlasech.';
 
   @override
   String get hiddenContentSuppressedTitle => 'Přesto zobrazeno';
@@ -7397,7 +7397,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get searchStandingQueriesTitle => 'Běžící dotazy';
 
   @override
-  String get searchStandingQueriesOtherTitle => 'Other searches still standing';
+  String get searchStandingQueriesOtherTitle => 'Další běžící dotazy';
 
   @override
   String get settingsSectionModeration => 'Moderace a bezpečnost';

@@ -61,11 +61,25 @@ Future<void> _pumpFeed(
         'pubkey': 'localkey',
         'npub': 'npub1localidentity0000000000000000000000',
       },
-      'follow.list': <String, Object?>{'success': true, 'pubkeys': <String>[]},
+      // Home is the default slice since 76dc79cb, and an empty Home
+      // (no follows, no subscriptions) fires NO feed request at all —
+      // the cold-start gathering state is the designed empty. These
+      // tests exercise the post rows, so the author is followed: the
+      // home authors branch then fires post.feed with the seeded
+      // author, and the canned response supplies the rows.
+      'follow.list': <String, Object?>{
+        'success': true,
+        'pubkeys': <String>[_authorPubkey],
+      },
       ...responses,
     },
   );
-  await tester.pumpAndSettle(const Duration(seconds: 1));
+  // The feed's gather affordance carries a live spinner, so bounded
+  // pumps—not pumpAndSettle—are the correct wait here
+  // (empty_feed_gathering_test's own note).
+  for (int i = 0; i < 8; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
 
 void main() {

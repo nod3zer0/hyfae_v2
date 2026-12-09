@@ -48,6 +48,11 @@ Future<MockHyfaeEngine> _pumpCard(
           },
         ],
         'effectsEnabled': postLabels['effectsEnabled'] ?? true,
+        // The cw blur set is the engine's own resolved verdict
+        // (blursFor consults it for cw-* values); tests that blur a
+        // cw-* row name its category here.
+        if (postLabels['cwBlur'] != null)
+          'cwBlur': postLabels['cwBlur'],
       },
     },
   );
@@ -175,6 +180,9 @@ void main() {
         ],
         'prompt': <Object>[],
         'effectsEnabled': true,
+        // The viewer's settings demoted "food" to blur — the cw-*
+        // value blurs only when its category is in the blur set.
+        'cwBlur': <Object>['food'],
       },
     );
 
@@ -315,6 +323,11 @@ void main() {
         }
       },
     );
+    await tester.pumpAndSettle();
+
+    // The tile moved onto the dedicated moderation screen (f1806a44);
+    // cw_blur_settings_test follows the same door.
+    await tester.tap(find.text('Moderation'));
     await tester.pumpAndSettle();
 
     // The tile read its state on open.

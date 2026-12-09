@@ -365,9 +365,19 @@ void main() {
     );
     await _settle(tester);
 
-    await tester.ensureVisible(
+    // The moderation page owns the door now (f1806a44: the settings
+    // section shrank to one tile that opens the dedicated screen —
+    // cw_blur_settings_test already follows the door); open it, then
+    // scroll to the hidden-log row (the page is a lazy ListView, so
+    // the row does not exist until it is scrolled into view).
+    await tester.tap(find.text('Moderation'));
+    await _settle(tester);
+    await tester.scrollUntilVisible(
       find.text('Muted authors and blocked tags, with one-tap undo'),
+      200,
+      scrollable: find.byType(Scrollable).first,
     );
+    await _settle(tester);
     await tester.tap(
       find.text('Muted authors and blocked tags, with one-tap undo'),
     );

@@ -160,7 +160,7 @@ class TagFeedController extends FeedControllerBase {
             ),
           )
           .then((_) => surfaceLegLive = true)
-          .catchError((Object _) => 0),
+          .catchError((Object _) => false),
     );
   }
 

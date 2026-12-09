@@ -299,7 +299,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
           }
           _fetchPostAndReplies();
         });
-      }).catchError((Object _) => 0),
+      }).catchError((Object _) => null),
     );
   }
 

@@ -78,7 +78,13 @@ void main() {
         },
         'follow.list': <String, Object?>{
           'success': true,
-          'pubkeys': <String>[],
+          // Home is the default slice since 76dc79cb: with no follows
+          // and no subscriptions its provider fires NO feed request —
+          // the cold-start gathering state is the designed empty, and
+          // the post cards this test needs to tap would never build.
+          // The author is followed so the home authors branch fires
+          // post.feed and the seeded rows render.
+          'pubkeys': <String>[_authorPubkey],
         },
         'post.feed': <String, Object?>{
           'posts': <Object>[
