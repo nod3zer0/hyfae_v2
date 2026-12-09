@@ -17,5 +17,10 @@ func sqliteDSN(dsn string) string {
 	if strings.Contains(dsn, "?") {
 		sep = "&"
 	}
-	return dsn + sep + "_foreign_keys=on"
+	// _busy_timeout: the multi-connection pool's writers serialize on
+	// SQLite's own write lock; this bounds that wait (10 s, the same
+	// backstop the js DSN carries) instead of failing a writer
+	// instantly with SQLITE_BUSY when another conn's write txn is mid-
+	// commit. Reads never block on writers under WAL.
+	return dsn + sep + "_foreign_keys=on&_busy_timeout=10000"
 }

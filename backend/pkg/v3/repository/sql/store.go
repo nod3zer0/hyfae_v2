@@ -71,19 +71,31 @@ type SQLStore struct {
 // Options: WithLocalPubkey wires the blocked-tag gate's own-content
 // exception (wayfinder ticket 03); without it the gate is inert.
 func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
+	// The :memory: shape the store's own tests use gets the
+	// shared-cache URI — a bare :memory: is per-connection private and
+	// the multi-connection pool below would hand a second connection an
+	// empty database (the exact hazard the old single-connection rule
+	// existed for, documented here so it does not come back). Real DSNs
+	// pass through untouched; the js tier keeps its OPFS DSN.
+	dsn = sharedMemoryDSN(dsn)
 	pool, err := sql.Open("sqlite3", sqliteDSN(dsn))
 	if err != nil {
 		return nil, fmt.Errorf("sql.Open: %w", err)
 	}
-	// A single physical connection, always: SQLite allows only one writer
-	// at a time regardless, and a bare ":memory:" DSN — used throughout
-	// this store's own tests — creates a brand-new, empty database for
-	// every connection opened unless one is explicitly shared, so a
-	// second pooled connection under real concurrent load would silently
-	// see none of the schema or data the first one wrote. One connection
-	// makes that impossible by construction instead of relying on a
-	// shared-cache DSN incantation.
-	pool.SetMaxOpenConns(1)
+	// The pool width is a tier decision, not a constant (poolwidth_*.go):
+	// native runs WAL (schema.sql) with a handful of connections —
+	// snapshot-isolated reads run concurrent with the one writer, so a
+	// write storm no longer starves foreground reads past their
+	// deadlines — while the js tier's OPFS VFS requires
+	// locking_mode(EXCLUSIVE) and stays at exactly one connection.
+	// DSNs that cannot share the schema across connections (a bare
+	// ":memory:", the test shape) stay single-connection on every tier
+	// by the same rule that motivated the old constant.
+	if multiConnDsn(dsn) {
+		pool.SetMaxOpenConns(maxOpenConnections)
+	} else {
+		pool.SetMaxOpenConns(1)
+	}
 	// Must run before schema below: schema's CREATE TABLE IF NOT EXISTS is a
 	// no-op against a notes table that predates these columns, and the
 	// CREATE INDEX on root_id that follows it would then fail outright
@@ -728,13 +740,13 @@ func (s *SQLStore) P2P() repository.P2PRepository { return s.p2p }
 // TagActivity returns the durable topic-activity atlas
 // (network-resilience ticket 02).
 func (s *SQLStore) TagActivity() repository.TagActivityRepository { return s.tagActivity }
-func (s *SQLStore) FirstSeen() repository.FirstSeenRepository      { return s.firstSeen }
+func (s *SQLStore) FirstSeen() repository.FirstSeenRepository     { return s.firstSeen }
 
 // Vouches returns the vouch-list storage (moderation-standing tickets
 // 04/05): one replaceable row per author; the SELF row is the policy.
-func (s *SQLStore) Vouches() repository.VouchListRepository      { return s.vouches }
-func (s *SQLStore) FeedPools() repository.FeedPoolRepository      { return s.pools }
-func (s *SQLStore) FeedAsks() repository.FeedAskRepository        { return s.asks }
+func (s *SQLStore) Vouches() repository.VouchListRepository  { return s.vouches }
+func (s *SQLStore) FeedPools() repository.FeedPoolRepository { return s.pools }
+func (s *SQLStore) FeedAsks() repository.FeedAskRepository   { return s.asks }
 
 // WithTx runs fn inside a single SQLite transaction.
 // All repository calls inside fn share the same *sql.Tx via a new db.Queries
