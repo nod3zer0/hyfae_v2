@@ -22,5 +22,5 @@ func sqliteDSN(dsn string) string {
 	// backstop the js DSN carries) instead of failing a writer
 	// instantly with SQLITE_BUSY when another conn's write txn is mid-
 	// commit. Reads never block on writers under WAL.
-	return dsn + sep + "_foreign_keys=on&_busy_timeout=10000"
+	return dsn + sep + "_foreign_keys=on"
 }
