@@ -90,6 +90,11 @@ func bootNetworkBackfill(conn *network.ConnectionManager, deliver func(*nostr.Ev
 		if err := json.Unmarshal(note.Raw, &evt); err != nil {
 			continue // not a signed event this engine could ever dispatch
 		}
+		// The foreground yield (the firehose-priority fix): between
+		// notes, pause while a UI request's op is running so its store
+		// reads win the single-connection pool at the boundary. The
+		// check-then-sleep race is benign — the next boundary re-checks.
+		maybeYieldForForeground()
 		deliver(&evt)
 		delivered++
 		if delivered%50 == 0 {

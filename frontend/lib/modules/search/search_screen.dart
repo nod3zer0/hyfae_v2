@@ -888,13 +888,17 @@ class _SearchFollowButton extends ConsumerWidget {
 /// viewer with nothing standing, and a fresh query's ask appears here on
 /// the next refresh the provider's poll delivers.
 ///
-/// The owner's correction: the rows must be the CURRENT query's — a
-/// section that renders every standing want under any search reads as
-/// results for what the user just typed, which they are not. A row
-/// shows when its query matches the live search text (case-insensitive
-/// substring either way: "oyster" typed with "oyster pins" standing
-/// finds it); a standing row for an unrelated search belongs on the
-/// standing-requests screen, not here.
+/// The owner's second correction (2026-12-09, "see what's waiting, what's
+/// answered from whom with what"): the section lists EVERY live want, not
+/// only the ones matching the typed text — a standing ask the reader
+/// forgot about is exactly the thing this section exists to surface, and
+/// hiding it because a different query is in the field is the burial the
+/// section was built against. The row whose query matches the live text
+/// is marked, so the answer to "is MY ask standing" is still one glance;
+/// a row for an unrelated ask renders unmarked with its own query text
+/// saying what it is. Each row keeps the full shared shape: responders
+/// (short npubs), the gathered count, the expandable samples with their
+/// authors, and the cancel.
 class _StandingQueriesSection extends ConsumerWidget {
   const _StandingQueriesSection({required this.liveQuery});
 
@@ -905,17 +909,32 @@ class _StandingQueriesSection extends ConsumerWidget {
     final AsyncValue<StandingRequestsSnapshot> snapshotAsync = ref.watch(
       standingRequestsProvider,
     );
-    final String needle = liveQuery.trim().toLowerCase();
     final List<SearchStandingEntry> rows = snapshotAsync.maybeWhen(
       data: (StandingRequestsSnapshot snapshot) => snapshot.searchWants,
       orElse: () => const <SearchStandingEntry>[],
-    ).where((SearchStandingEntry entry) {
+    ).toList(growable: false);
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    // The live text marks the row the reader is asking about right now:
+    // the substring match either way, so "oyster" typed with "oyster
+    // pins" standing finds it (the same rule the one-query filter used).
+    final String needle = liveQuery.trim().toLowerCase();
+    bool isCurrent(SearchStandingEntry entry) {
       final String q = entry.query?.trim().toLowerCase() ?? '';
       return q.isNotEmpty &&
           (needle.contains(q) || q.contains(needle));
-    }).toList(growable: false);
-    if (rows.isEmpty) return const SizedBox.shrink();
-    final AppLocalizations l10n = AppLocalizations.of(context);
+    }
+
+    // The current query's rows first, the rest after — newest ask first
+    // within each group is the ledger's own publishedAt order inverted.
+    final List<SearchStandingEntry> current = rows
+        .where(isCurrent)
+        .toList(growable: false)
+      ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+    final List<SearchStandingEntry> others = rows
+        .where((entry) => !isCurrent(entry))
+        .toList(growable: false)
+      ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -931,11 +950,29 @@ class _StandingQueriesSection extends ConsumerWidget {
             ),
           ),
         ),
-        for (final SearchStandingEntry entry in rows)
+        for (final SearchStandingEntry entry in current)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
             child: StandingSearchQueryRow(entry: entry),
           ),
+        if (others.isNotEmpty) ...<Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Text(
+              l10n.searchStandingQueriesOtherTitle,
+              style: const TextStyle(
+                color: HyfaeColors.textMuted,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          for (final SearchStandingEntry entry in others)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+              child: StandingSearchQueryRow(entry: entry),
+            ),
+        ],
       ],
     );
   }

@@ -4303,6 +4303,15 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String notificationsSearchAnswered(String query) {
+    return 'Someone is answering: $query';
+  }
+
+  @override
+  String get notificationsSearchAnsweredGeneric =>
+      'Someone is answering your search';
+
+  @override
   String get compassDragHint =>
       'Přetáhněte bod tam, kde tenhle příspěvek pro vás je, a pusťte jej.';
 
@@ -7374,6 +7383,9 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get searchStandingQueriesTitle => 'Běžící dotazy';
+
+  @override
+  String get searchStandingQueriesOtherTitle => 'Other searches still standing';
 
   @override
   String get settingsSectionModeration => 'Moderace a bezpečnost';

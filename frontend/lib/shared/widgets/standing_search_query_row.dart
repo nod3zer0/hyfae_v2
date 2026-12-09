@@ -196,7 +196,11 @@ class _StandingSearchQueryRowState
 
 /// The expanded gathered list: the row's own work product. The count is the
 /// real answer; the samples are the top posts the ordinary search page's
-/// row shape would show, rendered compactly here.
+/// row shape would show, rendered compactly here — each with its author's
+/// short npub, because "answered by whom with what" is the row's whole
+/// point (the owner's ask for the standing menu, 2026-12-09): a sample
+/// without its author cannot be told apart from another hit of the same
+/// text.
 class StandingGatheredList extends StatelessWidget {
   const StandingGatheredList({super.key, required this.gathered});
 
@@ -217,11 +221,23 @@ class StandingGatheredList extends StatelessWidget {
         for (final PostHitShape sample in gathered.samples) ...<Widget>[
           Padding(
             padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
-            child: Text(
-              sample.content,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: HyfaeText.bodySmall,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  sample.content,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: HyfaeText.bodySmall,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  npub.shortPubkey(sample.authorPubkey),
+                  style: HyfaeText.caption.copyWith(
+                    color: HyfaeColors.textDim,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

@@ -6607,6 +6607,18 @@ abstract class AppLocalizations {
   /// **'Request {queryId}'**
   String notificationsReadyQuery(String queryId);
 
+  /// Title of a search.wantAnswered notification row: a peer's first Have answered one of the reader's standing search wants (the search-answer notification, 2026-12-09). The query text names the ask the want carried.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone is answering: {query}'**
+  String notificationsSearchAnswered(String query);
+
+  /// Title of a search.wantAnswered notification row whose payload carried no query text (a tag-shaped want has no query). The row still carries the answering peer as its preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone is answering your search'**
+  String get notificationsSearchAnsweredGeneric;
+
   /// Caption under the post card's inline rating compass. The panel has no submit button - releasing the drag IS the submission - so the panel says so, or the grid reads as a decoration with a dot on it.
   ///
   /// In en, this message translates to:
@@ -10946,6 +10958,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Standing queries'**
   String get searchStandingQueriesTitle;
+
+  /// Sub-header above the standing search wants that do NOT match the text currently typed (the all-wants menu, 2026-12-09): an ask the reader forgot about stays visible instead of hidden behind the live query.
+  ///
+  /// In en, this message translates to:
+  /// **'Other searches still standing'**
+  String get searchStandingQueriesOtherTitle;
 
   /// Settings section title grouping the moderation controls: effects kill-switch, per-value verdict effects, CW blur selection, hidden-content log, flagger roster.
   ///

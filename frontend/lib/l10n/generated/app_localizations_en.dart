@@ -4179,6 +4179,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String notificationsSearchAnswered(String query) {
+    return 'Someone is answering: $query';
+  }
+
+  @override
+  String get notificationsSearchAnsweredGeneric =>
+      'Someone is answering your search';
+
+  @override
   String get compassDragHint =>
       'Drag the dot to where this post sits for you, then release to submit.';
 
@@ -7142,6 +7151,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get searchStandingQueriesTitle => 'Standing queries';
+
+  @override
+  String get searchStandingQueriesOtherTitle => 'Other searches still standing';
 
   @override
   String get settingsSectionModeration => 'Moderation & safety';

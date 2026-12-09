@@ -208,6 +208,19 @@ type Backfill struct {
 	// next boot. Nil (tests, hosts without the journal) records nothing.
 	// Set/cleared at composition time; read only from reconcile paths.
 	onWantRetracted func(handle string)
+	// onSearchWantAnswered fires on the FIRST Have that answers one of
+	// the searchWants ledger's live user-initiated wants (the
+	// search-answer notification, 2026-12-09): the row's "someone is
+	// answering" crossing from nobody to somebody is the moment a
+	// reader cares about — the notification center row and the search
+	// screen's standing menu both key off it. One fire per
+	// (handle, pubkey) pair, ever: re-Haves from the same peer are the
+	// count's business, not the bell's. Nil (tests, hosts without
+	// notifications wired) is silent. Fired from RecordHave's ledger
+	// update on the thread that takes b.mu — keep the callback
+	// non-blocking (the composition root's is a store write plus a
+	// live forward, no wire work).
+	onSearchWantAnswered func(handle, query, pubkey string)
 	// wantOrigins resolves the relays a referenced event was observed on
 	// (the note_origins rows the node's own deliveries wrote). A
 	// RefEvents-shaped want stamped with its root's hints lands on the
@@ -1396,6 +1409,10 @@ func (b *Backfill) RecordHave(note Note) {
 	// so a forged Have cannot silence the want while its forged ids never
 	// arrive.
 	_, proven := b.deliveredPeers[note.Author.Node.Pubkey]
+	// The first-seen crossing's capture (the search-answer notification):
+	// set inside the ledger branch below, fired after b.mu releases —
+	// the callback never runs under the lock.
+	var answeredHandle, answeredQuery, answeredPeer string
 	if wt, tracked := b.wantTrackPublished[h.Request]; tracked {
 		// The report-only counter counts every Have the want heard,
 		// proven or not: it answers "is anyone answering this want at
@@ -1430,6 +1447,10 @@ func (b *Backfill) RecordHave(note Note) {
 		if sw, tracked := b.searchWants[h.Request]; tracked {
 			if note.Author.Node.Pubkey != "" && sw.responders[note.Author.Node.Pubkey].IsZero() {
 				sw.responders[note.Author.Node.Pubkey] = b.now()
+				// The first-seen crossing (the search-answer
+				// notification): this peer's FIRST Have for the handle
+				// is the bell moment.
+				answeredHandle, answeredQuery, answeredPeer = h.Request, sw.query, note.Author.Node.Pubkey
 			}
 			sw.haveCount++
 			b.searchWants[h.Request] = sw
@@ -1468,6 +1489,12 @@ func (b *Backfill) RecordHave(note Note) {
 	b.mu.Unlock()
 	if added > 0 {
 		b.sweepNow()
+	}
+	// The first-seen crossing's bell (the search-answer notification):
+	// off the lock, same discipline as the participation sink above —
+	// the composition root's callback writes the store.
+	if answeredPeer != "" && b.onSearchWantAnswered != nil {
+		b.onSearchWantAnswered(answeredHandle, answeredQuery, answeredPeer)
 	}
 	if relayHelpFrom != "" {
 		// Off the lock, the same discipline the sweep handoff uses: the
@@ -2222,6 +2249,16 @@ func (b *Backfill) SetWantResponseLease(publish, retract func(handle string)) {
 	b.mu.Lock()
 	b.onWantPublished = publish
 	b.onWantRetracted = retract
+	b.mu.Unlock()
+}
+
+// SetSearchWantAnsweredNotifier wires the first-responder callback the
+// searchWants ledger fires once a peer's first Have answers one of the
+// user's standing search wants (the search-answer notification,
+// 2026-12-09). Nil (the default) means no notification.
+func (b *Backfill) SetSearchWantAnsweredNotifier(fn func(handle, query, pubkey string)) {
+	b.mu.Lock()
+	b.onSearchWantAnswered = fn
 	b.mu.Unlock()
 }
 

@@ -100,12 +100,14 @@ void main() {
   });
 
   testWidgets(
-    'the standing section renders only the live query matches',
+    'the standing section lists every want, current query first',
     (WidgetTester tester) async {
-      // The owner's correction: a standing want for an unrelated search
-      // must not render under whatever the user just typed — a row for
-      // "lichen network" under a search for "mycology" reads as a
-      // result for "mycology", which it is not.
+      // The owner's second correction (2026-12-09, "see what's waiting"):
+      // an ask the reader forgot about must STAY visible under whatever
+      // text the field now holds — hiding it is the burial the section
+      // was built against. The live query's row renders first; the
+      // unrelated one follows under its own sub-header, its query text
+      // saying what it is.
       await pumpSearch(
         tester,
         responses: <String, Map<String, Object?>>{
@@ -154,9 +156,18 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle(const Duration(seconds: 1));
 
-      // The matching want renders; the unrelated one does not.
+      // Both wants render; the current query's comes first, the other
+      // under its own sub-header.
       expect(find.text('mycology map'), findsOneWidget);
-      expect(find.text('lichen network'), findsNothing);
+      expect(find.text('lichen network'), findsOneWidget);
+      expect(find.text('Other searches still standing'), findsOneWidget);
+
+      // Order: the current query's row sits ABOVE the other's.
+      final double mycY = tester.getTopLeft(find.text('mycology map')).dy;
+      final double lichenY = tester
+          .getTopLeft(find.text('lichen network'))
+          .dy;
+      expect(mycY, lessThan(lichenY));
     },
   );
 

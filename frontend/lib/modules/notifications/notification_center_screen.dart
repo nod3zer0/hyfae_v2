@@ -953,6 +953,21 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n, WidgetRef r
             : l10n.notificationsRepliesReady,
         queryId.isEmpty ? null : l10n.notificationsReadyQuery(queryId),
       );
+    case 'search.wantAnswered':
+      // The standing search want's first answer (the search-answer
+      // notification, 2026-12-09): a peer's FIRST Have against one of
+      // the user's standing search wants. The title names the ask (the
+      // query text the want carried), the preview names the answering
+      // peer — the same short-npub rendering every other surface uses.
+      final String query = p['query']?.toString() ?? '';
+      final String peer = p['peer']?.toString() ?? '';
+      return _NotificationSpec(
+        Icons.travel_explore,
+        query.isNotEmpty
+            ? l10n.notificationsSearchAnswered(query)
+            : l10n.notificationsSearchAnsweredGeneric,
+        peer.isEmpty ? null : npub.shortPubkey(peer),
+      );
     case 'impact.adopted':
       final count = (p['trustedAdopters'] as num?)?.toInt() ?? 0;
       return _NotificationSpec(

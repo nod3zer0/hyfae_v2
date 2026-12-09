@@ -184,3 +184,65 @@ Fixes:
 
 `engine_helper_test.dart` green (5/5); analyzer clean on all touched
 files.
+
+## Update (2026-12-09, fifth round — the firehose priority, root cause)
+
+**The owner's priority ask: "couldn't we do some kind of priority queue
+so the direct asks from user have priority and won't timeout because
+backfill?" — implemented, as an ingest-side yield rather than a queue.**
+
+Why not a priority queue: the op queue already admits instantly
+(hy_send_json is non-blocking enqueue); the serialization point is the
+STORE, not the queue — the js tier's pool is exactly one connection
+(OPFS EXCLUSIVE locking), so reordering ops cannot help while an
+already-running ingest op holds the connection. What is missing is a
+moment for the waiting foreground op to WIN the pool when the current
+holder releases. A yield between notes creates exactly that moment at
+every note boundary, and the backpressure it adds to ingest is bounded
+by the foreground op's own duration.
+
+Mechanism (`cmd/hyfae_ffi/foreground.go`): `foregroundOps` counts
+engine Handle calls in flight on the request path — one wrap site in
+`handleRequest`, the only producer of UI→engine traffic on every tier.
+The two ingest-side delivery loops (the pump's per-note body, the boot
+network backfill's deliver loop) call `maybeYieldForForeground()`
+between notes: sleep 10 ms while the counter is up, re-check each
+pause. Steady-state cost when idle: one atomic load per note.
+
+Tests (`foreground_test.go`, 6/6 green): counter balance under
+concurrency, prompt unblock when the op clears, zero cost when idle,
+op-raised-mid-sleep visibility, and the no-spin assertion (a paused
+loop sleeps, never burns CPU on the worker thread).
+
+**Standing search wants now ring the bell (the search-answer
+notification).** The owner's second ask: "add notification to
+notification center when we get answer". Backend:
+`Backfill.SetSearchWantAnsweredNotifier` fires on the FIRST Have per
+(handle, responder) pair — the row's crossing from nobody to somebody;
+re-Haves from the same peer and counts from further peers stay
+hook-silent. The composition root emits `network.search.wantAnswered`
+through the same sinkNotifier path content.requestReady rides
+(persisted, deduped, live-forwarded; payload: handle, query, peer).
+Frontend: a `_specFor` case renders "Someone is answering: {query}"
+with the responder's short npub as preview; a tag-shaped want (no
+query) falls back to the generic title. New l10n keys
+(notificationsSearchAnswered/Generic), regen run, new
+search_answered_notification_test.dart (2/2) plus the existing
+notification suites green.
+
+**The standing menu widened to every live want (the owner's first
+ask).** The search screen's section previously filtered to the typed
+text — which hid exactly the forgotten ask this section exists to
+surface. It now lists EVERY live want: the current query's rows first,
+the rest under "Other searches still standing", each row keeping the
+full shared shape (responders as short npubs, gathered count,
+expandable samples — now WITH each sample's author short-npub, the
+"answered by whom with what" join). search_screen_test's standing
+section test rewritten to pin the new shape (6/6 green);
+standing_requests_provider_test unchanged and green (8/8).
+
+Known pre-existing failures NOT from this change (verified by stash):
+`TestFulfiller_ServesAWikiRevisionByIDFromARepositoryBackedSource`,
+`TestResponseRestorationReattachesMatchingHave`,
+`TestBootNetworkBackfill_GrowsTheMapBeyondTheSeeds` (rendezvous host
+wiring in the test harness).

@@ -8,9 +8,12 @@
     "uploadOutboxStateCanceled",
     "uploadOutboxRetry",
     "uploadOutboxCancel",
+    "notificationsSearchAnswered",
+    "notificationsSearchAnsweredGeneric",
     "hiddenContentDetails",
     "hiddenContentDetailsTitle",
     "hiddenContentDetailsCarriers",
-    "hiddenContentDetailsNoCarriers"
+    "hiddenContentDetailsNoCarriers",
+    "searchStandingQueriesOtherTitle"
   ]
 }

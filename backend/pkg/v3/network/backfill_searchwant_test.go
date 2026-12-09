@@ -199,3 +199,77 @@ func TestSearchWant_NameSearchTracked(t *testing.T) {
 	assert.Empty(t, b.RequestNameSearch("   ", 0))
 	assert.Len(t, published, before, "a blank name ask emits nothing")
 }
+
+// TestSearchWant_AnsweredNotifierFiresOnFirstResponder pins the
+// search-answer notification's backend half (2026-12-09): the hook fires
+// exactly once per (handle, responder) pair — the crossing from nobody
+// to somebody is the bell moment — and repeats from the same peer and
+// counts from further peers stay hook-silent (the count is the row's
+// business, not the bell's). The query text rides the callback so the
+// notification's title can name the ask.
+func TestSearchWant_AnsweredNotifierFiresOnFirstResponder(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	type answer struct{ handle, query, peer string }
+	var fires []answer
+	// Single-threaded: RecordHave is called synchronously from this
+	// test's goroutine, so the callback's append needs no lock.
+	b.SetSearchWantAnsweredNotifier(func(handle, query, pubkey string) {
+		fires = append(fires, answer{handle, query, pubkey})
+	})
+
+	b.RequestContentSearch("lichen network", KindTextNote, 7)
+	require.Len(t, published, 1)
+	want, ok := ParseWantList(published[0])
+	require.True(t, ok)
+
+	// Peer A's first Have: the bell fires once, carrying the query.
+	b.RecordHave(Have{Request: want.Handle, IDs: []string{"held-1"}}.ToNote(contact("peer-a")))
+	require.Len(t, fires, 1)
+	assert.Equal(t, want.Handle, fires[0].handle)
+	assert.Equal(t, "lichen network", fires[0].query)
+	assert.Equal(t, "peer-a", fires[0].peer)
+
+	// Peer A again: the count moves, the bell does not.
+	fires = nil
+	b.RecordHave(Have{Request: want.Handle, IDs: []string{"held-2"}}.ToNote(contact("peer-a")))
+	assert.Empty(t, fires, "a repeat Have from the same peer is not a second answer")
+
+	// Peer B's first Have: a new crossing, the bell fires for it.
+	b.RecordHave(Have{Request: want.Handle, IDs: []string{"held-3"}}.ToNote(contact("peer-b")))
+	require.Len(t, fires, 1)
+	assert.Equal(t, "peer-b", fires[0].peer)
+}
+
+// TestSearchWant_AnsweredNotifierSilentForAutomatic pins the ledger's
+// boundary: an automatic want (kindless tag shape) never enters
+// searchWants, so its Haves never ring the bell — the notification is
+// for the user's own asks, not the sweep's background traffic.
+func TestSearchWant_AnsweredNotifierSilentForAutomatic(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	var fires int
+	b.SetSearchWantAnsweredNotifier(func(handle, query, pubkey string) { fires++ })
+
+	// An automatic kindless tag want.
+	b.emitWant(WantList{Tags: []string{"lichen"}})
+	require.Len(t, published, 1)
+	auto, ok := ParseWantList(published[0])
+	require.True(t, ok)
+	require.Empty(t, b.Pending().SearchWants, "the automatic want is not a standing row")
+
+	b.RecordHave(Have{Request: auto.Handle, IDs: []string{"held-1"}}.ToNote(contact("peer-a")))
+	assert.Zero(t, fires, "an automatic want's answer never rings the bell")
+}

@@ -639,6 +639,27 @@ func InitEngine(configJSON string) error {
 			Payload: map[string]any{"kind": "replies", "target": parentID, "queryId": queryID, "requestedAt": requestedAt},
 		})
 	})
+	// The standing search want's first answer (the search-answer
+	// notification, 2026-12-09): a peer's FIRST Have against one of the
+	// user's standing search wants rings the bell — the row moved from
+	// "nobody is answering" to "someone is answering", which is the
+	// moment the reader wants to know about. The handle keys the
+	// standing-requests row, the query text renders in the title, the
+	// responder pubkey is the evidence the row shows. Request-scoped
+	// payload (handle + responder), so the dedup hash never collides
+	// two different wants or two different responders.
+	netBackfill.SetSearchWantAnsweredNotifier(func(handle, query, pubkey string) {
+		_ = requestReadyNotifier.Notify(context.Background(), module.Notification{
+			Module: "network",
+			Type:   "search.wantAnswered",
+			For:    id.Signer.Pubkey(),
+			Payload: map[string]any{
+				"handle": handle,
+				"query":  query,
+				"peer":   pubkey,
+			},
+		})
+	})
 
 	if config.DisableBootstrapRelays {
 		for _, seed := range network.DefaultBootstrapRelays {
@@ -1878,6 +1899,14 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		// drift from the standing legs' (the dedup, the provenance, the
 		// cache and the cursor are one stream's mechanics, not two).
 		pumpNote := func(n network.Note, isDiscoverySub bool, marks *pumpWatermarks) {
+			// The foreground yield (the firehose-priority fix): pause
+			// while a UI request's op is running, before the dedup and
+			// the delivery that would take the store's connection. The
+			// yield sits at the TOP of the body rather than after the
+			// dedup return so a dup burst also yields instead of
+			// spinning past a paused foreground op — the loop's per-note
+			// cost while paused is one atomic load, not one store op.
+			maybeYieldForForeground()
 			if n.ID != "" {
 				mu.Lock()
 				_, dup := seen[n.ID]
@@ -3739,7 +3768,18 @@ func handleRequest(req EngineRequest) {
 		emitError(req, "engine is shut down")
 		return
 	}
-	respPayload, err := e.Handle(context.Background(), req.Module, req.Operation, req.Payload)
+	respPayload, err := func() ([]byte, error) {
+		// The foreground bookkeeping (the firehose-priority fix): this
+		// call IS the user's ask — UI requests are the only producers of
+		// this path — so the whole Handle runs counted, and the ingest
+		// loops' yield helper pauses itself between notes while the
+		// counter is up. The counter never gates the op itself: a
+		// foreground op always runs, it only demotes the background
+		// traffic racing it for the store's single connection.
+		foregroundOps.Add(1)
+		defer foregroundOps.Add(-1)
+		return e.Handle(context.Background(), req.Module, req.Operation, req.Payload)
+	}()
 
 	if err != nil {
 		emitError(req, err.Error())
