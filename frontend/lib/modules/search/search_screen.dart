@@ -302,6 +302,16 @@ class SearchController extends Notifier<SearchResults> {
       final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.searchModule,
         operation: BackendEndpoints.searchQuery,
+        // A full-text walk over the OPFS store is a real await on the
+        // browser tier (the same restore-window congestion ticket 09
+        // recorded for the storage.* reads): the 4s default died here
+        // with a cached TimeoutException, the screen's only state —
+        // "Search failed" over a store that answers fine seconds later.
+        // retries re-issues the idempotent read; the askNetwork leg
+        // below has its own bounded wait and must not be re-issued by
+        // this retry (the second ask would re-publish the want).
+        timeout: const Duration(seconds: 20),
+        retries: 2,
         payload: <String, Object?>{
           'query': trimmed,
           'scopes': <String>[for (final SearchScope s in state.scopes) s.name],

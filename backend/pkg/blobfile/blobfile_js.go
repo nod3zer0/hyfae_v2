@@ -65,8 +65,8 @@ func CreateTemp(dir, pattern string) (*File, error) {
 	return &File{name: memRoot + "/" + name}, nil
 }
 
-// memRoot namespaces blob keys so they look like paths (they are used
-// as GetResponse.Path) but cannot collide with one a host could mount.
+// The reload test's volatile path shape (browser_reload_js_test.go):
+// temp keys name this root; store keys may name anything.
 const memRoot = "/hyfae-mem"
 
 // Create registers (at Close) under exactly the path given — the
@@ -289,8 +289,17 @@ func SetTempBase(dir string) {}
 
 // IsVolatilePath reports whether path names a blob the js twin keeps
 // in this process's memory rather than any durable storage. Media's
-// pinned-row rule reads it: a row pointing at a /hyfae-mem key is an
-// index the reload outlives, never a corrupt file.
+// pinned-row rule reads it: a row whose bytes died with the last tab
+// is an index the reload outlives, never a corrupt file.
+//
+// Every path is volatile here. The twin answers open/stat/read for ANY
+// path from one process-lifetime map — store rows included, however
+// durable their /opfs-prefixed keys look — and nothing blobfile serves
+// on this tier outlives the tab (OPFS sync handles belong to the
+// sqlite VFS; the recorded follow-up to back blob files with OPFS has
+// not landed). A path-prefix test was tried first and deleted real
+// pinned rows: storeBlob keys under dataDir/media/<cid>, not the temp
+// root, so the prefix matched only what no production writer writes.
 func IsVolatilePath(path string) bool {
-	return strings.HasPrefix(path, memRoot+"/")
+	return true
 }

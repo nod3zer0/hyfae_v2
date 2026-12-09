@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -100,5 +101,56 @@ func TestBrowserReload_CacheRowDroppedByDeadMemoryPath(t *testing.T) {
 	}
 	if _, err := u.store.Media().GetBySHA256(context.Background(), sha); err == nil {
 		t.Fatalf("cache row survived the dead-path walk, want dropped")
+	}
+}
+
+// The shape production actually writes (2026-12-09 live finding): the
+// store path is dataDir/media/<cid> — "/opfs/media/..." on the web
+// tier — not the temp root the volatilePath helper above names. The
+// first IsVolatilePath keyed on that prefix, so every real pinned row
+// failed the predicate and was deleted as corrupt after a reload;
+// demo seed avatars vanished (the storage.media readout showed the
+// pinned row's bytes "missing or unsupported on this platform" while
+// the row survived, and the unpinned rows were gone outright). The
+// pinned arm must hold for the store-path shape too.
+func TestBrowserReload_PinnedRowSurvivesStorePathShape(t *testing.T) {
+	u := newUser(t, &enginetest.FakeNetwork{}, nil)
+	sha := sha256HexOf("own avatar bytes under the store path")
+	cid := cidOf("c")
+	storePath := filepath.Join(u.dir, "media", cid)
+	if err := u.store.Media().Put(context.Background(), repository.MediaBlob{
+		CID: cid, SHA256: sha, DataPath: storePath, Size: 4, Pinned: true,
+	}); err != nil {
+		t.Fatalf("put row: %v", err)
+	}
+
+	if _, getErr := getViaEngine(t, u, sha); getErr == nil {
+		t.Fatalf("expected the walk to fail (no sources configured), got a response")
+	}
+
+	row, err := u.store.Media().GetBySHA256(context.Background(), sha)
+	if err != nil {
+		t.Fatalf("pinned store-path row was deleted by the dead-path walk: %v", err)
+	}
+	if !row.Pinned {
+		t.Fatalf("pinned store-path row lost its pin flag")
+	}
+	if row.DataPath != storePath {
+		t.Fatalf("row path mutated: %q", row.DataPath)
+	}
+}
+
+// And its cache-row counterpart: an unpinned row under the store-path
+// shape keeps the native drop rule.
+func TestBrowserReload_CacheRowDroppedStorePathShape(t *testing.T) {
+	u := newUser(t, &enginetest.FakeNetwork{}, nil)
+	sha := sha256HexOf("some feed attachment under the store path")
+	putRow(t, u, cidOf("d"), sha, false)
+
+	if _, getErr := getViaEngine(t, u, sha); getErr == nil {
+		t.Fatalf("expected the walk to fail (no sources configured), got a response")
+	}
+	if _, err := u.store.Media().GetBySHA256(context.Background(), sha); err == nil {
+		t.Fatalf("cache store-path row survived the dead-path walk, want dropped")
 	}
 }

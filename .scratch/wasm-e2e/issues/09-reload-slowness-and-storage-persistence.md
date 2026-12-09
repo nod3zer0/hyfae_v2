@@ -99,3 +99,53 @@ actually published (e.g. "rrrttt" from the other account).
 **Remaining noise, no action:** the dial storm against
 damus/nos.lol/offchain/kyrn/bitcoinhold is the convergence planner
 probing unreachable hosts; the ladder's 1s→1m backoff bounds it.
+
+## Update (2026-12-09, third session round)
+
+**Seeded/own media tiles stuck at "unavailable" — third distinct
+root cause under this ticket's umbrella: the pinned-row survival
+predicate never matched production paths.** `blobfile.IsVolatilePath`
+(2026-12-06, the reload fix) recognized only `/hyfae-mem/…` keys — the
+js twin's TEMP root — while `storeBlob` keys store rows under
+`dataDir/media/<cid>` (`/opfs/media/…` on this tier). After a reload
+EVERY real pinned row therefore failed the predicate and was deleted
+as corrupt; the row that did show in `storage.media` (the shelf, 736
+bytes, "media file is missing or unsupported on this platform") was
+the survivor of an adoption race, and the kingfisher/workshop rows
+were already gone. Live proof: `media.get` on dee's attachment answers
+"no source could supply" with no URL to re-fetch and no holder
+outside the seed fabric.
+
+Fix: on the js tier IsVolatilePath now answers true for EVERY path —
+the twin answers open/stat/read for any path from the one
+process-lifetime map, so nothing blobfile serves outlives the tab
+regardless of key shape. New wasmtest pairs pin the store-path shape
+(`TestBrowserReload_PinnedRowSurvivesStorePathShape`,
+`TestBrowserReload_CacheRowDroppedStorePathShape`); the media +
+blobfile wasmtest suites are green.
+
+Residual honesty: a pinned row whose bytes died with the tab and that
+has no URL and no reachable holder still renders "unavailable" — the
+row survives for a session that CAN re-land bytes (P2P holder or
+mirror), which is the design. Bytes-backed blob files (OPFS) remain
+the recorded follow-up.
+
+**Search screen: "Search failed: TimeoutException after 0:00:04" —
+the 29-provider triage catches this one.** A local full-text walk over
+the OPFS store takes real seconds (the direct engine query answers in
+~5-15s here); the search screen ran the default 4s with retries: 0,
+and the Riverpod state cached the timeout as the screen's answer.
+`search_screen.dart` run() now sends `timeout: 20s, retries: 2` — the
+idempotent local read; the explicit "Ask the network" button has its
+own bounded flow and is NOT covered by this retry (a re-issue would
+re-publish the want; the initial run() path carries askNetwork only
+when that button drove it). Verified live: "probe" now lists the
+content hit + #probe tag in seconds.
+
+**Operator error to note for the harness record:** reassigning
+`window.hyfaeWorkerBridge.onEvent` from a probe replaces the app's
+event sink (setter-only property) and wedges every subscription until
+reload — probes must wrap-and-restore around the CURRENT sink value
+in one synchronous window, never restore to a captured-then-stale
+reference. Two rounds of this poisoned the session before the clean
+reload separated app bugs from instrumentation damage.
