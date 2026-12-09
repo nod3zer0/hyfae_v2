@@ -65,3 +65,37 @@ backfill: delivered 1005 knowledge events`, and a stream of
       feed renders within a ceiling after reload — ticket 02's timer).
 
 ## Comments
+
+## Update (2026-12-09, second session round)
+
+**White screen after a few relogins — root-caused and fixed.**
+`hyfae_bridge.js shutdown()` awaited a `shutdownDone` handshake with no
+bound AND never terminated the worker. `hy_shutdown`'s Go teardown
+waits on the network pump, whose relay closes stall on dead sockets
+(offchain.pub "use of closed network connection" / dial timeouts in
+this very log) — so `await _engine.shutdown()` in `_logOut` hung
+before `_boot` could swap the engine: white screen. Each logout also
+leaked a full wasm runtime + OPFS sync handles; enough of those and
+`_opfs_init` starves on the next boot. Fix: 5s bound + `terminate()`
+either way (the failed-boot path's own rule).
+
+**Own-profile slow — same window, plus the autoDispose trap.**
+`profile.get` fired with `retries: 0` inside the restore-replay
+window, and `profileProvider` is `autoDispose`, so Riverpod cached the
+TimeoutException per mount: the header stayed on the npub fallback
+until a manual reopen. `retries: 2` now; same for `post.boosts`
+("Could not load boosts" in the screenshot).
+
+**Name search "handled but nothing arrives" — verified correct.**
+The log's `coord: name search handled query="wasmtest1" hits=0` is the
+RESPONDER (3e267b8a) reporting its nodes table has no author matching
+`wasmtest*`. Its own accounts are named `rrrttt`/`rrrrrr`, and the
+asker's search term was `wasmtest*` — a genuine miss, honestly
+answered. On a hit the flow is: Have{IDs, Authors, Query} → asker's
+RecordHave → fetch handshake → originals ingest → asker re-queries its
+own nodes table. To see results: search for a name a reachable peer
+actually published (e.g. "rrrttt" from the other account).
+
+**Remaining noise, no action:** the dial storm against
+damus/nos.lol/offchain/kyrn/bitcoinhold is the convergence planner
+probing unreachable hosts; the ladder's 1s→1m backoff bounds it.
