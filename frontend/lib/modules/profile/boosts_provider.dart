@@ -89,6 +89,11 @@ class BoostsController extends Notifier<BoostsState> {
           if (reposter != null && reposter!.isNotEmpty) 'reposter': reposter,
           'limit': boostsPageSize,
         },
+        // Boot-burst contention (wasm-reload ticket): the profile screen's
+        // boosts section mounts inside the restore-replay window that
+        // holds the single SQLite connection; the read is idempotent, so
+        // re-issue instead of caching "Could not load boosts".
+        retries: 2,
       );
       if (!ref.mounted || generation != _generation) return;
       final page = _parsePage(payload);

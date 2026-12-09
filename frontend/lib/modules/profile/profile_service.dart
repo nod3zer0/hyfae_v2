@@ -38,6 +38,11 @@ class ProfileService {
       module: BackendEndpoints.profileModule,
       operation: BackendEndpoints.profileGet,
       payload: <String, Object?>{'pubkey': pubkey},
+      // Boot-burst contention (wasm-reload ticket): the profile header's
+      // own-name read fires inside the restore-replay window; the read
+      // is idempotent, so re-issue instead of leaving the header on the
+      // npub fallback for the whole session (Riverpod caches the error).
+      retries: 2,
     );
     final dynamic caps = payload['capabilities'];
     return Profile(

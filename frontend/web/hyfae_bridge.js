@@ -1152,14 +1152,40 @@ function stringifyNip07(result) {
       return Promise.resolve(w).then(
         (live) =>
           new Promise((resolve) => {
+            // The handshake is BOUNDED and the worker TERMINATED either way
+            // (reload-freeze fix, 2026-12-09): hy_shutdown's Go teardown
+            // waits on pump/relay closes that a dead socket can stall, and
+            // an unbounded await here hung _logOut before _boot — the
+            // white screen after a few relogins. The old code also never
+            // terminated the worker after the handshake, leaking a full
+            // wasm runtime plus its OPFS sync handles per log out; enough
+            // of those and the next boot's _opfs_init starves. A worker
+            // that answered shutdownDone has nothing left to serve, and
+            // one that never answers is exactly the one to kill.
+            let settled = false;
+            const finish = () => {
+              if (settled) return;
+              settled = true;
+              try {
+                live.terminate();
+              } catch (_) {
+                // Already gone: the page navigated mid-shutdown.
+              }
+              resolve();
+            };
             const onDone = (e) => {
               if (e.data && e.data.t === "shutdownDone") {
                 live.removeEventListener("message", onDone);
-                resolve();
+                finish();
               }
             };
             live.addEventListener("message", onDone);
             live.postMessage({ t: "shutdown" });
+            // 5s: longer than the healthy teardown, shorter than a user's
+            // patience with a frozen screen. Terminating mid-teardown is
+            // safe — the next boot spawns a clean worker (the same rule
+            // the failed-boot path already applies).
+            setTimeout(finish, 5000);
           }),
         () => undefined,
       );
