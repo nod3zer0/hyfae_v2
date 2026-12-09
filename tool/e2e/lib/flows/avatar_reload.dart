@@ -93,6 +93,10 @@ Future<void> runAvatarReload(Driver d, FlowContext ctx, {required bool create}) 
 
   // Reload — the browser's own. The js twin's memory dies here; the
   // OPFS row, the IndexedDB envelope, and the mirror's bytes survive.
+  // The explicit post drives the same door the pagehide listener does;
+  // CDP reload does not deterministically fire pagehide.
+  await page.evaluate(
+      '() => window.hyfaeWorkerPost({t: "checkpoint"})');
   await page.reload(wait: Until.networkIdle, timeout: Duration(seconds: 60));
   await page.waitForFunction(
       '() => !!window.hyfaeWorkerBridge',

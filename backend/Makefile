@@ -87,6 +87,10 @@ wasm:
 # binary on the host and dies with "exec format error" on this
 # toolchain.
 WASMTEST_PKGS = ./pkg/blobfile ./pkg/rtc ./pkg/v3/modules/media ./pkg/browsercheck
+# The store's mirror plane joins with a -run filter: its js contract
+# tests (mirror_js_test.go) are pure and run under Node, while the rest
+# of the store suite needs real file DSNs the wasm sqlite refuses.
+STORE_MIRROR_RUN = ^(TestMirror|TestMultiConnDsnByShape)$$
 # cmd/hyfae_ffi mixes native-only engine tests with js-only bridge
 # tests, so it joins with a -run filter instead of the whole package
 # (the store's sqlite refuses every fs op under wasm; the signer tests
@@ -99,6 +103,9 @@ wasmtest:
 		GOOS=js GOARCH=wasm go test -tags nop2p -c -o build/wasmtest/$$name.wasm $$pkg || exit 1; \
 		node $$(go env GOROOT)/lib/wasm/wasm_exec_node.js build/wasmtest/$$name.wasm || exit 1; \
 	done
+	@echo "== js test ./pkg/v3/repository/sql (mirror contract only, filter: $(STORE_MIRROR_RUN))"
+	@GOOS=js GOARCH=wasm go test -tags nop2p -c -o build/wasmtest/_store_mirror.wasm ./pkg/v3/repository/sql || exit 1
+	@node $$(go env GOROOT)/lib/wasm/wasm_exec_node.js build/wasmtest/_store_mirror.wasm -test.run '$(STORE_MIRROR_RUN)' || exit 1
 	@echo "== js test ./cmd/hyfae_ffi (extension signer + identity_js, no store touched by either)"
 	@GOOS=js GOARCH=wasm go test -tags nop2p -c -o build/wasmtest/_cmd_hyfae_ffi.wasm ./cmd/hyfae_ffi || exit 1
 	@node $$(go env GOROOT)/lib/wasm/wasm_exec_node.js build/wasmtest/_cmd_hyfae_ffi.wasm -test.run '^(TestExtensionSigner|TestEncryptRoundTripDropsNothing|TestAccountFor_)' || exit 1

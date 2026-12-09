@@ -17,12 +17,16 @@ func TestSharedMemoryDSNKeepsMemoryBare(t *testing.T) {
 // WAL multi-connection pool (the narrow-pipe fix), every memory
 // shape stays single-connection (per-connection privacy on bare
 // :memory:; delete-mode locking and no WAL on shared-cache memory).
+// js's tier decision is flatter — the OPFS VFS is single-connection
+// regardless of shape, and the OPFS DSN never reaches multiConnDsn
+// because the mirrored arm takes it first — so its twin expectation
+// lives in mirror_js_test.go.
 func TestMultiConnDsnByShape(t *testing.T) {
 	cases := map[string]bool{
 		":memory:":                    false,
 		"file::memory:?cache=shared":  false, // memory: no WAL, delete-mode locks
-		"file:hyfae_v3.db":            true,
-		"file:app.db?_busy_timeout=5": true,
+		"file:hyfae_v3.db":            !jsTierSingleConn,
+		"file:app.db?_busy_timeout=5": !jsTierSingleConn,
 	}
 	for dsn, want := range cases {
 		if got := multiConnDsn(dsn); got != want {

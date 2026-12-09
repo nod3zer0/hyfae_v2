@@ -548,6 +548,11 @@ func InitEngine(configJSON string) error {
 		return initFailed("store", err)
 	}
 	store = s
+	// The mirror's idle beat (the narrow-pipe fix): js-only, a no-op
+	// natively. Checkpoints the in-memory live database into the OPFS
+	// snapshot every mirrorBeatInterval so a crash's loss window stays
+	// seconds-scale.
+	startMirrorBeat()
 
 	// Carry the pre-v3 libp2p plane (identity, peers, routes, settings)
 	// forward from the legacy hyfae.db on first boot (v2-retirement
@@ -3716,12 +3721,23 @@ func shutdownLocked() {
 	// answers the empty snapshot rather than a previous identity's counters.
 	netState = nil
 	selfPubkey = ""
+	// The mirror beat dies before the pool it checkpoints through: a tick
+	// landing mid-teardown must not race the close.
+	stopMirrorBeat()
 	// Logging out is this line, not a flag: the engine is gone above, every
 	// module's cached pubkey with it, and now the opened key is unreachable too
 	// (user-testing ticket 05). What remains on disk is the sealed envelope,
 	// which needs the passphrase again to mean anything.
 	forgetAccount()
 	if store != nil {
+		// The mirror's final checkpoint (the narrow-pipe fix): the last
+		// durability beat before the in-memory database dies with the
+		// process. Errors are logged, not fatal — the shutdown must
+		// complete, and the next boot's restore finds whatever the
+		// earlier beats captured.
+		if err := store.CheckpointMirror(context.Background()); err != nil {
+			log.Printf("mirror: shutdown checkpoint failed: %v", err)
+		}
 		store.Close()
 		store = nil
 	}

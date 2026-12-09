@@ -16,10 +16,15 @@ func multiConnDsn(dsn string) bool {
 	return false
 }
 
-// sharedMemoryDSN is the js twin: the OPFS DSN is the only shape this
-// tier opens (the worker passes "file:hyfae_v3.db?vfs=opfs"), and a
-// bare ":memory:" never crosses this tier's build. The rewrite the
-// native twin performs would be a no-op here; the function exists so
+// jsTierSingleConn marks the build tier for poolwidth_test.go's
+// expectation table: native runs real files wide, js never does.
+const jsTierSingleConn = true
+
+// sharedMemoryDSN is the js twin: the OPFS DSN is the only production
+// shape this tier opens (the worker passes
+// "file:hyfae_v3.db?vfs=opfs"), and that one takes the mirrored arm
+// before this rewrite would run. The bare-":memory:" rewrite the
+// native twin performs is a no-op here; the function exists so
 // NewStore's call site is build-agnostic.
 func sharedMemoryDSN(dsn string) string {
 	return dsn

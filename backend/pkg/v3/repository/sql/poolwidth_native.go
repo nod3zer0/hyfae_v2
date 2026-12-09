@@ -37,7 +37,7 @@ func sharedMemoryDSN(dsn string) string {
 	return dsn
 }
 
-// multiConnDsn reports whether this DSN supports more than one pooled
+// multiConnDsn reports whether the DSN supports more than one pooled
 // connection. Two shapes cannot, and must not, share a wide pool:
 // a bare ":memory:" (each connection gets a private, empty database —
 // the reason the old single-connection rule existed) stays at one,
@@ -48,3 +48,7 @@ func sharedMemoryDSN(dsn string) string {
 func multiConnDsn(dsn string) bool {
 	return !strings.Contains(dsn, ":memory:")
 }
+
+// jsTierSingleConn marks the build tier for poolwidth_test.go's
+// expectation table: native runs real files wide, js never does.
+const jsTierSingleConn = false

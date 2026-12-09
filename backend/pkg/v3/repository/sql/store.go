@@ -24,8 +24,13 @@ var schema string
 
 // SQLStore is the SQLite implementation of repository.Store.
 type SQLStore struct {
-	pool                *sql.DB
-	q                   *db.Queries
+	pool *sql.DB
+	q    *db.Queries
+	// mirror is the js tier's snapshot plane (mirror_js.go): nil on every
+	// other tier, and nil on js for in-memory test shapes — every caller
+	// touches it through the store's own Checkpoint/Dirty helpers, which
+	// no-op on nil.
+	mirror              *mirrorPlane
 	nodes               *sqlNodeRepo
 	notes               *sqlNoteRepo
 	wot                 *sqlWoTRepo
@@ -71,6 +76,15 @@ type SQLStore struct {
 // Options: WithLocalPubkey wires the blocked-tag gate's own-content
 // exception (wayfinder ticket 03); without it the gate is inert.
 func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
+	// The js mirror branch (mirror_js.go): when the caller passes an OPFS
+	// DSN, the live database becomes in-memory and the OPFS file becomes
+	// its snapshot — restore the snapshot into the fresh pool before the
+	// schema/ensure passes read or write anything. An in-memory DSN (the
+	// demo seed's scripted personas, tests) stays the plain path with no
+	// mirror plane: those databases are process-local by contract.
+	if mirrorDSNNeeded(dsn) {
+		return newMirroredStore(dsn, opts...)
+	}
 	// The :memory: shape the store's own tests use gets the
 	// shared-cache URI — a bare :memory: is per-connection private and
 	// the multi-connection pool below would hand a second connection an
@@ -91,95 +105,7 @@ func NewStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 	// DSNs that cannot share the schema across connections (a bare
 	// ":memory:", the test shape) stay single-connection on every tier
 	// by the same rule that motivated the old constant.
-	if multiConnDsn(dsn) {
-		pool.SetMaxOpenConns(maxOpenConnections)
-	} else {
-		pool.SetMaxOpenConns(1)
-	}
-	// Must run before schema below: schema's CREATE TABLE IF NOT EXISTS is a
-	// no-op against a notes table that predates these columns, and the
-	// CREATE INDEX on root_id that follows it would then fail outright
-	// against that same pre-existing table.
-	if err := ensureNoteColumns(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ensure notes columns: %w", err)
-	}
-	if err := ensureWikiRevisionColumns(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ensure wiki_revisions columns: %w", err)
-	}
-	if err := ensureWikiEndorsementColumns(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ensure wiki_endorsements columns: %w", err)
-	}
-	if err := ensureRelayColumns(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ensure relays columns: %w", err)
-	}
-	if err := ensureWoTSelfColumns(pool); err != nil {
-		return nil, err
-	}
-	if err := ensureRatingColumns(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ensure ratings columns: %w", err)
-	}
-	if err := ensureContributionColumns(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ensure contribution_ledger columns: %w", err)
-	}
-	if err := ensureLabelMultiplicityKey(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("rebuild post_labels for value multiplicity: %w", err)
-	}
-	if err := ensureInterestKinds(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("rebuild retention interests for object kinds: %w", err)
-	}
-	if err := ensureRetentionInterestScopes(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("rebuild retention_active_interests for notice scopes: %w", err)
-	}
-	if err := ensureNodeColumns(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ensure nodes columns: %w", err)
-	}
-	if err := ensureFeedPoolColumns(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ensure feed_pool_posts columns: %w", err)
-	}
-	if err := ensureWoTEvidenceTables(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("rebuild wot tables as evidence: %w", err)
-	}
-	if err := ensureWoTPeerColumns(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ensure wot_peers columns: %w", err)
-	}
-	if err := ensureAnnotationOrphanPolicy(context.Background(), pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("migrate annotation orphan policy: %w", err)
-	}
-	if _, err = pool.Exec(schema); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("apply schema: %w", err)
-	}
-	if err := ensureTagAliasHistory(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("migrate tag alias history: %w", err)
-	}
-	if err := ensureFullTextSearch(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("initialize full-text search: %w", err)
-	}
-	st := newStore(pool, db.New(pool))
-	for _, opt := range opts {
-		opt(st)
-	}
-	if err := st.pools.Rebuild(context.Background()); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("rebuild materialized feed pools: %w", err)
-	}
-	return st, nil
+	return finishStore(pool, multiConnDsn(dsn), opts...)
 }
 
 // StoreOption is one NewStore configuration (the functional-options
@@ -765,3 +691,101 @@ func (s *SQLStore) WithTx(ctx context.Context, fn func(repository.Store) error) 
 }
 
 func (s *SQLStore) Close() error { return s.pool.Close() }
+
+// finishStore carries the plain NewStore path's tail — pool width,
+// every ensure* migration, the schema apply, FTS init, and the feed
+// pool rebuild — so the mirrored arm (newMirroredStore) runs the exact
+// same sequence over its in-memory live database instead of a copy of
+// it that could drift. The plain path calls it right after opening its
+// pool; the mirrored arm calls it after its restore.
+func finishStore(pool *sql.DB, multiConn bool, opts ...StoreOption) (*SQLStore, error) {
+	if multiConn {
+		pool.SetMaxOpenConns(maxOpenConnections)
+	} else {
+		pool.SetMaxOpenConns(1)
+	}
+	// Must run before schema below: schema's CREATE TABLE IF NOT EXISTS is a
+	// no-op against a notes table that predates these columns, and the
+	// CREATE INDEX on root_id that follows it would then fail outright
+	// against that same pre-existing table.
+	if err := ensureNoteColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure notes columns: %w", err)
+	}
+	if err := ensureWikiRevisionColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure wiki_revisions columns: %w", err)
+	}
+	if err := ensureWikiEndorsementColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure wiki_endorsements columns: %w", err)
+	}
+	if err := ensureRelayColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure relays columns: %w", err)
+	}
+	if err := ensureWoTSelfColumns(pool); err != nil {
+		return nil, err
+	}
+	if err := ensureRatingColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure ratings columns: %w", err)
+	}
+	if err := ensureContributionColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure contribution_ledger columns: %w", err)
+	}
+	if err := ensureLabelMultiplicityKey(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("rebuild post_labels for value multiplicity: %w", err)
+	}
+	if err := ensureInterestKinds(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("rebuild retention interests for object kinds: %w", err)
+	}
+	if err := ensureRetentionInterestScopes(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("rebuild retention_active_interests for notice scopes: %w", err)
+	}
+	if err := ensureNodeColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure nodes columns: %w", err)
+	}
+	if err := ensureFeedPoolColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure feed_pool_posts columns: %w", err)
+	}
+	if err := ensureWoTEvidenceTables(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("rebuild wot tables as evidence: %w", err)
+	}
+	if err := ensureWoTPeerColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure wot_peers columns: %w", err)
+	}
+	if err := ensureAnnotationOrphanPolicy(context.Background(), pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migrate annotation orphan policy: %w", err)
+	}
+	if _, err := pool.Exec(schema); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("apply schema: %w", err)
+	}
+	if err := ensureTagAliasHistory(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migrate tag alias history: %w", err)
+	}
+	if err := ensureFullTextSearch(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("initialize full-text search: %w", err)
+	}
+	st := newStore(pool, db.New(pool))
+	for _, opt := range opts {
+		opt(st)
+	}
+	if err := st.pools.Rebuild(context.Background()); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("rebuild materialized feed pools: %w", err)
+	}
+	return st, nil
+}

@@ -277,6 +277,7 @@ class Driver {
           text.contains('engine init failed') ||
           text.contains('engine initializing') ||
           text.contains('signaling leg') ||
+          text.contains('mirror') ||
           text.contains('[rtc-host]') || text.contains('unknown pc')) {
         stdout.writeln('[page] $text');
       }

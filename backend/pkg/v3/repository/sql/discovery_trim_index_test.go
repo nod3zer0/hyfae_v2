@@ -1,3 +1,5 @@
+//go:build !js
+
 package sql
 
 // live-app-fixes ticket 02: "Discovery ring ingest: begin tx: context
@@ -9,6 +11,13 @@ package sql
 // pool hold; every ingest queued deeper than its 5s context dies at begin
 // tx. This test pins the index and the trim's query plan so the regression
 // cannot come back quietly.
+//
+// !js: the test blank-imports mattn/go-sqlite3, and under GOOS=js mattn
+// registers as static_mock.go beside ncruces's driver — a duplicate
+// "sqlite3" registration that panics the whole test binary before any
+// test runs (the same trap driver_js.go documents for production
+// builds). The EXPLAIN-query-plan contract it pins is driver-neutral;
+// a js twin can assert the same shape once a browser runner exists.
 
 import (
 	"database/sql"

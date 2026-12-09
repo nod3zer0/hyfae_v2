@@ -31,6 +31,14 @@ Future<void> runUnlockTwice(Driver d, FlowContext ctx, {required bool create}) a
   // the marker the reload phase reads back.
   await d.op(page, 'profile', 'set', payload: {'name': ctx.marker}, type: 'command');
 
+  // The mirror's pagehide flush: the browser fires pagehide when
+  // Puppeteer reloads, and the bridge forwards it to the worker's
+  // hy_checkpoint. This explicit post through the same door makes the
+  // flush deterministic for the harness (and exercises the identical
+  // message the pagehide listener sends).
+  await page.evaluate(
+      '() => window.hyfaeWorkerPost({t: "checkpoint"})');
+
   // Phase 2: reload — the browser's own, not a state reset.
   await page.reload(wait: Until.networkIdle, timeout: Duration(seconds: 60));
   await page.waitForFunction('() => !!window.hyfaeWorkerBridge', timeout: const Duration(seconds: 60));

@@ -69,8 +69,19 @@ async function openOpfsHandles(dbName) {
   const handles = {};
   // The VFS resolves file names inside OPFS root, so the handles are
   // keyed by bare name (no subdirectory) — matching what SQLite asks
-  // the VFS to open for DSN "file:<dbName>?vfs=opfs".
-  for (const suffix of ["", "-journal", "-wal"]) {
+  // the VFS to open for DSN "file:<dbName>?vfs=opfs". The -mirror
+  // sibling is the snapshot file the store's mirror plane copies the
+  // in-memory live database into (mirror_js.go); Backup opens it
+  // through the same VFS, so its handle must be pre-registered too —
+  // and so must its own -journal: the backup destination is a real
+  // file, its pager opens "<name>-journal" (delete-mode journal) on
+  // the first write, and an unregistered name is a CANTOPEN that
+  // fails every checkpoint (live 2026-12-09: pagehide checkpoints
+  // died with "unable to open database file").
+  for (const suffix of [
+    "", "-journal", "-wal",
+    "-mirror", "-mirror-journal",
+  ]) {
     const name = dbName + suffix;
     const fh = await root.getFileHandle(name, { create: true });
     handles[name] = await fh.createSyncAccessHandle();
@@ -735,6 +746,18 @@ self.onmessage = async (e) => {
         if (pumpTimer !== null) clearInterval(pumpTimer);
         pumpTimer = null;
         postMessage({ t: "shutdownDone" });
+        break;
+      }
+      // The mirror's pagehide door (the narrow-pipe fix): the main
+      // thread forwards pagehide/visibilitychange here; hy_checkpoint
+      // flushes the in-memory live database into the OPFS snapshot
+      // synchronously in this worker while the page still lives.
+      // No-op on a native engine build (hy_checkpoint is a no-op there)
+      // and on a stale hyfae.wasm predating the export.
+      case "checkpoint": {
+        if (typeof self.hy_checkpoint === "function") {
+          self.hy_checkpoint();
+        }
         break;
       }
     }

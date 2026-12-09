@@ -49,7 +49,12 @@ Future<void> runTransportDefaults(Driver d, FlowContext ctx, {required bool crea
     throw StateError('after set(off), get answered "${cfg2['blossomServer']}"');
   }
 
-  // 3. Reload — the persisted verdict survives OPFS.
+  // 3. Reload — the persisted verdict survives OPFS. The explicit
+  // post drives the same door the browser's pagehide listener does;
+  // reload() alone does not deterministically fire pagehide under
+  // CDP before the worker is torn down.
+  await page.evaluate(
+      '() => window.hyfaeWorkerPost({t: "checkpoint"})');
   await page.reload(wait: Until.networkIdle, timeout: Duration(seconds: 60));
   await page.waitForFunction('() => !!window.hyfaeWorkerBridge', timeout: const Duration(seconds: 60));
   await d.unlockOrCreate(page, passphrase: ctx.passphrase, create: false);

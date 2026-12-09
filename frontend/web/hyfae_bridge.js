@@ -1592,4 +1592,31 @@ function stringifyNip07(result) {
       });
     };
   }
+
+  // The worker's postMessage handle, probe/e2e surface only (the
+  // checkpoint door rides it): production flows go through the bridge's
+  // own methods. The memoized value is a Promise — unwrap it.
+  window.hyfaeWorkerPost = async (msg) => {
+    if (worker === null) return false;
+    const w = await worker;
+    w.postMessage(msg);
+    return true;
+  };
+
+  // The mirror's pagehide door (the narrow-pipe fix): pagehide and
+  // visibilitychange(hidden) are the two moments the browser warns a
+  // page is going away, and the engine Worker's in-memory live database
+  // dies with it. Forward both to the worker's checkpoint case, which
+  // flushes the live database into the OPFS snapshot synchronously in
+  // the worker while the page still lives. A worker that isn't booted
+  // (or was shut down) has nothing to flush; the message is dropped by
+  // the null check, never queued.
+  function forwardCheckpoint() {
+    if (worker === null) return;
+    worker.postMessage({ t: "checkpoint" });
+  }
+  window.addEventListener("pagehide", forwardCheckpoint);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") forwardCheckpoint();
+  });
 })();

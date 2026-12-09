@@ -1,0 +1,306 @@
+//go:build js
+
+// Package sql's js-side mirror plane (the narrow-pipe fix, 2026-12-09):
+// on the browser tier the OPFS VFS is single-connection by construction
+// (locking_mode EXCLUSIVE, no shared memory), so every op — a tag pin, a
+// feed read, an ingest write — queues behind whoever holds the one
+// pooled connection, and an ingest burst can starve a foreground op past
+// its whole deadline (the live "everything times out" storm).
+//
+// This file gives the js tier the shape the native tier gets from WAL:
+// the LIVE database is a per-process in-memory SQLite (:memory:), where
+// every op runs instantly with zero contention, and OPFS holds a SNAPSHOT
+// of it that is:
+//
+//   - RESTORED at open (ncruces Restore, a whole-file copy the in-memory
+//     db replays from), so a refresh or reboot finds the last persisted
+//     state;
+//   - CHECKPOINTED to OPFS at every durability beat: pagehide /
+//     visibilitychange (the page is going away — flush now), a periodic
+//     idle beat, engine shutdown, and after any large write batch (the
+//     ingest checkpoints by count so a hard kill loses bounded work).
+//
+// The durability contract is therefore "checkpoint window", not
+// commit-instant: a hard kill (tab force-closed mid-write, browser
+// crash) loses at most what accrued since the last checkpoint. The
+// mirror's own journal never rides SQLite's WAL — the snapshot copy is
+// the journal — so the loss window is the checkpoint cadence, and the
+// app's standing doctrine already holds the phrase as the real
+// guarantee (hyfae_bridge's persistent-storage banner: Chrome may evict
+// local data under disk pressure regardless).
+//
+// Build discipline: this plane is js-only. The native tier keeps WAL
+// multi-connection (poolwidth_native.go) and never imports this file;
+// NewStore's signature is build-agnostic, and the mirror activates
+// through the DSN the js DSN mapper produces (dsn_mirror.go), so no
+// caller changes and no native behavior shifts.
+package sql
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	// No driver import here: driver_js.go's blank pair already registers
+	// both the "sqlite3" driver and the "opfs" VFS in this package's
+	// graph, and importing the ncruces driver again is a duplicate
+	// registration panic. nsqlite3 is aliased from the same package the
+	// blank import pulls, so driver.Open with hooks needs no new edge.
+	sqlite3 "github.com/ncruces/go-sqlite3"
+	nsqlite3 "github.com/ncruces/go-sqlite3/driver"
+)
+
+// mirrorSnapshotName is the OPFS filename the snapshot lives in: a
+// sibling of the live DSN's database name, never the same file — the
+// OPFS file the old OPFS-backed store wrote stays untouched until the
+// first checkpoint succeeds, and a mirror boot that finds no snapshot
+// yet (first run, or a checkpoint that never landed) starts empty
+// rather than failing.
+//
+// The name rides the DSN's own database name ("file:hyfae_v3-<p8>.db?
+// vfs=opfs" → "hyfae_v3-<p8>.db-mirror"), so two accounts still map to
+// two snapshots and the worker's handle map keys stay bare names.
+func mirrorSnapshotName(dsn string) (string, error) {
+	uri := dsn
+	if i := strings.Index(uri, "?"); i >= 0 {
+		uri = uri[:i]
+	}
+	uri = strings.TrimPrefix(uri, "file:")
+	uri = strings.TrimSuffix(uri, "-journal")
+	uri = strings.TrimSuffix(uri, "-wal")
+	if uri == "" || uri == ":memory:" {
+		return "", fmt.Errorf("mirror: DSN names no OPFS database: %q", dsn)
+	}
+	return uri + "-mirror", nil
+}
+
+// mirrorPlane is the per-store durability half of the mirror: the OPFS
+// snapshot file's name, the dirty flag its checkpoint tests, and the
+// one mutex serializing checkpoints against each other. The live
+// database itself is the pool NewStore built; this type never touches
+// its queries.
+type mirrorPlane struct {
+	name string
+
+	mu            sync.Mutex
+	dirty         bool
+	checkpointing bool
+	opsSinceCp    int64
+}
+
+// mirrorCheckpointEvery is the write count that forces a checkpoint even
+// without a lifecycle beat: the ingest storm's bounded-loss window. One
+// full OPFS copy of a v3 store runs in the hundreds of milliseconds at
+// realistic sizes (the whole database is a few MB), so this cadence adds
+// seconds across a 1432-event backfill while bounding a hard kill's loss
+// to those writes.
+const mirrorCheckpointEvery = 500
+
+// newMirrorPlane derives the snapshot plane from the OPFS DSN the js
+// mapper produced. A DSN that names no OPFS database is a programming
+// error at this tier (the worker always passes vfs=opfs); the error
+// propagates so the boot fails loudly rather than silently losing
+// persistence.
+func newMirrorPlane(dsn string) (*mirrorPlane, error) {
+	name, err := mirrorSnapshotName(dsn)
+	if err != nil {
+		return nil, err
+	}
+	return &mirrorPlane{name: name}, nil
+}
+
+// markDirty records that live-database writes happened since the last
+// checkpoint. Called from the commit hook the pool's one connection
+// carries; advisory only — a lost race just defers a checkpoint to the
+// next beat.
+func (m *mirrorPlane) markDirty() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.dirty = true
+	m.opsSinceCp++
+	m.mu.Unlock()
+}
+
+// due reports whether a checkpoint is owed: anything written since the
+// last one, or the write-count threshold regardless (the dirty flag can
+// lag under races, but a heavy ingest must not ride past its window).
+func (m *mirrorPlane) due() bool {
+	if m == nil {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.dirty || m.opsSinceCp >= mirrorCheckpointEvery
+}
+
+// checkpoint copies the live database into the OPFS snapshot file via
+// ncruces' online backup (a whole-file copy that opens the destination
+// through the same "opfs" VFS the worker registered). Serialized
+// against itself; re-entrant calls while one is running coalesce (the
+// second returns and lets the first's result stand — the beat and the
+// shutdown path racing here must not queue two full copies).
+//
+// The copy runs against the pool's one connection through db.Conn: the
+// mirror's pool is always single-connection (poolwidth_js), so the Conn
+// obtained is the live database's only connection and the backup sees a
+// transactionally consistent snapshot of it (SQLite's online backup
+// reads through the connection's own read transaction).
+func (m *mirrorPlane) checkpoint(ctx context.Context, pool *sql.DB) error {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	if m.checkpointing {
+		m.mu.Unlock()
+		return nil
+	}
+	m.checkpointing = true
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.checkpointing = false
+		m.mu.Unlock()
+	}()
+
+	conn, err := pool.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("mirror: acquire connection: %w", err)
+	}
+	defer conn.Close() // returns the connection to the pool
+
+	err = conn.Raw(func(driverConn any) error {
+		nc, ok := driverConn.(nsqlite3.Conn)
+		if !ok {
+			return fmt.Errorf("mirror: connection is not the ncruces driver")
+		}
+		return nc.Raw().Backup("main", "file:"+m.name+"?vfs=opfs")
+	})
+	if err != nil {
+		// A failed checkpoint leaves the last good snapshot standing —
+		// Backup either completes the whole copy or the destination's
+		// previous content survives (SQLite's backup API writes into a
+		// fresh transaction on the destination). The next beat retries.
+		return fmt.Errorf("mirror: checkpoint %s: %w", m.name, err)
+	}
+	m.mu.Lock()
+	m.dirty = false
+	m.opsSinceCp = 0
+	m.mu.Unlock()
+	return nil
+}
+
+// restore loads the OPFS snapshot into the fresh in-memory database:
+// the inverse copy, run once at open before any query of the live
+// store. A snapshot that does not exist yet (first run on this account,
+// or every checkpoint so far failed) is NOT an error — Restore against
+// an absent file reports CANTOPEN through the VFS, and an empty live
+// database is exactly what first run means. The old OPFS-backed
+// database file the pre-mirror build wrote is deliberately not read
+// here: its schema and this tier's snapshot diverge, and honoring it
+// would need a one-time migration the phrase-first custody doctrine
+// does not owe (recorded in the spec; raise it explicitly if the owner
+// wants live data carried over).
+func (m *mirrorPlane) restore(ctx context.Context, pool *sql.DB) error {
+	if m == nil {
+		return nil
+	}
+	conn, err := pool.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("mirror: acquire connection: %w", err)
+	}
+	defer conn.Close() // returns the connection to the pool
+
+	rerr := conn.Raw(func(driverConn any) error {
+		nc, ok := driverConn.(nsqlite3.Conn)
+		if !ok {
+			return fmt.Errorf("mirror: connection is not the ncruces driver")
+		}
+		return nc.Raw().Restore("main", "file:"+m.name+"?vfs=opfs")
+	})
+	if rerr == nil {
+		return nil
+	}
+	// CANTOPEN: no snapshot file yet. First run — keep the empty live db.
+	if strings.Contains(rerr.Error(), "CANTOPEN") || strings.Contains(rerr.Error(), "cannot open") {
+		return nil
+	}
+	return fmt.Errorf("mirror: restore %s: %w", m.name, rerr)
+}
+
+// mirrorDSNNeeded reports whether this DSN should take the mirrored
+// path: a js-tier DSN naming an OPFS database (the worker's
+// "file:<name>.db?vfs=opfs" shape, and demo seeding's same-shaped DSN).
+// Anything else — ":memory:", "file::memory:", a bare filename — is a
+// process-local database whose callers manage their own lifetime, and
+// it keeps the plain single-connection path.
+func mirrorDSNNeeded(dsn string) bool {
+	return strings.Contains(dsn, "vfs=opfs")
+}
+
+// newMirroredStore is NewStore's mirrored arm: identical pool/schema/
+// ensure sequence as the plain path, over an in-memory live database,
+// with the snapshot plane restoring before the schema apply and
+// attached to the store for the engine's durability beats.
+//
+// The ordering is load-bearing: restore FIRST (the snapshot may carry
+// rows an ensure* pass then migrates), then schema, then the ensure
+// passes, then the pool rebuild — exactly the plain path's sequence,
+// just with the restore slotted in before any of it.
+func newMirroredStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
+	plane, err := newMirrorPlane(dsn)
+	if err != nil {
+		return nil, err
+	}
+	liveDSN := mirrorDSN(dsn)
+	// driver.Open (not the registered-name path) is what carries the
+	// commit hook: every successful write transaction on the live
+	// database marks the plane dirty, so the beat's checkpoint test is
+	// a plain atomic read rather than any store-level instrumentation
+	// of the ~40 repo write sites. The DSN decoration sqliteDSN builds
+	// rides the same URI the registered driver would parse.
+	pool, err := nsqlite3.Open(sqliteDSN(liveDSN), func(conn *sqlite3.Conn) error {
+		conn.CommitHook(func() bool {
+			plane.markDirty()
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("sql.Open: %w", err)
+	}
+	// The live database is in-memory: one connection (a second one gets
+	// a private empty database), and no WAL — the snapshot copy is the
+	// journal.
+	pool.SetMaxOpenConns(1)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := plane.restore(ctx, pool); err != nil {
+		pool.Close()
+		return nil, err
+	}
+
+	st, err := finishStore(pool, false, opts...)
+	if err != nil {
+		return nil, err
+	}
+	st.mirror = plane
+	return st, nil
+}
+
+// CheckpointMirror is the engine-side durability beat (mirror_js.go):
+// a no-op natively, a full snapshot copy on js. Exported because the
+// durability beats live in cmd/hyfae_ffi, across the package boundary.
+func (s *SQLStore) CheckpointMirror(ctx context.Context) error {
+	return s.mirror.checkpoint(ctx, s.pool)
+}
+
+// MirrorDue reports whether a checkpoint is owed (the periodic beat's
+// gate); a nil plane is never due. Exported like CheckpointMirror for
+// the beat in cmd/hyfae_ffi.
+func (s *SQLStore) MirrorDue() bool { return s.mirror.due() }

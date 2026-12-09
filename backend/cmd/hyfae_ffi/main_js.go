@@ -189,3 +189,13 @@ func main() {
 	// process lifetime.
 	select {}
 }
+
+func init() {
+	// hy_checkpoint (the mirror's pagehide door): the worker calls it on
+	// pagehide/visibilitychange — the beat's emergency flush before the
+	// runtime dies. No args, no result; failure logs on the Go side.
+	js.Global().Set("hy_checkpoint", js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		hyCheckpoint()
+		return nil
+	}))
+}
