@@ -56,3 +56,42 @@ SELECT
     COALESCE(SUM(size_bytes), 0) AS total_bytes,
     COALESCE(SUM(CASE WHEN pinned != 0 THEN size_bytes ELSE 0 END), 0) AS pinned_bytes
 FROM media_blobs;
+
+-- The upload outbox (wasm-e2e ticket 02's store->respond reorder). One
+-- row per put whose mirror fan-out runs in the background; the outbox
+-- UI lists, retries, cancels.
+-- name: PutMediaOutbox :exec
+INSERT INTO media_outbox (cid, sha256, state, url, attempts, last_error, created_at, updated_at)
+VALUES (?, ?, 'pending', '', 0, '', ?, ?)
+ON CONFLICT(cid) DO UPDATE SET
+    state = 'pending',
+    last_error = '',
+    updated_at = excluded.updated_at
+WHERE media_outbox.state != 'canceled';
+
+-- name: SetMediaOutboxUploaded :exec
+UPDATE media_outbox SET state = 'uploaded', url = ?, attempts = attempts + 1, updated_at = ?
+WHERE cid = ? AND state = 'pending';
+
+-- name: SetMediaOutboxFailed :exec
+UPDATE media_outbox SET state = 'failed', attempts = attempts + 1, last_error = ?, updated_at = ?
+WHERE cid = ? AND state = 'pending';
+
+-- name: SetMediaOutboxCanceled :exec
+UPDATE media_outbox SET state = 'canceled', updated_at = ?
+WHERE cid = ? AND state = 'pending';
+
+-- name: GetMediaOutbox :one
+SELECT cid, sha256, state, url, attempts, last_error, created_at, updated_at
+FROM media_outbox WHERE cid = ?;
+
+-- Newest first, every state: the outbox UI's listing (pending/failed are
+-- the actionable rows; uploaded is history).
+-- name: ListMediaOutbox :many
+SELECT cid, sha256, state, url, attempts, last_error, created_at, updated_at
+FROM media_outbox
+ORDER BY created_at DESC, cid ASC
+LIMIT ?;
+
+-- name: CountPendingMediaOutbox :one
+SELECT COUNT(*) FROM media_outbox WHERE state = 'pending';

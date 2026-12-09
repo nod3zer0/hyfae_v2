@@ -52,55 +52,47 @@ func webrtcTierEnabled(config engineConfigSpec) bool {
 	return *config.MediaWebrtc.Enabled
 }
 
-// defaultTurnServers is the out-of-the-box TURN fallback (media-webrtc
-// ticket 09's posture amendment in practice): cross-network pairs —
-// phone on mobile data against a NAT'd desktop — need a relayed path
-// when direct ICE fails, and the public metered.ca open relay is the
-// standard free default (published credentials, multi-port). The
-// owner's own coturn overrides this via mediaWebrtc.turnUrls the
-// moment one is deployed; third-party relayed media is the trade the
-// default makes, and the config field is the way out.
-var defaultTurnServers = []string{
-	"turn:openrelayproject:openrelayproject@openrelay.metered.ca:80?transport=udp",
-	"turn:openrelayproject:openrelayproject@openrelay.metered.ca:80?transport=tcp",
-	"turn:openrelayproject:openrelayproject@openrelay.metered.ca:443?transport=udp",
-	"turn:openrelayproject:openrelayproject@openrelay.metered.ca:443?transport=tcp",
-}
-
-// defaultBlossomServer (the const and its composition use) lives in
-// engine.go: the media module's Blossom fallback applies in every build
-// shape, including -tags nowebrtc where this file does not compile.
-
 // startWebrtcTier stands the leg. candidates is the swarm module's
 // live friend view (nil under nop2p, where the rung declines unseen
 // and the media walk never notices it exists); the STUN list defaults
 // to relayleg's public three unless config overrides it.
 //
 // Events use the relay want-list protocol; this tier carries media blob bytes only.
+// toIceServers lifts a STUN URL list override into the structured
+// ICE shape — STUN entries carry no credentials.
+func toIceServers(stun []string) []rtc.ICEServer {
+	out := make([]rtc.ICEServer, 0, len(stun))
+	for _, u := range stun {
+		out = append(out, rtc.ICEServer{URL: u})
+	}
+	return out
+}
+
 func startWebrtcTier(signer network.SignerOfEvents, selfPub string, mediaMod *media.Media, src *media.WebRTCSource, candidates func(context.Context, string) []string, config engineConfigSpec, store repository.Store) {
 	iceServers := relayleg.DefaultIceServers
 	if config.MediaWebrtc != nil && len(config.MediaWebrtc.StunUrls) > 0 {
-		iceServers = config.MediaWebrtc.StunUrls
+		iceServers = toIceServers(config.MediaWebrtc.StunUrls)
 	}
 	// Ticket 07's TURN fallback: appended after the STUN list, so ICE
 	// prefers direct paths and only pairs direct ICE cannot serve fall
 	// through to the relay. Resolution order: the reader's persisted
 	// override (settings table, via the transport.set op), then the
-	// built-in default TURN servers (cross-network pairs out of the
+	// module's default TURN servers (cross-network pairs out of the
 	// box); the fabric harness overrides the manager factory wholesale,
-	// so its loopback posture is unaffected.
-	if config.MediaWebrtc != nil && len(config.MediaWebrtc.TurnUrls) > 0 {
-		iceServers = append(append([]string(nil), iceServers...), config.MediaWebrtc.TurnUrls...)
+	// so its loopback posture is unaffected. Entries are STRUCTURED —
+	// turn URLs never carry credentials as userinfo, which is the
+	// shape the browser's RTCPeerConnection constructor rejects
+	// outright.
+	if config.MediaWebrtc != nil && len(config.MediaWebrtc.TurnServers) > 0 {
+		iceServers = append(append([]rtc.ICEServer(nil), iceServers...), config.MediaWebrtc.TurnServers...)
 	} else if store != nil {
-		if v, err := store.Settings().Get(context.Background(), "media.turnUrls"); err == nil && strings.TrimSpace(v) != "" {
-			var turn []string
+		if v, err := store.Settings().Get(context.Background(), "media.turnServers"); err == nil && strings.TrimSpace(v) != "" {
+			var turn []media.TurnServer
 			if json.Unmarshal([]byte(v), &turn) == nil && len(turn) > 0 {
-				iceServers = append(append([]string(nil), iceServers...), turn...)
+				iceServers = append(append([]rtc.ICEServer(nil), iceServers...), turn...)
 			} else {
-				iceServers = append(append([]string(nil), iceServers...), defaultTurnServers...)
+				iceServers = append(append([]rtc.ICEServer(nil), iceServers...), media.DefaultTurnServers...)
 			}
-		} else {
-			iceServers = append(append([]string(nil), iceServers...), defaultTurnServers...)
 		}
 	}
 	netWebrtcLeg = relayleg.Stand(relayleg.Deps{

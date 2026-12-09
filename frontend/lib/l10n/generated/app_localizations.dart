@@ -119,8 +119,14 @@ abstract class AppLocalizations {
   /// No description provided for @mediaTransportBlossomHint.
   ///
   /// In en, this message translates to:
-  /// **'Attachments upload to this mirror (NIP-98 signed). Empty uses the built-in default server.'**
+  /// **'Attachments upload to this mirror (NIP-98 signed). Empty uses the built-in default server (cdn.hzrd149.com); \"off\" turns the mirror off (P2P-only).'**
   String get mediaTransportBlossomHint;
+
+  /// No description provided for @mediaTransportBlossomOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Mirror is off — attachments publish P2P only.'**
+  String get mediaTransportBlossomOff;
 
   /// No description provided for @mediaTransportTurnTitle.
   ///
@@ -131,8 +137,26 @@ abstract class AppLocalizations {
   /// No description provided for @mediaTransportTurnHint.
   ///
   /// In en, this message translates to:
-  /// **'One relay per line; used when a direct connection fails. Empty uses the built-in default list.'**
+  /// **'One relay per line; used when a direct connection fails. Empty uses the built-in default list (metered.ca open relay).'**
   String get mediaTransportTurnHint;
+
+  /// No description provided for @mediaTransportTurnUser.
+  ///
+  /// In en, this message translates to:
+  /// **'TURN username'**
+  String get mediaTransportTurnUser;
+
+  /// No description provided for @mediaTransportTurnPass.
+  ///
+  /// In en, this message translates to:
+  /// **'TURN password'**
+  String get mediaTransportTurnPass;
+
+  /// No description provided for @mediaTransportTurnPassReveal.
+  ///
+  /// In en, this message translates to:
+  /// **'Show or hide the TURN password'**
+  String get mediaTransportTurnPassReveal;
 
   /// No description provided for @mediaTransportSave.
   ///
@@ -157,6 +181,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'applies after restart'**
   String get mediaTransportTurnNextBoot;
+
+  /// No description provided for @uploadOutboxTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploads'**
+  String get uploadOutboxTitle;
+
+  /// No description provided for @uploadOutboxEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing uploading. Attachments upload in the background; this list tracks the mirror copies.'**
+  String get uploadOutboxEmpty;
+
+  /// No description provided for @uploadOutboxStatePending.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading…'**
+  String get uploadOutboxStatePending;
+
+  /// No description provided for @uploadOutboxStateUploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Mirrored'**
+  String get uploadOutboxStateUploaded;
+
+  /// No description provided for @uploadOutboxStateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get uploadOutboxStateFailed;
+
+  /// No description provided for @uploadOutboxStateCanceled.
+  ///
+  /// In en, this message translates to:
+  /// **'Canceled'**
+  String get uploadOutboxStateCanceled;
+
+  /// No description provided for @uploadOutboxRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry upload'**
+  String get uploadOutboxRetry;
+
+  /// No description provided for @uploadOutboxCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel upload'**
+  String get uploadOutboxCancel;
 
   /// No description provided for @settingsMediaTransportTitle.
   ///

@@ -31,12 +31,16 @@ void main() {
       addTearDown(container.dispose);
 
       final sub = container.listen(
-        homeFeedProvider(HomeFeedKey(<String>['home-tag'], const <ObjectRef>[])),
+        homeFeedProvider(
+          HomeFeedKey(<String>['home-tag'], const <ObjectRef>[]),
+        ),
         (_, _) {},
       );
       addTearDown(sub.close);
       container.read(
-        homeFeedProvider(HomeFeedKey(<String>['home-tag'], const <ObjectRef>[])),
+        homeFeedProvider(
+          HomeFeedKey(<String>['home-tag'], const <ObjectRef>[]),
+        ),
       );
 
       final state = await _settled(
@@ -53,12 +57,20 @@ void main() {
     },
   );
 
-  test('home falls back to the all feed with no follows and no tags', () async {
+  test('a cold graph never fires the rejected unscoped all read', () async {
+    // The unscoped All read is gone (materialized-pools spec, owner
+    // decision 2026-12-02): the backend rejects a request naming no
+    // authors and no tags. The provider therefore fires nothing on a
+    // cold graph — the screen's designed empty state (the gathering
+    // card, the questionnaire) is the cold start. The engine here
+    // FAILS any feed request, so a regression (a request fired) turns
+    // into a result the settled state cannot have come from.
     final engine = _HomeEngine(
       followed: <String>[],
       tagPosts: <String>[],
       authorPosts: <String>[],
       allPosts: <String>['all-only'],
+      failFeed: true,
     );
     final container = ProviderContainer(
       overrides: <Override>[engineProvider.overrideWithValue(engine)],
@@ -79,7 +91,7 @@ void main() {
       HomeFeedKey(const <String>[], const <ObjectRef>[]),
     );
     expect(state.loading, isFalse);
-    expect(state.posts.map((post) => post.id).toList(), <String>['all-only']);
+    expect(state.posts, isEmpty);
   });
 
   // The objects branch (the objects feature, grilling Q6): subscribed
@@ -122,51 +134,48 @@ void main() {
   // member of the wider one (subscriptions only add), so the page
   // renders the carried posts instead of clearing to a spinner while
   // the wider reads fly.
-  test('a widened union carries the superseded page instead of clearing',
-      () async {
-    final engine = _HomeEngine(
-      followed: <String>['followed-author'],
-      tagPosts: <String>['tag-only'],
-      authorPosts: <String>['follow-only'],
-    );
-    final container = ProviderContainer(
-      overrides: <Override>[engineProvider.overrideWithValue(engine)],
-    );
-    addTearDown(container.dispose);
+  test(
+    'a widened union carries the superseded page instead of clearing',
+    () async {
+      final engine = _HomeEngine(
+        followed: <String>['followed-author'],
+        tagPosts: <String>['tag-only'],
+        authorPosts: <String>['follow-only'],
+      );
+      final container = ProviderContainer(
+        overrides: <Override>[engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
 
-    final HomeFeedKey narrow = HomeFeedKey(
-      const <String>['home-tag'],
-      const <ObjectRef>[],
-    );
-    final sub = container.listen(homeFeedProvider(narrow), (_, _) {});
-    addTearDown(sub.close);
-    container.read(homeFeedProvider(narrow));
-    await _settled(container, narrow);
+      final HomeFeedKey narrow = HomeFeedKey(const <String>[
+        'home-tag',
+      ], const <ObjectRef>[]);
+      final sub = container.listen(homeFeedProvider(narrow), (_, _) {});
+      addTearDown(sub.close);
+      container.read(homeFeedProvider(narrow));
+      await _settled(container, narrow);
 
-    // The owner taps Join on an activity card: the subscribed set
-    // grows by one tag, the union key widens, the provider rebuilds.
-    final HomeFeedKey wider = HomeFeedKey(
-      const <String>['home-tag', 'new-join'],
-      const <ObjectRef>[],
-    );
-    final wideSub = container.listen(homeFeedProvider(wider), (_, _) {});
-    addTearDown(wideSub.close);
-    final seeded = container.read(homeFeedProvider(wider));
-    expect(
-      seeded.posts.map((post) => post.id).toSet(),
-      containsAll(<String>{'follow-only', 'tag-only'}),
-      reason:
-          'the wider union renders the carried page, not a blank spinner',
-    );
-    final settled = await _settled(container, wider);
-    expect(settled.loading, isFalse);
-  });
+      // The owner taps Join on an activity card: the subscribed set
+      // grows by one tag, the union key widens, the provider rebuilds.
+      final HomeFeedKey wider = HomeFeedKey(const <String>[
+        'home-tag',
+        'new-join',
+      ], const <ObjectRef>[]);
+      final wideSub = container.listen(homeFeedProvider(wider), (_, _) {});
+      addTearDown(wideSub.close);
+      final seeded = container.read(homeFeedProvider(wider));
+      expect(
+        seeded.posts.map((post) => post.id).toSet(),
+        containsAll(<String>{'follow-only', 'tag-only'}),
+        reason: 'the wider union renders the carried page, not a blank spinner',
+      );
+      final settled = await _settled(container, wider);
+      expect(settled.loading, isFalse);
+    },
+  );
 }
 
-Future<FeedState> _settled(
-  ProviderContainer container,
-  HomeFeedKey key,
-) async {
+Future<FeedState> _settled(ProviderContainer container, HomeFeedKey key) async {
   for (var i = 0; i < 100; i++) {
     await Future<void>.delayed(const Duration(milliseconds: 10));
     final state = container.read(homeFeedProvider(key));
@@ -182,6 +191,7 @@ class _HomeEngine implements HyfaeEngine {
     required this.authorPosts,
     this.objectPosts = const <String>[],
     this.allPosts = const <String>[],
+    this.failFeed = false,
   });
 
   final List<String> followed;
@@ -189,6 +199,12 @@ class _HomeEngine implements HyfaeEngine {
   final List<String> authorPosts;
   final List<String> objectPosts;
   final List<String> allPosts;
+
+  /// When true, every feed request answers the backend's rejection
+  /// ("a feed request needs a tag...") — the probe a cold-graph test
+  /// uses: a provider that fires the removed unscoped read at all
+  /// surfaces as an error event instead of silent success.
+  final bool failFeed;
 
   final StreamController<EngineEvent> _controller =
       StreamController<EngineEvent>.broadcast();
@@ -213,25 +229,38 @@ class _HomeEngine implements HyfaeEngine {
       );
     } else if (request.module == BackendEndpoints.postModule &&
         request.operation == 'feed') {
-      final List<String> ids;
-      if (request.payload['authors'] != null) {
-        ids = authorPosts;
-      } else if (request.payload['objects'] != null) {
-        ids = objectPosts;
-      } else if (request.payload['tags'] != null) {
-        ids = tagPosts;
+      if (failFeed) {
+        event = EngineEvent(
+          type: 'error',
+          module: request.module,
+          operation: request.operation,
+          requestId: request.requestId,
+          payload: <String, Object?>{
+            'message':
+                'post: a feed request needs a tag, a tag set, or an author set',
+          },
+        );
       } else {
-        ids = allPosts;
+        final List<String> ids;
+        if (request.payload['authors'] != null) {
+          ids = authorPosts;
+        } else if (request.payload['objects'] != null) {
+          ids = objectPosts;
+        } else if (request.payload['tags'] != null) {
+          ids = tagPosts;
+        } else {
+          ids = allPosts;
+        }
+        event = EngineEvent(
+          type: 'result',
+          module: request.module,
+          operation: request.operation,
+          requestId: request.requestId,
+          payload: <String, Object?>{
+            'posts': ids.map(_post).toList(growable: false),
+          },
+        );
       }
-      event = EngineEvent(
-        type: 'result',
-        module: request.module,
-        operation: request.operation,
-        requestId: request.requestId,
-        payload: <String, Object?>{
-          'posts': ids.map(_post).toList(growable: false),
-        },
-      );
     } else {
       event = EngineEvent(
         type: 'ack',

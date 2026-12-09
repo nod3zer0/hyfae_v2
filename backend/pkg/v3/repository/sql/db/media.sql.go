@@ -9,6 +9,17 @@ import (
 	"context"
 )
 
+const countPendingMediaOutbox = `-- name: CountPendingMediaOutbox :one
+SELECT COUNT(*) FROM media_outbox WHERE state = 'pending'
+`
+
+func (q *Queries) CountPendingMediaOutbox(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countPendingMediaOutbox)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteMediaBlob = `-- name: DeleteMediaBlob :exec
 DELETE FROM media_blobs WHERE cid = ?
 `
@@ -59,6 +70,27 @@ func (q *Queries) GetMediaBlobBySHA256(ctx context.Context, sha256 string) (Medi
 	return i, err
 }
 
+const getMediaOutbox = `-- name: GetMediaOutbox :one
+SELECT cid, sha256, state, url, attempts, last_error, created_at, updated_at
+FROM media_outbox WHERE cid = ?
+`
+
+func (q *Queries) GetMediaOutbox(ctx context.Context, cid string) (MediaOutbox, error) {
+	row := q.db.QueryRowContext(ctx, getMediaOutbox, cid)
+	var i MediaOutbox
+	err := row.Scan(
+		&i.Cid,
+		&i.Sha256,
+		&i.State,
+		&i.Url,
+		&i.Attempts,
+		&i.LastError,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listEvictableMediaBlobs = `-- name: ListEvictableMediaBlobs :many
 SELECT cid, sha256, data_path, size_bytes, pinned, last_access
 FROM media_blobs WHERE pinned = 0
@@ -84,6 +116,47 @@ func (q *Queries) ListEvictableMediaBlobs(ctx context.Context) ([]MediaBlob, err
 			&i.SizeBytes,
 			&i.Pinned,
 			&i.LastAccess,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMediaOutbox = `-- name: ListMediaOutbox :many
+SELECT cid, sha256, state, url, attempts, last_error, created_at, updated_at
+FROM media_outbox
+ORDER BY created_at DESC, cid ASC
+LIMIT ?
+`
+
+// Newest first, every state: the outbox UI's listing (pending/failed are
+// the actionable rows; uploaded is history).
+func (q *Queries) ListMediaOutbox(ctx context.Context, limit int64) ([]MediaOutbox, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaOutbox, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MediaOutbox{}
+	for rows.Next() {
+		var i MediaOutbox
+		if err := rows.Scan(
+			&i.Cid,
+			&i.Sha256,
+			&i.State,
+			&i.Url,
+			&i.Attempts,
+			&i.LastError,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -190,6 +263,36 @@ func (q *Queries) PutMediaBlob(ctx context.Context, arg PutMediaBlobParams) erro
 	return err
 }
 
+const putMediaOutbox = `-- name: PutMediaOutbox :exec
+INSERT INTO media_outbox (cid, sha256, state, url, attempts, last_error, created_at, updated_at)
+VALUES (?, ?, 'pending', '', 0, '', ?, ?)
+ON CONFLICT(cid) DO UPDATE SET
+    state = 'pending',
+    last_error = '',
+    updated_at = excluded.updated_at
+WHERE media_outbox.state != 'canceled'
+`
+
+type PutMediaOutboxParams struct {
+	Cid       string
+	Sha256    string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+// The upload outbox (wasm-e2e ticket 02's store->respond reorder). One
+// row per put whose mirror fan-out runs in the background; the outbox
+// UI lists, retries, cancels.
+func (q *Queries) PutMediaOutbox(ctx context.Context, arg PutMediaOutboxParams) error {
+	_, err := q.db.ExecContext(ctx, putMediaOutbox,
+		arg.Cid,
+		arg.Sha256,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const setMediaBlobPinned = `-- name: SetMediaBlobPinned :exec
 UPDATE media_blobs SET pinned = ? WHERE cid = ?
 `
@@ -201,6 +304,53 @@ type SetMediaBlobPinnedParams struct {
 
 func (q *Queries) SetMediaBlobPinned(ctx context.Context, arg SetMediaBlobPinnedParams) error {
 	_, err := q.db.ExecContext(ctx, setMediaBlobPinned, arg.Pinned, arg.Cid)
+	return err
+}
+
+const setMediaOutboxCanceled = `-- name: SetMediaOutboxCanceled :exec
+UPDATE media_outbox SET state = 'canceled', updated_at = ?
+WHERE cid = ? AND state = 'pending'
+`
+
+type SetMediaOutboxCanceledParams struct {
+	UpdatedAt int64
+	Cid       string
+}
+
+func (q *Queries) SetMediaOutboxCanceled(ctx context.Context, arg SetMediaOutboxCanceledParams) error {
+	_, err := q.db.ExecContext(ctx, setMediaOutboxCanceled, arg.UpdatedAt, arg.Cid)
+	return err
+}
+
+const setMediaOutboxFailed = `-- name: SetMediaOutboxFailed :exec
+UPDATE media_outbox SET state = 'failed', attempts = attempts + 1, last_error = ?, updated_at = ?
+WHERE cid = ? AND state = 'pending'
+`
+
+type SetMediaOutboxFailedParams struct {
+	LastError string
+	UpdatedAt int64
+	Cid       string
+}
+
+func (q *Queries) SetMediaOutboxFailed(ctx context.Context, arg SetMediaOutboxFailedParams) error {
+	_, err := q.db.ExecContext(ctx, setMediaOutboxFailed, arg.LastError, arg.UpdatedAt, arg.Cid)
+	return err
+}
+
+const setMediaOutboxUploaded = `-- name: SetMediaOutboxUploaded :exec
+UPDATE media_outbox SET state = 'uploaded', url = ?, attempts = attempts + 1, updated_at = ?
+WHERE cid = ? AND state = 'pending'
+`
+
+type SetMediaOutboxUploadedParams struct {
+	Url       string
+	UpdatedAt int64
+	Cid       string
+}
+
+func (q *Queries) SetMediaOutboxUploaded(ctx context.Context, arg SetMediaOutboxUploadedParams) error {
+	_, err := q.db.ExecContext(ctx, setMediaOutboxUploaded, arg.Url, arg.UpdatedAt, arg.Cid)
 	return err
 }
 

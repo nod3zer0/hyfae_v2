@@ -1418,6 +1418,36 @@ type MediaBlob struct {
 	LastAccess int64
 }
 
+// MediaUploadState is the upload outbox row's lifecycle: pending (the
+// background fan-out is running or queued), uploaded (the mirror took
+// the bytes; URL carries the descriptor), failed (attempts exhausted or
+// errored; LastError says why), canceled (the reader dropped it from
+// the outbox UI — the local blob stays, only the mirror copy is
+// abandoned).
+type MediaUploadState string
+
+const (
+	MediaUploadPending  MediaUploadState = "pending"
+	MediaUploadUploaded MediaUploadState = "uploaded"
+	MediaUploadFailed   MediaUploadState = "failed"
+	MediaUploadCanceled MediaUploadState = "canceled"
+)
+
+// MediaOutboxRow is one put's mirror fan-out, as the outbox UI reads it.
+// The tags are the wire contract: the row crosses the engine's response
+// JSON verbatim (no re-naming layer between repository and op payload),
+// and the outbox screen and the e2e flows read these lowercase names.
+type MediaOutboxRow struct {
+	CID       string           `json:"cid"`
+	SHA256    string           `json:"sha256"`
+	State     MediaUploadState `json:"state"`
+	URL       string           `json:"url,omitempty"`
+	Attempts  int              `json:"attempts"`
+	LastError string           `json:"lastError,omitempty"`
+	CreatedAt int64            `json:"createdAt"`
+	UpdatedAt int64            `json:"updatedAt"`
+}
+
 // MediaSizeStats is the store's footprint: everything held, and the
 // pinned subset no budget may ever claim.
 type MediaSizeStats struct {
@@ -1457,6 +1487,31 @@ type MediaRepository interface {
 	// Delete drops a blob's row (the module removes the file too; the
 	// row alone going away is what eviction reduces to here).
 	Delete(ctx context.Context, cid string) error
+
+	// --- Upload outbox (wasm-e2e ticket 02's store->respond reorder) ---
+
+	// OutboxPut records a pending mirror upload for cid. The row is the
+	// outbox UI's contract: created the moment the put's identity is
+	// known, updated by the background fan-out.
+	OutboxPut(ctx context.Context, cid, sha256 string, at int64) error
+	// OutboxSetUploaded marks the upload landed; url is the descriptor's.
+	OutboxSetUploaded(ctx context.Context, cid, url string, at int64) error
+	// OutboxSetFailed records the attempt's failure; a later OutboxRetry
+	// re-queues it.
+	OutboxSetFailed(ctx context.Context, cid, lastError string, at int64) error
+	// OutboxSetCanceled marks the row dropped by the reader. The local
+	// blob is untouched — only the mirror copy is abandoned.
+	OutboxSetCanceled(ctx context.Context, cid string, at int64) error
+	// OutboxGet reads one row; ErrNotFound when the cid has no row (a
+	// put whose mirror was never configured writes no row).
+	OutboxGet(ctx context.Context, cid string) (MediaOutboxRow, error)
+	// OutboxList returns rows newest-first, every state — the outbox
+	// UI's listing (pending and failed rows are the actionable ones;
+	// uploaded rows are history the UI may filter).
+	OutboxList(ctx context.Context, limit int) ([]MediaOutboxRow, error)
+	// OutboxCountPending reports how many uploads are in flight or
+	// waiting — the badge the outbox UI shows without a full list.
+	OutboxCountPending(ctx context.Context) (int, error)
 }
 
 // Rating is one rater's two-axis judgement of one post (ADR 0008): quality
@@ -2431,7 +2486,7 @@ type P2PSeeder struct {
 	HTTPGateway string
 	AnnouncedAt int64
 	ExpiresAt   int64
-}// P2PLedgerSummary is the swarm-wide fold of the ledger.// P2PAttestation is one peer-attested serving record ("I received X
+} // P2PLedgerSummary is the swarm-wide fold of the ledger.// P2PAttestation is one peer-attested serving record ("I received X
 // from subject"). UpdatedAt is the attestation event's own created_at,
 // so a replayed older attestation cannot clobber a newer one.
 type P2PAttestation struct {
@@ -2538,7 +2593,6 @@ type P2PRepository interface {
 	GetSeedersForCID(ctx context.Context, cid string) ([]P2PSeeder, error)
 	// DeleteExpiredSeeders prunes announcements past their TTL.
 	DeleteExpiredSeeders(ctx context.Context) error
-
 
 	// SaveAttestation records a peer attestation; replays of events
 	// older than the stored one are dropped by the timestamp guard.

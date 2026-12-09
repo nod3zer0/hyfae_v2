@@ -1,5 +1,13 @@
 {
   "cs": [
+    "uploadOutboxTitle",
+    "uploadOutboxEmpty",
+    "uploadOutboxStatePending",
+    "uploadOutboxStateUploaded",
+    "uploadOutboxStateFailed",
+    "uploadOutboxStateCanceled",
+    "uploadOutboxRetry",
+    "uploadOutboxCancel",
     "hiddenContentDetails",
     "hiddenContentDetailsTitle",
     "hiddenContentDetailsCarriers",

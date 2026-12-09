@@ -25,10 +25,26 @@ class MediaTransportScreen extends ConsumerStatefulWidget {
 
 class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
   final TextEditingController _blossom = TextEditingController();
+  // One TURN credential pair covers the overwhelmingly common setups:
+  // the public open relay (one user/pass across all four URLs) and a
+  // self-hosted coturn (one realm, one user). The engine's config takes
+  // a list of {url, username, credential} entries; this screen edits
+  // the one entry whose urls this field lists.
   final TextEditingController _turn = TextEditingController();
+  final TextEditingController _turnUser = TextEditingController();
+  final TextEditingController _turnPass = TextEditingController();
   bool _loaded = false;
   bool _saving = false;
   String? _saved;
+  // Whether the password field's content is on screen. TURN credentials
+  // are not secrets the reader memorizes — they ride the config — but a
+  // factory floor is not where they belong either; obscured by default,
+  // visible on demand.
+  bool _obscureTurnPass = true;
+  // The engine's transport.get answered "off": the mirror is
+  // deliberately disabled, which the field cannot say. Shown as its own
+  // line; saving an empty field restores the default.
+  bool _deliberatelyOff = false;
   // The failed-load state: the form stays hidden (blank fields must never
   // reach _save) until a retry lands the stored config. Retrying re-runs
   // _load rather than showing blanks as truth.
@@ -55,9 +71,27 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
         type: EngineOperationType.query,
       );
       final cfg = evt.payload;
-      _blossom.text = (cfg['blossomServer'] ?? '').toString();
-      final turn = (cfg['turnUrls'] as List?) ?? const [];
-      _turn.text = turn.join('\n');
+      final String blossom = (cfg['blossomServer'] ?? '').toString();
+      // The engine answers the RESOLVED config: a stored override, or
+      // the module's built-in defaults when nothing is stored. The
+      // fields show exactly what is in effect. TURN entries arrive as
+      // structured {url, username, credential} objects — the browser's
+      // RTCPeerConnection constructor rejects credentials inside the
+      // URL ("Both username and credential are required when the URL
+      // scheme is turn"), so a url line can no longer carry them.
+      final turn = (cfg['turnServers'] as List?) ?? const [];
+      // One credential pair across the listed URLs: the resolved config
+      // is either the single open-relay entry set or a self-hosted
+      // coturn; a mixed list has one username/password to show, the
+      // first entry's — the field edits what the save writes back.
+      _deliberatelyOff = blossom == 'off';
+      _blossom.text = _deliberatelyOff ? '' : blossom;
+      _turn.text = turn
+          .map((e) => (e['url'] ?? '').toString())
+          .where((u) => u.isNotEmpty)
+          .join('\n');
+      _turnUser.text = turn.isNotEmpty ? (turn.first['username'] ?? '').toString() : '';
+      _turnPass.text = turn.isNotEmpty ? (turn.first['credential'] ?? '').toString() : '';
       if (mounted) setState(() => _loaded = true);
     } catch (e) {
       // A failed load must not blank the fields and then let a save write
@@ -77,10 +111,18 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
         : UrlCheck.firstInvalid(_blossom.text, UrlCheck.blossom);
     final List<String> turnLines = UrlCheck.splitLines(_turn.text);
     final String? badTurn = UrlCheck.firstInvalid(_turn.text, UrlCheck.turn);
-    if (badBlossom != null || badTurn != null) {
+    // A turn: line with credentials inside the URL is the shape the
+    // browser's RTCPeerConnection constructor refuses outright — refuse
+    // it here, where the reader can fix it, instead of at every boot.
+    final String userinfoLine = turnLines.firstWhere(
+      (l) => l.contains('@'),
+      orElse: () => '',
+    );
+    final String? badTurnCreds = userinfoLine.isEmpty ? null : userinfoLine;
+    if (badBlossom != null || badTurn != null || badTurnCreds != null) {
       setState(() {
         _blossomInvalid = badBlossom;
-        _turnInvalid = badTurn;
+        _turnInvalid = badTurn ?? badTurnCreds;
       });
       return;
     }
@@ -90,14 +132,25 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
       _saving = true;
     });
     final blossom = _blossom.text.trim();
-    final turn = turnLines
-        .toList();
+    // One structured entry: every listed URL shares the username/
+    // credential pair (the open-relay default and a self-hosted coturn
+    // are both exactly that). Empty url lines mean "clear back to the
+    // default" — the empty list, not a credential-less entry.
+    final turn = turnLines.isEmpty
+        ? <Map<String, String>>[]
+        : <Map<String, String>>[
+            {
+              'url': turnLines.first,
+              'username': _turnUser.text.trim(),
+              'credential': _turnPass.text,
+            },
+          ];
     try {
       await ref.read(engineProvider).request(
         module: BackendEndpoints.mediaModule,
         operation: BackendEndpoints.mediaTransportSet,
         type: EngineOperationType.command,
-        payload: {'blossomServer': blossom, 'turnUrls': turn},
+        payload: {'blossomServer': blossom, 'turnServers': turn},
       );
       if (mounted) {
         setState(() {
@@ -130,6 +183,9 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
   Future<void> _pingTurn() async {
     setState(() => _checking = true);
     final Map<String, PingResult> results = <String, PingResult>{};
+    // The ping checks reachability of the relay host, not the
+    // credentials — a dial answers (or refuses) long before any auth
+    // exchange, so the username/password fields ride along unexamined.
     for (final String line in UrlCheck.splitLines(_turn.text)) {
       results[line] = await UrlCheck.ping(line);
     }
@@ -145,6 +201,8 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
   void dispose() {
     _blossom.dispose();
     _turn.dispose();
+    _turnUser.dispose();
+    _turnPass.dispose();
     super.dispose();
   }
 
@@ -233,6 +291,14 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
                       fontSize: 12,
                     ),
                   ),
+                if (_deliberatelyOff)
+                  Text(
+                    l10n.mediaTransportBlossomOff,
+                    style: const TextStyle(
+                      color: HyfaeColors.red,
+                      fontSize: 12,
+                    ),
+                  ),
                 Text(
                   l10n.mediaTransportBlossomHint,
                   style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12),
@@ -275,6 +341,35 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
                       onPressed: _checking ? null : _pingTurn,
                     ),
                   ],
+                ),
+                const SizedBox(height: HyfaeTokens.space2),
+                // The credential pair every listed URL shares: the open
+                // relay's published user/pass, or the self-hosted
+                // coturn's. Two entries cannot share one pair — the one
+                // the fields hold is what the save writes for all.
+                TextField(
+                  controller: _turnUser,
+                  decoration: InputDecoration(
+                    labelText: l10n.mediaTransportTurnUser,
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: HyfaeTokens.space2),
+                TextField(
+                  controller: _turnPass,
+                  obscureText: _obscureTurnPass,
+                  decoration: InputDecoration(
+                    labelText: l10n.mediaTransportTurnPass,
+                    isDense: true,
+                    suffixIcon: IconButton(
+                      icon: Icon(_obscureTurnPass
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined),
+                      tooltip: l10n.mediaTransportTurnPassReveal,
+                      onPressed: () =>
+                          setState(() => _obscureTurnPass = !_obscureTurnPass),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: HyfaeTokens.space2),
                 for (final MapEntry<String, PingResult> line

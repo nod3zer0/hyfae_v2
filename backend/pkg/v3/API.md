@@ -302,7 +302,7 @@ _None._
 | Field | Type |
 |---|---|
 | `blossomServer` | `string` |
-| `turnUrls` | `[]string` |
+| `turnServers` | `[]{url, username, credential}` |
 
 ### media.transport.set
 
@@ -311,7 +311,7 @@ _None._
 | Field | Type |
 |---|---|
 | `blossomServer` | `string` |
-| `turnUrls` | `[]string` |
+| `turnServers` | `[]{url, username, credential}` |
 
 **Response**
 

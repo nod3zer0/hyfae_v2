@@ -102,6 +102,7 @@ type FeedPoolPost struct {
 	Unknown          int64
 	PostingRateDay   float64
 	CampaignKey      string
+	Reposts          int64
 }
 
 type FirstSeenNode struct {
@@ -182,6 +183,17 @@ type MediaLabel struct {
 	Reason        string
 	CreatedAt     int64
 	EventID       string
+}
+
+type MediaOutbox struct {
+	Cid       string
+	Sha256    string
+	State     string
+	Url       string
+	Attempts  int64
+	LastError string
+	CreatedAt int64
+	UpdatedAt int64
 }
 
 type MutedTag struct {

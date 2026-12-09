@@ -97,6 +97,7 @@ class WasmHyfaeEngine implements HyfaeEngine {
             // the engine pre-seeds off-verdicts instead of rediscovering that
             // every seed relay is dead, per the demo demoSeeding the store.
             account.disableBootstrapRelays,
+            account.mediaHttpAllowPrivate,
           )
           .toDart;
     } on Object catch (err) {

@@ -783,22 +783,28 @@ func InitEngine(configJSON string) error {
 	if webrtcOn {
 		mediaMod.AddSource(webrtcSource)
 	}
-	mediaMod.AddSource(media.HTTPSource{})
+	mediaMod.AddSource(media.HTTPSource{AllowPrivate: config.MediaHTTPAllowPrivate})
 	// The write fan-out's HTTP leg (media-webrtc tickets 06/07): a
 	// configured BUD-02 mirror receives composer-created attachments and
 	// the resulting URL rides media.put's response into the post's
 	// imeta — the plain-Nostr-compatibility path. The mirror resolves
 	// reader-configured first (the transport.set persisted override),
-	// then the built-in default; an explicitly configured server wins.
-	if config.BlossomServer == "off" {
+	// then the module's built-in default; an explicitly configured
+	// server wins. "off" (config or the persisted override) means
+	// P2P-only: no mirror, no upload attempt.
+	if config.BlossomServer == media.BlossomOff {
 		// P2P-only: no mirror, no upload attempt.
 	} else if config.BlossomServer != "" {
 		mediaMod.SetBlossomServer(config.BlossomServer)
 	} else if store != nil {
 		if v, err := store.Settings().Get(context.Background(), "media.blossomServer"); err == nil && strings.TrimSpace(v) != "" {
-			mediaMod.SetBlossomServer(strings.TrimSpace(v))
+			if trimmed := strings.TrimSpace(v); trimmed == media.BlossomOff {
+				// Deliberately off, persisted by transport.set.
+			} else {
+				mediaMod.SetBlossomServer(trimmed)
+			}
 		} else {
-			mediaMod.SetBlossomServer(defaultBlossomServer)
+			mediaMod.SetBlossomServer(media.DefaultBlossomServer)
 		}
 	}
 	// The eviction budget is a composition decision the module stays
@@ -902,6 +908,20 @@ func InitEngine(configJSON string) error {
 	// then declines unseen and the media walk never notices it exists.
 	if webrtcOn {
 		startWebrtcTier(id.Signer, id.Signer.Pubkey(), mediaMod, webrtcSource, webrtcCandidates, config, store)
+		// The tier's leg subscribed at boot — when the relay set was
+		// empty (DisableBootstrapRelays, or simply no pin yet), so the
+		// leg refused to stand ("no direct WebRTC media this session")
+		// and STAYED refused: relay.add's replan rebuilt the pump's
+		// subscriptions but never the media leg's. A hub added mid-
+		// session (the e2e flow's own wiring, and every first-pin on a
+		// fresh node) left media P2P dead until restart. The restart
+		// closure rides the same OnPinsChanged listener: teardown
+		// (Stop is idempotent) then a fresh stand against the by-then-
+		// dialed set. Body lives at restartWebrtcTier (below).
+		restartWebrtcTier = func() {
+			stopWebrtcTier()
+			startWebrtcTier(id.Signer, id.Signer.Pubkey(), mediaMod, webrtcSource, webrtcCandidates, config, store)
+		}
 	}
 
 	purgeFirehose(id.Signer.Pubkey())
@@ -992,6 +1012,22 @@ func InitEngine(configJSON string) error {
 	// subscription's cancel and the new one's dial are simply missed, the
 	// same gap a relay outage leaves.
 	relayMod.OnPinsChanged(replanNetPump)
+	// The media leg's own replan: the pump's subscriptions re-plan on a
+	// landing pin, and the tier's leg must follow or a session's first
+	// relay.add leaves media P2P refused until restart (the e2e flow's
+	// hub wiring hit exactly that). The closure is nil when the tier is
+	// off (nowebrtc builds, config disabled) — a no-op then.
+	if restartWebrtcTier != nil {
+		mediaRestart := restartWebrtcTier
+		relayMod.OnPinsChanged(func() {
+			// firePinsChanged runs listeners synchronously; the leg's
+			// Stop/stand is quick (one Subscribe with the by-then-live
+			// relay set), but the pump's own replan is already running
+			// against the same conn. Serialize through a goroutine —
+			// the leg's stand dials inside Subscribe anyway.
+			go mediaRestart()
+		})
+	}
 	wireCoordinationTelemetry(rendezvousMod, netState, store)
 	// The pump's follow hook: the posts sub's authors set is read at
 	// subscribe time, so a follow change has to re-plan it — the same
@@ -1254,16 +1290,6 @@ func recordSealedKey(blob string) {
 	}
 }
 
-// defaultBlossomServer is the out-of-the-box BUD-02 mirror: put
-// fan-out uploads composer-created attachments there, the post's imeta
-// carries the URL, and a plain Nostr client (or a node whose webrtc
-// tier declined) fetches the bytes through it. NIP-98 authorization
-// means the upload is signed by the node's own identity — the server
-// never sees a passphrase. Lives in engine.go (not wire_webrtc.go)
-// because the media module's composition uses it in every build shape,
-// including -tags nowebrtc.
-const defaultBlossomServer = "https://cdn.hzrd149.com"
-
 // initFailed records a boot failure for hy_last_error_json and returns it for
 // the Go callers. The stage name leads the message because that is the half the
 // user can act on: "identity" points at the key, "store" at the data directory,
@@ -1369,6 +1395,11 @@ var liveOnlyNotifications = map[string]bool{
 	// profile's Posts tab): self's own create is a row refresh on the
 	// author-feed surfaces, not a bell ring — you authored it.
 	"post.post.created": true,
+	// The live-ingest signal (the "optimistic feed" ask): remote bytes
+	// landing in the store are a row refresh on every open feed, not a
+	// bell — and the type carries no single post id, so persisting it
+	// would only fill the center with identical empty rows.
+	"post.post.ingested": true,
 }
 
 func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {
@@ -2150,6 +2181,8 @@ var (
 	startMu sync.Mutex // serializes pump starts; never taken by shutdown
 )
 
+var restartWebrtcTier func()
+
 func replanNetPump() {
 	// Teardown synchronously (see the doc comment above): the old
 	// pump's subscriptions must be cancelled — and their SubCount
@@ -2534,6 +2567,14 @@ type engineConfigSpec struct {
 	// standing pump stands, so a hermetic test engine dials nothing.
 	// Production never sets it.
 	DisableBootstrapRelays bool `json:"disableBootstrapRelays"`
+	// MediaHTTPAllowPrivate lifts the HTTP fetch source's
+	// public-address-only gate (media/http.go's AllowPrivate) for this
+	// boot: a hermetic test harness serves its mirror on loopback —
+	// the sim tier's documented posture, never a production one (a
+	// wire-authored URL pointing at loopback is a probe of whatever
+	// the host can reach). The same tier-scoped exception the sim
+	// composition sets directly; production leaves it unset.
+	MediaHTTPAllowPrivate bool `json:"mediaHttpAllowPrivate,omitempty"`
 	// VerboseLogging asks for the widened log sink: every record, including
 	// Info and Debug, forwarded with all its attrs, into the on-screen
 	// diagnostics buffer and the console — and into nothing that leaves the
@@ -2644,11 +2685,15 @@ type engineConfigSpec struct {
 // resolved decision — an optional TURN relay list for the fraction of
 // peers where direct ICE fails (ADR 0038's no-TURN posture amended:
 // TURN serves only those pairs; HTTP/Blossom remains the final
-// fallback). WebRTC is exclusively the media-blob transport.
+// fallback). TURN entries are structured (url + username/credential
+// fields) — the userinfo-in-URL shape turn:user:pass@host is rejected
+// by the browser's RTCPeerConnection constructor and unparseable by
+// pion's native ParseURI. WebRTC is exclusively the media-blob
+// transport.
 type mediaWebrtcSpec struct {
-	Enabled  *bool    `json:"enabled"`
-	StunUrls []string `json:"stunUrls"`
-	TurnUrls []string `json:"turnUrls"`
+	Enabled     *bool              `json:"enabled"`
+	StunUrls    []string           `json:"stunUrls"`
+	TurnServers []media.TurnServer `json:"turnServers"`
 }
 
 // trustGatingSpec is the TrustGating config section: three-state on/off, nil
@@ -2906,6 +2951,38 @@ func (s savedArticleSource) HasRevision(ctx context.Context, authorPubkey, dTag 
 	return false, nil
 }
 
+// contentSearchIDs is one content-search pass, split out of the
+// SetContentSearcher closure in startBackfill so that closure's retry
+// loop stays readable. kind is exactly KindTextNote or KindWikiRevision.
+func contentSearchIDs(store repository.Store, query string, kind int, limit int) ([]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	switch kind {
+	case network.KindTextNote:
+		posts, err := store.Notes().SearchPosts(ctx, query, limit)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]string, 0, len(posts))
+		for _, post := range posts {
+			ids = append(ids, post.ID)
+		}
+		return ids, nil
+	case network.KindWikiRevision:
+		revisions, err := store.Wiki().Search(ctx, query, int32(limit))
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]string, 0, len(revisions))
+		for _, revision := range revisions {
+			ids = append(ids, revision.ID)
+		}
+		return ids, nil
+	default:
+		return nil, nil
+	}
+}
+
 func startBackfill(self social.Contact, store repository.Store, signer network.SignerOfEvents, config engineConfigSpec, noticeWants network.NoticeWantObserver) *network.Backfill {
 	source := network.NewMultiSource(repobridge.New(store), netNotes)
 	// One source answers every relay request, so serving and fetching observe the
@@ -3089,47 +3166,48 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// unsigned, the relay refuses them and the requester never hears back.
 	ful.Signer = signer
 	ful.SetNameSearcher(func(query string, limit int) []string {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		ids, err := store.Nodes().SearchEventIDs(ctx, query, limit)
-		if err != nil {
-			log.Printf("Name-search answer: %v\n", err)
-			return nil
+		// The lookup rides the store's single pooled connection. An
+		// ingest burst (a backfill's event storm, a relay reconnect's
+		// replay) holds that connection for seconds, the search waits
+		// for it, and its context dies mid-wait — modernc surfaces the
+		// ctx cancel as SQLITE_INTERRUPT. One bounded retry: the burst
+		// is finite, and a second attempt lands after it. A search that
+		// dies twice answers no-hits (the honest answer it can still
+		// give), and the log line says so — a want that always misses
+		// because of contention must not look like an empty index.
+		for attempt := 1; ; attempt++ {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ids, err := store.Nodes().SearchEventIDs(ctx, query, limit)
+			cancel()
+			if err == nil {
+				return ids
+			}
+			log.Printf("Name-search answer (attempt %d): %v\n", attempt, err)
+			if attempt >= 2 || !strings.Contains(err.Error(), "interrupted") {
+				return nil
+			}
+			time.Sleep(time.Second)
 		}
-		return ids
 	})
 	// Content search is the same discovery protocol with a different local
 	// index selected by Kinds. Only this peer's own cached posts/revisions
 	// can answer; the ordinary Have/fetch exchange remains responsible for
 	// moving the signed originals to the requester (full-text-search 02).
+	// Same single-connection contention as the name searcher above: one
+	// bounded retry on SQLITE_INTERRUPT, honest no-hits after that.
 	ful.SetContentSearcher(func(query string, kind int, limit int) []string {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		switch kind {
-		case network.KindTextNote:
-			posts, err := store.Notes().SearchPosts(ctx, query, limit)
-			if err != nil {
-				log.Printf("Post content-search answer: %v\n", err)
+		// contentSearchIDs owns the per-attempt context; this loop owns
+		// only the retry discipline around it.
+		for attempt := 1; ; attempt++ {
+			ids, err := contentSearchIDs(store, query, kind, limit)
+			if err == nil {
+				return ids
+			}
+			log.Printf("Content-search answer (attempt %d): %v\n", attempt, err)
+			if attempt >= 2 || !strings.Contains(err.Error(), "interrupted") {
 				return nil
 			}
-			ids := make([]string, 0, len(posts))
-			for _, post := range posts {
-				ids = append(ids, post.ID)
-			}
-			return ids
-		case network.KindWikiRevision:
-			revisions, err := store.Wiki().Search(ctx, query, int32(limit))
-			if err != nil {
-				log.Printf("Wiki content-search answer: %v\n", err)
-				return nil
-			}
-			ids := make([]string, 0, len(revisions))
-			for _, revision := range revisions {
-				ids = append(ids, revision.ID)
-			}
-			return ids
-		default:
-			return nil
+			time.Sleep(time.Second)
 		}
 	})
 	// The d-tag twin (the wiki ghost-node fetch): a DTag-carrying want is

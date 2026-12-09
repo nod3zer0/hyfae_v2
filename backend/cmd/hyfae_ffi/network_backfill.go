@@ -69,6 +69,15 @@ func bootNetworkBackfill(conn *network.ConnectionManager, deliver func(*nostr.Ev
 	// the noise the dedup exists to prevent.
 	seen := make(map[string]struct{}, len(notes))
 	delivered := 0
+	// The yield: each deliver() holds the store's single pooled
+	// connection for its writes, and database/sql does not guarantee a
+	// waiting op wins the next release — a 500-event burst delivered
+	// back-to-back can starve an op that timed out at 4 s into the
+	// burst (live: the wasm tier's first-boot backfill held the conn
+	// through every foreground op's budget; 'sqlite3: interrupted' and
+	// Dart-side TimeoutExceptions rode the same storm). A short pause
+	// every 50 events costs ~1 s across the whole burst and lets the
+	// waiting ops actually run.
 	for _, note := range notes {
 		if note.ID == "" {
 			continue
@@ -83,6 +92,9 @@ func bootNetworkBackfill(conn *network.ConnectionManager, deliver func(*nostr.Ev
 		}
 		deliver(&evt)
 		delivered++
+		if delivered%50 == 0 {
+			time.Sleep(100 * time.Millisecond)
+		}
 	}
 	if delivered > 0 {
 		log.Printf("network backfill: delivered %d knowledge events through the engine\n", delivered)

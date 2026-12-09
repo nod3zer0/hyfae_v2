@@ -292,6 +292,13 @@ abstract final class BackendEndpoints {
   static const String mediaStats = 'stats';
   static const String mediaTransportGet = 'transport.get';
   static const String mediaTransportSet = 'transport.set';
+  // The upload outbox (wasm-e2e ticket 02's store->respond reorder):
+  // the put's mirror fan-out runs in the background; the outbox is the
+  // reader's window onto it.
+  static const String mediaOutboxList = 'outbox.list';
+  static const String mediaOutboxGet = 'outbox.get';
+  static const String mediaOutboxRetry = 'outbox.retry';
+  static const String mediaOutboxCancel = 'outbox.cancel';
 
   // ── identity ───────────────────────────────────────────────────────────
   //
@@ -702,6 +709,10 @@ abstract final class BackendEndpoints {
       mediaStats,
       mediaTransportGet,
       mediaTransportSet,
+      mediaOutboxList,
+      mediaOutboxGet,
+      mediaOutboxRetry,
+      mediaOutboxCancel,
     ],    identityModule: [
       identityWhoami,
       identityState,

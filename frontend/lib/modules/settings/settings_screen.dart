@@ -12,6 +12,7 @@ import '../../shared/l10n/locale_provider.dart';
 import '../../shared/l10n/locale_resolver.dart';
 import '../../shared/telemetry/telemetry_service.dart';
 import 'media_transport_screen.dart';
+import 'upload_outbox_screen.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../src/app/first_run_tour.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
@@ -181,6 +182,27 @@ class SettingsScreen extends StatelessWidget {
                     MaterialPageRoute<void>(
                       settings: const RouteSettings(name: 'media-transport'),
                       builder: (_) => const MediaTransportScreen(),
+                    ),
+                  );
+                },
+              ),
+              // The upload outbox (wasm-e2e ticket 02's store->respond
+              // reorder): the reader's window onto background mirror
+              // uploads — watch, retry a failed one, cancel one that
+              // should not land.
+              ListTile(
+                leading: const Icon(
+                  Icons.outbox_outlined,
+                  color: HyfaeColors.accent,
+                ),
+                title: Text(l10n.uploadOutboxTitle),
+                subtitle: Text(l10n.uploadOutboxEmpty),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: 'upload-outbox'),
+                      builder: (_) => const UploadOutboxScreen(),
                     ),
                   );
                 },

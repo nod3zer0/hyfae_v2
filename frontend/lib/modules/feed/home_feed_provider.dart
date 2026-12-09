@@ -9,6 +9,7 @@ import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
+import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 import 'feed_page_size.dart';
@@ -73,6 +74,36 @@ final homeFeedProvider = NotifierProvider.autoDispose
 final Map<HomeFeedKey, FeedState> homeUnionPageCache =
     <HomeFeedKey, FeedState>{};
 
+/// The live-ingest counter (the "optimistic feed" ask): bumps every
+/// time the engine's posts handler reports new bytes landed
+/// (post.ingested, throttled backend-side to one signal per window).
+/// The home feed listens and re-reads the store — the read IS the
+/// optimistic render; the signal only says when there is new material.
+/// A counter, not a bool: two signals inside one listener's scheduler
+/// microtask must both count, and listeners compare nothing.
+final postIngestedSignalProvider = NotifierProvider<PostIngestedSignal, int>(
+  PostIngestedSignal.new,
+);
+
+class PostIngestedSignal extends Notifier<int> {
+  @override
+  int build() {
+    final StreamSubscription<EngineEvent> sub = ref
+        .read(engineProvider)
+        .events
+        .listen(_onEvent);
+    ref.onDispose(sub.cancel);
+    return 0;
+  }
+
+  void _onEvent(EngineEvent event) {
+    if (event.type != 'notification') return;
+    if (event.module != BackendEndpoints.postModule) return;
+    if (event.operation != 'post.ingested') return;
+    state = state + 1;
+  }
+}
+
 class HomeFeedController extends Notifier<FeedState> {
   HomeFeedController(this.tags, this.objects);
 
@@ -87,7 +118,8 @@ class HomeFeedController extends Notifier<FeedState> {
 
   /// The held-page cache key: tags AND objects — two different
   /// subscription sets must never share a page.
-  late final String _cacheKey = 'home:${tags.join(',')}:'
+  late final String _cacheKey =
+      'home:${tags.join(',')}:'
       '${objects.map((ObjectRef target) => target.toString()).join(',')}';
 
   @override
@@ -103,6 +135,16 @@ class HomeFeedController extends Notifier<FeedState> {
     // state across navigation — re-entering a tab re-renders instantly
     // from the held page instead of a blank re-fetch.
     ref.keepAlive();
+    // The optimistic-backfill signal (the live-ingest ask): reads
+    // answer from the local store, so when the engine reports new
+    // bytes LANDED (a throttled post.ingested notification from the
+    // posts subscription handler — one per window, never one per
+    // event), a quiet re-read picks up whatever arrived while this
+    // slice was open, without a pull-to-refresh and without waiting
+    // for a navigation. The provider reads; the signal only says when.
+    ref.listen(postIngestedSignalProvider, (_, _) {
+      if (ref.mounted) unawaited(_refreshHeadQuietly());
+    });
     // Cache-first (the live report): the held union page renders while
     // the two reads fly.
     // The subscription-widen carry (the Join-clears-the-page report):
@@ -113,8 +155,7 @@ class HomeFeedController extends Notifier<FeedState> {
     // re-reads the top against the real wider scope.
     final FeedState carried = _carryFromWiderUnion();
     final FeedState seeded = feedPageCache[_cacheKey] ?? carried;
-    return (homeUnionPageCache[HomeFeedKey(tags, objects)] = seeded)
-        .copyWith(
+    return (homeUnionPageCache[HomeFeedKey(tags, objects)] = seeded).copyWith(
       loading: seeded.posts.isEmpty,
     );
   }
@@ -188,6 +229,21 @@ class HomeFeedController extends Notifier<FeedState> {
     await _requestFeed();
   }
 
+  /// The ingest signal's re-read: quieter than a refresh — no spinner
+  /// (the reader never asked for anything), the held posts stay until
+  /// the merged page replaces them. The branch cursors reset the same
+  /// way refresh's do: the read is the page top, not the next page.
+  Future<void> _refreshHeadQuietly() async {
+    if (state.loading) return; // a refresh/load-more is already flying
+    _authorsCursor = null;
+    _tagsCursor = null;
+    _objectsCursor = null;
+    _allCursor = null;
+    _authorsHasMore = _tagsHasMore = _objectsHasMore = _allHasMore = false;
+    _appending = false;
+    await _requestFeed();
+  }
+
   Future<void> loadMore() async {
     if (state.loading) return;
     if (!_authorsHasMore && !_tagsHasMore && !_objectsHasMore && !_allHasMore) {
@@ -215,80 +271,75 @@ class HomeFeedController extends Notifier<FeedState> {
 
       final List<Post> posts = <Post>[];
       // On an append, the held scoped summary survives unless a sole branch ran and refreshed it — a skipped branch's default must not wipe it.
-      HiddenFeedSummary hidden = _appending ? state.hidden : const HiddenFeedSummary();
+      HiddenFeedSummary hidden = _appending
+          ? state.hidden
+          : const HiddenFeedSummary();
 
-      if (authors.isEmpty && tags.isEmpty && (_allCursor == null || _allHasMore)) {
+      if (authors.isEmpty &&
+          tags.isEmpty &&
+          (_allCursor == null || _allHasMore)) {
+        // The unscoped All read is gone (materialized-pools spec, owner
+        // decision 2026-12-02): the backend rejects a request naming no
+        // authors and no tags, and the rejection is a caller error, not
+        // a network fact. A cold graph (nobody followed, no tags picked)
+        // therefore never fires it — the screen's designed empty state
+        // (the gathering card, the questionnaire) is what a cold start
+        // shows, and the first follow or tag pick arms the branches
+        // below. Firing it anyway produced a guaranteed error per
+        // refresh on every fresh node (live: 'a feed request needs a
+        // tag' on the wasm tier's first boot).
+        state = state.copyWith(loading: false);
+        _appending = false;
+        return;
+      }
+      if (authors.isNotEmpty && (_authorsCursor == null || _authorsHasMore)) {
         final Map<String, Object?> payload = await engine.query(
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.postFeedGet,
           payload: <String, Object?>{
+            'authors': authors,
             'limit': _pageSize,
-            // The composed (Rank) request: trust-tilted ordering for the
-            // home feed too, not recency — "Rank by trust disabled in
-            // most feeds" (user report). Neutral dials map to the
-            // backend's own composition defaults, so the feed is always
-            // composed.
+            // Same composed request for the follows slice.
             'rank': ref.read(feedFilterProvider).filter.toRankParams(),
-            if (_allCursor != null) 'before': _allCursor!,
+            if (_authorsCursor != null) 'before': _authorsCursor!,
           },
           timeout: const Duration(seconds: 12),
         );
         if (!_stillCurrent(generation)) return;
         posts.addAll(_parsePosts(payload));
-        _allCursor =
-            payload['nextCursor'] as Map<String, Object?>? ?? _allCursor;
-        _allHasMore = payload['hasMore'] as bool? ?? false;
-        hidden = HiddenFeedSummary.fromJson(payload['hidden']);
-      } else {
-        if (authors.isNotEmpty && (_authorsCursor == null || _authorsHasMore)) {
-          final Map<String, Object?> payload = await engine.query(
-            module: BackendEndpoints.postModule,
-            operation: BackendEndpoints.postFeedGet,
-            payload: <String, Object?>{
-              'authors': authors,
-              'limit': _pageSize,
-              // Same composed request for the follows slice.
-              'rank': ref.read(feedFilterProvider).filter.toRankParams(),
-              if (_authorsCursor != null) 'before': _authorsCursor!,
-            },
-            timeout: const Duration(seconds: 12),
-          );
-          if (!_stillCurrent(generation)) return;
-          posts.addAll(_parsePosts(payload));
-          _authorsCursor =
-              payload['nextCursor'] as Map<String, Object?>? ?? _authorsCursor;
-          _authorsHasMore = payload['hasMore'] as bool? ?? false;
-          if (tags.isEmpty) {
-            hidden = HiddenFeedSummary.fromJson(payload['hidden']);
-          }
-          // With both scopes, their hidden sets can overlap, so neither
-          // response's count is a truthfully scoped Home total.
+        _authorsCursor =
+            payload['nextCursor'] as Map<String, Object?>? ?? _authorsCursor;
+        _authorsHasMore = payload['hasMore'] as bool? ?? false;
+        if (tags.isEmpty) {
+          hidden = HiddenFeedSummary.fromJson(payload['hidden']);
         }
-        if (tags.isNotEmpty && (_tagsCursor == null || _tagsHasMore)) {
-          final Map<String, Object?> payload = await engine.query(
-            module: BackendEndpoints.postModule,
-            operation: BackendEndpoints.postFeedGet,
-            payload: <String, Object?>{
-              'tags': tags,
-              'matchAll': false,
-              'limit': _pageSize,
-              // The cold-start fallback (network-pooling ticket 11,
-              // bug 01): pulls the relays' tagged answer on the first
-              // open, while the standing tags REQ is the continuous
-              // source afterwards.
-              if (widen) 'widen': true,
-              if (_tagsCursor != null) 'before': _tagsCursor!,
-            },
-            timeout: const Duration(seconds: 12),
-          );
-          if (!_stillCurrent(generation)) return;
-          posts.addAll(_parsePosts(payload));
-          _tagsCursor =
-              payload['nextCursor'] as Map<String, Object?>? ?? _tagsCursor;
-          _tagsHasMore = payload['hasMore'] as bool? ?? false;
-          if (authors.isEmpty) {
-            hidden = HiddenFeedSummary.fromJson(payload['hidden']);
-          }
+        // With both scopes, their hidden sets can overlap, so neither
+        // response's count is a truthfully scoped Home total.
+      }
+      if (tags.isNotEmpty && (_tagsCursor == null || _tagsHasMore)) {
+        final Map<String, Object?> payload = await engine.query(
+          module: BackendEndpoints.postModule,
+          operation: BackendEndpoints.postFeedGet,
+          payload: <String, Object?>{
+            'tags': tags,
+            'matchAll': false,
+            'limit': _pageSize,
+            // The cold-start fallback (network-pooling ticket 11,
+            // bug 01): pulls the relays' tagged answer on the first
+            // open, while the standing tags REQ is the continuous
+            // source afterwards.
+            if (widen) 'widen': true,
+            if (_tagsCursor != null) 'before': _tagsCursor!,
+          },
+          timeout: const Duration(seconds: 12),
+        );
+        if (!_stillCurrent(generation)) return;
+        posts.addAll(_parsePosts(payload));
+        _tagsCursor =
+            payload['nextCursor'] as Map<String, Object?>? ?? _tagsCursor;
+        _tagsHasMore = payload['hasMore'] as bool? ?? false;
+        if (authors.isEmpty) {
+          hidden = HiddenFeedSummary.fromJson(payload['hidden']);
         }
         // The objects branch (the objects feature): the subscribed
         // links and hashes ride one union read. Honestly local — no

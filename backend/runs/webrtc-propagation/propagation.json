@@ -1,0 +1,35 @@
+{
+  "generated": "2026-12-07T21:55:31+01:00",
+  "blob_bytes": 307200,
+  "chunk_size": 0,
+  "hops": [
+    {
+      "hop": 1,
+      "watcher": "ba9c8c1e74452b00635c98ffd54e17187bfa69c2ca69f1fee71388f9369dc849",
+      "seeded_by": "2305f41e6691af9b30070b40cdea90764e158fa78d5b558b8d6d583a1390e099",
+      "source": "webrtc",
+      "bytes": 307200,
+      "milliseconds": 29,
+      "sha256": "a76ebe37e7ca66ae0b797940e8bbf287fbba0f3123ab0c5074898eff3afc96dd"
+    },
+    {
+      "hop": 2,
+      "watcher": "5999de4d264f10c1ac0d89f6fb4b1b339f2694dc471d08dc1637a134967eed71",
+      "seeded_by": "ba9c8c1e74452b00635c98ffd54e17187bfa69c2ca69f1fee71388f9369dc849",
+      "source": "webrtc",
+      "bytes": 307200,
+      "milliseconds": 41,
+      "sha256": "a76ebe37e7ca66ae0b797940e8bbf287fbba0f3123ab0c5074898eff3afc96dd"
+    }
+  ],
+  "served_sessions": [
+    {
+      "server": "ba9c8c1e74452b00635c98ffd54e17187bfa69c2ca69f1fee71388f9369dc849",
+      "requester": "5999de4d264f10c1ac0d89f6fb4b1b339f2694dc471d08dc1637a134967eed71"
+    },
+    {
+      "server": "2305f41e6691af9b30070b40cdea90764e158fa78d5b558b8d6d583a1390e099",
+      "requester": "ba9c8c1e74452b00635c98ffd54e17187bfa69c2ca69f1fee71388f9369dc849"
+    }
+  ]
+}

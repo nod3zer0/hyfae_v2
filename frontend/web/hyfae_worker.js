@@ -481,6 +481,10 @@ self.onmessage = async (e) => {
           // for the seed relays come with the boot instead of being
           // rediscovered the slow way, per the engine config field.
           disableBootstrapRelays: !!msg.disableBootstrapRelays || false,
+          // Hermetic test boots (wasm-e2e): the HTTP fetch source's
+          // public-address gate lifts for a boot that asks — the sim
+          // tier's documented posture, never a production one.
+          mediaHttpAllowPrivate: !!msg.mediaHttpAllowPrivate || false,
         };
         // Stage one: the account, and nothing else. A refusal here (locked,
         // wrong passphrase, a name no slot answers to) never opened a store,

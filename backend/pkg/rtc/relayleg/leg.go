@@ -49,14 +49,14 @@ const DefaultCandidateLimit = 16
 // DefaultIceServers is the STUN-only default list (ticket 07 amended
 // ADR 0038's no-TURN posture: the DEFAULT stays relay-free — public
 // STUN lets peers learn their reflexive addresses — while a host that
-// runs a TURN relay configures it via mediaWebrtc.turnUrls for the
+// runs a TURN relay configures it via mediaWebrtc TURN entries for the
 // pairs direct ICE cannot serve. HTTP/Blossom stays the final
 // fallback either way). Ordinary public STUN servers, not
 // availability commitments.
-var DefaultIceServers = []string{
-	"stun:stun.l.google.com:19302",
-	"stun:stun1.l.google.com:19302",
-	"stun:stun.framalab.org:3478",
+var DefaultIceServers = []rtc.ICEServer{
+	{URL: "stun:stun.l.google.com:19302"},
+	{URL: "stun:stun1.l.google.com:19302"},
+	{URL: "stun:stun.framalab.org:3478"},
 }
 
 // Deps is everything the leg stands on. Conn, Signer, SelfPubkey,
@@ -135,39 +135,33 @@ func Stand(deps Deps) *Leg {
 	}
 	l.mgr = factory(deps.Config, func() string { return deps.SelfPubkey }, deps.Media.OpenServe, l.out)
 
-	// The ladder slot: candidates capped for the wire, and one
-	// diagnostics entry per failed attempt — ADR 0038's promise that
-	// the silent fall-through is at least observable. ErrNotExist stays
-	// silent on purpose: "unwired / nobody known" is not a failure
-	// worth a warn per media item.
-	src := deps.Source
-	src.SetFetch(func(ctx context.Context, sha, cid string, peers []string) (string, error) {
-		// peers IS the candidate set: the source built it (capability
-		// view, author hint first). Re-deriving here dropped the author
-		// hint — the one candidate a cold view still has (live
-		// 2026-11-22: a post image with a known author fetched against
-		// an empty roster and "candidates=0"). The leg only trims and
-		// logs.
-		if len(peers) > l.limit {
-			peers = peers[:l.limit]
-		}
-		path, err := l.mgr.Fetch(ctx, sha, cid, peers)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			ids := make([]string, 0, len(peers))
-			for _, peer := range peers {
-				ids = append(ids, shortPubkey(peer))
-			}
-			slog.Warn("media: webrtc tier failed",
-				"phase", FailurePhase(err), "sha256", shortSHA(sha),
-				"candidates", len(peers), "candidate_peers", ids, "err", err)
-		}
-		return path, err
-	}, deps.Candidates)
+	// The ladder slot is wired in stand(), AFTER the subscription lands
+	// — NOT synchronously here. The old wiring installed it in Stand()
+	// so a media.get issued between Stand() and the dial's completion
+	// ran a who-has into a pump that did not exist yet: the window
+	// burned (WhoHasWait), came back ErrNoResponder, and the source
+	// stamped the blob's five-minute no-answer cooldown against an
+	// attempt that had asked nobody — every later fetch declined
+	// instantly, the "fails too quickly" the live session reported
+	// (2026-12-06). With ears established first, the pre-stand rung is
+	// simply unwired (SetFetch(nil,nil), the source's honest decline),
+	// nothing is cooled, and the walk reaches HTTP at once; the first
+	// post-dial fetch reaches peers normally.
 
 	l.stopCh = make(chan struct{})
 	l.doneCh = make(chan struct{})
 	go l.stand()
 	return l
+}
+
+// subRelays is the live relay set under l.mu (callers hold it). A leg
+// whose Subscribe hasn't landed yet — or never did — has no set, which
+// the fetch closure reads as "nothing to publish on".
+func (l *Leg) subRelays() []string {
+	if l.sub == nil {
+		return nil
+	}
+	return l.sub.Relays
 }
 
 func (l *Leg) stand() {
@@ -196,6 +190,11 @@ func (l *Leg) stand() {
 	log.Printf("media: signaling leg standing self=%s relays=%v\n",
 		shortPubkey(l.deps.SelfPubkey), sub.Relays)
 
+	// The ladder slot wires here, not in Stand(): ears first, then asks
+	// (the cold-boot cooldown-burn the move removes — see Stand's
+	// comment above).
+	l.deps.Source.SetFetch(l.fetchClosure, l.deps.Candidates)
+
 	// Inbound: notes → parse (From from the author, always) → whichever service
 	// speaks this note's kind. Parse failures are not logged per note: a
 	// non-parsing coordination event is somebody else's junk, and the relay
@@ -214,6 +213,47 @@ func (l *Leg) stand() {
 			return signalTo(s).SignedNote(l.deps.Signer, l.self, time.Now())
 		},
 	}, sub, stop)
+}
+
+// fetchClosure is the ladder slot's ask half, built once at Stand and
+// installed by stand() when the subscription lands. The method form
+// keeps the closure body readable and testable against the leg state
+// it reads.
+func (l *Leg) fetchClosure(ctx context.Context, sha, cid string, peers []string) (string, error) {
+	// The subscription's live relay set, read per fetch: a zero set
+	// means a who-has would be dropped in the pump ("no relays to
+	// publish on") and the fetch session would burn its whole
+	// WhoHasWait window learning nothing, then hand ErrNoResponder to
+	// the source — which cools the blob for five minutes against an
+	// attempt that never asked anyone. A mid-session relay drop lands
+	// here (Relays changes under the leg); declining with ErrNotExist
+	// instead moves the walk to HTTP immediately, no cooldown stamped,
+	// and a later fetch re-reads the set.
+	l.mu.Lock()
+	relays := len(l.subRelays())
+	l.mu.Unlock()
+	if relays == 0 {
+		return "", os.ErrNotExist
+	}
+	// peers IS the candidate set: the source built it (capability view,
+	// author hint first). Re-deriving here dropped the author hint —
+	// the one candidate a cold view still has (live 2026-11-22: a post
+	// image with a known author fetched against an empty roster and
+	// "candidates=0"). The leg only trims and logs.
+	if len(peers) > l.limit {
+		peers = peers[:l.limit]
+	}
+	path, err := l.mgr.Fetch(ctx, sha, cid, peers)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		ids := make([]string, 0, len(peers))
+		for _, peer := range peers {
+			ids = append(ids, shortPubkey(peer))
+		}
+		slog.Warn("media: webrtc tier failed",
+			"phase", FailurePhase(err), "sha256", shortSHA(sha),
+			"candidates", len(peers), "candidate_peers", ids, "err", err)
+	}
+	return path, err
 }
 
 // resubscribeQuiet is how long the leg tolerates zero inbound signals

@@ -26,17 +26,35 @@ import (
 	"time"
 )
 
+// ICEServer is one ICE server entry in the RTCIceServer dictionary
+// shape: the URL(s) plus the username/credential a TURN relay
+// requires. Both pion's native path (ICEServer.Username/Credential)
+// and the browser's RTCPeerConnection constructor need the
+// credentials as dictionary members — a turn: URL carrying them as
+// userinfo is rejected on both, which is the failure this struct
+// exists to prevent (the "unknown pc" wasm bug).
+type ICEServer struct {
+	URL        string `json:"url"`
+	Username   string `json:"username,omitempty"`
+	Credential string `json:"credential,omitempty"`
+}
+
 // Config parameterizes a Manager. Zero values select the defaults from
 // docs/nips/webrtc-signaling.md's parameter table.
 type Config struct {
-	// IceServers is the ICE server list — public STUN URLs only, and
-	// only stun:/stuns: URLs survive: withDefaults filters the rest out
-	// on every build. The owner decision behind ADR 0038 is that pairs
-	// needing a relay fall back to HTTP, and on native pion a turn: URL
-	// here *is* a TURN client — the posture cannot rest on nobody
-	// typing one. If every entry is filtered away the list is simply
-	// empty (host candidates only), which the HTTP tier absorbs.
-	IceServers []string
+	// IceServers is the ICE server list: public STUN URLs plus any TURN
+	// relays, each TURN entry carrying its username/credential pair as
+	// STRUCTURED fields — the RTCIceServer dictionary shape both
+	// consumers require. A turn URL with credentials in userinfo
+	// (turn:user:pass@host) is rejected by the browser's
+	// RTCPeerConnection constructor ("Both username and credential are
+	// required") and unparseable by stun.ParseURI on native, which is
+	// how the wasm media tier failed every transfer with "unknown pc"
+	// (the constructor threw inside the bridge's op:"new", the
+	// registration never happened, and the first sequenced call
+	// surfaced the miss). STUN entries leave the credential fields
+	// empty.
+	IceServers []ICEServer
 
 	// WhoHasWait is the fetcher's have-collection window (20 s default);
 	// the who-has is re-issued once at the halfway mark because ephemeral
@@ -121,6 +139,15 @@ type Config struct {
 	// Native-only by construction (engine_js.go has no SettingEngine to
 	// set it on; the browser gathers what the browser gathers).
 	LoopbackOnlyICE bool
+
+	// VirtualNet replaces pion's real network interface layer with a
+	// virtual one (pion/transport's vnet) for NAT-traversal tests. A
+	// TEST seam, never a production one — like LoopbackOnlyICE it is
+	// applied only in engine_native.go where the SettingEngine exists;
+	// the js build ignores it (the browser owns ICE there and a virtual
+	// net would be unreachable). A nil value runs the real stack. The
+	// field's type is rtc.VNetHook (native-tagged; zero cost on js).
+	VirtualNet VNetHook
 }
 
 func (c Config) withDefaults() Config {
@@ -165,12 +192,13 @@ func (c Config) withDefaults() Config {
 	// URL is a relay client, so it never ships in the default list,
 	// but a configured one is a deliberate fallback for the peers
 	// direct ICE cannot reach). Filtering writes a fresh slice, never
-	// the caller's array.
-	var ice []string
-	for _, u := range c.IceServers {
-		if strings.HasPrefix(u, "stun:") || strings.HasPrefix(u, "stuns:") ||
-			strings.HasPrefix(u, "turn:") || strings.HasPrefix(u, "turns:") {
-			ice = append(ice, u)
+	// the caller's array. TURN entries keep their structured
+	// username/credential; STUN entries never carry one.
+	var ice []ICEServer
+	for _, s := range c.IceServers {
+		if strings.HasPrefix(s.URL, "stun:") || strings.HasPrefix(s.URL, "stuns:") ||
+			strings.HasPrefix(s.URL, "turn:") || strings.HasPrefix(s.URL, "turns:") {
+			ice = append(ice, s)
 		}
 	}
 	c.IceServers = ice

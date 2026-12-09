@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -106,12 +107,23 @@ type Post struct {
 	// Nil in an engine without such a host — related then returns empty,
 	// the same optional-by-design degrade conn's own nil carries.
 	follows *social.FollowGraph
-	// backfill is the on-demand two-phase want-list path (relays-as-
-	// trackers ticket 21), resolved the same optional way as follows.
-	// Nil in an engine without that host — the single-author feed's
-	// AskNetwork then has nothing to call and degrades to its
-	// pre-ticket-21 widen-only behavior.
-	backfill *network.Backfill
+	// ingestSignalMu/lastIngestSignal throttle the live-ingest
+	// notification (the "optimistic feed" ask): one signal per window
+	// no matter how many events the burst delivers, the window being
+	// the gap a reader's re-read needs to actually land. Guarded by
+	// the mutex because the posts subscription handler runs per event
+	// on the engine's dispatch.
+	ingestSignalMu    sync.Mutex
+	lastIngestSignal  time.Time
+	// backfillHost is the relayhost pseudo-module itself, resolved the
+	// same optional way as follows. The backfill it exposes is read
+	// per ask, not snapshotted: the host face exists at Provision but
+	// the sim's catchup builds the backfill after the engine boots
+	// (the FFI root's relayHost reads its package var per call — the
+	// same live indirection). Nil in an engine without that host —
+	// the single-author feed's AskNetwork then has nothing to call
+	// and degrades to its pre-ticket-21 widen-only behavior.
+	backfillHost any
 	// forget is the local-loss recovery seam (noteForgetHost): a row
 	// deletion calls it so the delivery-side dedup entries (the pump's
 	// seen map, the netNotes cache) forget the deleted event too. Nil
@@ -322,6 +334,19 @@ type backfillHost interface {
 	Backfill() *network.Backfill
 }
 
+// backfillNow resolves the host's live backfill at ask time. The FFI
+// root's relayHost reads its package var per call (engine.go), so a
+// backfill that stands after Provision is still visible here; a
+// snapshot taken at Provision would freeze the pre-boot nil forever —
+// the sim's catchup stands after engine boot (the negentropy A500
+// wedge's root cause).
+func (p *Post) backfillNow() *network.Backfill {
+	if bh, ok := p.backfillHost.(backfillHost); ok {
+		return bh.Backfill()
+	}
+	return nil
+}
+
 // noteForgetHost is the local-loss recovery seam's module side (the
 // relay-amnesia scenario's sim proof): a row deletion must clear the
 // delivery-side dedup entries with it — the pump's seen map and the
@@ -385,7 +410,7 @@ func (p *Post) Provision(ctx module.Context) error {
 	// registered host with the wrong shape is.
 	p.conn, p.view = nil, nil
 	p.follows = nil
-	p.backfill = nil
+	p.backfillHost = nil
 	p.forget = nil
 	if host, err := ctx.Module(relay.HostID); err == nil {
 		// The forget seam resolves independently of relay.Host: a test
@@ -400,8 +425,11 @@ func (p *Post) Provision(ctx module.Context) error {
 			if fh, ok := host.(followsHost); ok {
 				p.follows = fh.Follows()
 			}
-			if bh, ok := host.(backfillHost); ok {
-				p.backfill = bh.Backfill()
+			if _, ok := host.(backfillHost); ok {
+				// The widening is satisfied; the backfill itself is read
+				// per ask through backfillNow — the sim's catchup stands
+				// it after this Provision runs.
+				p.backfillHost = host
 			}
 			if fh2, ok := host.(noteForgetHost); ok {
 				p.forget = fh2.ForgetIngestDedup
@@ -2241,8 +2269,8 @@ func (p *Post) handleFetchById(ctx context.Context, req FetchByIdRequest) (Fetch
 	// for its whole flight. IsPending clears the mark lazily: a
 	// successful query below leaves the store holding the note, and
 	// the ledger entry expires on its own when the ask failed.
-	if p.backfill != nil {
-		p.backfill.RequestByID(req.ID)
+	if b := p.backfillNow(); b != nil {
+		b.RequestByID(req.ID)
 	}
 	notes, err := p.conn.Query(network.Filter{
 		IDs:                 []string{req.ID},
@@ -2900,18 +2928,18 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// held-page read never becomes a discovery ask, and a same-second
 		// duplicate retains the original handle and immutable content baseline.
 		var ask network.ShelfHistoryStatus
-		if p.backfill != nil && len(req.Authors) == 1 {
+		if b := p.backfillNow(); b != nil && len(req.Authors) == 1 {
 			author := req.Authors[0]
 			if req.AskNetwork {
 				var until time.Time
 				if req.Before != nil {
 					until = time.Unix(req.Before.CreatedAt, 0)
 				}
-				ask = p.backfill.RequestShelfHistory(author, req.Tag, until)
+				ask = b.RequestShelfHistory(author, req.Tag, until)
 			} else {
-				ask = p.backfill.ShelfStatus(author, req.Tag)
+				ask = b.ShelfStatus(author, req.Tag)
 			}
-			ask.Pending = p.backfill.IsShelfPending(author, req.Tag)
+			ask.Pending = b.IsShelfPending(author, req.Tag)
 		}
 		return FeedResponse{
 			Posts: engaged, ConsultedRelays: consulted, Pending: ask.Pending,
@@ -4367,6 +4395,42 @@ func (p *Post) attachedCheckSummary(ctx context.Context, contexts []repository.P
 // landing here at all (the Handle below). Volume bounding rides the
 // emission limiter's per-(pubkey, kind) budget and the node-wide
 // aggregate, which kind:1 delivery pays like every other kind.
+// noteArrivedSignalWindow is the live-ingest notification's minimum
+// spacing: one "new bytes landed" signal per window no matter how many
+// events arrived inside it. The window is the gap a reader's re-read
+// needs to actually run (the store's single pooled connection serves
+// the re-read between burst events, so a faster re-signal would only
+// queue identical refreshes behind each other), and it keeps a
+// 500-event backfill burst from refreshing the feed 500 times.
+const noteArrivedSignalWindow = 3 * time.Second
+
+// noteArrived emits the throttled live-ingest notification. Best-effort
+// by construction: a nil notifier (test shapes), a nil context Notify,
+// or an emission error all degrade to "no signal" — the next window
+// retries, and the feed's pull-to-refresh never depended on this.
+func (p *Post) noteArrived(ctx module.Context) {
+	if p.notify == nil {
+		return
+	}
+	p.ingestSignalMu.Lock()
+	now := time.Now()
+	if !p.lastIngestSignal.IsZero() && now.Sub(p.lastIngestSignal) < noteArrivedSignalWindow {
+		p.ingestSignalMu.Unlock()
+		return
+	}
+	p.lastIngestSignal = now
+	p.ingestSignalMu.Unlock()
+	if err := p.notify.Notify(ctx, module.Notification{
+		Type: "post.ingested",
+		For:  p.self,
+		Payload: struct {
+			PostID string `json:"postId"`
+		}{PostID: ""}, // no single post: the signal names the landing, not one row
+	}); err != nil && p.log != nil {
+		p.log.Error("post: notify ingest signal", "err", err)
+	}
+}
+
 func (p *Post) Subscriptions() []module.Subscription {
 	return []module.Subscription{
 		{
@@ -4405,6 +4469,16 @@ func (p *Post) Subscriptions() []module.Subscription {
 					}
 					return err
 				}
+				// The live-ingest signal (the "optimistic feed" ask):
+				// reads answer from the local store, so the moment new
+				// bytes LAND is the moment the open feed may have more
+				// to show. The handler emits a throttled live-only
+				// notification — at most one per window, NOT one per
+				// event (a 500-event backfill burst would otherwise
+				// refresh the feed 500 times) — and the UI's listener
+				// re-reads the store, which is where the ingest just
+				// landed. Live-only: a row refresh, never a bell.
+				p.noteArrived(ctx)
 				// Grow the suggestion corpus with every ingested post,
 				// same best-effort shape as create's own embed.
 				p.embedNote(ctx, note)

@@ -57,3 +57,4 @@ backend/hyfsim
 /runs/negentropy/verification.json
 /runs/webrtc-media/
 !/runs/webrtc-media/verification.json
+/bin/relayhub
