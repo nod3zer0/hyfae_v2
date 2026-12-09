@@ -158,15 +158,30 @@ class _InterestPickerSheetState extends ConsumerState<InterestPickerSheet> {
   }
 
   Future<void> _finish({required bool pin}) async {
+    // Capture the handles BEFORE the first await: the multi-pin loop
+    // awaits an engine round trip per tag, and the sheet can unmount
+    // underneath it (the user's report: the ref threw
+    // "about to or has been unmounted" mid-loop). A ConsumerStatefulElement
+    // refuses ref reads after dispose — reading once here and using the
+    // captured notifier objects keeps the loop legal across unmounts.
+    final pinned = ref.read(pinnedTagsProvider.notifier);
+    final interest = ref.read(interestProfileProvider.notifier);
     final NavigatorState navigator = Navigator.of(context);
     if (pin) {
-      for (final String tag in _selected) {
-        await ref.read(pinnedTagsProvider.notifier).pinTag(tag);
-      }
+      // One batched write, not one per tag: the old loop awaited
+      // pinTag per selection, each a full engine round trip (the boot
+      // burst could hold the single connection and time one out),
+      // which is why a multi-select needed the Continue button
+      // pressed once per tag. The provider's pinTag still exists for
+      // single-pin call sites; the picker's multi-select writes the
+      // whole set at once through the same provider's backend.
+      await pinned.pinAll(_selected);
     }
     // Done on dismiss either way — the picker is a one-time cold-start
     // answer, never a nag; the tag browser remains the standing door.
-    await ref.read(interestProfileProvider.notifier).markPickerDone();
-    navigator.pop();
+    await interest.markPickerDone();
+    if (mounted) {
+      navigator.pop();
+    }
   }
 }

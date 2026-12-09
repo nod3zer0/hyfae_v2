@@ -50,6 +50,10 @@ class PinnedTagsController extends Notifier<List<String>> {
       module: BackendEndpoints.retentionModule,
       operation: BackendEndpoints.retentionInterestSet,
       payload: <String, Object?>{'tags': tags},
+      // The whole-list set is idempotent: a retry after the boot
+      // burst's connection hold lands the same state, so a failed
+      // write cannot strand the picker mid-multi-pin.
+      retries: 2,
     );
   }
 
@@ -106,6 +110,48 @@ class PinnedTagsController extends Notifier<List<String>> {
         debugPrint('active-interest pin rollback failed: $e');
       }
       return false;
+    }
+    return true;
+  }
+
+  /// The interest picker's multi-select: one optimistic state update,
+  /// ONE backend write for the whole set, then one tag-plan round per
+  /// new tag. The per-tag loop this replaces awaited a full engine
+  /// round trip per selection — on a boot-window burst that was one
+  /// 4s-timeout risk per tag, and the picker needed Continue pressed
+  /// once per tag as each write failed its way through the burst.
+  /// Failed plans roll back to the pre-call state as a whole, the same
+  /// atomicity pinTag keeps for the single-tag case.
+  Future<bool> pinAll(Iterable<String> tags) async {
+    final List<String> fresh = tags
+        .where((String tag) => tag.isNotEmpty && !state.contains(tag))
+        .toList(growable: false);
+    if (fresh.isEmpty) return true;
+    final List<String> previous = state;
+    _revision += 1;
+    final List<String> next = <String>[...state, ...fresh];
+    state = next;
+    try {
+      await _writeBackend(next);
+    } on Exception catch (e) {
+      state = previous;
+      debugPrint('active-interest pinAll failed: $e');
+      return false;
+    }
+    for (final String tag in fresh) {
+      final bool planned = await ref
+          .read(noticeSubscriptionsProvider.notifier)
+          .ensureTagPlan(tag);
+      if (!planned) {
+        _revision += 1;
+        state = previous;
+        try {
+          await _writeBackend(previous);
+        } on Exception catch (e) {
+          debugPrint('active-interest pinAll rollback failed: $e');
+        }
+        return false;
+      }
     }
     return true;
   }

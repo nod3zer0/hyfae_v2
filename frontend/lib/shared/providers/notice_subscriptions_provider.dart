@@ -81,6 +81,7 @@ class NoticeSubscriptionsController
         engine: ref.watch(engineProvider),
         module: BackendEndpoints.retentionModule,
         operation: BackendEndpoints.retentionSubscriptionList,
+        retries: 2, // boot-burst contention: reads re-issue idempotently
       );
       final List<Object?> rows = response['rows'] as List<Object?>? ?? const [];
       return rows
@@ -151,6 +152,7 @@ class NoticeSubscriptionsController
           'subject': subject,
           'value': normalized,
         },
+        retries: 2, // boot-burst contention: the op is idempotent-set
       );
       return true;
     } on Exception catch (e) {
@@ -180,6 +182,7 @@ class NoticeSubscriptionsController
         module: BackendEndpoints.retentionModule,
         operation: BackendEndpoints.retentionSubscriptionRemove,
         payload: <String, Object?>{'subject': subject, 'value': normalized},
+        retries: 2, // boot-burst contention: the op is idempotent-remove
       );
       return true;
     } on Exception catch (e) {
