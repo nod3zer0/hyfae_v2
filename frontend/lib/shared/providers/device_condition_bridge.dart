@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../src/core/contracts/backend_endpoints.dart';
@@ -83,6 +84,14 @@ List<ConnectivityResult> asConnectivityResults(Object? raw) {
 }
 
 final deviceConditionBridgeProvider = Provider<void>((ref) {
+  // kIsWeb guard (wasm-eviction ticket): battery_plus and
+  // connectivity_plus ship no web implementation in this app, so every
+  // read/stream lands in MissingPluginException — the console log the
+  // wasm session fills with on boot and each resume. Nothing here can
+  // claim anything on the web tier; the engine's fail-open zero-value
+  // handling is the state the bridge would push anyway.
+  if (kIsWeb) return;
+
   final Battery battery = Battery();
   final Connectivity connectivity = Connectivity();
 

@@ -232,6 +232,10 @@ final standingRequestsProvider = FutureProvider<StandingRequestsSnapshot>((
   final Map<String, Object?> payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.netModule,
     operation: BackendEndpoints.netState,
+    // Boot-burst contention (wasm-reload ticket): idempotent read over
+    // the same NetState snapshot net.state serves; re-issue on a bare
+    // timeout instead of showing this screen's spinner as stuck.
+    retries: 2,
   );
 
   final Map<dynamic, dynamic> reading =

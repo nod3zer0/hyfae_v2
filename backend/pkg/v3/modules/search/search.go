@@ -490,7 +490,7 @@ type StandingQueryGathered struct {
 	Responders []string `json:"responders,omitempty"`
 	// GatheredCount is every matching note held after PublishedAt — the
 	// untruncated answer to "did this ask find anything".
-	GatheredCount int      `json:"gatheredCount"`
+	GatheredCount int `json:"gatheredCount"`
 	// Samples are the top [standingQueriesSampleCap] gathered posts,
 	// the ordinary posts-scope query path's shape.
 	Samples []PostHit `json:"samples,omitempty"`
@@ -507,6 +507,21 @@ type StandingQueriesResponse struct {
 // show its work, and five hits answer "what turned up" for a human the
 // way the ordinary search page's first screen does.
 const standingQueriesSampleCap = 5
+
+// isNameShapedWant reports whether a query-carrying want selects the
+// people index: any kind list WITHOUT a content-search kind (1, 8818)
+// is the profile-name meaning (WantList.contentSearchKind's legacy
+// rule — kindless or kind-0-pinned both land here). The standing row's
+// gather read branches on it: people wants count profiles, content
+// wants count posts.
+func isNameShapedWant(kinds []int) bool {
+	for _, k := range kinds {
+		if k == network.KindTextNote || k == network.KindWikiRevision {
+			return false
+		}
+	}
+	return true
+}
 
 // handleStandingQueries answers the standing-queries read: for each live
 // user-initiated search want, the same local FTS query the ordinary
@@ -531,7 +546,23 @@ func (s *Search) handleStandingQueries(ctx context.Context, _ StandingQueriesReq
 			ResponderCount: w.ResponderCount,
 			Responders:     w.Responders,
 		}
-		if s.notes != nil && w.Query != "" {
+		if w.Query != "" && isNameShapedWant(w.Kinds) {
+			// The people half of the ledger (user-search ledger fix,
+			// 2026-12-09): a name-shaped want's gather is the profiles
+			// the ask CAUSED to be held — the same arrival-qualified
+			// clock the posts half reads (SearchPostsSince's reasoning),
+			// over first_seen (the node's arrival) instead of the
+			// kind-0's wire timestamp. No samples: the row's responders
+			// chips are the people shape's evidence; a post-sample list
+			// would render the wrong thing under a people ask.
+			if s.nodes != nil {
+				people, err := s.nodes.SearchArrivedSince(ctx, w.Query, w.PublishedAt, standingQueriesSampleCap)
+				if err != nil {
+					return StandingQueriesResponse{}, err
+				}
+				row.GatheredCount = len(people)
+			}
+		} else if s.notes != nil && w.Query != "" {
 			// The arrival-qualified read, not the wire-timestamp one:
 			// the gather answers "what did this want cause to be HELD",
 			// and a backfilled old post fetched today is exactly the

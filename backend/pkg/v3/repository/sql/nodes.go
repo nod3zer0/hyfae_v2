@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
@@ -103,6 +105,23 @@ func (r *sqlNodeRepo) Search(ctx context.Context, query string, limit int) ([]so
 		}
 	}
 	return nodes, nil
+}
+
+func (r *sqlNodeRepo) SearchArrivedSince(ctx context.Context, query string, since time.Time, limit int) ([]social.Node, error) {
+	rows, err := r.q.SearchNodesArrivedSince(ctx, db.SearchNodesArrivedSinceParams{
+		FirstSeen: since.UTC().Unix(),
+		LOWER:     query,
+		LOWER_2:   query,
+		Limit:     int64(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("search nodes arrived since: %w", err)
+	}
+	out := make([]social.Node, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, social.Node{Pubkey: row.Pubkey, Name: row.Name})
+	}
+	return out, nil
 }
 
 func (r *sqlNodeRepo) SearchEventIDs(ctx context.Context, query string, limit int) ([]string, error) {

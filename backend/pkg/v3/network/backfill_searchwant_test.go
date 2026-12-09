@@ -155,3 +155,47 @@ func TestSearchWant_ExpiresWithPendingTTL(t *testing.T) {
 	b.prunePending()
 	assert.Empty(t, b.Pending().SearchWants, "an aged-out want is no longer a standing row")
 }
+
+// TestSearchWant_NameSearchTracked pins the user-search ledger fix
+// (2026-12-09): the people ask rides RequestNameSearch, so the want
+// enters the same standing ledger every other user-initiated ask uses —
+// the responder count, the have count and the handle the cancel keys
+// on all come alive for the profile-name shape too. Before this fix the
+// rendezvous op enqueued the want outside emitWant and the asker's row
+// read "No answers yet / Nothing gathered yet" forever.
+func TestSearchWant_NameSearchTracked(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	handle := b.RequestNameSearch("wasmtest", 0)
+	require.NotEmpty(t, handle, "the op returns the handle the caller keys status on")
+	require.Len(t, published, 1)
+	want, ok := ParseWantList(published[0])
+	require.True(t, ok)
+	assert.Equal(t, handle, want.Handle, "the returned handle is the emitted want's handle")
+	assert.Equal(t, "wasmtest", want.Query)
+	assert.Equal(t, []int{0}, want.Kinds, "the name want pins the profile-metadata kind")
+
+	row := b.SearchWants()
+	require.Len(t, row, 1, "the people ask is a visible standing row")
+	assert.Equal(t, handle, row[0].Handle)
+	assert.Equal(t, "wasmtest", row[0].Query)
+	assert.Equal(t, []int{0}, row[0].Kinds)
+
+	// The answerer's Have records the responder, exactly as for content.
+	b.RecordHave(Have{Request: handle, IDs: []string{"k0-1"}, Authors: []string{"author-1"}}.ToNote(contact("peer-a")))
+	row = b.SearchWants()
+	require.Len(t, row, 1)
+	assert.Equal(t, 1, row[0].ResponderCount, "the Have recorded which peer answered the people ask")
+	assert.Equal(t, 1, row[0].HaveCount)
+
+	// An empty query is refused, not emitted silently.
+	before := len(published)
+	assert.Empty(t, b.RequestNameSearch("   ", 0))
+	assert.Len(t, published, before, "a blank name ask emits nothing")
+}

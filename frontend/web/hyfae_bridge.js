@@ -385,9 +385,16 @@ function stringifyNip07(result) {
         if (granted) {
           console.info("[hyfae] persistent storage granted by the browser");
         } else {
+          // The denial names its escape hatches: the grant is Chrome's
+          // engagement heuristic (installed PWA, notification
+          // permission, bookmarks/file access, frequent use), not a
+          // quota failure — the message points at the action that
+          // flips it instead of just alarming.
           console.warn(
             "[hyfae] persistent storage DENIED — the browser may evict " +
-              "local data (posts, settings, identity) under disk pressure",
+              "local data (posts, settings, identity) under disk pressure. " +
+              "Install the app (PWA) or allow notifications to have Chrome " +
+              "grant persistence; keep the recovery phrase regardless.",
           );
         }
       } else {

@@ -89,3 +89,22 @@ JOIN notes ON notes.author_pubkey = nodes.pubkey
 WHERE (nodes.name != '' AND lower(nodes.name) LIKE '%' || lower(?) || '%')
    OR (nodes.pubkey LIKE lower(?) || '%')
 LIMIT ?;
+
+-- name: SearchNodesArrivedSince :many
+-- The standing-query ledger's people half (user-search ledger fix,
+-- 2026-12-09): the nodes-table matches a name-shaped search want
+-- GATHERED, i.e. the rows whose first observation (first_seen_nodes,
+-- the arrival clock ADR 0055 section 1 defines) is at or after the
+-- want's publication. The plain nodes.updated_at is the newest kind-0's
+-- wire timestamp -- the event's CLAIM, not this node's arrival -- so a
+-- profile fetched today for a two-year-old identity would read zero
+-- under it. Pubkey-prefix matches ride the same shape the name-search
+-- answer itself honors.
+SELECT n.pubkey, n.name
+FROM nodes AS n
+JOIN first_seen_nodes AS fs ON fs.pubkey = n.pubkey
+WHERE fs.first_seen >= ?
+  AND n.name != ''
+  AND (lower(n.name) LIKE '%' || lower(?) || '%' OR n.pubkey LIKE lower(?) || '%')
+ORDER BY n.name
+LIMIT ?;

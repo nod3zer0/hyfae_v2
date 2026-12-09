@@ -263,3 +263,63 @@ func (q *Queries) SearchNodes(ctx context.Context, arg SearchNodesParams) ([]Sea
 	}
 	return items, nil
 }
+
+const searchNodesArrivedSince = `-- name: SearchNodesArrivedSince :many
+SELECT n.pubkey, n.name
+FROM nodes AS n
+JOIN first_seen_nodes AS fs ON fs.pubkey = n.pubkey
+WHERE fs.first_seen >= ?
+  AND n.name != ''
+  AND (lower(n.name) LIKE '%' || lower(?) || '%' OR n.pubkey LIKE lower(?) || '%')
+ORDER BY n.name
+LIMIT ?
+`
+
+type SearchNodesArrivedSinceParams struct {
+	FirstSeen int64
+	LOWER     string
+	LOWER_2   string
+	Limit     int64
+}
+
+type SearchNodesArrivedSinceRow struct {
+	Pubkey string
+	Name   string
+}
+
+// The standing-query ledger's people half (user-search ledger fix,
+// 2026-12-09): the nodes-table matches a name-shaped search want
+// GATHERED, i.e. the rows whose first observation (first_seen_nodes,
+// the arrival clock ADR 0055 section 1 defines) is at or after the
+// want's publication. The plain nodes.updated_at is the newest kind-0's
+// wire timestamp -- the event's CLAIM, not this node's arrival -- so a
+// profile fetched today for a two-year-old identity would read zero
+// under it. Pubkey-prefix matches ride the same shape the name-search
+// answer itself honors.
+func (q *Queries) SearchNodesArrivedSince(ctx context.Context, arg SearchNodesArrivedSinceParams) ([]SearchNodesArrivedSinceRow, error) {
+	rows, err := q.db.QueryContext(ctx, searchNodesArrivedSince,
+		arg.FirstSeen,
+		arg.LOWER,
+		arg.LOWER_2,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchNodesArrivedSinceRow{}
+	for rows.Next() {
+		var i SearchNodesArrivedSinceRow
+		if err := rows.Scan(&i.Pubkey, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -254,6 +254,10 @@ final netStateProvider = FutureProvider<NetStateSnapshot>((ref) async {
   final payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.netModule,
     operation: BackendEndpoints.netState,
+    // Boot-burst contention (wasm-reload ticket): the poll fires on
+    // screen mount, which the restore replay window overlaps; an
+    // idempotent read re-issues rather than caching a timeout for 45s.
+    retries: 2,
   );
   return NetStateSnapshot.parseForTest(payload);
 }, retry: (_, _) => null);

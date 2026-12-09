@@ -57,13 +57,25 @@ type Host interface {
 	Conn() *network.ConnectionManager
 	Follows() *social.FollowGraph
 	Queue() *network.DeliveryQueue
+	// Backfill is the on-demand want emitter (user-search ledger fix,
+	// 2026-12-09): the name-search broadcast must ride emitWant, not a
+	// hand-rolled enqueue, or the want never enters the standing-query
+	// ledger and its owner's UI counts zero answers forever. The FFI
+	// root's relayHost already carries the method (the other modules'
+	// own narrow widenings share it); nil means this host runs without
+	// the backfill layer and the op falls back to the bare enqueue.
+	Backfill() *network.Backfill
 }
 
 // Rendezvous is the v3 module.
 type Rendezvous struct {
-	view     *network.NetworkView
-	follows  *social.FollowGraph
-	queue    *network.DeliveryQueue
+	view    *network.NetworkView
+	follows *social.FollowGraph
+	queue   *network.DeliveryQueue
+	// backfill is the on-demand want emitter the name-search op routes
+	// through (the standing-query ledger fix): nil in hosts without the
+	// backfill layer, where the op degrades to the bare enqueue.
+	backfill *network.Backfill
 	wotStore repository.WoTRepository
 	ledger   repository.ContributionRepository
 	self     string
@@ -181,6 +193,7 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 	r.queue = host.Queue()
 	r.follows = host.Follows()
 	r.conn = host.Conn()
+	r.backfill = host.Backfill()
 	if r.view == nil || r.queue == nil {
 		return fmt.Errorf("rendezvous: host has no NetworkView/DeliveryQueue")
 	}
@@ -757,10 +770,26 @@ func (r *Rendezvous) handleBroadcast(ctx context.Context, req BroadcastRequest) 
 		// ids of matching authors' kind-0 events through the same
 		// Have->fetch handshake every other variant rides; the
 		// originator re-queries its own store once the kind-0s ingest.
-		// Kinds pins 0 (the profile-metadata kind) so the generic
-		// relay leg cannot fan the query into a whole-feed request.
+		//
+		// The emission rides the backfill layer's RequestNameSearch —
+		// the standing-query ledger fix (2026-12-09): a want enqueued
+		// outside emitWant never entered the ledger, and its owner's
+		// search UI read "No answers yet / Nothing gathered yet"
+		// forever, even while the Have->fetch handshake worked behind
+		// the row's back. Through emitWant the ask gains the full
+		// standing lifecycle: responder count, have count, and the
+		// retraction-on-gather.
 		if req.Query == "" {
 			return BroadcastResponse{}, fmt.Errorf("rendezvous: name-search requires a query")
+		}
+		if r.backfill != nil {
+			handle := r.backfill.RequestNameSearch(req.Query, 0)
+			if handle != "" {
+				return BroadcastResponse{QueryID: "name-search:" + req.Query, Handle: handle}, nil
+			}
+			// An empty handle means no queue behind the backfill —
+			// fall through to the bare enqueue below, the same
+			// degrade a host without the backfill layer takes.
 		}
 		w = network.WantList{Query: req.Query, Kinds: []int{0}}
 		queryID = "name-search:" + req.Query

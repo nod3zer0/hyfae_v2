@@ -21,6 +21,13 @@ class StorageService {
       operation: operation,
       payload: payload,
       timeout: timeout,
+      // Boot-burst contention (wasm-reload ticket): the settings storage
+      // screens mount at app resume, the same window the restore's
+      // backfill replay holds the single SQLite connection for seconds.
+      // The reads are idempotent, so re-issue on a bare timeout instead
+      // of caching a TimeoutException into every FutureProvider on the
+      // screen (demo-account ticket 07's retry rule, extended here).
+      retries: 2,
     );
   }
 
@@ -97,6 +104,11 @@ class StorageService {
     final response = await _ref.read(engineProvider).query(
       module: BackendEndpoints.mediaModule,
       operation: BackendEndpoints.mediaStats,
+      // Boot-burst contention (wasm-reload ticket): same reasoning as
+      // _query above — the stats read answers from one SQLite
+      // connection the restore replay holds, and a cached timeout read
+      // the settings badge as permanently broken.
+      retries: 2,
     );
     return MediaStats.fromJson(response);
   }

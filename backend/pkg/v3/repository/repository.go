@@ -90,6 +90,14 @@ type NodeRepository interface {
 	// metadata predates the event persistence are skipped, not an
 	// error: there is simply no servable event yet.
 	SearchEventIDs(ctx context.Context, query string, limit int) ([]string, error)
+	// SearchArrivedSince runs the same name/key matcher as Search but
+	// counts only rows whose first observation (first_seen_nodes, the
+	// node's own arrival clock) is at or after since. Backs the
+	// standing-query ledger's people half: a name-shaped want's gather
+	// count is what the ask CAUSED to be held, and a profile fetched
+	// today for a years-old identity must count under its arrival,
+	// not under the profile's own wire timestamp.
+	SearchArrivedSince(ctx context.Context, query string, since time.Time, limit int) ([]social.Node, error)
 }
 
 // MutedAuthor is one standing person verdict in the hidden-content log.

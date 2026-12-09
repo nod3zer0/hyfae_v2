@@ -31,11 +31,12 @@ import (
 // owns the live NetworkView/ConnectionManager/FollowGraph/DeliveryQueue the
 // rendezvous module resolves at Provision.
 type host struct {
-	view    *network.NetworkView
-	conn    *network.ConnectionManager
-	follows *social.FollowGraph
-	queue   *network.DeliveryQueue
-	pub     *recordingPublisher
+	view     *network.NetworkView
+	conn     *network.ConnectionManager
+	follows  *social.FollowGraph
+	queue    *network.DeliveryQueue
+	pub      *recordingPublisher
+	backfill *network.Backfill
 }
 
 func (h *host) HyfaeModule() module.ModuleInfo {
@@ -46,6 +47,7 @@ func (h *host) View() *network.NetworkView       { return h.view }
 func (h *host) Conn() *network.ConnectionManager { return h.conn }
 func (h *host) Follows() *social.FollowGraph     { return h.follows }
 func (h *host) Queue() *network.DeliveryQueue    { return h.queue }
+func (h *host) Backfill() *network.Backfill      { return h.backfill }
 
 // recordingPublisher captures what the DeliveryQueue sends so a test can
 // assert on the published want-list note instead of a real relay's word.
@@ -124,6 +126,14 @@ func newSetup(t *testing.T) (*host, *engine.Engine, *identity.Identity) {
 	queue := network.NewDeliveryQueueFunc(pub.publish)
 
 	h := &host{view: view, conn: conn, follows: follows, queue: queue, pub: pub}
+	store := network.NewNoteStore(8)
+	// The ledger fix (2026-12-09): the backfill must exist BEFORE
+	// engine.New — Provision snapshots host.Backfill() once, so an
+	// after-the-fact assignment leaves the op on the bare-enqueue path
+	// and the standing-row assertions below never see a tracked row.
+	b := network.NewBackfill(h.conn, store, store, contactOf(id.Signer.Pubkey()), queue)
+	h.backfill = b
+
 	e, err := engine.New(map[string]module.ModuleInfo{
 		"relayhost":  h.HyfaeModule(),
 		"rendezvous": (&rendezvous.Rendezvous{}).HyfaeModule(),
@@ -371,6 +381,14 @@ func lastPublishedOfKind(t *testing.T, h *host, baseline int, kind int) network.
 func TestWantlistBroadcast_NameSearch(t *testing.T) {
 	h, e, _ := newSetup(t)
 
+	// The ledger fix (2026-12-09): the ask rides the backfill layer's
+	// emitWant, so the same want the relay leg sees is a tracked
+	// standing row. newSetup wires the host's backfill before
+	// engine.New so Provision snapshots it; a host without the
+	// backfill layer keeps the bare enqueue (the nil-backfill host
+	// below).
+	b := h.backfill
+
 	var resp struct {
 		QueryID string `json:"queryId"`
 		Handle  string `json:"handle"`
@@ -381,12 +399,57 @@ func TestWantlistBroadcast_NameSearch(t *testing.T) {
 	}), &resp))
 
 	assert.Equal(t, "name-search:alice", resp.QueryID)
-	assert.NotEmpty(t, resp.Handle)
+	assert.Equal(t, resp.Handle, lastWantHandle(t, h, baseline), "the op returns the emitted want's handle")
 
 	w, ok := network.ParseWantList(lastPublished(t, h, baseline))
 	require.True(t, ok, "the broadcast must reach the wire as a parseable want-list (kind 30008)")
 	assert.Equal(t, "alice", w.Query)
 	assert.Equal(t, []int{0}, w.Kinds, "a name-search want pins kind 0 so the relay leg cannot fan out a whole-feed request")
+
+	// And the ask is a standing row: the responder count the search UI
+	// shows comes alive the moment a Have answers the handle.
+	b.RecordHave(network.Have{Request: resp.Handle, IDs: []string{"k0-1"}}.ToNote(contactOf("peer-a-pubkey")))
+	rows := b.SearchWants()
+	require.Len(t, rows, 1, "the people ask is a tracked standing row")
+	assert.Equal(t, resp.Handle, rows[0].Handle)
+	assert.Equal(t, "alice", rows[0].Query)
+	assert.Equal(t, 1, rows[0].ResponderCount)
+}
+
+// TestWantlistBroadcast_NameSearchWithoutBackfill pins the degrade: a
+// host that runs rendezvous without the backfill layer still emits the
+// want (the bare enqueue), the op answers its query id — nothing panics,
+// nothing silently vanishes.
+func TestWantlistBroadcast_NameSearchWithoutBackfill(t *testing.T) {
+	h, e, _ := newSetup(t)
+
+	var resp struct {
+		QueryID string `json:"queryId"`
+		Handle  string `json:"handle"`
+	}
+	baseline := h.pub.count()
+	require.NoError(t, json.Unmarshal(invoke(t, e, "wantlist.broadcast", map[string]any{
+		"type": "name-search", "query": "alice",
+	}), &resp))
+	assert.Equal(t, "name-search:alice", resp.QueryID)
+	assert.NotEmpty(t, resp.Handle)
+	w, ok := network.ParseWantList(lastPublished(t, h, baseline))
+	require.True(t, ok)
+	assert.Equal(t, []int{0}, w.Kinds)
+}
+
+// lastWantHandle names the handle the last published want-list carried,
+// for asserting the op echoes the ledger's own handle.
+func lastWantHandle(t *testing.T, h *host, baseline int) string {
+	t.Helper()
+	w, ok := network.ParseWantList(lastPublished(t, h, baseline))
+	require.True(t, ok)
+	return w.Handle
+}
+
+// contactOf wraps a pubkey as the contact the backfill constructor wants.
+func contactOf(pubkey string) social.Contact {
+	return social.Contact{Node: social.NewNode(pubkey, "")}
 }
 
 func TestWantlistBroadcast_NameSearchRequiresQuery(t *testing.T) {

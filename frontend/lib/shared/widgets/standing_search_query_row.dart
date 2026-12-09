@@ -35,6 +35,19 @@ class _StandingSearchQueryRowState
     extends ConsumerState<StandingSearchQueryRow> {
   bool _expanded = false;
 
+  /// A people ask (user-search ledger fix, 2026-12-09): a query row
+  /// whose kinds carry no content-search kind (1 posts, 8818 wiki
+  /// revisions) selects the profile-name index — the same discriminator
+  /// the standing-queries read branches on (search.isNameShapedWant).
+  /// Its gather is profiles; the posts-gathered expansion has nothing
+  /// honest to render under it, so the row shows only its responders
+  /// and the cancel.
+  bool get _isPeopleAsk =>
+      (widget.entry.query != null) &&
+      !widget.entry.kinds.any(
+        (int k) => k == 1 || k == 8818,
+      );
+
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
@@ -79,44 +92,77 @@ class _StandingSearchQueryRowState
             ),
           ],
           const SizedBox(height: HyfaeTokens.space2),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  l10n.standingRequestsSearchGathered(
-                    widget.entry.haveCount,
+          // A people ask gathers profiles, not posts: the row's evidence
+          // is the responder chips above, and the lazy posts-gathered
+          // expansion has nothing honest to show under it (the gather
+          // read answers people wants with a count, no post samples).
+          // The posts leg keeps the full row; the people leg keeps the
+          // cancel only.
+          if (!_isPeopleAsk) ...<Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    l10n.standingRequestsSearchGathered(
+                      widget.entry.haveCount,
+                    ),
+                    style: captionStyle,
                   ),
-                  style: captionStyle,
                 ),
-              ),
-              TextButton(
-                onPressed: () => setState(() => _expanded = !_expanded),
-                child: Text(l10n.standingRequestsSearchShowGathered),
-              ),
-              TextButton(
-                onPressed: () async {
-                  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(
-                    context,
-                  );
-                  await cancelSearchStandingQuery(
-                    engine: ref.read(engineProvider),
-                    entry: widget.entry,
-                    onCancelled: () => ref.invalidate(
-                      standingRequestsProvider,
-                    ),
-                  );
-                  if (!context.mounted) return;
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(l10n.standingRequestsCancelled),
-                    ),
-                  );
-                },
-                child: Text(l10n.standingRequestsCancel),
-              ),
-            ],
-          ),
-          if (_expanded)
+                TextButton(
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  child: Text(l10n.standingRequestsSearchShowGathered),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    final ScaffoldMessengerState messenger =
+                        ScaffoldMessenger.of(context);
+                    await cancelSearchStandingQuery(
+                      engine: ref.read(engineProvider),
+                      entry: widget.entry,
+                      onCancelled: () => ref.invalidate(
+                        standingRequestsProvider,
+                      ),
+                    );
+                    if (!context.mounted) return;
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(l10n.standingRequestsCancelled),
+                      ),
+                    );
+                  },
+                  child: Text(l10n.standingRequestsCancel),
+                ),
+              ],
+            ),
+          ] else ...<Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(child: SizedBox.shrink()),
+                TextButton(
+                  onPressed: () async {
+                    final ScaffoldMessengerState messenger =
+                        ScaffoldMessenger.of(context);
+                    await cancelSearchStandingQuery(
+                      engine: ref.read(engineProvider),
+                      entry: widget.entry,
+                      onCancelled: () => ref.invalidate(
+                        standingRequestsProvider,
+                      ),
+                    );
+                    if (!context.mounted) return;
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(l10n.standingRequestsCancelled),
+                      ),
+                    );
+                  },
+                  child: Text(l10n.standingRequestsCancel),
+                ),
+              ],
+            ),
+          ],
+          if (_expanded && !_isPeopleAsk)
             Padding(
               padding: const EdgeInsets.only(top: HyfaeTokens.space2),
               child: ref

@@ -1726,6 +1726,29 @@ func (b *Backfill) recordRelayServing(n Note) {
 // its own interest-based cache (ADR 0048); this is not a DHT lookup and must
 // never be broadened into automatic fan-out. Callers invoke this only for an
 // explicit user network-search action, after the shared client consent gate.
+// RequestNameSearch publishes the user-initiated people want (user-search
+// ticket 01): a kind-0-pinned Query want whose answers are the ids of
+// matching authors' kind-0 events, fetched verbatim through the ordinary
+// handshake. Riding emitWant (not a hand-rolled enqueue) is what makes
+// the ask VISIBLE to its owner: the emitWant tracking rule ledger-tracks
+// every Query-carrying want, so the search UI's standing row gains its
+// responder count, its have count, and the retraction-on-gather — the
+// same lifecycle every other user-initiated want carries. Returns the
+// fresh handle so the caller can key its own status on it; "" when the
+// emission could not happen (no queue, empty query).
+func (b *Backfill) RequestNameSearch(query string, limit int) string {
+	query = strings.TrimSpace(query)
+	if b.queue == nil || query == "" {
+		return ""
+	}
+	if limit < 0 {
+		limit = 0
+	}
+	handle := b.newHandle()
+	b.emitWant(WantList{Handle: handle, Kinds: []int{0}, Query: query, Limit: limit})
+	return handle
+}
+
 func (b *Backfill) RequestContentSearch(query string, kind int, limit int) {
 	query = strings.TrimSpace(query)
 	if b.queue == nil || query == "" ||
