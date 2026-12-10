@@ -22,6 +22,7 @@ import 'flows/avatar_reload.dart';
 import 'flows/transport_defaults.dart';
 import 'flows/cors_image.dart';
 import 'flows/p2p_two_tabs.dart';
+import 'flows/widen_saves.dart';
 import 'src/blossom_server.dart';
 
 // ---- static server ----------------------------------------------------
@@ -102,9 +103,13 @@ class RelayHub {
   final String url;
   final Process _process;
 
-  static Future<RelayHub> start({required String binaryPath, int port = 0}) async {
-    final process = await Process.start(binaryPath, ['127.0.0.1:$port']);
+  static Future<RelayHub> start({required String binaryPath, int port = 0, int seed = 0}) async {
+    final process = await Process.start(
+        binaryPath,
+        seed > 0 ? ['-seed', '$seed', '127.0.0.1:$port'] : ['127.0.0.1:$port'],
+    );
     final urlCompleter = Completer<String>();
+    final seededCompleter = Completer<void>();
     final stdoutSub = process.stdout
         .transform(utf8.decoder)
         .transform(const LineSplitter())
@@ -112,12 +117,21 @@ class RelayHub {
       if (!urlCompleter.isCompleted && line.startsWith('HUB_URL ')) {
         urlCompleter.complete(line.substring('HUB_URL '.length).trim());
       }
+      // The SEEDED line is the seed contract: the events are in the
+      // store (and broadcast) before the flow's first op fires.
+      if (seed > 0 && !seededCompleter.isCompleted && line.startsWith('SEEDED ')) {
+        seededCompleter.complete();
+      }
     });
     process.stderr
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .listen((line) => stderr.writeln('[relayhub] $line'));
     final url = await urlCompleter.future.timeout(const Duration(seconds: 10));
+    if (seed > 0) {
+      await seededCompleter.future.timeout(const Duration(seconds: 30),
+          onTimeout: () => throw TimeoutException('relayhub seed timed out'));
+    }
     stdoutSub.cancel();
     return RelayHub._(url, process);
   }
@@ -482,6 +496,7 @@ final _flows = <String, Future<void> Function(Driver, FlowContext, {required boo
   'transport_defaults': runTransportDefaults,
   'cors_image': runCorsImage,
   'p2p_two_tabs': runP2PTwoTabs,
+  'widen_saves': runWidenSaves,
 };
 
 class FlowContext {
@@ -529,8 +544,15 @@ Future<void> runHarness(List<String> args) async {
 
   if (!noBuild) await _build();
 
+  // E2E_HUB_SEED=N asks relayhub to self-seed N bench-tagged kind-1
+  // notes (the widen-saves flow's fixture: a tag the widen can actually
+  // fetch must exist on the hub, or the flow passes vacuously — the
+  // hole the ticket-04 deadlock shipped through). Unset keeps every
+  // other flow's hermetic empty hub.
+  final hubSeed = int.tryParse(Platform.environment['E2E_HUB_SEED'] ?? '') ?? 0;
   final hub = await RelayHub.start(
     binaryPath: '${Directory.current.parent.parent.path}/backend/bin/relayhub',
+    seed: hubSeed,
   );
   final blossom = await BlossomServer.start();
   final web = StaticServer(

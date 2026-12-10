@@ -1118,8 +1118,27 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     setState(() => _slice = _TagSlice(tag));
                     _recordTagVisit(tag, tagCounts[tag] ?? 0);
                   },
-                  onFollow: (tag) =>
-                      ref.read(pinnedTagsProvider.notifier).pinTag(tag),
+                  onFollow: (tag) async {
+                    // The pin's failure was silent (a debugPrint) — the
+                    // card stayed "Join" after a rollback with no word
+                    // why, and the user read it as "the tap did
+                    // nothing". The snackbar is the rollback's surface:
+                    // the card's optimistic state already reverted, so
+                    // the honest message is what the existing key says.
+                    final AppLocalizations l10n = AppLocalizations.of(
+                      context,
+                    );
+                    final ScaffoldMessengerState messenger =
+                        ScaffoldMessenger.of(context);
+                    final bool ok = await ref
+                        .read(pinnedTagsProvider.notifier)
+                        .pinTag(tag);
+                    if (!ok && context.mounted) {
+                      messenger.showSnackBar(
+                        SnackBar(content: Text(l10n.tagsSubscribeFailed)),
+                      );
+                    }
+                  },
                 ),
                 // The object trend card (the objects feature): the same
                 // doorway shape, pointed at a link or media object's

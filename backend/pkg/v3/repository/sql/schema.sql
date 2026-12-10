@@ -212,6 +212,15 @@ CREATE TABLE IF NOT EXISTS ratings (
 -- rater_pubkey-only or rater+author predicate.
 CREATE INDEX IF NOT EXISTS idx_ratings_rater_author ON ratings(rater_pubkey, author_pubkey);
 
+-- The accounting snapshot's protected-ness probe (the silent-pin fix):
+-- loadNotes asks EXISTS(SELECT 1 FROM ratings WHERE post_id = notes.id
+-- AND rater = ?) once per note row, and no other index leads with
+-- post_id — every probe was a full ratings scan, which at a backfilled
+-- account's scale turned interest.set (a pin) into a seconds-long
+-- single-connection hold and the UI's 4s timeout into a silent
+-- subscribe rollback.
+CREATE INDEX IF NOT EXISTS idx_ratings_post ON ratings(post_id);
+
 -- Ticket 09's legs table: one co-rating fact per (rater pair, post) --
 -- the shared organ every dependence-weighted consumer reads, differing
 -- only by which legs they plug (rater/rater -> dependence discount in

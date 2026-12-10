@@ -315,6 +315,28 @@ func Start(addr string) (*LocalRelay, error) {
 	}, nil
 }
 
+// Seed adds events through the relay's own add pipeline, as if a client
+// had published them — the deterministic-network fixture the widen-saves
+// e2e flow needs: a tag whose feed the widen can actually fetch must
+// exist on the hub, and a flow that only exercises the EMPTY path
+// vacuously passes any bug in the fetch/save half (the 2026-12-10
+// widen deadlock shipped exactly through that hole: the hermetic hub
+// served no tag content, so no widen-with-results ever ran). AddEvent
+// runs the normal pipeline (RejectEvent hooks, dedup, StoreEvent into
+// the slicestore) and BROADCASTS to connected subscribers, so a flow's
+// standing subscriptions see the seed like real relay traffic; the
+// signature check is the websocket path's, not this one's, but the
+// seed signs honestly anyway (a fixed throwaway key in relayhub's
+// seed mode) so ingesting nodes' DeliverWireEvent id+sig gates pass.
+func (lr *LocalRelay) Seed(ctx context.Context, events ...*nostr.Event) error {
+	for _, ev := range events {
+		if _, err := lr.relay.AddEvent(ctx, ev); err != nil {
+			return fmt.Errorf("localrelay: seed %s: %w", ev.ID[:8], err)
+		}
+	}
+	return nil
+}
+
 func (lr *LocalRelay) Stop() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()

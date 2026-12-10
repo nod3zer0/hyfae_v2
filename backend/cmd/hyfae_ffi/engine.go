@@ -535,14 +535,6 @@ func InitEngine(configJSON string) error {
 	if config.DataDir != "" {
 		blobfile.SetTempBase(filepath.Join(config.DataDir, "tmp"))
 	}
-	// The post module's widen loops run the same save burst the pump
-	// does — but INSIDE a foreground handler (post.feed), where no
-	// ingest-loop yield exists. Wiring the engine's foreground-yield
-	// helper into the module here (ForegroundYield is nil in tests)
-	// gives the widen saves the per-note pause the firehose fix gave
-	// the pump: a waiting read wins the single connection at every
-	// save boundary instead of waiting out the whole burst.
-	v3post.ForegroundYield = maybeYieldForForeground
 	s, err := sqlstore.NewStore(dbDsn,
 		// The blocked-tag gate's own-content exception (wayfinder
 		// ticket 03): the local user's own posts survive their own
@@ -1922,6 +1914,31 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		// drift from the standing legs' (the dedup, the provenance, the
 		// cache and the cursor are one stream's mechanics, not two).
 		pumpNote := func(n network.Note, isDiscoverySub bool, marks *pumpWatermarks) {
+			// The tag atlas's content half (the widen-routing fix): the
+			// pump's legs are raw ConnectionManager subscriptions —
+			// their notes never pass through Subscriber.ingest, the
+			// only other RecordTagActivity caller — so without this,
+			// the atlas believed every tag lived wherever the control
+			// plane happened to hear about it, and the widen's relay
+			// plan fell back to the bootstrap seeds: the feed's
+			// cold-start fetch asked random internet relays for a tag
+			// whose actual home hub this node had been reading from
+			// all along. This node's own hub carries the tag's notes;
+			// the planner should know that.
+			//
+			// Recorded BEFORE the dedup return: a re-seen note's
+			// observation is a re-affirmation of the same routing
+			// fact, and the map write is a mutex-protected increment,
+			// not a store op. Discovery-ring notes (the strangers'
+			// global firehose) record too — the atlas wants to know
+			// where tags live whatever the reader's follow graph is.
+			if netView != nil {
+				for _, tag := range n.Tags {
+					for _, relayID := range n.SeenOn {
+						netView.RecordTagActivity(tag, relayID)
+					}
+				}
+			}
 			// The foreground yield (the firehose-priority fix): pause
 			// while a UI request's op is running, before the dedup and
 			// the delivery that would take the store's connection. The

@@ -1402,6 +1402,21 @@ func (q *Queries) SaveLabelSuppression(ctx context.Context, arg SaveLabelSuppres
 }
 
 const saveNote = `-- name: SaveNote :exec
+-- ingested_at rides the insert as the node's arrival stamp (see the
+-- schema comment and TrimDiscoveryRing's): the wire timestamp is the
+-- event's claim, this is the node's observation.
+--
+-- The conflict arm clears ` + "`" + `discovered` + "`" + `: the ordinary path's acceptance
+-- IS the promotion (the mirror of SaveDiscoveryNote's re-affirmation).
+-- A note the ring sampled as a stranger's post becomes a first-class
+-- held row the moment an ordinary ingest path accepts it - the follow
+-- flip's rule (ClearDiscoveryForAuthor), generalized to every path
+-- that promotes: the tags-sub's subscribed-tag deliveries, the widen's
+-- explicitly fetched rows, a followed author's re-ingest after the
+-- dedup map's wipe. Without this, a ring row re-saved by the widen
+-- stayed invisible to every tag feed forever (the "most active tag is
+-- now empty" report: the pinned tag's notes ring-ed as strangers'
+-- posts, and the pin's own fetch could not promote them).
 INSERT INTO notes (id, content, timestamp, author_pubkey, kind, root_id, parent_id, parent_author, raw_event, ingested_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
@@ -1413,7 +1428,8 @@ ON CONFLICT(id) DO UPDATE SET
     parent_id     = excluded.parent_id,
     parent_author = excluded.parent_author,
     raw_event     = excluded.raw_event,
-    ingested_at   = excluded.ingested_at
+    ingested_at   = excluded.ingested_at,
+    discovered    = 0
 `
 
 type SaveNoteParams struct {
