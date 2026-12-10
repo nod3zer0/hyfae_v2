@@ -92,3 +92,19 @@ profiles.
   tag content arrives via the ring sample + the widen's fetch-on-open,
   NOT via a fast backfill — a subscribe-time history pull remains a
   product decision.
+
+- Bench round 3 (2026-12-10 night): the extended poll (600s) exposed
+  the "crawl" as a STALL — held count froze at the ring cap (37) one
+  instant in, then nothing. Mechanism: the discovery leg replays the
+  hub whole at stand (unbounded REQ, ring writes its 37/author share),
+  while the capped legs stand with the pump's since-cutoff
+  (now-1min on a fresh watermark) — pre-existing tag content never
+  arrives through any standing subscription; the widen fetch on
+  feed-open is the only backfill. Fix shipped this round: the coverage
+  gate's trust reads ran a FULL wot.Rehydrate per claimant per ingest
+  under v.mu (hundreds of synchronous reads; 205us native, bench in
+  rehydrate_cost_test.go) — wotTrustEngineCache now shares one engine
+  (1s TTL) across the oracle, the notice reader and the ack gate.
+  Also: NoteFromRaw single-parse in the pool rebuild (was 5/row).
+  Open decision for the owner: subscribe-time tag-history backfill vs
+  widen-on-open only.
