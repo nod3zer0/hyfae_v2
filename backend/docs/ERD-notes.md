@@ -68,6 +68,10 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table post_mentions
 @table post_editions
 @table post_reposts
+@table feed_pool_posts
+@note feed_pool_posts The materialized feed projection (materialized-pools spec, cutover 2026-12-09): one row per kind-1 note inside the 90-day window, carrying the viewer-specific consequences (quality, lean, own-rating, trust, pool inputs) so a feed read never rehydrates WoT or recomputes them. Derived availability aid: rebuilt by a background drain (writes mark dirty, reads serve last-built rows), the composed layer merges provisional rows for notes the drain has not caught up with. Cascades off notes like every per-note projection.
+@table feed_asks
+@note feed_asks Serveable pool items, not notes: person-flag and alias work offered to the viewer, resolved by answering and removed at once. No foreign key is intentional: an ask names a subject or labeler by pubkey and outlives the row it points at by design.
 @table check_votes
 @table pinned_notes
 @note pinned_notes pins-and-saves ticket 01: the user's bookmarks and the person-flag fan-out items. "save" is custody (owner self, value empty); "evidence" records which flag owns the pin (the retraction lookup's key). status tracks the deletion-ask lifecycle: active, kept (the author's deletion attempt the user declined), deleted (the tombstone stamp when the user honored it).
@@ -129,6 +133,14 @@ comment copied through verbatim, for the reason a reference stays soft.
 @note retention_diagnostics Sanitized bounded cache-limit and retain-skip outcomes reported with current policy decisions, never fabricated as successful deletions or claim refetch is guaranteed.
 @table request_history
 @note request_history The completed half of the standing-requests screen (relays-as-trackers ticket 23): the network layer records only successful satisfaction, and the repository trims the ledger to its documented count bound after every write.
+@table request_response_leases
+@note request_response_leases Witness that a concrete relay accepted a request. The handle payload is not proof of fulfillment; it lets a restarted node reattach response listeners.
+@table first_seen_nodes
+@note first_seen_nodes First-seen record (moderation-standing ticket 01, ADR 0055 section 1): one row per observed pubkey, the local structural facts the structure axis derives from. Monotonic merge on every accepted ingest: first_seen keeps the earliest observation, last_seen advances, the kind set unions. Opinion paths never write here and note deletions never touch it (keyed by pubkey) - the row is recomputable fact, never opinion.
+@table vouch_lists
+@note vouch_lists Vouch lists (moderation-standing tickets 04/05): the author's own replaceable vouch set, one row per author whose new edition replaces the old one wholesale. The SELF row is this viewer's vouch policy; foreign rows are stored but gate nothing for this viewer. Content is a JSON array of hex pubkeys.
+@table media_outbox
+@note media_outbox The upload outbox (wasm-e2e ticket 02's store->respond reorder): every put's mirror fan-out is a row here, not a block on the put. The identity (cid/sha256) is the composer's immediately; the mirror URL arrives when the background upload lands, or the state says failed/canceled for the outbox UI to retry or drop. One row per put; the cid is the key.
 @table participation_daily
 @note participation_daily The participation ledger (relays-as-trackers ticket 05): per-day aggregate buckets per peer, direction and plane, upsert-added per verified serving or coordination event. Aggregate rows only - no note ids, no bodies, no paths - bounded by the 30-day retention and the peer cap the write path applies, and read as the 24h/7d/30d windows the ratios and classifications fold.
 @table tag_activity

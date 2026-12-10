@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 77 tables, 6 enforced foreign keys, 22 soft references.
+    %% 83 tables, 7 enforced foreign keys, 22 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -94,6 +94,13 @@ erDiagram
     %% the ring trim, no protection rules (spec Q20); following the author clears the flag so their
     %% posts become first-class followed-author notes.
     %%
+    %% The node's own arrival clock (moderation-standing follow-up, 2026-12-04): unix seconds
+    %% stamped in saveUngated, the seam every content arrival converges on. Deliberately NOT the
+    %% wire timestamp: a backfilled old post ingested today has an old timestamp and a now
+    %% ingested_at. Consumers needing ARRIVAL (the standing-query gather, the discovery-ring trim)
+    %% read this; 0 means the row predates the column — fall back to the wire timestamp, never
+    %% the epoch.
+    %%
     %% Every note this node holds, one row per event id: posts, comments and wiki-shaped notes
     %% alike, told apart by kind. network.Note is the Go shape; the signed original rides along in
     %% raw_event so the row stays servable to a peer that asks for it verbatim.
@@ -109,6 +116,7 @@ erDiagram
         string parent_author
         blob raw_event
         int discovered
+        int ingested_at
     }
     %% Per-note static embeddings (tag-suggestion ticket 01): one vector per note, the KNN corpus
     %% behind tag suggestions. Derived data - written by the embedder (ingest path or on demand),
@@ -444,6 +452,55 @@ erDiagram
         string reposter_pubkey PK
         string repost_event_id
         int created_at
+    }
+    %% Write-time feed projections (materialized-pools). Kind-1111 comments never receive a row.
+    %% The note remains canonical; these columns are fully derivable and Rebuild replaces them at
+    %% boot as the corruption/cutover backstop.
+    %%
+    %% The materialized feed projection (materialized-pools spec, cutover 2026-12-09): one row per
+    %% kind-1 note inside the 90-day window, carrying the viewer-specific consequences (quality,
+    %% lean, own-rating, trust, pool inputs) so a feed read never rehydrates WoT or recomputes
+    %% them. Derived availability aid: rebuilt by a background drain (writes mark dirty, reads
+    %% serve last-built rows), the composed layer merges provisional rows for notes the drain has
+    %% not caught up with. Cascades off notes like every per-note projection.
+
+    FeedPoolPosts {
+        string note_id PK
+        int created_at
+        int rated
+        float crowd_quality
+        float projected_quality
+        float lean
+        int own_rated
+        float own_agreement
+        float trust
+        int in_graph
+        int followed
+        int unknown
+        float posting_rate_day
+        string campaign_key
+        int reposts
+    }
+    %% Asks are serveable pool items, not notes. Resolution removes the row, while the composed
+    %% cursor's served set prevents repetition before resolution.
+    %%
+    %% Serveable pool items, not notes: person-flag and alias work offered to the viewer, resolved
+    %% by answering and removed at once. No foreign key is intentional: an ask names a subject or
+    %% labeler by pubkey and outlives the row it points at by design.
+
+    FeedAsks {
+        string id PK
+        string kind
+        string reference_id
+        int asked_at
+        string subject_pubkey
+        string labeler_pubkey
+        string namespace
+        string value
+        string reason
+        string tag
+        string tag_a
+        string tag_b
     }
     %% Check votes (ADR 0034): one voter's current verdict on whether ONE fact-check article
     %% belongs to ONE post (target is always 'attachment' - community notes, kind 30005, were
@@ -978,11 +1035,6 @@ erDiagram
     %% wants — tracked beside them in retention_subscription_wants below — while the original
     %% exact-tag/person kinds stay purely local cache policy.
     %%
-    %% notify-only vs fetch-everything per notice subscription (notification- forwarding ticket
-    %% 03's backend field; the subscription UI consumes it). Inert on the content kinds: their
-    %% fetch behavior is the retention policy itself, so they carry the zero default and nothing
-    %% reads it.
-    %%
     %% Backend-owned active-interest signals used by eviction priority and previews, extended by
     %% the notification-forwarding ticket with the notice scope kinds (person-notice,
     %% exact-tag-notice, thread) that project to relay wants; they never replace moderation state.
@@ -992,7 +1044,6 @@ erDiagram
         string kind
         string value
         int subscribed
-        int notify_only
         int updated_at
         int last_activity
     }
@@ -1041,6 +1092,72 @@ erDiagram
         string kind
         int requested_at
         int satisfied_at
+    }
+    %% Witness that a concrete relay accepted a request. The handle payload is not proof of
+    %% fulfillment; it lets a restarted node reattach response listeners.
+    %%
+    %% Witness that a concrete relay accepted a request. The handle payload is not proof of
+    %% fulfillment; it lets a restarted node reattach response listeners.
+
+    RequestResponseLeases {
+        string handle PK
+        string relay_id PK
+        int kind
+        string content
+        int accepted_at
+    }
+    %% First-seen record (moderation-standing ticket 01, ADR 0055 section 1): one row per observed
+    %% pubkey, the local structural facts the structure axis derives from. Monotonic merge on every
+    %% accepted ingest: first_seen keeps the earliest observation, last_seen advances, the kind set
+    %% unions. Opinion paths never write here and note deletions never touch it (it is keyed by
+    %% pubkey) -- the row is recomputable fact, never opinion.
+    %%
+    %% First-seen record (moderation-standing ticket 01, ADR 0055 section 1): one row per observed
+    %% pubkey, the local structural facts the structure axis derives from. Monotonic merge on every
+    %% accepted ingest: first_seen keeps the earliest observation, last_seen advances, the kind set
+    %% unions. Opinion paths never write here and note deletions never touch it (keyed by pubkey) -
+    %% the row is recomputable fact, never opinion.
+
+    FirstSeenNodes {
+        string pubkey PK
+        int first_seen "earliest observation, unix seconds"
+        int last_seen "latest observation, unix seconds"
+        string kinds "sorted comma-joined unique observed kinds"
+    }
+    %% Vouch lists (moderation-standing tickets 04/05): the author's own replaceable vouch set, one
+    %% row per author whose new edition replaces the old one wholesale. The SELF row is this
+    %% viewer's vouch policy; foreign rows are stored but gate nothing for this viewer. Content is
+    %% a JSON array of hex pubkeys.
+    %%
+    %% Vouch lists (moderation-standing tickets 04/05): the author's own replaceable vouch set, one
+    %% row per author whose new edition replaces the old one wholesale. The SELF row is this
+    %% viewer's vouch policy; foreign rows are stored but gate nothing for this viewer. Content is
+    %% a JSON array of hex pubkeys.
+
+    VouchLists {
+        string author PK
+        string pubkeys
+        int updated_at
+    }
+    %% The upload outbox (wasm-e2e ticket 02's store->respond reorder): every put's mirror fan-out
+    %% is a row HERE, not a block on the put. The identity (cid/sha256) is the composer's
+    %% immediately; the mirror URL arrives when the background upload lands, or the state says
+    %% failed/canceled for the outbox UI to retry or drop. One row per put; the cid is the key.
+    %%
+    %% The upload outbox (wasm-e2e ticket 02's store->respond reorder): every put's mirror fan-out
+    %% is a row here, not a block on the put. The identity (cid/sha256) is the composer's
+    %% immediately; the mirror URL arrives when the background upload lands, or the state says
+    %% failed/canceled for the outbox UI to retry or drop. One row per put; the cid is the key.
+
+    MediaOutbox {
+        string cid PK
+        string sha256
+        string state "pending | uploaded | failed | canceled"
+        string url
+        int attempts
+        string last_error
+        int created_at
+        int updated_at
     }
     %% Participation ledger (relays-as-trackers ticket 05): per-day aggregate buckets per (peer,
     %% direction, plane), upsert-added on every verified serving or coordination event. Aggregate
@@ -1212,6 +1329,8 @@ erDiagram
     %% Each edge is one REFERENCES clause, labelled with the column that
     %% carries it. No edge here means no enforced integrity, not no
     %% relationship: see the soft references below.
+
+    Notes ||--o| FeedPoolPosts : "note_id"
 
     Notes ||--o| NoteEmbeddings : "note_id"
 
