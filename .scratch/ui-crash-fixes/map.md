@@ -45,3 +45,14 @@ profiles.
   Includes the other-database verdict: the same constraints hold for
   every wasm engine; notes-split breaks five FK sites and six joins
   for no starvation win.
+
+- [05-widen-unbounded-in-handler-notification-storm](issues/05-widen-unbounded-in-handler-notification-storm.md)
+  — done 2026-12-10 evening: the second storm survived the stepped copy
+  because the feed's cold-start widen ran unbounded inside the
+  post.feed handler (silent relays at full 10s dialer ceiling x5 tags
+  serially, then 100 unsaved-yielded saves), the notification list had
+  no index for its sort, and both list screens refreshed per
+  notification event. AnswerBudget on the filter, ForegroundYield in
+  the widen loops, idx_notifications_list, 500ms refresh debounces.
+  Store bench: 100 concurrent reads in 100ms wall — the storm was
+  never generic queueing.
