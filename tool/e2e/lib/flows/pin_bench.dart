@@ -43,18 +43,26 @@ Future<void> runPinBench(Driver d, FlowContext ctx, {required bool create}) asyn
   // pin again on the settled store.
   var held = 0;
   final t0 = Stopwatch()..start();
-  while (t0.elapsedMilliseconds < 120000) {
+  var lastLogged = 0;
+  while (t0.elapsedMilliseconds < 600000) {
     final found = await d.op(page, 'search', 'query', payload: {
       'query': 'seedbenchmarker',
       'scopes': ['posts'],
       'limit': 500,
     }, timeout: const Duration(seconds: 30));
     held = ((found['posts'] as List?) ?? const []).length;
+    if (held - lastLogged >= 20) {
+      lastLogged = held;
+      stdout.writeln('[bench] ... $held of $seedN held at '
+          '${(t0.elapsedMilliseconds / 1000).toStringAsFixed(0)}s '
+          '(${(held / (t0.elapsedMilliseconds / 1000)).toStringAsFixed(2)}/s)');
+    }
     if (held >= seedN) break;
     await Future<void>.delayed(const Duration(seconds: 2));
   }
   stdout.writeln('[bench] burst settled: $held of $seedN held '
-      '(replay took ${t0.elapsedMilliseconds}ms)');
+      '(poll ran ${(t0.elapsedMilliseconds / 1000).toStringAsFixed(0)}s, '
+      'avg ${(held / (t0.elapsedMilliseconds / 1000)).toStringAsFixed(2)}/s)');
 
   sw.reset();
   await d.op(page, 'retention', 'interest.set', payload: {

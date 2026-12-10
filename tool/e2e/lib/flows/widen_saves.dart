@@ -31,7 +31,8 @@ import '../wasm_e2e.dart';
 /// the wire — no engine, no store, no opinion. Splits a failing flow's
 /// space: hub-empty (seeding broke) vs hub-full (the node's fetch or
 /// save half dropped it).
-Future<int> probeHub(String wsUrl, String tag) async {
+Future<int> probeHub(String wsUrl, String tag, {int n = 0}) async {
+  final t0 = DateTime.now();
   final ws = await WebSocket.connect(wsUrl);
   final sub = jsonEncode([
     'REQ', 'probe', {'kinds': [1], '#t': [tag], 'limit': 100},
@@ -44,6 +45,9 @@ Future<int> probeHub(String wsUrl, String tag) async {
     if (msg[0] == 'EVENT') {
       count++;
     } else if (msg[0] == 'EOSE') {
+      final elapsed = DateTime.now().difference(t0).inMilliseconds;
+      stdout.writeln('  [diag] probe: $count events in ${elapsed}ms '
+          '(${count > 0 ? (elapsed / count).toStringAsFixed(0) : '-'}ms/event)');
       ws.add(jsonEncode(['CLOSE', 'probe']));
       ws.close();
       if (!completer.isCompleted) completer.complete(count);

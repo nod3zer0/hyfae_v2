@@ -93,14 +93,19 @@ var lifecycleMu sync.Mutex
 const netNoteCacheCapacity = 10_000
 
 var (
-	eng         *v3engine.Engine
-	store       *sqlstore.SQLStore
-	netView     *network.NetworkView
-	netConn     *network.ConnectionManager
-	netFollows  *social.FollowGraph
-	netNotes    *network.NoteStore
-	netQueue    *network.DeliveryQueue
-	netBackfill *network.Backfill
+	eng        *v3engine.Engine
+	store      *sqlstore.SQLStore
+	netView    *network.NetworkView
+	netConn    *network.ConnectionManager
+	netFollows *social.FollowGraph
+	netNotes   *network.NoteStore
+	// netTrustCache memoizes the rehydrated WoT engine behind the
+	// trust oracle, the notice-trust reader and the ack gate (the
+	// funnel-crawl fix; see wotTrustEngineCache). Set at
+	// newNetworkPublisher alongside netView, read-only afterwards.
+	netTrustCache *wotTrustEngineCache
+	netQueue      *network.DeliveryQueue
+	netBackfill   *network.Backfill
 	// netSinkPace is the background ingest pacer (startBackfill's sink
 	// Pace) captured as a package var so the resource policy can
 	// re-pace it at runtime — a posture change lands on the limiter's
@@ -2814,7 +2819,9 @@ func newNetworkPublisher(self string, store repository.Store) network.EnginePubl
 	// module's trusted/untrusted split uses), thresholded at
 	// ServingTrustLine — the same band TrustGated.Decide already uses
 	// for ingest classification.
-	view.SetTrustOracle(wotTrustOracle{store: store}, network.ServingTrustLine)
+	netTrustCache = &wotTrustEngineCache{store: store}
+	trustEngineCache := netTrustCache
+	view.SetTrustOracle(wotTrustOracle{cache: trustEngineCache}, network.ServingTrustLine)
 	// Notice-trust reader (post-notice forwarding ticket 02): the
 	// covered-set gate adopts a forwarder claim only when the claimant's
 	// fn:notifications standing clears ServingTrustLine — the same threshold
@@ -2822,7 +2829,7 @@ func newNetworkPublisher(self string, store repository.Store) network.EnginePubl
 	// truthfulness axis the audit path accrues. Same rehydrate-per-call
 	// shape: the read rides emission-gated signals, not a hot path, and a
 	// nil-safe fail-closed 0 keeps an unreadable graph from adopting anything.
-	view.SetNoticeTrustReader(wotNoticeTrustReader{store: store}.NoticeTrust)
+	view.SetNoticeTrustReader(wotNoticeTrustReader{cache: trustEngineCache}.NoticeTrust)
 
 	// Network-pooling ticket 01: the NIP-11 facts fetcher, installed on
 	// every tier but only usable where real HTTP sockets exist — the js
@@ -2954,16 +2961,57 @@ type savedArticleSource struct {
 	wiki repository.WikiRepository
 }
 
-// wotTrustOracle adapts the WoT engine's overall projected score to the
-// network layer's TrustOracle interface. Rehydrates per call — the call
-// frequency is bounded by the emission limiter (3/hour/sender), so the
-// rehydrate cost is not on a hot path.
-type wotTrustOracle struct {
+// wotTrustEngineCache memoizes the rehydrated engine behind the trust
+// readers. The rehydrate-per-call assumption in the oracle's old doc
+// ("the read rides emission-gated signals, not a hot path") was wrong
+// about the coverage gate: wireClaimQualifiesLocked runs under v.mu —
+// per claimant, per ingest — and one rehydrate is hundreds of
+// synchronous store reads, so on the wasm tier every v.mu acquisition
+// serialized behind a seconds-long graph rebuild and the whole pump
+// chain drained at 0.3 notes/sec (the funnel counters' own trace note
+// names "some v.mu holder taking seconds per acquisition"; the
+// rehydrate bench in rehydrate_cost_test.go pinned the shape). A 1s
+// TTL turns the hot path into one rehydrate per second: trust scores
+// move through decay and rating writes at human pace, so a second of
+// staleness is invisible, and a nil-safe fail-closed read keeps an
+// unreadable graph from adopting anything.
+type wotTrustEngineCache struct {
 	store repository.Store
+
+	mu       sync.Mutex
+	engine   *wot.WoTEngine
+	loadedAt time.Time
+}
+
+// wotTrustEngineTTL is the cached engine's freshness window. One real
+// rehydrate per window, whatever the call rate.
+const wotTrustEngineTTL = time.Second
+
+func (w *wotTrustEngineCache) load() (*wot.WoTEngine, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.engine != nil && time.Since(w.loadedAt) < wotTrustEngineTTL {
+		return w.engine, nil
+	}
+	e, err := wot.Rehydrate(context.Background(), w.store.WoT())
+	if err != nil {
+		return nil, err
+	}
+	w.engine = e
+	w.loadedAt = time.Now()
+	return e, nil
+}
+
+// wotTrustOracle adapts the WoT engine's overall projected score to the
+// network layer's TrustOracle interface. The engine rides the shared
+// cache: a rehydrate-per-call read under v.mu was the pump chain's
+// 0.3-notes/sec drain (see wotTrustEngineCache).
+type wotTrustOracle struct {
+	cache *wotTrustEngineCache
 }
 
 func (w wotTrustOracle) Trust(pubkey string) float64 {
-	engine, err := wot.Rehydrate(context.Background(), w.store.WoT())
+	engine, err := w.cache.load()
 	if err != nil {
 		return 0
 	}
@@ -2979,11 +3027,11 @@ func (w wotTrustOracle) Trust(pubkey string) float64 {
 // adoptable on a maybe — a forwarder earns the axis through the audit
 // path, not through absence of evidence against it.
 type wotNoticeTrustReader struct {
-	store repository.Store
+	cache *wotTrustEngineCache
 }
 
 func (w wotNoticeTrustReader) NoticeTrust(pubkey string) float64 {
-	engine, err := wot.Rehydrate(context.Background(), w.store.WoT())
+	engine, err := w.cache.load()
 	if err != nil {
 		return 0
 	}
@@ -3377,7 +3425,7 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// refused, a stranger's are metered. Rehydrate-per-call cost rides
 	// the same bounded path the oracle above documents.
 	b.SetNoticeAckTrust(func(pubkey string) network.Verdict {
-		return network.ClassifyTrust(wotTrustOracle{store: store}.Trust(pubkey), true)
+		return network.ClassifyTrust(wotTrustOracle{cache: netTrustCache}.Trust(pubkey), true)
 	})
 	// The coordination subscription rides the same handoff as the ingestion
 	// pump (see InitEngine's pump block): Subscriber.Subscribe dials every
@@ -3756,6 +3804,7 @@ func shutdownLocked() {
 	// answers the empty snapshot rather than a previous identity's counters.
 	netState = nil
 	selfPubkey = ""
+	netTrustCache = nil
 	// The mirror beat dies before the pool it checkpoints through: a tick
 	// landing mid-teardown must not race the close.
 	stopMirrorBeat()
