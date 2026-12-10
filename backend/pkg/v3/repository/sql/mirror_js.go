@@ -40,6 +40,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"runtime"
 	"strings"
 	"sync"
@@ -327,6 +328,18 @@ func driveBackupSteps(ctx context.Context, b backupStepper) error {
 // would need a one-time migration the phrase-first custody doctrine
 // does not owe (recorded in the spec; raise it explicitly if the owner
 // wants live data carried over).
+//
+// The recovery gate runs first, through a READWRITE open: a checkpoint
+// killed mid-copy (the page dies while the backup holds the mirror's
+// journal) leaves a HOT journal on the snapshot, and Restore — which
+// ncruces opens READONLY — cannot roll it back; the open surfaces
+// "attempt to write a readonly database" and every boot of that
+// session fails (live 2026-12-11, repro'd twice). One quick_check
+// through a READWRITE connection rolls the journal back and reports
+// the snapshot's integrity; a malformed snapshot (killed copy without
+// a journal, torn pages) answers "malformed" and the restore falls
+// back to the empty live database — the mirror is a durability aid,
+// never a boot-bricker (the sealed key lives in IndexedDB, not here).
 func (m *mirrorPlane) restore(ctx context.Context, pool *sql.DB) error {
 	if m == nil {
 		return nil
@@ -336,6 +349,45 @@ func (m *mirrorPlane) restore(ctx context.Context, pool *sql.DB) error {
 		return fmt.Errorf("mirror: acquire connection: %w", err)
 	}
 	defer conn.Close() // returns the connection to the pool
+
+	recovered := ""
+	rcerr := func() error {
+		// A second connection over the snapshot URI. The live pool's
+		// single connection must not ride this open: SQLite rolls back
+		// a hot journal inside open, and the pool's connection belongs
+		// to the live database (its journal lives elsewhere). On this
+		// tier one extra transient connection to an OPFS file is safe —
+		// it closes before any live query runs.
+		src, err := nsqlite3.Open("file:" + m.name + "?vfs=opfs")
+		if err != nil {
+			return err
+		}
+		defer src.Close()
+		var check string
+		if err := src.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&check); err != nil {
+			return err
+		}
+		recovered = check
+		return nil
+	}()
+	if rcerr != nil {
+		// CANTOPEN: no snapshot file yet — first run, keep the empty
+		// live database. Anything else opening the snapshot is fatal:
+		// the data is there and unreadable, guessing at it would risk
+		// the sealed key's slot bookkeeping.
+		if strings.Contains(rcerr.Error(), "CANTOPEN") || strings.Contains(rcerr.Error(), "cannot open") {
+			return nil
+		}
+		return fmt.Errorf("mirror: recover %s: %w", m.name, rcerr)
+	}
+	if strings.Contains(recovered, "malformed") || strings.Contains(recovered, "corrupt") {
+		// Torn snapshot: the honest fallback is the empty live
+		// database. The checkpoint cadence bounded what died with the
+		// old session; the alternative (failing the boot) bricks the
+		// account behind data the doctrine calls disposable.
+		log.Printf("mirror: snapshot %s failed quick_check (%s); booting empty", m.name, recovered)
+		return nil
+	}
 
 	rerr := conn.Raw(func(driverConn any) error {
 		nc, ok := driverConn.(nsqlite3.Conn)

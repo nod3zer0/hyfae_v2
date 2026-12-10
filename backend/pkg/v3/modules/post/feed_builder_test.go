@@ -748,8 +748,24 @@ func TestPost_FeedBuilderRepostsReorderWithinPools(t *testing.T) {
 	// key — a no-op, count stays 2.
 	alice.handle(t, "repost", post.RepostRequest{PostID: a}, &post.RepostResponse{})
 
+	// The repost counts are materialized by the background drain now
+	// (the write path only marks dirty; the pass waits out its
+	// debounce): the read below must await the pass. The test pins the
+	// W2 ordering — the saturating boost reorders inside the pool —
+	// not the drain's latency.
 	var feed post.FeedResponse
-	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &feed)
+	deadline := time.Now().Add(4 * time.Second)
+	for {
+		alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &feed)
+		if len(feed.Posts) == 2 && feed.Posts[0].Note.ID == a && feed.Posts[1].Note.ID == b {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the twice-reposted post never outranked its once-reposted peer; got %q then %q",
+				feed.Posts[0].Note.ID, feed.Posts[1].Note.ID)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 
 	if len(feed.Posts) != 2 {
 		t.Fatalf("builder returned %d posts, want 2", len(feed.Posts))

@@ -31,6 +31,35 @@ func (p *Post) composedFeed(ctx context.Context, candidates []network.Note, rank
 			rows = append(rows, row)
 		}
 	}
+	// The background drain's freshness bridge: notes the materialized
+	// table does not hold yet (created inside the drain's debounce
+	// window) project as provisional rows, so a just-created post is
+	// feed-visible on the very next read — the contract
+	// TestPost_CreateThenFeedFindsItByTag pins — without any foreground
+	// rebuild. Provisioned ids re-select against the candidate set; the
+	// drain's full pass then replaces them with materialized rows.
+	if provisioner, ok := poolStore.FeedPools().(repository.FeedPoolProvisioner); ok {
+		missing := make([]string, 0, len(selected)-len(rows))
+		seen := make(map[string]struct{}, len(rows))
+		for _, row := range rows {
+			seen[row.Note.ID] = struct{}{}
+		}
+		for id := range selected {
+			if _, held := seen[id]; !held {
+				missing = append(missing, id)
+			}
+		}
+		if len(missing) > 0 {
+			provisional, err := provisioner.Provisional(ctx, missing)
+			if err == nil && len(provisional) > 0 {
+				for _, row := range provisional {
+					if _, matches := selected[row.Note.ID]; matches {
+						rows = append(rows, row)
+					}
+				}
+			}
+		}
+	}
 
 	var asks []repository.FeedAsk
 	if askStore, ok := any(p.ownerStore).(repository.FeedAskStore); ok && askStore.FeedAsks() != nil {

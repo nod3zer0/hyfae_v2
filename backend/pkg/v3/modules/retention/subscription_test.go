@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -104,6 +105,14 @@ func TestRetention_SubscriptionSetPersistsAndFiresHookOnce(t *testing.T) {
 	assert.Equal(t, "person-notice", set.Kind)
 	assert.Equal(t, "person-notice", set.Kind)
 
+	// The hook fires off the op path (the 23:38 live run's fix: the
+	// reconcile's signing and enqueueing must not serialize the
+	// caller) — settle for the async fire before asserting.
+	assert.Eventually(t, func() bool {
+		firedMu.Lock()
+		defer firedMu.Unlock()
+		return fired == 1
+	}, 2*time.Second, 10*time.Millisecond, "one change, one hook fire")
 	firedMu.Lock()
 	assert.Equal(t, 1, fired, "one change, one hook fire")
 	firedMu.Unlock()
@@ -145,6 +154,13 @@ func TestRetention_SubscriptionRemoveFiresHookAndDropsRow(t *testing.T) {
 	u.handle(t, "subscription.remove", retention.SubscriptionRemoveRequest{Subject: "tag", Value: "music"}, &removed)
 	assert.Equal(t, "exact-tag-notice:music", removed.Scope)
 
+	// The hooks fire off the op path now (see the first test): settle
+	// for all three async fires before asserting the count.
+	assert.Eventually(t, func() bool {
+		firedMu.Lock()
+		defer firedMu.Unlock()
+		return fired >= 3
+	}, 2*time.Second, 10*time.Millisecond, "one fire per change: two sets and one remove")
 	firedMu.Lock()
 	assert.Equal(t, 3, fired, "one fire per change: two sets and one remove")
 	firedMu.Unlock()
@@ -155,8 +171,14 @@ func TestRetention_SubscriptionRemoveFiresHookAndDropsRow(t *testing.T) {
 	assert.Equal(t, "thread", list.Rows[0].Kind)
 
 	// Removing an absent subscription is a no-op that still fires the hook —
-	// the projection's reconcile is idempotent by construction.
+	// the projection's reconcile is idempotent by construction. The fire
+	// is async now (off the op path): settle before counting.
 	u.handle(t, "subscription.remove", retention.SubscriptionRemoveRequest{Subject: "tag", Value: "music"}, &removed)
+	assert.Eventually(t, func() bool {
+		firedMu.Lock()
+		defer firedMu.Unlock()
+		return fired >= 4
+	}, 2*time.Second, 10*time.Millisecond, "the absent-remove's no-op fire still lands")
 	firedMu.Lock()
 	assert.Equal(t, 4, fired)
 	firedMu.Unlock()

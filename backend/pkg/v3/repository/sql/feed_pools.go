@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +19,13 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
+// errPoolPassDeferred reports a projection pass that aborted at a
+// preemption boundary because a foreground op is waiting. Not a
+// failure: the previous rows keep serving, the projection stays dirty,
+// and the drain re-arms. Never wraps a more specific error — the drain
+// keys on identity.
+var errPoolPassDeferred = errors.New("pool pass deferred for foreground")
+
 const (
 	feedPoolRowLimit        = 600 // ten maximum-sized 60-row browsing batches; actual wire pages cap at 100
 	feedPoolReservedPerPool = 60
@@ -28,10 +37,28 @@ const (
 	// feedPoolRebuildDebounce coalesces write-triggered rebuilds: a
 	// burst of ingest (the world-scale run's shape — hundreds of
 	// backfilled posts arriving inside one sweep) rebuilds the pool
-	// once after the burst, not once per write. Reads force the
-	// rebuild immediately (stale rows never serve), so the debounce
-	// costs freshness only for writes nobody reads between.
+	// once after the burst, not once per write. The pass runs on the
+	// background drain (standDownForForeground gates it against UI
+	// ops); reads serve the last built rows and Provisional covers
+	// writes the table has not caught up with, so the debounce costs
+	// only table-lag freshness, never a foreground wait.
 	feedPoolRebuildDebounce = 2 * time.Second
+
+	// poolDrainForegroundBound caps the drain's stand-down: a
+	// foreground op in flight delays the pass this long at most, then
+	// the pass runs anyway (a bounded fight beats a permanently stale
+	// projection — and the foreground op's own ladder is 4s, so half
+	// of one is the ceiling that keeps the pass from landing mid-op).
+	poolDrainForegroundBound = 2 * time.Second
+
+	// poolForegroundQuiet is how long the foreground counter must stay
+	// down before the drain believes the UI is actually idle. The
+	// counter dips to zero in the gap between two queued UI ops (the
+	// Dart ladder re-fires right after a timeout); a bare check let the
+	// multi-second pass slip into that gap and the next UI op timed out
+	// behind it. 400ms spans several op-gap shapes while keeping the
+	// pass's added latency bounded by the 2s outer stand-down.
+	poolForegroundQuiet = 400 * time.Millisecond
 )
 
 type sqlFeedPoolRepo struct {
@@ -53,44 +80,214 @@ type sqlFeedPoolRepo struct {
 	// reads that would have been thrown away before serving anyway.
 	dirty       bool
 	lastRebuild time.Time
+
+	// Background-drain scheduling (the 2026-12-10 demotion): the
+	// rebuild's full scan + DELETE + re-INSERT holds the wasm tier's
+	// single store connection for its whole pass, so running it inline
+	// on a write or a read made every UI op queue behind it (the 23:10
+	// log's storm: `home feed refresh failed` while the pool pass ran).
+	// Now the write path only marks dirty and kicks the drain; the
+	// read path serves the last built rows and kicks. The drain
+	// goroutine stands down while a foreground op is in flight — the
+	// same waitGate the mirror checkpoint consults — and re-arms on
+	// the debounce window, so the pass never starts under a UI op and
+	// a UI op arriving mid-pass makes it fail fast (foreground gate)
+	// and retry after the burst.
+	kick       chan struct{}
+	draining   bool
+	waitGate   func() bool
+	stop       chan struct{}
+	drainDone  chan struct{}
+	drainStart sync.Once
+	closeOnce  sync.Once
 }
 
-// refresh recomputes derived rows at write time. It never mutates notes,
-// ratings, follows or WoT; those remain canonical. Projection failures leave
-// the facts-only row produced by the previous successful write, and the boot
-// rebuild is the full recovery backstop.
+// refresh runs the projection pass when the debounce window allows.
+// Foreground paths (Save, List) call markDirty/refreshAfterMutation or
+// List only; this body now runs on the background drain goroutine and
+// at boot — never inline under a UI op.
 func (r *sqlFeedPoolRepo) refresh(ctx context.Context) error {
 	if r == nil || r.pool == nil {
 		return nil
 	}
 	r.mu.Lock()
-	// A read (or a Rebuild call) while the projection carries unbuilt
-	// mutations forces the pass regardless of the debounce window: the
-	// reader is about to see the rows, so staleness serves nobody.
-	force := r.dirty
-	r.mu.Unlock()
-	if !force {
-		r.mu.Lock()
-		fresh := !r.lastRebuild.IsZero() && time.Since(r.lastRebuild) < feedPoolRebuildDebounce
-		r.mu.Unlock()
-		if fresh {
-			return nil
-		}
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.engine == nil {
 		engine, err := wot.Rehydrate(ctx, &sqlWoTRepo{pool: r.pool, q: r.q})
 		if err == nil {
 			r.engine = engine
 		}
 	}
+	r.mu.Unlock()
 	err := r.rebuildLocked(ctx)
 	if err == nil {
+		r.mu.Lock()
 		r.dirty = false
 		r.lastRebuild = time.Now()
+		r.mu.Unlock()
 	}
 	return err
+}
+
+// markDirty records a mutation and schedules the background drain. The
+// debounce window still coalesces a burst into one pass; the pass
+// itself now waits for the window on the drain goroutine, not on the
+// writer.
+func (r *sqlFeedPoolRepo) markDirty() {
+	r.mu.Lock()
+	r.dirty = true
+	r.mu.Unlock()
+	r.kickDrain()
+}
+
+// kickDrain starts the drain goroutine once and pokes it. Non-blocking:
+// a poke while the drain is already awake is a no-op (the drain
+// re-checks dirty before sleeping).
+func (r *sqlFeedPoolRepo) kickDrain() {
+	r.drainStart.Do(func() {
+		r.stop = make(chan struct{})
+		r.drainDone = make(chan struct{})
+		go r.drainLoop()
+	})
+	select {
+	case r.kick <- struct{}{}:
+	default:
+	}
+}
+
+// drainLoop is the projection's only worker after boot. Each wake:
+// wait out the debounce window since the last rebuild (a kick inside
+// the window schedules the remainder, so the last write of a burst
+// still gets its pass), stand down while a foreground op is in flight
+// (the waitGate, bounded), then run one pass if the projection is
+// still dirty.
+func (r *sqlFeedPoolRepo) drainLoop() {
+	defer close(r.drainDone)
+	for {
+		select {
+		case <-r.stop:
+			return
+		case <-r.kick:
+		}
+		for {
+			r.mu.Lock()
+			dirty := r.dirty
+			r.mu.Unlock()
+			if !dirty {
+				break
+			}
+			if wait, due := r.drainDelay(); !due {
+				if !r.sleepCancellable(wait) {
+					return
+				}
+				continue
+			}
+			if r.standDownForForeground() {
+				// Foreground still busy after the bound; the next
+				// kick (or a later pass) re-arms instead of
+				// spinning against the UI op.
+				break
+			}
+			if err := r.refresh(context.Background()); err != nil {
+				// A deferred pass (a foreground op showed up
+				// mid-pass) is not a failure: the projection stays
+				// dirty and the drain loops straight back to the
+				// gate — the pass resumes at the next boundary the
+				// gate opens, rather than waiting for a fresh kick
+				// the op stream may never send. Any other error
+				// leaves the previous rows serving and retries on
+				// the next kick.
+				if errors.Is(err, errPoolPassDeferred) {
+					continue
+				}
+				select {
+				case <-r.stop:
+					return
+				case <-r.kick:
+				}
+				continue
+			}
+			break
+		}
+	}
+}
+
+// drainDelay reports how long the drain must wait before a pass is
+// due: (0, true) when the debounce window has closed, (remainder,
+// false) while it is open.
+func (r *sqlFeedPoolRepo) drainDelay() (time.Duration, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.lastRebuild.IsZero() {
+		return 0, true
+	}
+	elapsed := time.Since(r.lastRebuild)
+	if elapsed >= feedPoolRebuildDebounce {
+		return 0, true
+	}
+	return feedPoolRebuildDebounce - elapsed, false
+}
+
+// sleepCancellable waits d or until stop closes. Reports whether the
+// sleep completed (false = the drain should exit).
+func (r *sqlFeedPoolRepo) sleepCancellable(d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-r.stop:
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+// standDownForForeground yields to foreground ops, bounded. Mirrors the
+// mirror checkpoint's gate loop, with one hardening the live run
+// showed: the counter dips to zero in the gap between two queued UI
+// ops (the Dart ladder re-fires immediately after a timeout), and a
+// bare instantaneous check lets the pass slip into exactly that gap —
+// the next op then queues behind the whole multi-second scan. So the
+// drain requires the counter to stay down for poolForegroundQuiet
+// before it starts: a UI op stream keeps it waiting; a real idle
+// clears it in one quiet window.
+func (r *sqlFeedPoolRepo) standDownForForeground() bool {
+	if r.waitGate == nil {
+		return false
+	}
+	deadline := time.Now().Add(poolDrainForegroundBound)
+	quietSince := time.Time{}
+	for {
+		if r.waitGate() {
+			quietSince = time.Time{}
+		} else if quietSince.IsZero() {
+			quietSince = time.Now()
+		} else if time.Since(quietSince) >= poolForegroundQuiet {
+			return false
+		}
+		if time.Now().After(deadline) {
+			return true
+		}
+		runtime.Gosched()
+		select {
+		case <-r.stop:
+			return true
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
+}
+
+// Close stops the drain goroutine and waits for the pass in flight to
+// finish (bounded), so a store close never races a pool write.
+func (r *sqlFeedPoolRepo) Close() {
+	r.closeOnce.Do(func() {
+		if r.stop == nil {
+			return
+		}
+		close(r.stop)
+		select {
+		case <-r.drainDone:
+		case <-time.After(5 * time.Second):
+		}
+	})
 }
 
 func (r *sqlFeedPoolRepo) invalidateTrust() {
@@ -121,6 +318,21 @@ func (r *sqlFeedPoolRepo) rebuildLocked(ctx context.Context) error {
 		FROM notes WHERE kind = 1 AND timestamp >= ? ORDER BY timestamp DESC, id DESC`, now.Add(-feedPoolMaxAge).Unix())
 	if err != nil {
 		return fmt.Errorf("pool candidate notes: %w", err)
+	}
+	// The pass is preemptible (the live-run fix): between scan batches
+	// and before the write phase it asks whether a foreground op is
+	// waiting; if one is, the pass aborts WITHOUT writing (the whole
+	// DELETE+INSERT is one transaction, so an abort leaves the previous
+	// rows serving untouched) and reports errPoolPassDeferred — the
+	// drain treats that as the re-arm signal. This is what stops a UI
+	// op from queueing behind a pass that started a second before the
+	// tap: the pass it would have met either never started or is
+	// torn down at the next phase boundary.
+	deferred := func() bool {
+		if r.waitGate == nil {
+			return false
+		}
+		return r.waitGate()
 	}
 	type candidate struct {
 		note network.Note
@@ -171,6 +383,9 @@ func (r *sqlFeedPoolRepo) rebuildLocked(ctx context.Context) error {
 	}
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	if deferred() {
+		return errPoolPassDeferred
 	}
 
 	tagsByID := make(map[string][]string, len(ids))
@@ -311,6 +526,12 @@ func (r *sqlFeedPoolRepo) rebuildLocked(ctx context.Context) error {
 	}
 	out = boundPoolRows(out, tagsByID)
 
+	if deferred() {
+		// Abort BEFORE the write phase: the previous rows keep serving
+		// and the drain re-arms, so a UI op never queues behind this
+		// pass's DELETE+INSERT.
+		return errPoolPassDeferred
+	}
 	tx, err := r.pool.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -383,13 +604,14 @@ func boolInt(value bool) int64 {
 }
 
 func (r *sqlFeedPoolRepo) List(ctx context.Context) ([]repository.FeedPoolRow, error) {
-	// A dirty projection serves stale rows; the read path forces the
-	// rebuild first (refresh's dirty check), so List's rows always
-	// reflect every mutation committed before the call. The debounce
-	// only ever deferred rebuilds for writes nobody had read between.
-	if err := r.refresh(ctx); err != nil {
-		return nil, err
-	}
+	// The last built rows serve directly: the read path never forces
+	// the projection pass anymore — a dirty mark used to make List run
+	// the full scan inline, the other half of the storm (the home feed
+	// read itself was the op holding the connection). Writes the table
+	// has not caught up with come back through composedFeed's
+	// Provisional merge, so freshness is bounded by the drain's
+	// debounce, not by a foreground wait.
+	r.kickDrain()
 	rows, err := r.pool.QueryContext(ctx, `SELECT p.note_id, p.rated, p.crowd_quality,
 		p.projected_quality, p.lean, p.own_rated, p.own_agreement, p.trust, p.in_graph,
 		p.followed, p.unknown, p.posting_rate_day, p.campaign_key, p.reposts,
@@ -464,25 +686,185 @@ func (r *sqlFeedPoolRepo) List(ctx context.Context) ([]repository.FeedPoolRow, e
 	return out, tagRows.Err()
 }
 
+// Provisional projects rows for notes the materialized table does not
+// hold yet — the freshness bridge while the background drain waits out
+// its debounce. The math is the rebuild's per-note body verbatim
+// (feedpool.AuthorTrust / ProjectQuality / poolFor), fed by batched
+// lookups over only the requested ids; the drain is kicked so the full
+// pass lands behind it and the rows stop being provisional. A missing
+// WoT engine (Rehydrate failed at boot) projects neutral trust — the
+// same fallback the rebuild keeps.
+func (r *sqlFeedPoolRepo) Provisional(ctx context.Context, noteIDs []string) ([]repository.FeedPoolRow, error) {
+	if r == nil || r.pool == nil || len(noteIDs) == 0 {
+		return nil, nil
+	}
+	r.kickDrain()
+	encoded, _ := json.Marshal(noteIDs)
+
+	r.mu.Lock()
+	engine := r.engine
+	r.mu.Unlock()
+	if engine == nil {
+		loaded, err := wot.Rehydrate(ctx, &sqlWoTRepo{pool: r.pool, q: r.q})
+		if err == nil {
+			r.mu.Lock()
+			if r.engine == nil {
+				r.engine = loaded
+			}
+			engine = r.engine
+			r.mu.Unlock()
+		}
+	}
+
+	rows, err := r.pool.QueryContext(ctx, `SELECT id, content, timestamp, author_pubkey, kind, raw_event
+		FROM notes WHERE kind = 1 AND id IN (SELECT value FROM json_each(?))`, string(encoded))
+	if err != nil {
+		return nil, fmt.Errorf("pool provisional candidates: %w", err)
+	}
+	type candidate struct {
+		note network.Note
+	}
+	var candidates []candidate
+	for rows.Next() {
+		var id, content, author string
+		var stamp int64
+		var kind int
+		var raw []byte
+		if err := rows.Scan(&id, &content, &stamp, &author, &kind, &raw); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		note, ok := network.NoteFromRaw(raw)
+		if !ok {
+			if len(raw) != 0 {
+				continue
+			}
+			note = network.Note{
+				ID: id, Content: content, Timestamp: time.Unix(stamp, 0).UTC(), Kind: kind,
+				Author: social.Contact{Node: social.NewNode(author, "")},
+			}
+		}
+		if note.ID == "" {
+			note.ID = id
+		}
+		candidates = append(candidates, candidate{note: note})
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+
+	ids := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		ids = append(ids, candidate.note.ID)
+	}
+	encoded, _ = json.Marshal(ids)
+
+	tagsByID := make(map[string][]string, len(ids))
+	tagRows, err := r.pool.QueryContext(ctx, `SELECT note_id, tag FROM note_tags
+		WHERE note_id IN (SELECT value FROM json_each(?)) ORDER BY note_id, tag`, string(encoded))
+	if err != nil {
+		return nil, err
+	}
+	for tagRows.Next() {
+		var id, tag string
+		if err := tagRows.Scan(&id, &tag); err != nil {
+			tagRows.Close()
+			return nil, err
+		}
+		tagsByID[id] = append(tagsByID[id], tag)
+	}
+	tagRows.Close()
+
+	ratingsByPost := make(map[string][]repository.QualityRating)
+	ratingRows, err := r.pool.QueryContext(ctx, `SELECT post_id, rater_pubkey, author_pubkey, agreement, quality FROM ratings
+		WHERE post_id IN (SELECT value FROM json_each(?))`, string(encoded))
+	if err != nil {
+		return nil, err
+	}
+	for ratingRows.Next() {
+		var postID, rater, author string
+		var agreement, quality float64
+		if err := ratingRows.Scan(&postID, &rater, &author, &agreement, &quality); err != nil {
+			ratingRows.Close()
+			return nil, err
+		}
+		ratingsByPost[postID] = append(ratingsByPost[postID], repository.QualityRating{
+			PostID: postID, RaterPubkey: rater, AuthorPubkey: author,
+			Agreement: agreement, Quality: quality,
+		})
+	}
+	ratingRows.Close()
+
+	followed := map[string]bool{}
+	followRows, err := r.pool.QueryContext(ctx, `SELECT DISTINCT followed FROM follow_edges`)
+	if err != nil {
+		return nil, err
+	}
+	for followRows.Next() {
+		var pubkey string
+		if err := followRows.Scan(&pubkey); err != nil {
+			followRows.Close()
+			return nil, err
+		}
+		followed[pubkey] = true
+	}
+	followRows.Close()
+
+	out := make([]repository.FeedPoolRow, 0, len(candidates))
+	for _, candidate := range candidates {
+		note := candidate.note
+		note.Tags = tagsByID[note.ID]
+		author := note.Author.Node.Pubkey
+		ratings := ratingsByPost[note.ID]
+		row := repository.FeedPoolRow{
+			Note: note, CampaignKey: feedpool.CampaignKey(note.Content),
+			Trust:    feedpool.AuthorTrust(engine, note.Tags, author),
+			Followed: followed[author] || (r.self != "" && author == r.self),
+		}
+		row.InGraph = row.Followed || (engine != nil && engine.Known(author))
+		row.Unknown = !row.InGraph
+		if len(ratings) > 0 {
+			var quality, agreement float64
+			for _, rating := range ratings {
+				quality += rating.Quality
+				agreement += rating.Agreement
+				if r.self != "" && rating.RaterPubkey == r.self {
+					row.OwnRated, row.OwnAgreement = true, rating.Agreement
+				}
+			}
+			row.Rated = true
+			row.CrowdQuality = quality / float64(len(ratings))
+			row.Quality = row.CrowdQuality
+			row.Lean = agreement / float64(len(ratings))
+			projection := feedpool.ProjectQuality(ratings, engine, note.Tags, author)
+			if projection.Qualified {
+				row.Quality = projection.P
+			}
+		}
+		if row.OwnRated {
+			row.Lean = row.OwnAgreement
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
 func (r *sqlFeedPoolRepo) refreshAfterMutation(ctx context.Context) {
 	// Materialized state is a derived availability aid, never a reason to reject
 	// the canonical write that triggered it. Rebuild at boot retries a failed
 	// projection; the existing facts-only rows meanwhile keep the feed readable.
 	//
-	// Debounced: inside the window the write only marks the projection dirty;
-	// the rebuild runs when the window closes or a read forces it (refresh's
-	// dirty check). A burst of N writes coalesces into one rebuild instead of
-	// N full-table passes.
-	r.mu.Lock()
-	if !r.lastRebuild.IsZero() && time.Since(r.lastRebuild) < feedPoolRebuildDebounce {
-		r.dirty = true
-		r.mu.Unlock()
-		return
-	}
-	r.lastRebuild = time.Now()
-	r.dirty = false
-	r.mu.Unlock()
-	_ = r.refresh(ctx)
+	// Debounced AND demoted (the 2026-12-10 storm fix): the write only
+	// marks the projection dirty and pokes the background drain — the
+	// full-table pass (notes + note_tags + ratings + follow_edges
+	// scans, DELETE + INSERT of every row) never runs under the
+	// writer's request, which on the wasm tier held the single store
+	// connection across the whole scan and timed out every UI op in
+	// the burst.
+	r.markDirty()
 }
 
 type sqlFeedAskRepo struct {

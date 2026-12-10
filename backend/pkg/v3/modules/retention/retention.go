@@ -678,8 +678,13 @@ func (r *Retention) handleSubscriptionSet(ctx context.Context, req SubscriptionS
 		return SubscriptionSetResponse{}, err
 	}
 	// The want projection publishes (or retracts) once per change, here and
-	// now — never on the next sweep tick.
-	r.fireSubscriptionsChanged()
+	// now — never on the next sweep tick. FIRED OFF the op path (the
+	// 23:38 live run's lesson from interest.set): the reconcile signs
+	// and enqueues want notes on the single connection, and a burst of
+	// subscription writes must not serialize the caller behind each
+	// other's reconcile. The row is persisted above; the projection
+	// catches up on its own goroutine.
+	go r.fireSubscriptionsChanged()
 	return SubscriptionSetResponse{Scope: kind + ":" + value, Kind: kind}, nil
 }
 
@@ -698,7 +703,9 @@ func (r *Retention) handleSubscriptionRemove(ctx context.Context, req Subscripti
 	if err := r.retentionStore.UnsubscribeNoticeInterest(ctx, kind, value); err != nil {
 		return SubscriptionRemoveResponse{}, err
 	}
-	r.fireSubscriptionsChanged()
+	// Off the op path, same as set's: the retraction reconcile signs and
+	// enqueues on the single connection.
+	go r.fireSubscriptionsChanged()
 	return SubscriptionRemoveResponse{Scope: kind + ":" + value}, nil
 }
 
@@ -768,16 +775,23 @@ func (r *Retention) handleInterestSet(ctx context.Context, req InterestSetReques
 	if req.Tags == nil && req.Objects == nil {
 		return InterestSetResponse{}, fmt.Errorf("retention: interest.set requires tags or objects")
 	}
-	plan, err := r.executeCurrent(ctx)
-	if err != nil {
-		return InterestSetResponse{}, err
-	}
-	// Network-pooling ticket 11: the tags delivery scope changed — the
-	// pump's tags-scoped REQ reads this set at replan time. Object
-	// subscriptions have no relay query to ride (no nostr filter speaks
-	// URLs), but the replan is harmless and keeps one hook.
-	r.fireInterestsChanged()
-	return InterestSetResponse{Tags: req.Tags, Objects: req.Objects, PlanID: plan.PlanID}, nil
+	// The replan no longer rides this op (the 23:38 live run's root):
+	// executeCurrent evaluates the FULL storage-accounting snapshot
+	// (every logical object, its scopes and activity), and the pump
+	// replan + tag-history hooks run synchronously inside
+	// fireInterestsChanged — on the wasm tier that was seconds of the
+	// single connection per join, past the engine helper's whole 4s
+	// deadline, so the join's write "timed out" without the handler
+	// ever erroring and the subscription never existed. The interest
+	// rows are persisted above; the replan is the derived consequence
+	// and runs on a background goroutine, exactly like the pool
+	// projection's drain. The plan is NOT included in this response —
+	// the caller asked for the interest set, not for an eviction pass.
+	go func() {
+		_, _ = r.executeCurrent(context.Background())
+		r.fireInterestsChanged()
+	}()
+	return InterestSetResponse{Tags: req.Tags, Objects: req.Objects}, nil
 }
 
 type InterestTouchRequest struct {

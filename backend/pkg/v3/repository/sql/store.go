@@ -537,7 +537,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.tagActivity = &sqlTagActivityRepo{q: q}
 	s.firstSeen = &sqlFirstSeenRepo{q: q}
 	s.vouches = &sqlVouchListRepo{q: q}
-	s.pools = &sqlFeedPoolRepo{pool: pool, q: q}
+	s.pools = &sqlFeedPoolRepo{pool: pool, q: q, kick: make(chan struct{}, 1)}
 	s.asks = &sqlFeedAskRepo{pool: pool}
 	s.notes.pools = s.pools
 	s.notes.asks = s.asks
@@ -690,7 +690,10 @@ func (s *SQLStore) WithTx(ctx context.Context, fn func(repository.Store) error) 
 	return tx.Commit()
 }
 
-func (s *SQLStore) Close() error { return s.pool.Close() }
+func (s *SQLStore) Close() error {
+	s.pools.Close()
+	return s.pool.Close()
+}
 
 // finishStore carries the plain NewStore path's tail — pool width,
 // every ensure* migration, the schema apply, FTS init, and the feed
@@ -783,6 +786,10 @@ func finishStore(pool *sql.DB, multiConn bool, opts ...StoreOption) (*SQLStore, 
 	for _, opt := range opts {
 		opt(st)
 	}
+	// The drain stands down for foreground ops with the same predicate
+	// the mirror checkpoint uses (package-level because the option
+	// lands before newMirroredStore builds the plane).
+	st.pools.waitGate = waitGate
 	if err := st.pools.Rebuild(context.Background()); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("rebuild materialized feed pools: %w", err)

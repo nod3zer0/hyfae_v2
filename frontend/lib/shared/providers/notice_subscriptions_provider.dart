@@ -80,14 +80,26 @@ class NoticeSubscriptionsController
     // The engine-swap watch the original build held directly;
     // _loadRows reads the engine so the failure resyncs reuse it.
     ref.watch(engineProvider);
-    try {
-      return await _loadRows();
-    } on Exception catch (e) {
-      // A failed read leaves the last known state visible and the next
-      // invalidation retries, rather than inventing rows (the
-      // pinned-tags controller's load-failure stance).
-      debugPrint('notice-subscription load failed: $e');
-      return const <NoticeSubscriptionRow>[];
+    // A burned read ladder (boot burst, backfill storm) used to leave
+    // the ledger empty for the whole session — the union home renders
+    // pins only, and a tag whose pin write also burned looks gone.
+    // Same bounded retry as the pinned-tags load: three rounds spaced
+    // 2s; an honest empty answer skips the loop.
+    var attempt = 0;
+    while (true) {
+      try {
+        return await _loadRows();
+      } on Exception catch (e) {
+        if (attempt >= 2) {
+          // A failed read leaves the last known state visible and the
+          // next invalidation retries, rather than inventing rows (the
+          // pinned-tags controller's load-failure stance).
+          debugPrint('notice-subscription load failed: $e');
+          return const <NoticeSubscriptionRow>[];
+        }
+        attempt++;
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
     }
   }
 

@@ -17,6 +17,14 @@ func mirrorDSN(dsn string) string {
 	pragmas := []string{
 		"busy_timeout(10000)",
 		"foreign_keys(1)",
+		// temp_store(2) = MEMORY, the live DSN's same rule: the wasm
+		// process has no filesystem (syscall/js answers ENOSYS), and a
+		// sorter spill or a transient table inside a query that rides
+		// this connection otherwise resolves a /tmp/<n>.db temp file
+		// through the OPFS VFS, which holds no such handle — the query
+		// dies mid-flight with "disk I/O error ... not implemented on
+		// js". The projection pass is exactly such a query.
+		"temp_store(2)",
 	}
 	d := "file::memory:"
 	for i, p := range pragmas {

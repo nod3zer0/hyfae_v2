@@ -2,6 +2,7 @@ package sql
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,6 +25,15 @@ func TestFeedPoolMaterializesPostsButNeverComments(t *testing.T) {
 	} {
 		require.NoError(t, store.Notes().Save(ctx, note))
 	}
+	// The projection pass is a background drain now (the write path
+	// only marks dirty): the drain waits out its debounce window, so
+	// the table materializes within one window of the save. The
+	// foreground freshness contract rides Provisional — covered by the
+	// composition tests.
+	require.Eventually(t, func() bool {
+		rows, err := store.FeedPools().List(ctx)
+		return err == nil && len(rows) == 1
+	}, 3*time.Second, 50*time.Millisecond, "the kind-1 post materializes within a debounce window; the comment never does")
 	rows, err := store.FeedPools().List(ctx)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
@@ -44,4 +54,30 @@ func TestResolvedFeedAskIsRemovedImmediately(t *testing.T) {
 	rows, err = asks.ListUnresolved(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, rows, "an answered ask never returns on the next composed read")
+}
+
+func TestPoolDrainGateOptionHonorsForegroundPredicate(t *testing.T) {
+	var inflight atomic.Bool
+	store, err := NewStore(":memory:", WithForegroundWaitGate(func() bool { return inflight.Load() }))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
+	ctx := context.Background()
+	// With the foreground predicate held true, the drain stands down:
+	// the save marks dirty, the debounce closes, and the pass must NOT
+	// run while the gate holds (the bound is 2s; assert before it).
+	inflight.Store(true)
+	require.NoError(t, store.Notes().Save(ctx, network.Note{
+		ID: "post-1", Kind: 1, Content: "post", Timestamp: time.Now(),
+		Author: social.Contact{Node: social.NewNode("author", "")},
+	}))
+	time.Sleep(2900 * time.Millisecond)
+	rows, err := store.FeedPools().List(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, rows, "the drain must not pass while a foreground op is in flight")
+
+	inflight.Store(false)
+	require.Eventually(t, func() bool {
+		rows, err := store.FeedPools().List(ctx)
+		return err == nil && len(rows) == 1
+	}, 4*time.Second, 50*time.Millisecond, "releasing the gate lets the pass run")
 }

@@ -136,3 +136,13 @@ profiles.
   resurrect), and rollback writes themselves burned unguarded. All
   now resync + report the backend's truth; MockHyfaeEngine.landThenFail
   replays the timeout-kill shape in tests.
+
+- [10-connection-monopolists](issues/10-connection-monopolists-pool-replan-mirror-journal.md)
+  — done 2026-12-11 ~00:30, verified LIVE in a driven Chrome: the
+  pool projection demoted off foreground paths (preemptible drain,
+  quiet-window stand-down, Provisional freshness bridge);
+  interest.set/subscription ops' replans off the op path (the silent
+  non-persisting joins' root); temp_store(2) for the js tier (wasm
+  has no filesystem); mirror recovery gate (hot-journal rollback +
+  quick_check, torn snapshot boots empty). Residual burns are the
+  ladder's own, not freezes. Pre-existing erddoc failures noted.

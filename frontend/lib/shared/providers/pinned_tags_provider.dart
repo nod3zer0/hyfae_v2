@@ -20,9 +20,23 @@ class PinnedTagsController extends Notifier<List<String>> {
   static const String _legacyStorageKey = 'pinned_feed_tags';
   int _revision = 0;
 
+  // The join outbox: desired pins whose backend write has not yet been
+  // CONFIRMED. A burned ladder inside a join burst no longer drops the
+  // pin — the row stays (state keeps it, the sheet shows it) and the
+  // outbox retries on a background timer until the backend's own read
+  // returns the tag, or the retry budget exhausts. This is the root
+  // fix for "subscribed tags go missing": the write's success is now
+  // the backend's confirmation, not one request's fate.
+  final Set<String> _outbox = <String>{};
+  Timer? _outboxTimer;
+  int _outboxAttempts = 0;
+  static const int _outboxMaxAttempts = 10;
+  static const Duration _outboxRetryDelay = Duration(seconds: 3);
+
   @override
   List<String> build() {
     unawaited(_load());
+    ref.onDispose(() => _outboxTimer?.cancel());
     return const <String>[];
   }
 
@@ -66,7 +80,29 @@ class PinnedTagsController extends Notifier<List<String>> {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final List<String>? legacy = prefs.getStringList(_legacyStorageKey);
-      List<String> tags = await _readBackend();
+      // A burned read ladder (boot burst, backfill storm) throws out of
+      // _readBackend and used to leave the picker EMPTY for the whole
+      // session — the user's "subscribed tags go missing" while the
+      // backend still held every pin. This load has no visible surface
+      // to re-trigger it, so the exception retries here: three rounds
+      // spaced by 2s (the read's own ladder already rides the 4s
+      // timeout), giving the burst time to drain. An honest empty
+      // answer (a fresh account) skips the loop entirely.
+      List<String> tags;
+      var attempt = 0;
+      while (true) {
+        try {
+          tags = await _readBackend();
+          break;
+        } on Exception catch (e) {
+          if (attempt >= 2) {
+            debugPrint('backend active-interest load failed: $e');
+            return;
+          }
+          attempt++;
+          await Future<void>.delayed(const Duration(seconds: 2));
+        }
+      }
       if (_revision != startedAtRevision) return;
       if (legacy != null && legacy.isNotEmpty && tags.isEmpty) {
         tags = List<String>.unmodifiable(legacy);
@@ -76,8 +112,9 @@ class PinnedTagsController extends Notifier<List<String>> {
       await prefs.remove(_legacyStorageKey);
       state = tags;
     } on Exception catch (e) {
-      // A failed read leaves the current state visible; the next pin/unpin or
-      // provider restart retries backend migration rather than inventing data.
+      // The legacy-prefs leg or the migration write failed; the next
+      // pin/unpin or provider restart retries rather than inventing
+      // data.
       debugPrint('backend active-interest load failed: $e');
     }
   }
@@ -97,13 +134,18 @@ class PinnedTagsController extends Notifier<List<String>> {
       // the pre-call snapshot would silently undo a pin the backend
       // accepted (the user's "subscriptions cleared after ~20s": the
       // picker's optimistic rows vanished while the backend kept
-      // them). The resync is the landed oracle: a pin the backend took
-      // falls through to the plan leg so the subscribe completes
-      // atomically; one it did not take reports the miss with state
-      // already holding the backend's truth.
-      debugPrint('active-interest pin failed: $e');
-      await _resyncFromBackend();
-      if (!state.contains(tag)) return false;
+      // them).
+      //
+      // The outbox is the durability answer: the pin STAYS (state kept
+      // it; a resync here would only fight the burst), the tag joins
+      // the outbox, and the background flush keeps re-writing the
+      // whole-list set until the backend's own read returns it — the
+      // write's success is the backend's confirmation, not this
+      // request's fate. The plan leg rides the same flush, so the
+      // subscribe completes atomically whenever the burst drains.
+      debugPrint('active-interest pin deferred to outbox: $e');
+      _adoptOutbox(tag);
+      return true;
     }
     // The subscribe action's third effect (the sweep's settled grilling
     // Q2): the relay-fetch plan. Subscribing creates it fetch-everything —
@@ -134,12 +176,10 @@ class PinnedTagsController extends Notifier<List<String>> {
   }
 
   /// Re-reads the backend's active-interest list into state (and the
-  /// notice-subscription controller's ledger along with it). The
-  /// timeout-rollbacks' replacement: a burned ladder says nothing about
-  /// whether the backend took the write — the idempotent whole-list set
-  /// may have landed — so the honest rollback is the backend's own
-  /// state, not the caller's stale snapshot. Best-effort: a failed
-  /// resync leaves the optimistic state standing (the next pin/unpin or
+  /// notice-subscription controller's ledger along with it). Used by
+  /// the plan-rollback paths, where the state must reflect the
+  /// backend's post-rollback truth. Best-effort: a failed resync
+  /// leaves the optimistic state standing (the next pin/unpin or
   /// provider restart re-reads).
   Future<void> _resyncFromBackend() async {
     try {
@@ -152,6 +192,86 @@ class PinnedTagsController extends Notifier<List<String>> {
       ref.invalidate(noticeSubscriptionsProvider);
     } on Exception catch (e) {
       debugPrint('active-interest resync failed: $e');
+    }
+  }
+
+  /// Adopts a tag into the join outbox and arms the flush timer. The
+  /// outbox is desired-vs-confirmed state: the tag is IN the UI's list
+  /// (or, for an unpin, deliberately absent) and stays there until the
+  /// backend's own read confirms the write landed.
+  void _adoptOutbox(String tag) {
+    _outbox.add(tag);
+    _outboxAttempts = 0;
+    _outboxTimer?.cancel();
+    _outboxTimer = Timer(_outboxRetryDelay, _flushOutbox);
+  }
+
+  /// Runs one outbox pass inline. Test-only: the production path is
+  /// the timer armed by _adoptOutbox; tests drive the pass directly so
+  /// timing never leaks into assertions.
+  Future<void> debugFlushOutboxForTests() => _flushOutbox();
+
+  /// The outbox flush: re-write the whole desired list, then verify
+  /// with the backend's own read. Each pass drains every tag the read
+  /// now confirms; unconfirmed tags keep the timer armed. The plan leg
+  /// runs per confirmed pin so the subscribe completes atomically
+  /// (inventory + plan) whenever the burst finally drains. The retry
+  /// budget bounds the loop: after [_outboxMaxAttempts] passes the
+  /// outbox gives up and a resync realigns the UI with the backend —
+  /// a genuinely broken backend shows its actual state rather than an
+  /// infinitely optimistic one.
+  Future<void> _flushOutbox() async {
+    if (_outbox.isEmpty) return;
+    _outboxAttempts++;
+    if (_outboxAttempts > _outboxMaxAttempts) {
+      debugPrint('active-interest outbox exhausted after '
+          '$_outboxMaxAttempts passes; resyncing');
+      _outbox.clear();
+      await _resyncFromBackend();
+      return;
+    }
+    try {
+      await _writeBackend(state);
+    } on Exception catch (e) {
+      debugPrint('active-interest outbox write burned: $e');
+    }
+    // The confirmation read decides what is done: the backend's list
+    // is the oracle, not the write's answer.
+    List<String> confirmed;
+    try {
+      confirmed = await _readBackend();
+    } on Exception catch (e) {
+      debugPrint('active-interest outbox confirm failed: $e');
+      _outboxTimer = Timer(_outboxRetryDelay, _flushOutbox);
+      return;
+    }
+    final List<String> drained = _outbox
+        .where((String tag) => confirmed.contains(tag) == state.contains(tag))
+        .toList(growable: false);
+    for (final String tag in drained) {
+      _outbox.remove(tag);
+      if (!state.contains(tag)) {
+        // An absent-direction entry (an unpin the backend confirmed):
+        // the plan-release leg rides the flush exactly as the pin's
+        // plan leg does — the unsubscribe completes atomically.
+        await ref
+            .read(noticeSubscriptionsProvider.notifier)
+            .remove(subject: noticeSubjectTag, value: tag);
+        continue;
+      }
+      // The plan leg rides the flush: a pin the backend confirmed gets
+      // its subscription plan here, completing the subscribe the burst
+      // interrupted. ensureTagPlan reports, never throws; a refused
+      // plan re-arms the outbox rather than dropping the pin.
+      final bool planned = await ref
+          .read(noticeSubscriptionsProvider.notifier)
+          .ensureTagPlan(tag);
+      if (!planned && state.contains(tag)) {
+        _adoptOutbox(tag);
+      }
+    }
+    if (_outbox.isNotEmpty) {
+      _outboxTimer = Timer(_outboxRetryDelay, _flushOutbox);
     }
   }
 
@@ -180,18 +300,17 @@ class PinnedTagsController extends Notifier<List<String>> {
     try {
       await _writeBackend(next);
     } on Exception catch (e) {
-      // Same timeout-vs-failure ambiguity as pinTag's: the resync is
-      // the landed oracle, and a burn falls through to the per-tag
-      // plan loop below — the plan ledger's truthful per-tag reports
-      // make that loop the honest completion (a plan the backend took
-      // stays; one it refused rolls the whole subscribe back).
-      debugPrint('active-interest pinAll failed: $e');
-      await _resyncFromBackend();
-      // Fall through to the per-tag plan loop only when the whole-list
-      // write landed for every fresh tag (one op, all-or-nothing);
-      // anything less reports the miss — with no orphans possible, the
-      // loop's filter below would plan nothing.
-      if (!fresh.every(state.contains)) return false;
+      // Same timeout-vs-failure ambiguity as pinTag's — and the same
+      // durability answer: the optimistic set STAYS, every fresh tag
+      // joins the outbox, and the background flush re-writes the
+      // whole-list set until the backend confirms, running each tag's
+      // plan leg as the write lands. No resync here: it would only
+      // drop rows the burst has not confirmed yet (the vanish).
+      debugPrint('active-interest pinAll deferred to outbox: $e');
+      for (final String tag in fresh) {
+        _adoptOutbox(tag);
+      }
+      return true;
     }
     for (final String tag in fresh) {
       // The burn path's resync leaves state holding the backend's own
@@ -237,6 +356,11 @@ class PinnedTagsController extends Notifier<List<String>> {
 
   Future<bool> unpinTag(String tag) async {
     if (!state.contains(tag)) return true;
+    // A pending outbox entry for this tag is void: the desired state no
+    // longer includes it, and the flush writes the WHOLE list, so the
+    // next flush would drop it anyway — canceling here just stops the
+    // flush from re-adding a pin the user already removed.
+    _outbox.remove(tag);
     final List<String> previous = state;
     _revision += 1;
     final List<String> next = state
@@ -246,15 +370,15 @@ class PinnedTagsController extends Notifier<List<String>> {
     try {
       await _writeBackend(next);
     } on Exception catch (e) {
-      // The same timeout-vs-failure ambiguity: the unpin may have
-      // landed; reverting would resurrect a tag the backend dropped.
-      // The resync is the landed oracle: an unpin the backend took
-      // falls through to the plan-release leg so the unsubscribe
-      // completes atomically; one it did not take reports the miss
-      // with state holding the backend's truth (the pin survives).
-      debugPrint('active-interest unpin failed: $e');
-      await _resyncFromBackend();
-      if (state.contains(tag)) return false;
+      // The same timeout-vs-failure ambiguity, with the same durability
+      // answer: the tag joins the UNPIN outbox (a negative entry), so
+      // the flush keeps re-writing the list until the backend's read
+      // confirms the drop — a burned unpin must not leave the tag
+      // subscribed (that is the resurrection half of the vanish).
+      // The resync would show the stale pin and fight the flush.
+      debugPrint('active-interest unpin deferred to outbox: $e');
+      _adoptOutbox(tag);
+      return true;
     }
     // Unsubscribing releases the relay-fetch plan with the inventory and
     // Home effects — the want projection's retraction rides the same

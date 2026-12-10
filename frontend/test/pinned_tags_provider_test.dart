@@ -65,10 +65,10 @@ void main() {
     test('a pin that landed while its ladder burned stays pinned', () async {
       // The timeout-kill shape the user's vanished subscriptions came
       // from: the backend took the idempotent whole-list set, the
-      // answer never arrived, and the old revert-to-snapshot undid a
-      // pin the backend kept. The resync keeps it; the plan leg
-      // completes the subscribe (pin + plan, the union view's two
-      // halves).
+      // answer never arrived. The outbox keeps the row and retries
+      // until the backend's own read confirms the tag — the plan leg
+      // rides the flush, so the subscribe completes (pin + plan) once
+      // the burst drains, never mid-burst.
       engine = MockHyfaeEngine(
         failures: <String, Map<String, Object?>>{
           'retention.interest.set': <String, Object?>{'message': 'burned'},
@@ -83,13 +83,20 @@ void main() {
       final bool ok = await container
           .read(pinnedTagsProvider.notifier)
           .pinTag('myco');
-      // ignore: avoid_print
-      expect(ok, isTrue);
+      expect(ok, isTrue, reason: 'the pin is adopted, not dropped');
       expect(container.read(pinnedTagsProvider), <String>['myco']);
+      // The write landed on the fake backend (land-then-fail); the
+      // flush's confirmation read sees it and runs the plan leg.
+      await container
+          .read(pinnedTagsProvider.notifier)
+          .debugFlushOutboxForTests();
       expect(engine.activeInterests, <String>['myco']);
       expect(engine.noticeSubscriptions, <Map<String, Object?>>[
         _notice('exact-tag-notice', 'myco'),
       ]);
+      // The confirmed pin leaves the outbox: the desired state and the
+      // backend agree, nothing left to retry.
+      expect(container.read(pinnedTagsProvider), <String>['myco']);
     });
 
     test('a pin the backend never took reports the miss', () async {
@@ -106,11 +113,21 @@ void main() {
       final bool ok = await container
           .read(pinnedTagsProvider.notifier)
           .pinTag('myco');
-      expect(ok, isFalse);
+      // The outbox adopts the pin: the UI keeps the row while the
+      // flush retries. A permanently refusing backend exhausts the
+      // budget and resyncs — the UI ends on the backend's truth.
+      expect(ok, isTrue, reason: 'the row stays while the flush retries');
+      expect(container.read(pinnedTagsProvider), <String>['myco']);
+      for (int i = 0; i < 12; i++) {
+        await container
+            .read(pinnedTagsProvider.notifier)
+            .debugFlushOutboxForTests();
+      }
+      // Exhausted: the resync realigned the UI with the backend, which
+      // never took the tag. No half-subscribe either — the plan leg
+      // only runs for confirmed pins.
       expect(container.read(pinnedTagsProvider), isEmpty);
       expect(engine.activeInterests, isEmpty);
-      // No half-subscribe: the plan leg must not run for a pin the
-      // backend refused.
       expect(engine.noticeSubscriptions, isEmpty);
     });
 
@@ -143,8 +160,15 @@ void main() {
       final bool ok = await container
           .read(pinnedTagsProvider.notifier)
           .unpinTag('myco');
-      expect(ok, isTrue);
+      expect(ok, isTrue, reason: 'the unpin is adopted, not dropped');
       expect(container.read(pinnedTagsProvider), isEmpty);
+      // The write landed on the fake backend (land-then-fail) AND the
+      // unpin adopted the tag into the outbox: the flush re-writes the
+      // list (already correct), the confirmation read sees the drop,
+      // and the plan-release leg runs — the unsubscribe completes.
+      await container
+          .read(pinnedTagsProvider.notifier)
+          .debugFlushOutboxForTests();
       expect(engine.activeInterests, isEmpty);
       expect(engine.noticeSubscriptions, isEmpty);
     });

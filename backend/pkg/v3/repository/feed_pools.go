@@ -70,6 +70,15 @@ type FeedPoolRepository interface {
 	Rebuild(context.Context) error
 }
 
+// FeedPoolProvisioner is the freshness bridge between a just-landed
+// write and the next background pass over the materialized table: rows
+// projected for notes the table does not hold yet. The composition
+// layer merges them so a post created seconds ago is feed-visible
+// without any foreground rebuild.
+type FeedPoolProvisioner interface {
+	Provisional(ctx context.Context, noteIDs []string) ([]FeedPoolRow, error)
+}
+
 type FeedPoolStore interface {
 	FeedPools() FeedPoolRepository
 }

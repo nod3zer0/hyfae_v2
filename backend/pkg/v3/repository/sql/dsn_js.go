@@ -49,6 +49,18 @@ func sqliteDSN(dsn string) string {
 		"busy_timeout(10000)",
 		"locking_mode(EXCLUSIVE)",
 		"foreign_keys(1)",
+		// temp_store(2) = MEMORY: the OPFS VFS cannot open a named temp
+		// database file (SQLite resolves one to /tmp/<n>.db through
+		// FullPathname; the VFS only holds pre-registered handles, so
+		// the open fails CANTOPEN and surfaces as "disk I/O error: not
+		// implemented on js"). Sorter spills and transient tables
+		// (json_each's materialization among them) otherwise hit that
+		// path the moment a query exceeds the sorter's memory budget —
+		// a large projection pass is exactly such a query. In-memory
+		// temp storage removes the file from the equation entirely; the
+		// tier's live database is already in memory, so the temp copy
+		// costs no new footprint class.
+		"temp_store(2)",
 	}
 	if !strings.HasPrefix(dsn, "file:") {
 		if dsn == ":memory:" {
