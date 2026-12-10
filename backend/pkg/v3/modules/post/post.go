@@ -359,30 +359,6 @@ type noteForgetHost interface {
 	ForgetIngestDedup(eventID string)
 }
 
-// ForegroundYield is the composition root's injection point for the
-// engine's foreground-wait primitive (cmd/hyfae_ffi's
-// maybeYieldForForeground): the widen save loops below run INSIDE a
-// foreground handler (post.feed), so they are their own ingest storm —
-// up to maxFeedLimit back-to-back saves on the single pooled
-// connection with no ingest-loop yield between them, while every saved
-// note's notification event queues another screen refresh whose
-// queries queue behind the same connection. Package main cannot be
-// imported, so the engine wires the same helper the pump and the
-// backfill loops call through this hook at NewStore time; nil (tests,
-// other drivers) keeps the loops un-yielded exactly as before.
-//
-// Set BEFORE any engine serves requests: a plain write-once var is
-// exact enough for the same reason foreground_gate.go's waitGate is.
-var ForegroundYield func()
-
-// maybeYieldForForeground calls the injected hook, tolerating a nil
-// one (the hook is advisory pacing, never correctness).
-func maybeYieldForForeground() {
-	if ForegroundYield != nil {
-		ForegroundYield()
-	}
-}
-
 func (*Post) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{
 		ID:  "post",
@@ -3828,6 +3804,84 @@ func (p *Post) tagFeedIsStale(notes []network.Note) bool {
 	return time.Since(notes[0].Timestamp) > tagStalenessWiden
 }
 
+// ForegroundYield is the engine's injection point for the
+// foreground-wait primitive (cmd/hyfae_ffi's maybeYieldForForeground),
+// with a use the widen loops can safely adopt: the tag-history
+// BACKFILL runs on its own goroutine (never inside a foreground
+// handler), so a yield there waits on genuinely OTHER ops and cannot
+// deadlock against its own count — the shape that killed the
+// foreground widen variant. The engine wires it at init; nil (tests)
+// keeps the loop un-yielded. The foreground widen loops must NOT call
+// this — only the backfill path does (yieldBackfill's nil-guard makes
+// the distinction explicit at the call site).
+var ForegroundYield func()
+
+// yieldBackfill pauses the background backfill's save loop while a
+// foreground op is in flight — the firehose fix's per-note window,
+// applied to the backfill: a pinned tag's fetch can drop hundreds of
+// notes back-to-back, and without the window every UI read queues
+// behind the burst. No-op when the engine hasn't wired the hook.
+func yieldBackfill() {
+	if ForegroundYield != nil {
+		ForegroundYield()
+	}
+}
+
+// backfillSem serializes tag-history backfills: the multi-pin picker
+// fires one per newly pinned tag, and five concurrent fetch+save
+// bursts each holding the single connection for seconds starved every
+// UI op behind them (the user's 21:31 session: pin 5 tags at 21:31:42,
+// then EVERY screen — feed, profile, network coverage, alias prompt —
+// timed out at 4s through the burst). One at a time; a queued tag's
+// fetch starts when the previous finishes, and the UI has long since
+// gotten its answer.
+var backfillSem = make(chan struct{}, 1)
+
+// backfillSaveBreath is the pause between the backfill's saves: long
+// enough that a queued UI read wins the pool between two of them
+// (100 saves x 10ms = 1s of added spread across a full fetch, against
+// a fetch whose only deadline is its own), short enough that the
+// backfill still lands its page in seconds.
+const backfillSaveBreath = 10 * time.Millisecond
+
+// BackfillTagHistory fetches the tag's existing posts from the relays
+// its activity map names and ingests them — the subscription-time
+// history pull (the owner's 2026-12-10 decision): the pump's
+// since-cutoff means a standing tags REQ never backfills pre-existing
+// content (the "a relay streams its whole database at boot" guard),
+// so without this a freshly pinned tag's feed stays empty until the
+// user opens it and the feed's own widen runs. This is that widen's
+// bounded fetch, driven by the engine root's interests-changed hook:
+// one relay round per tag, maxFeedLimit capped, per-relay
+// AnswerBudget-bounded, saves through the ordinary Save (ring rows
+// promote). Serialized by backfillSem and called on a goroutine by
+// the composition root — it must never run inside a foreground
+// handler, both for the relay wait and for the save burst it drives.
+// Returns the consulted relays; a best-effort read, never a failure
+// the pin depends on.
+func (p *Post) BackfillTagHistory(ctx context.Context, tag string) ([]string, error) {
+	if tag == "" {
+		return nil, nil
+	}
+	// One at a time, and releasable: the semaphore is the whole
+	// backfill's concurrency, so a slow hub delays the NEXT tag's
+	// backfill, never the UI.
+	select {
+	case backfillSem <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-backfillSem }()
+	// The widen's own gate is staleness/emptiness; the backfill's gate
+	// is the subscription itself — the caller (the hook) fires only on
+	// newly added tags, so no re-derivation here.
+	consulted, err := p.widenThinLiteralTagFeed(ctx, tag, nil, true)
+	if err != nil {
+		return consulted, err
+	}
+	return consulted, nil
+}
+
 func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network.Note) ([]string, error) {
 	group, err := p.acceptedAliases(ctx, tag)
 	if err != nil {
@@ -3836,7 +3890,7 @@ func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network
 	consulted := []string{}
 	seen := map[string]bool{}
 	for _, member := range group {
-		ids, err := p.widenThinLiteralTagFeed(ctx, member, local)
+		ids, err := p.widenThinLiteralTagFeed(ctx, member, local, false)
 		if err != nil {
 			return consulted, err
 		}
@@ -3850,7 +3904,7 @@ func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network
 	return consulted, nil
 }
 
-func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, local []network.Note) ([]string, error) {
+func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, local []network.Note, background bool) ([]string, error) {
 	// The gate was checked by the caller (empty, forced, or stale) —
 	// re-deriving it here would drop the forced-reopen path, whose
 	// whole point is widening a feed that is fresh.
@@ -3909,18 +3963,22 @@ func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, local []
 		return consulted, nil
 	}
 	for i := range notes {
-		// The foreground yield (the evening-log fix): this loop runs
-		// INSIDE a foreground handler (post.feed), so it is its own
-		// storm — up to maxFeedLimit back-to-back saves on the single
-		// connection, no ingest-loop yield between them, while every
-		// saved note's notification event queues another screen refresh
-		// whose queries queue behind the same connection. Pausing while
-		// a foreground op is in flight gives the waiting reads the pool
-		// at each save boundary — the firehose fix's per-note window,
-		// applied to the one in-handler ingest loop that lacked it.
-		maybeYieldForForeground()
 		if notes[i].Kind != Kind {
 			continue
+		}
+		// The background backfill's pacing (the 21:31 storm fix): a
+		// pinned tag's fetch can deliver maxFeedLimit notes, and
+		// back-to-back saves on the single connection starved every UI
+		// read behind the burst. Two bounds, only on the background
+		// path — the foreground widen loops keep their old shape (a
+		// yield there would wait on their own op count, the deadlock
+		// the evening-log fix removed): yieldBackfill pauses the loop
+		// while a foreground op runs (the firehose window), and the
+		// breath between saves keeps the pool handing over even when
+		// nothing foreground is counted.
+		if background {
+			yieldBackfill()
+			time.Sleep(backfillSaveBreath)
 		}
 		// Re-parse Raw through the module's own event→note conversion —
 		// the same one the subscription path uses — rather than saving
@@ -4009,9 +4067,6 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 		return p.plannedRelayIDs(filter)
 	}
 	for i := range notes {
-		// The tag widen's own foreground yield: the author widen runs
-		// the same in-handler save burst and starves the same reads.
-		maybeYieldForForeground()
 		if notes[i].Kind != Kind {
 			continue
 		}

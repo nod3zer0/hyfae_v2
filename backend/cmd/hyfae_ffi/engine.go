@@ -749,6 +749,23 @@ func InitEngine(configJSON string) error {
 	relayInfo.New = func() module.Module { return relayMod }
 	modules["relay"] = relayInfo
 
+	// The pre-made post module instance (the same pre-made pattern
+	// relay/follow/retention carry): the interests-changed hook below
+	// drives the module's BackfillTagHistory for newly pinned tags —
+	// the subscription-time history pull (the owner's 2026-12-10
+	// decision) — and the hook needs the module's handle, not a fresh
+	// New() the registry would build.
+	postMod := &v3post.Post{}
+	postInfo := postMod.HyfaeModule()
+	postInfo.New = func() module.Module { return postMod }
+	modules["post"] = postInfo
+	// The backfill's pacing hook (the 21:31 storm fix): the tag-history
+	// backfill runs on its own goroutine — never inside a foreground op
+	// — so its save loop can safely yield while a foreground op runs
+	// (a foreground op's own count is what killed the foreground
+	// variant). Wired here at init, before any request is served.
+	v3post.ForegroundYield = maybeYieldForForeground
+
 	// Network-pooling ticket 11's consumer: a pre-made retention module
 	// instance so this root can register an OnInterestsChanged listener
 	// — the tags-scoped REQ reads the subscribed-tag set at replan time,
@@ -1081,7 +1098,61 @@ func InitEngine(configJSON string) error {
 
 	// Network-pooling ticket 11's consumer: the tags delivery scope —
 	// the same replan, the other half of the feed's standing scope.
-	retentionMod.OnInterestsChanged(func() { replanNetPump() })
+	// The tag-history backfill (the owner's 2026-12-10 decision): diff
+	// the subscribed-tag set against the last known one and fetch each
+	// NEWLY pinned tag's existing posts — the since-cutoff means the
+	// standing tags REQ never delivers pre-existing content, so without
+	// this a freshly pinned tag's feed stays empty until opened. One
+	// bounded fetch per tag (AnswerBudget 4s, maxFeedLimit cap), on its
+	// own goroutine: it must never run inside a foreground op (the
+	// relay wait + the save burst both ride the single connection), and
+	// a slow hub must not block the pin's response. The prior-set
+	// snapshot is hook-local: shutdown/re-init re-runs Provision, and a
+	// replan with no new tags diffs empty — the fetch only ever fires
+	// for a tag this hook saw arrive.
+	var lastSubscribedTags []string
+	var tagHistMu sync.Mutex
+	retentionMod.OnInterestsChanged(func() {
+		replanNetPump()
+		tags := retentionMod.SubscribedTags()
+		tagHistMu.Lock()
+		previous := map[string]bool{}
+		for _, t := range lastSubscribedTags {
+			previous[t] = true
+		}
+		fresh := make([]string, 0, len(tags))
+		for _, t := range tags {
+			if !previous[t] {
+				fresh = append(fresh, t)
+			}
+		}
+		lastSubscribedTags = tags
+		tagHistMu.Unlock()
+		if len(fresh) == 0 || postMod == nil {
+			return
+		}
+		for _, tag := range fresh {
+			// Captured per iteration (Go pre-1.22 loop-var rule; the
+			// go.mod declares a modern toolchain but the capture keeps
+			// the closure honest regardless).
+			tag := tag
+			go func() {
+				defer func() {
+					// A panicked fetch must not take the worker down:
+					// the backfill is best-effort by contract.
+					if r := recover(); r != nil {
+						log.Printf("tag history backfill: panic recovered for tag %s: %v", tag, r)
+					}
+				}()
+				consulted, err := postMod.BackfillTagHistory(context.Background(), tag)
+				if err != nil {
+					log.Printf("tag history backfill: tag %s: %v (consulted %v)", tag, err, consulted)
+					return
+				}
+				log.Printf("tag history backfill: tag %s fetched (consulted %v)", tag, consulted)
+			}()
+		}
+	})
 	// Notice-subscription want projection (notification-forwarding ticket 03):
 	// a subscribe/unsubscribe publishes or retracts its persistent want once,
 	// immediately, instead of waiting the sweep out. backfillRef is captured
