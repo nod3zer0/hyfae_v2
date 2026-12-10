@@ -171,6 +171,8 @@ class HiddenContentLogController
       final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationHiddenLog,
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       if (!ref.mounted || generation != _generation) return;
       state = AsyncValue<HiddenContentLog>.data(

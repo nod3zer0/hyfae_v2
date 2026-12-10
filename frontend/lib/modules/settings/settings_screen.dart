@@ -778,6 +778,8 @@ class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
       final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.relayModule,
         operation: BackendEndpoints.relayState,
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       final String profile = payload['profile']?.toString() ?? '';
       final int budget = (payload['budget'] as num?)?.toInt() ?? 0;

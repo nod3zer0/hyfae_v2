@@ -74,6 +74,8 @@ class CommentThreadController extends Notifier<List<ThreadComment>> {
         module: BackendEndpoints.commentModule,
         operation: BackendEndpoints.commentList,
         payload: {'rootId': root.eventId},
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       if (!ref.mounted || generation != _refreshGeneration) return;
       final Object? items = payload['comments'];

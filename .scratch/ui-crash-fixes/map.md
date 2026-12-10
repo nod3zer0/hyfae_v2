@@ -23,3 +23,12 @@ profiles.
   LayoutBuilder layout); fix ships first in 3.46.0-0.1.pre, no 3.44.x
   has it. Local SDK 3.44.3 → 3.47.9 and the four wasm-pages.yml
   flutter-version pins bumped to match.
+
+- [03-mirror-checkpoint-foreground-standdown](issues/03-mirror-checkpoint-foreground-standdown.md)
+  — done 2026-12-10: the name-save freeze ("waits before assigning
+  nickname") pinned on the mirror's OPFS checkpoint — the third
+  holder of the single store connection the foreground-yield couldn't
+  see; it now stands down for foreground ops before acquiring.
+  Retry adoption finished across the remaining ~25 idempotent read
+  call sites; profile.fetch re-issues; new js contract tests pin the
+  gate's release and deadline halves.

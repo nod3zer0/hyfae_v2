@@ -88,6 +88,8 @@ class TagSuggestController extends Notifier<List<String>> {
             'tags': selectedTags,
             'limit': _limit,
           },
+          // Boot-window congestion: the read re-issues idempotently.
+          retries: 2,
         );
         if (!ref.mounted) return;
         final Object? rows = payload['suggestions'];

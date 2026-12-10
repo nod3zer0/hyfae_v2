@@ -78,6 +78,8 @@ final trendingObjectsProvider = FutureProvider.autoDispose
     payload: <String, Object?>{
       if (limit > 0) 'limit': limit,
     },
+    // Boot-window congestion: the read re-issues idempotently.
+    retries: 2,
   );
   final Object? raw = payload['objects'];
   if (raw is! List) return const <TrendingObjectView>[];

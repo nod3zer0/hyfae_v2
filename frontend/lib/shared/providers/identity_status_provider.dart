@@ -148,6 +148,8 @@ final identityStatusProvider = FutureProvider.autoDispose
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationIdentityStatus,
         payload: <String, Object?>{'pubkey': pubkey},
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       return IdentityStatusView.fromJson(payload);
     });

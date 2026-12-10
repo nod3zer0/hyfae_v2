@@ -70,6 +70,8 @@ final acceptedGroupPolicyProvider = FutureProvider.family<GroupPolicy?, String>(
     module: BackendEndpoints.retentionModule,
     operation: BackendEndpoints.retentionGroupPolicies,
     payload: const <String, Object?>{},
+    // Boot-window congestion: the read re-issues idempotently.
+    retries: 2,
   );
   final resolutionErrors = _groupStrings(response['resolutionErrors']);
   if (resolutionErrors.isNotEmpty) {

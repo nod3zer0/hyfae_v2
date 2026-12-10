@@ -46,6 +46,8 @@ class BlockedTagsController extends Notifier<List<String>> {
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postTagCounts,
         payload: <String, Object?>{'prefix': ''},
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       final List<String> blocked = <String>[
         for (final dynamic t in (resp['blocked'] as List? ?? <dynamic>[]))

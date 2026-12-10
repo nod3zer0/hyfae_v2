@@ -93,6 +93,8 @@ final realPersonStandingProvider = FutureProvider.autoDispose
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationRealPersonStanding,
         payload: <String, Object?>{'pubkey': pubkey},
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       return RealPersonStanding.fromJson(payload);
     });
@@ -139,6 +141,8 @@ class StandingRolesController extends Notifier<StandingRoles> {
       return await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationFlaggerPolicyGet,
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
     } on Exception {
       return null;
@@ -150,6 +154,8 @@ class StandingRolesController extends Notifier<StandingRoles> {
       return await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationVouchesGet,
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
     } on Exception {
       return null;

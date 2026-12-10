@@ -165,6 +165,8 @@ class _ModerationEffectsTileState
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationGetEffects,
         payload: const <String, Object?>{},
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       if (mounted) {
         setState(() => _enabled = payload['enabled'] as bool? ?? true);
@@ -257,6 +259,8 @@ class _EffectPrefsPanelState extends ConsumerState<EffectPrefsPanel> {
       final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationEffectPrefsGet,
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       final Map<String, Object?> raw =
           (payload['prefs'] as Map? ?? <String, Object?>{})
@@ -455,6 +459,8 @@ class _CwBlurPanelState extends ConsumerState<CwBlurPanel> {
       final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationCwSettingsGet,
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       final List<Object?> blurring =
           payload['blur'] as List<Object?>? ?? const <Object?>[];

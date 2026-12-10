@@ -44,6 +44,8 @@ final topicCandidatesProvider = FutureProvider.autoDispose
     module: BackendEndpoints.topicModule,
     operation: BackendEndpoints.topicCandidates,
     payload: <String, Object?>{'tag': tag},
+    // Boot-window congestion: the read re-issues idempotently.
+    retries: 2,
   );
   final Object? raw = payload['candidates'];
   if (raw is! List) return const <TopicCandidateView>[];

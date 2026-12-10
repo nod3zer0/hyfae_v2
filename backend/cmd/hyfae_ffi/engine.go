@@ -541,6 +541,16 @@ func InitEngine(configJSON string) error {
 		// tag-block verdicts, keyed on the same identity the engine
 		// signs with.
 		sqlstore.WithLocalPubkey(id.Signer.Pubkey()),
+		// The mirror's foreground stand-down (the name-save freeze
+		// fix): the js tier's checkpoint copy holds the store's single
+		// connection for its whole duration; consulting the same
+		// foreground counter the ingest loops yield on lets the copy
+		// wait out a UI op instead of sitting on the connection
+		// across that op's whole retry budget. The counter is
+		// incremented by handleRequest for every UI→engine call.
+		sqlstore.WithForegroundWaitGate(func() bool {
+			return foregroundOps.Load() > 0
+		}),
 	)
 	if err != nil {
 		// A node that never came up has no business holding an open key.

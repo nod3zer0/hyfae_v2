@@ -26,6 +26,8 @@ final seenCwCategoriesProvider =
         final Map<String, Object?> payload = await ref.read(engineProvider).query(
           module: BackendEndpoints.moderationModule,
           operation: BackendEndpoints.moderationCwCategories,
+          // Boot-window congestion: the read re-issues idempotently.
+          retries: 2,
         );
         return (payload['categories'] as List<Object?>? ?? const <Object?>[])
             .whereType<Map>()

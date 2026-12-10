@@ -136,6 +136,8 @@ final participationProvider = FutureProvider<ParticipationSnapshot>((ref) async 
   final Map<String, Object?> payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.rendezvousModule,
     operation: BackendEndpoints.participationGet,
+    // Boot-window congestion: the read re-issues idempotently.
+    retries: 2,
   );
 
   return parseParticipationPayload(payload);

@@ -73,6 +73,8 @@ class BlockedAuthorsController extends Notifier<List<String>> {
       final Map<String, dynamic> resp = await ref.read(engineProvider).query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postBlockedAuthors,
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       final List<String> pubkeys = <String>[
         for (final dynamic p in (resp['pubkeys'] as List? ?? <dynamic>[]))
@@ -151,6 +153,8 @@ class MutedTagsController extends Notifier<List<String>> {
       final Map<String, dynamic> resp = await ref.read(engineProvider).query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postMutedTags,
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       final List<String> tags = <String>[
         for (final dynamic t in (resp['tags'] as List? ?? <dynamic>[]))
@@ -227,6 +231,8 @@ class AuthorTagVerdictsController extends Notifier<List<AuthorTagVerdict>> {
       final Map<String, dynamic> resp = await ref.read(engineProvider).query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postAuthorTagVerdicts,
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       final List<AuthorTagVerdict> verdicts = <AuthorTagVerdict>[
         for (final dynamic v in (resp['verdicts'] as List? ?? <dynamic>[]))

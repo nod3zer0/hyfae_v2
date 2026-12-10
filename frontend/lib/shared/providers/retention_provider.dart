@@ -313,6 +313,8 @@ class RetentionNotifier extends AsyncNotifier<RetentionConfig> {
     final payload = await ref.read(engineProvider).query(
       module: BackendEndpoints.retentionModule,
       operation: BackendEndpoints.retentionGet,
+      // Boot-window congestion: the read re-issues idempotently.
+      retries: 2,
     );
     return RetentionConfig.fromJson(payload);
   }
@@ -324,6 +326,10 @@ class RetentionNotifier extends AsyncNotifier<RetentionConfig> {
       operation: BackendEndpoints.retentionPreview,
       payload: _payloadFor(current, change),
       timeout: const Duration(seconds: 30),
+      // The preview re-reads the plan it previews: idempotent, and its
+      // 30s window already admits a slow walk — a boot-burst timeout
+      // re-issues rather than surfacing.
+      retries: 2,
     );
     return RetentionPlan.fromJson(response);
   }

@@ -38,6 +38,7 @@ package sql
 
 import (
 	"context"
+	"runtime"
 	"database/sql"
 	"fmt"
 	"strings"
@@ -89,6 +90,20 @@ type mirrorPlane struct {
 	dirty         bool
 	checkpointing bool
 	opsSinceCp    int64
+
+	// foregroundWait is the engine's front-of-queue gate (the
+	// name-save freeze fix, 2026-12-10): non-nil on the js tier's
+	// composition root, it returns true while a foreground engine op
+	// is in flight. A checkpoint consults it before and between its
+	// copy's waits and stands down for those windows — the copy holds
+	// the pool's single connection for its whole duration, and the
+	// beat that starts it runs behind no yield mechanism (it is not
+	// an ingest loop), so an unqualified beat could sit on the
+	// connection across a foreground op's entire retry budget (the
+	// live shape: the reader waits on the name screen, the boot
+	// burst dirties the mirror, the 10 s beat starts a copy, and
+	// profile.set timed out three times into it).
+	foregroundWait func() bool
 }
 
 // mirrorCheckpointEvery is the write count that forces a checkpoint even
@@ -166,6 +181,33 @@ func (m *mirrorPlane) checkpoint(ctx context.Context, pool *sql.DB) error {
 		m.checkpointing = false
 		m.mu.Unlock()
 	}()
+
+	// The foreground stand-down (the name-save freeze fix): the copy
+	// is about to hold the pool's one connection for its whole
+	// duration, and a foreground op's wait cannot be seen by anything
+	// the holder does. While a UI op is in flight the checkpoint
+	// pauses BEFORE acquiring — each wake re-checks the gate and the
+	// context's deadline bounds the whole pause, so a storm that
+	// never ends still releases the beat at its deadline. The gate is
+	// checked here and not inside the copy's backup call: once the
+	// connection is held the copy must finish (an interrupted backup
+	// is simply a failed one, retried next beat — better to not start
+	// than to start-and-fight).
+	if m.foregroundWait != nil {
+		for m.foregroundWait() {
+			// Gosched before the sleep: on the wasm runtime the
+			// scheduler only advances through the event loop, and a
+			// bare sleep between two parked goroutines can starve the
+			// releaser — an explicit yield each round keeps the loop
+			// live.
+			runtime.Gosched()
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(50 * time.Millisecond):
+			}
+		}
+	}
 
 	conn, err := pool.Conn(ctx)
 	if err != nil {
@@ -290,6 +332,12 @@ func newMirroredStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 		return nil, err
 	}
 	st.mirror = plane
+	// The composition root's foreground gate (the name-save freeze
+	// fix): parked by WithForegroundWaitGate before NewStore ran, read
+	// here onto the plane the checkpoint consults. A store built
+	// without the option (tests, the demo seed) keeps a nil gate and
+	// checkpoints unconditionally, as before.
+	plane.foregroundWait = waitGate
 	return st, nil
 }
 

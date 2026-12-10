@@ -17,6 +17,8 @@ final savedPostsProvider = FutureProvider.autoDispose<List<Post>>((ref) async {
   final payload = await engine.query(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postSavedList,
+    // Boot-window congestion: the read re-issues idempotently.
+    retries: 2,
   );
   final notes = payload['notes'] as List? ?? const [];
   return <Post>[
@@ -39,6 +41,8 @@ final personContentProvider = FutureProvider.autoDispose
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postPersonContent,
         payload: <String, Object?>{'pubkey': pubkey},
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       List<Post> rows(Object? raw) => <Post>[
         for (final note in (raw as List? ?? const []))
@@ -60,6 +64,8 @@ final postPinStateProvider = FutureProvider.autoDispose
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postPinState,
         payload: <String, Object?>{'noteId': noteId},
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       return (
         saved: payload['saved'] as bool? ?? false,

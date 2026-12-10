@@ -72,6 +72,8 @@ final peopleRecommendProvider = FutureProvider.autoDispose
       final Map<String, Object?> payload = await ref.watch(engineProvider).query(
         module: BackendEndpoints.rendezvousModule,
         operation: BackendEndpoints.rendezvousPeopleRecommend,
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       final Object? raw = payload['people'];
       if (raw is! List) return const <RecommendedPerson>[];

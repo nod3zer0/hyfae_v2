@@ -24,6 +24,8 @@ class IdentityNotifier extends AsyncNotifier<Map<String, dynamic>> {
     final payload = await ref.read(engineProvider).query(
       module: BackendEndpoints.identityModule,
       operation: BackendEndpoints.identityWhoami,
+      // Boot-window congestion: the read re-issues idempotently.
+      retries: 2,
     );
     // Null-safe reads with a legible error: this provider gates the
     // whole app shell, so a shape-drifted response (or a mock engine
@@ -64,6 +66,8 @@ class AccountStateNotifier extends AsyncNotifier<AccountState> {
     final Map<String, Object?> payload = await ref.read(engineProvider).query(
       module: BackendEndpoints.identityModule,
       operation: BackendEndpoints.identityState,
+      // Boot-window congestion: the read re-issues idempotently.
+      retries: 2,
     );
     final Object? pubkey = payload['pubkey'];
     final Object? npub = payload['npub'];

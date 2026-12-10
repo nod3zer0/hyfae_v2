@@ -266,6 +266,8 @@ class RatingService {
       module: BackendEndpoints.ratingModule,
       operation: BackendEndpoints.ratingFollowedAgreements,
       payload: <String, Object?>{'postId': postId},
+    // Boot-window congestion: the read re-issues idempotently.
+    retries: 2,
     );
     final Object? split = payload['split'];
     if (split is! Map) return null;
@@ -283,6 +285,8 @@ class RatingService {
       module: BackendEndpoints.ratingModule,
       operation: BackendEndpoints.ratingHistory,
       payload: <String, Object?>{'person': person, 'limit': limit},
+    // Boot-window congestion: the read re-issues idempotently.
+    retries: 2,
     );
     final Object? items = payload['ratings'];
     if (items is! List) return const <RatingHistoryItem>[];
@@ -308,6 +312,8 @@ class RatingService {
       module: BackendEndpoints.ratingModule,
       operation: BackendEndpoints.ratingTrustForPerson,
       payload: <String, Object?>{'person': person, 'tags': tags},
+    // Boot-window congestion: the read re-issues idempotently.
+    retries: 2,
     );
     final Object? raw = payload['trust'];
     if (raw is! Map) return const <String, double>{};
@@ -328,6 +334,8 @@ class RatingService {
       module: BackendEndpoints.ratingModule,
       operation: BackendEndpoints.ratingFollowedTrustOf,
       payload: const <String, Object?>{},
+    // Boot-window congestion: the read re-issues idempotently.
+    retries: 2,
     );
     final Object? raw = payload['tags'];
     if (raw is! List) return const <({String tag, double score, int peers})>[];

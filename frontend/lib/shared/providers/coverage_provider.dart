@@ -39,6 +39,8 @@ final coverageProvider = FutureProvider<CoverageData>((ref) async {
   final payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.rendezvousModule,
     operation: BackendEndpoints.rendezvousCoverageGet,
+    // Boot-window congestion: the read re-issues idempotently.
+    retries: 2,
   );
 
   final perRelay = (payload['perRelay'] as List<dynamic>? ?? [])

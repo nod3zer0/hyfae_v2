@@ -201,6 +201,8 @@ class FlaggerRosterController extends Notifier<FlaggerRosterState> {
       final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationFlaggerRoster,
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       if (!ref.mounted || generation != _refreshGeneration) return;
       final items = (payload['items'] as List? ?? const <Object?>[])
@@ -256,6 +258,8 @@ final flaggerDetailProvider = FutureProvider.autoDispose
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationFlaggerDetail,
         payload: <String, Object?>{'labeler': labeler},
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
       return FlaggerDetailView.fromJson(payload);
     });

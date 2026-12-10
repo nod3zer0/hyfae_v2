@@ -61,6 +61,8 @@ final tagPeopleProvider = FutureProvider.autoDispose.family<TagPeople, String>((
     module: BackendEndpoints.rendezvousModule,
     operation: BackendEndpoints.rendezvousPeopleActiveInTag,
     payload: <String, Object?>{'tag': tag},
+    // Boot-window congestion: the read re-issues idempotently.
+    retries: 2,
   );
   final rows = (payload['people'] as List<Object?>? ?? <Object?>[])
       .whereType<Map<String, Object?>>()

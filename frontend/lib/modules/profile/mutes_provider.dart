@@ -40,6 +40,8 @@ class MutesController extends Notifier<AsyncValue<List<String>>> {
       final payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.moderationModule,
         operation: BackendEndpoints.moderationMutes,
+        // Boot-window congestion: the read re-issues idempotently.
+        retries: 2,
       );
 
       if (!ref.mounted || generation != _refreshGeneration) return;

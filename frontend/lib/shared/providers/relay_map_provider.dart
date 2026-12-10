@@ -185,6 +185,8 @@ class RelayMapNotifier extends AsyncNotifier<RelayMapModel> {
     final payload = await ref.read(engineProvider).query(
       module: BackendEndpoints.relayModule,
       operation: BackendEndpoints.relayMap,
+      // Boot-window congestion: the read re-issues idempotently.
+      retries: 2,
     );
     return RelayMapModel.fromJson(payload);
   }

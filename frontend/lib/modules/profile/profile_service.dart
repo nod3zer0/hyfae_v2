@@ -104,6 +104,16 @@ class ProfileService {
         module: BackendEndpoints.profileModule,
         operation: BackendEndpoints.profileFetch,
         payload: <String, Object?>{'pubkeys': pubkeys},
+        // The boot-window congestion family (wasm-reload ticket): the
+        // fetch fires from the feed's first results, right when the
+        // restore replay holds the single connection, so the default
+        // 4s/0-retry timed out on every boot with a firehose — the
+        // log's "profile: enrichment fetch failed: TimeoutException"
+        // line per feed read. The op is idempotent (the engine drops
+        // a kind-0 it holds newer; the REQ re-publish costs one
+        // relay ask), so it re-issues like the other boot-window
+        // reads.
+        retries: 2,
       );
     } catch (e) {
       // Swallowed by contract: enrichment only, named rather than silent.
