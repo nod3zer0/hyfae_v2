@@ -55,3 +55,14 @@ app.*.map.json
 
 # Screenshot harness artifacts (integration_test/screenshot_test.dart)
 .screenshots/
+
+# Flutter web build outputs can never live in web/: the build copies the
+# whole directory into every bundle, so a stale main.dart.js/.wasm here
+# shadows the freshly compiled one and the boot dies with
+# "WebAssembly.instantiate(): Import #0 "_": module is not an object or
+# function" (the glue and the module disagree). Build outputs belong in
+# build/; web/hyfae.wasm and web/wasm_exec.js are the tracked exceptions
+# the engine's make wasm writes.
+web/main.dart.js
+web/main.dart.wasm
+web/main.dart.mjs
