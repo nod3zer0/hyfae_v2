@@ -372,7 +372,13 @@ type queryRound struct {
 func (c *ConnectionManager) queryAll(endpoints []Endpoint, dials []dialResult, filter Filter, seedsOnly bool) []queryRound {
 	rounds := make([]queryRound, len(endpoints))
 	budget := time.Duration(0)
-	if seedsOnly && filter.Mode != QueryHistorical {
+	if filter.AnswerBudget > 0 {
+		// The caller's own per-filter bound wins: a read running inside
+		// a foreground handler sets this exactly so a silent relay
+		// cannot hold the request past the caller's deadline, whatever
+		// endpoint set the plan picked.
+		budget = filter.AnswerBudget
+	} else if seedsOnly && filter.Mode != QueryHistorical {
 		budget = c.SeedAnswerBudget
 		if budget == 0 {
 			budget = defaultSeedAnswerBudget

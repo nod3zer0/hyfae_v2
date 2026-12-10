@@ -182,17 +182,18 @@ func (m *mirrorPlane) checkpoint(ctx context.Context, pool *sql.DB) error {
 		m.mu.Unlock()
 	}()
 
-	// The foreground stand-down (the name-save freeze fix): the copy
-	// is about to hold the pool's one connection for its whole
-	// duration, and a foreground op's wait cannot be seen by anything
-	// the holder does. While a UI op is in flight the checkpoint
-	// pauses BEFORE acquiring — each wake re-checks the gate and the
-	// context's deadline bounds the whole pause, so a storm that
-	// never ends still releases the beat at its deadline. The gate is
-	// checked here and not inside the copy's backup call: once the
-	// connection is held the copy must finish (an interrupted backup
-	// is simply a failed one, retried next beat — better to not start
-	// than to start-and-fight).
+	// The stepped copy's connection discipline: the copy holds the
+	// pool's single connection for its whole duration — stepping bounds
+	// each synchronous wasm call so the EVENT LOOP keeps turning
+	// (requests enter, timers fire, the drain runs), and the breath
+	// between steps keeps the loop live, but the connection itself
+	// cannot be released mid-copy: the ncruces backup handle carries
+	// the source connection's raw state (no mutex on that side), so
+	// foreground Execs landing on the same underlying connection during
+	// the copy would corrupt the copy and the pool state both. The
+	// failure form stays the ctx deadline's "abort, retry next beat".
+	// The copy's bound is the page count: tens of steps, sub-second at
+	// realistic sizes — the deadline never waits a full ladder.
 	if m.foregroundWait != nil {
 		for m.foregroundWait() {
 			// Gosched before the sleep: on the wasm runtime the
@@ -252,7 +253,7 @@ const mirrorBackupBreath = 15 * time.Millisecond
 // a single sqlite3_backup_step(-1) is one synchronous wasm call, and on
 // this tier each synchronous call holds the worker's JS event loop for
 // its whole duration. A copy blocked that way is the one store holder
-// no foreground mechanism can see — handleRequest cannot even enter to
+// no foreground mechanism can see - handleRequest cannot even enter to
 // raise foregroundOps (the request's postMessage sits in the worker
 // queue until the call returns), the ingest loops' per-note yields
 // wait on a counter that cannot move, and every Dart-side timer
@@ -264,21 +265,21 @@ const mirrorBackupBreath = 15 * time.Millisecond
 // Deliberately NO foreground stand-down inside the loop: the copy holds
 // the pool's single connection for its whole duration no matter how it
 // is stepped, so a foreground op arriving mid-copy cannot run until the
-// copy releases anyway — pausing for it would only deadlock the copy
+// copy releases anyway - pausing for it would only deadlock the copy
 // against its own gate until the deadline aborts it. The copy's job
 // here is to stay SHORT (tens of steps, sub-second) and keep the event
 // loop turning so queued requests at least enter and wait in line; the
 // pre-acquisition gate in checkpoint owns the stand-down, and a
 // released connection wakes the waiters database/sql parked.
 //
-// The connection stays acquired for the whole copy — an interrupted
+// The connection stays acquired for the whole copy - an interrupted
 // backup aborts its destination transaction (SQLite's backup API
 // leaves the previous snapshot standing on an unfinished backup), so
 // the failure form is the checkpoint's existing "retry next beat", not
 // a torn snapshot.
 //
 // mirrorBackupStepPages is the batch size. SQLite's default page size
-// makes 128 pages a few hundred KiB per step — one step is sub-10ms
+// makes 128 pages a few hundred KiB per step - one step is sub-10ms
 // against OPFS, and a few-MB store finishes in tens of steps.
 const mirrorBackupStepPages = 128
 
@@ -296,7 +297,7 @@ func driveBackupSteps(ctx context.Context, b backupStepper) error {
 	for {
 		// Step first, breathe after: a copy that finishes on step one
 		// (a tiny store) pays no sleep at all, and the breath only ever
-		// runs when more pages remain — the last step's completion
+		// runs when more pages remain - the last step's completion
 		// returns immediately.
 		done, err := b.Step(mirrorBackupStepPages)
 		if err != nil || done {
@@ -304,7 +305,7 @@ func driveBackupSteps(ctx context.Context, b backupStepper) error {
 		}
 		// The breath: yield to turn the event loop, then a bounded park
 		// queued messages land inside. The caller's ctx bounds the whole
-		// copy — a deadline landing mid-copy aborts it (the destination
+		// copy - a deadline landing mid-copy aborts it (the destination
 		// rolls back; the next beat retries).
 		runtime.Gosched()
 		select {

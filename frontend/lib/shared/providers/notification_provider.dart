@@ -97,6 +97,12 @@ final notificationCenterProvider =
       NotificationCenterState
     >(NotificationCenterController.new);
 
+/// The event-storm debounce window: long enough that an ingest burst's
+/// event pile collapses into one refresh (the pump's own note pace
+/// gaps well under this only when idle), short enough that a real
+/// arrival's badge/list update still feels live.
+const Duration _refreshDebounceDelay = Duration(milliseconds: 500);
+
 /// The notification center's data source (lvp-finishing ticket 01):
 /// refreshes on every notification EngineEvent — whatever module emitted
 /// it — plus on app resume, covering anything missed while the app was
@@ -104,11 +110,23 @@ final notificationCenterProvider =
 class NotificationCenterController extends Notifier<NotificationCenterState> {
   StreamSubscription<EngineEvent>? _subscription;
   int _refreshGeneration = 0;
+  // The event-storm debounce (the wasm-tier freeze fix): a backfill's
+  // every ingested note emits a notification event, and _refresh per
+  // event queued one notification.list per ingest — dozens of
+  // concurrent reads racing the same store work that produced them.
+  // One trailing timer: the burst coalesces into a single refresh
+  // after a beat's quiet, and the list only ever needs the LATEST
+  // state. Direct user actions (markRead, resume) still refresh at
+  // once through _refreshNow.
+  Timer? _refreshDebounce;
 
   @override
   NotificationCenterState build() {
     _subscription = ref.read(engineProvider).events.listen(_onNotification);
-    ref.onDispose(() => unawaited(_subscription?.cancel()));
+    ref.onDispose(() {
+      unawaited(_subscription?.cancel());
+      _refreshDebounce?.cancel();
+    });
     _observeAppResume();
     unawaited(_refresh());
     return const NotificationCenterState(loading: true);
@@ -118,7 +136,11 @@ class NotificationCenterController extends Notifier<NotificationCenterState> {
     if (event.type != 'notification') {
       return;
     }
-    unawaited(_refresh());
+    _refreshDebounce?.cancel();
+    _refreshDebounce = Timer(_refreshDebounceDelay, () {
+      _refreshDebounce = null;
+      unawaited(_refresh());
+    });
   }
 
   void _observeAppResume() {

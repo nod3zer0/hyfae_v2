@@ -535,6 +535,14 @@ func InitEngine(configJSON string) error {
 	if config.DataDir != "" {
 		blobfile.SetTempBase(filepath.Join(config.DataDir, "tmp"))
 	}
+	// The post module's widen loops run the same save burst the pump
+	// does — but INSIDE a foreground handler (post.feed), where no
+	// ingest-loop yield exists. Wiring the engine's foreground-yield
+	// helper into the module here (ForegroundYield is nil in tests)
+	// gives the widen saves the per-note pause the firehose fix gave
+	// the pump: a waiting read wins the single connection at every
+	// save boundary instead of waiting out the whole burst.
+	v3post.ForegroundYield = maybeYieldForForeground
 	s, err := sqlstore.NewStore(dbDsn,
 		// The blocked-tag gate's own-content exception (wayfinder
 		// ticket 03): the local user's own posts survive their own

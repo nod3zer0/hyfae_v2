@@ -289,4 +289,88 @@ void main() {
       reason: 'a successful refresh clears the stale error',
     );
   });
+
+  test('an event burst coalesces into one refresh', () async {
+    // The wasm-tier freeze fix: an ingest burst emits one notification
+    // event per ingested note, and a refresh per event queued one
+    // notification.list per ingest. The debounce collapses the burst;
+    // only the latest state matters, so one trailing refresh is the
+    // contract.
+    var listCalls = 0;
+    final engine = _NotificationEngine(
+      onQuery: (op) {
+        if (op == BackendEndpoints.notificationList) {
+          listCalls++;
+          return {'items': <Object>[], 'unreadCount': 0};
+        }
+        return {'unreadCount': 0};
+      },
+    );
+
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+
+    await _waitUntilLoaded(container);
+    final initialCalls = listCalls;
+
+    for (var i = 0; i < 10; i++) {
+      engine.emitEvent(
+        const EngineEvent(
+          type: 'notification',
+          module: 'post',
+          operation: 'post.commented',
+          payload: <String, Object?>{},
+        ),
+      );
+    }
+    // Inside the debounce window nothing has fired yet.
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(listCalls, initialCalls,
+        reason: 'events inside the debounce window must not refresh yet');
+
+    // After the window, exactly one trailing refresh.
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    expect(listCalls, initialCalls + 1,
+        reason: 'a burst must coalesce into exactly one refresh');
+  });
+
+  test('events landing inside the window still produce the latest state',
+      () async {
+    final engine = _NotificationEngine(
+      onQuery: (op) {
+        if (op == BackendEndpoints.notificationList) {
+          return {'items': <Object>[], 'unreadCount': 7};
+        }
+        return {'unreadCount': 0};
+      },
+    );
+
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+
+    await _waitUntilLoaded(container);
+    engine.emitEvent(
+      const EngineEvent(
+        type: 'notification',
+        module: 'post',
+        operation: 'post.commented',
+        payload: <String, Object?>{},
+      ),
+    );
+    // The debounce must actually fire and refresh — the badge reaches
+    // the list's answer, not a stuck zero.
+    final completer = Completer<void>();
+    container.listen<NotificationCenterState>(notificationCenterProvider, (
+      prev,
+      next,
+    ) {
+      if (next.unreadCount == 7 && !completer.isCompleted) completer.complete();
+    });
+    await completer.future.timeout(const Duration(seconds: 2));
+    expect(container.read(notificationCenterProvider).unreadCount, 7);
+  });
 }

@@ -86,14 +86,29 @@ final dmConversationsProvider =
 /// `dm.message.received` when a gift wrap lands, and this controller
 /// refreshes the conversation list when one arrives — plus on app
 /// resume, covering anything the missed-while-backgrounded window.
+///
+/// The DM event-storm debounce window: the same coalescing beat the
+/// notification center's refresh keeps (an ingest burst's arrivals
+/// collapse into one conversations read).
+const Duration _dmRefreshDebounceDelay = Duration(milliseconds: 500);
+
 class DmConversationsController extends Notifier<DmConversationsState> {
   StreamSubscription<EngineEvent>? _subscription;
   int _refreshGeneration = 0;
+  // The event-storm debounce (the wasm-tier freeze fix): an ingest
+  // burst can deliver several dm messages back-to-back, and a refresh
+  // per event queued one dm.conversations read per arrival. One
+  // trailing timer coalesces the burst into a single refresh; direct
+  // user actions still refresh immediately through _refresh.
+  Timer? _refreshDebounce;
 
   @override
   DmConversationsState build() {
     _subscription = ref.read(engineProvider).events.listen(_onNotification);
-    ref.onDispose(() => unawaited(_subscription?.cancel()));
+    ref.onDispose(() {
+      unawaited(_subscription?.cancel());
+      _refreshDebounce?.cancel();
+    });
     _observeAppResume();
     unawaited(_refresh());
     return const DmConversationsState(loading: true);
@@ -103,7 +118,11 @@ class DmConversationsController extends Notifier<DmConversationsState> {
     if (event.type != 'notification' || event.module != 'dm') {
       return;
     }
-    unawaited(_refresh());
+    _refreshDebounce?.cancel();
+    _refreshDebounce = Timer(_dmRefreshDebounceDelay, () {
+      _refreshDebounce = null;
+      unawaited(_refresh());
+    });
   }
 
   void _observeAppResume() {

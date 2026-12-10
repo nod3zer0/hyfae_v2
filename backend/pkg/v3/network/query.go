@@ -62,6 +62,18 @@ type Filter struct {
 	// fetch: "unknown users should have benefit of the doubt").
 	FallbackToBootstrap bool
 
+	// AnswerBudget bounds one relay round trip when set: each endpoint's
+	// read is abandoned after this long and reported as silent, the
+	// same treatment queryAll gives seed-fallback rounds. Zero keeps
+	// the existing shapes (seed rounds budgeted by SeedAnswerBudget,
+	// everything else bounded only by the transport's own dialer
+	// ceiling). Set by callers whose read runs INSIDE a foreground
+	// handler — a slow or silent relay must not hold the UI's request
+	// past its own deadline (the feed's cold-start widen: five serial
+	// per-tag fetches at an unbounded per-relay wait turned one feed
+	// request into tens of seconds of in-handler network wait).
+	AnswerBudget time.Duration
+
 	// GraphScoped plans the read from the social graph on top of what the
 	// fields above match: the endpoint set gains the relays the followed
 	// authors publish to — NetworkView.SelectByCoverageOutbox's greedy

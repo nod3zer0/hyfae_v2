@@ -853,6 +853,16 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE INDEX IF NOT EXISTS idx_notifications_unread
     ON notifications(for_pubkey, read_at);
 
+-- The list path's covering index (the wasm-tier storm fix): List
+-- queries WHERE for_pubkey = ? ORDER BY created_at DESC LIMIT ? —
+-- the unread index above cannot serve the sort, so every call scanned
+-- and sorted the whole table. Trivial at a fresh account's zero rows,
+-- seconds at a backfilled account's thousands, and the center's
+-- refresh-per-notification-event fired one such scan per ingested
+-- note, serialized behind the single connection on the wasm tier.
+CREATE INDEX IF NOT EXISTS idx_notifications_list
+    ON notifications(for_pubkey, created_at DESC);
+
 -- One-off flags and small host-side values keyed by string (kv). The
 -- composition root uses it for one-time migrations like the firehose
 -- purge marker; a dedicated column per flag on some existing table
