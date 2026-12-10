@@ -56,3 +56,15 @@ profiles.
   the widen loops, idx_notifications_list, 500ms refresh debounces.
   Store bench: 100 concurrent reads in 100ms wall — the storm was
   never generic queueing.
+
+- [06-ring-promotion-widen-routing-silent-pin](issues/06-ring-promotion-widen-routing-silent-pin.md)
+  — done 2026-12-10 evening: ring rows stay invisible forever because
+  SaveNote's upsert never cleared discovered; the widen's relay plan
+  fell back to real bootstrap relays because pump legs bypass
+  Subscriber.ingest (the only tag-activity recorder); the silent pin
+  failures were the ratings-table's missing post_id index making
+  interest.set a seconds-long op. SaveNote promotes now; pumpNote
+  records the atlas; idx_ratings_post added; pin failures surface a
+  snackbar. The widen_saves e2e flow (relayhub -seed fixture) proves
+  widen-with-results works AND catches the ticket-04 deadlock on the
+  bad variant. Standing-query card duplication: open, next ticket.
