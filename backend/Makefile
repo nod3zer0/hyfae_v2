@@ -90,7 +90,13 @@ WASMTEST_PKGS = ./pkg/blobfile ./pkg/rtc ./pkg/v3/modules/media ./pkg/browserche
 # The store's mirror plane joins with a -run filter: its js contract
 # tests (mirror_js_test.go) are pure and run under Node, while the rest
 # of the store suite needs real file DSNs the wasm sqlite refuses.
-STORE_MIRROR_RUN = ^(TestMirror|TestMultiConnDsnByShape)$$
+# The alternation is deliberately NOT tail-anchored: an exact
+# ^(TestMirror|...)$ never matched TestMirrorSnapshotName or the
+# TestCheckpointWaitLoop* gate tests — the suite ran green while none
+# of the js contract tests executed. Prefix matching is safe because
+# every TestMirror*/TestCheckpointWait* name in this package is a
+# js-contract test (see the grep in the 16:29-freeze fix's session).
+STORE_MIRROR_RUN = ^(TestMirror|TestCheckpointWait|TestMultiConnDsnByShape)
 # cmd/hyfae_ffi mixes native-only engine tests with js-only bridge
 # tests, so it joins with a -run filter instead of the whole package
 # (the store's sqlite refuses every fs op under wasm; the signer tests

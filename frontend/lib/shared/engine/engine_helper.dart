@@ -44,7 +44,54 @@ class EngineHelper {
   /// Sends a request and waits for the matching response event
   ///
   /// Returns the response event (either 'result' or 'error' type)
+  ///
+  /// Re-issues the request on a bare TimeoutException, up to [retries]
+  /// times — the same contract [sendQuery]'s retries document. Only a
+  /// timeout retries: the engine spoke on an error event or a refused
+  /// send, and repeating those asks the same question twice. The OPFS
+  /// storm log (2026-12-10 16:29) burned every retried read through its
+  /// ladder while `profile.get` (this path, 10s) died on its first
+  /// timeout, so the ladder moves here where [request] call sites —
+  /// which wait on raw events, not payload maps — can opt in too. A
+  /// re-issued request must be idempotent at the engine; default 0 keeps
+  /// non-idempotent senders exactly where they were.
   static Future<EngineEvent> sendRequest({
+    required HyfaeEngine engine,
+    required String module,
+    required String operation,
+    required EngineOperationType type,
+    Map<String, Object?>? payload,
+    Duration timeout = const Duration(seconds: 4),
+    int retries = 0,
+  }) async {
+    EngineEvent event;
+    var attempt = 0;
+    while (true) {
+      try {
+        event = await _sendRequestOnce(
+          engine: engine,
+          module: module,
+          operation: operation,
+          type: type,
+          payload: payload,
+          timeout: timeout,
+        );
+        break;
+      } on TimeoutException {
+        if (attempt >= retries) rethrow;
+        attempt++;
+      }
+    }
+    return event;
+  }
+
+  /// [sendRequest]'s single-attempt body: one subscription, one wait,
+  /// one diagnostics/telemetry record per round trip. Split out so the
+  /// retry ladder above can re-issue without stacking subscriptions or
+  /// double-recording an attempt's timeout (each attempt records its
+  /// own — the ladder's shape is the diagnostics buffer showing the
+  /// storm, one opTimeout line per burned attempt).
+  static Future<EngineEvent> _sendRequestOnce({
     required HyfaeEngine engine,
     required String module,
     required String operation,
@@ -407,6 +454,7 @@ extension HyfaeEngineOps on HyfaeEngine {
     EngineOperationType type = EngineOperationType.command,
     Map<String, Object?>? payload,
     Duration timeout = const Duration(seconds: 4),
+    int retries = 0,
   }) =>
       EngineHelper.sendRequest(
         engine: this,
@@ -415,5 +463,6 @@ extension HyfaeEngineOps on HyfaeEngine {
         type: type,
         payload: payload,
         timeout: timeout,
+        retries: retries,
       );
 }

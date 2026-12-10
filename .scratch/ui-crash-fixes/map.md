@@ -32,3 +32,16 @@ profiles.
   Retry adoption finished across the remaining ~25 idempotent read
   call sites; profile.fetch re-issues; new js contract tests pin the
   gate's release and deadline halves.
+
+- [04-checkpoint-copy-blocks-wasm-worker](issues/04-checkpoint-copy-blocks-wasm-worker.md)
+  — done 2026-12-10: the 16:29 storm survived gate+retries because the
+  checkpoint's whole-file Step(-1) is one synchronous wasm call that
+  blocks the worker's event loop — the one holder with no yield window
+  (requests cannot even enter to raise the counter; timers expire
+  regardless of retry ladders). Copy now steps in 128-page batches
+  with a 15ms event-loop breath between; sendRequest gained the retry
+  ladder; profile.get reads re-issue; STORE_MIRROR_RUN's dead
+  tail-anchor fixed (its contract tests had never actually run).
+  Includes the other-database verdict: the same constraints hold for
+  every wasm engine; notes-split breaks five FK sites and six joins
+  for no starvation win.

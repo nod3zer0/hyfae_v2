@@ -147,6 +147,10 @@ class AuthorProfiles {
           type: EngineOperationType.query,
           payload: <String, Object?>{'pubkey': pubkey},
           timeout: const Duration(seconds: 10),
+          // Boot-burst contention: idempotent read, re-issued. The 16:29
+          // storm log shows this 10s wait burning without a ladder while
+          // every sendQuery site retried around it.
+          retries: 2,
         );
         if (heldEvent.type == 'error') {
           throw Exception(heldEvent.payload['message'] ?? 'profile.get failed');
@@ -196,6 +200,8 @@ class AuthorProfiles {
           type: EngineOperationType.query,
           payload: <String, Object?>{'pubkey': pubkey},
           timeout: const Duration(seconds: 10),
+          // Same boot-burst contention as the fetch's first read.
+          retries: 2,
         );
         final Map<String, Object?> fetchedHeld = afterFetch.type == 'error'
             ? const <String, Object?>{}

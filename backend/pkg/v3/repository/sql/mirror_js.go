@@ -38,9 +38,9 @@ package sql
 
 import (
 	"context"
-	"runtime"
 	"database/sql"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -220,7 +220,11 @@ func (m *mirrorPlane) checkpoint(ctx context.Context, pool *sql.DB) error {
 		if !ok {
 			return fmt.Errorf("mirror: connection is not the ncruces driver")
 		}
-		return nc.Raw().Backup("main", "file:"+m.name+"?vfs=opfs")
+		b, err := nc.Raw().BackupInit("main", "file:"+m.name+"?vfs=opfs")
+		if err != nil {
+			return err
+		}
+		return driveBackupSteps(ctx, b)
 	})
 	if err != nil {
 		// A failed checkpoint leaves the last good snapshot standing —
@@ -234,6 +238,81 @@ func (m *mirrorPlane) checkpoint(ctx context.Context, pool *sql.DB) error {
 	m.opsSinceCp = 0
 	m.mu.Unlock()
 	return nil
+}
+
+// mirrorBackupBreath is the event-loop pause between backup steps. Long
+// enough that queued worker messages (a UI request, a socket event) are
+// dispatched while the copy runs; short enough that a several-MB store
+// keeps its copy sub-second overall.
+const mirrorBackupBreath = 15 * time.Millisecond
+
+// driveBackupSteps steps the backup in page batches and breathes
+// between steps, instead of the whole-file Backup(-1) the checkpoint
+// used before (the 16:29 freeze log). The wasm constraint it answers:
+// a single sqlite3_backup_step(-1) is one synchronous wasm call, and on
+// this tier each synchronous call holds the worker's JS event loop for
+// its whole duration. A copy blocked that way is the one store holder
+// no foreground mechanism can see — handleRequest cannot even enter to
+// raise foregroundOps (the request's postMessage sits in the worker
+// queue until the call returns), the ingest loops' per-note yields
+// wait on a counter that cannot move, and every Dart-side timer
+// (EngineHelper's 4s timeout, its retry ladder, profile.get's 10s)
+// expires while the worker answers nothing. The relay anchors'
+// "context deadline exceeded" entries in the same log are the same
+// block seen from the network goroutines.
+//
+// Deliberately NO foreground stand-down inside the loop: the copy holds
+// the pool's single connection for its whole duration no matter how it
+// is stepped, so a foreground op arriving mid-copy cannot run until the
+// copy releases anyway — pausing for it would only deadlock the copy
+// against its own gate until the deadline aborts it. The copy's job
+// here is to stay SHORT (tens of steps, sub-second) and keep the event
+// loop turning so queued requests at least enter and wait in line; the
+// pre-acquisition gate in checkpoint owns the stand-down, and a
+// released connection wakes the waiters database/sql parked.
+//
+// The connection stays acquired for the whole copy — an interrupted
+// backup aborts its destination transaction (SQLite's backup API
+// leaves the previous snapshot standing on an unfinished backup), so
+// the failure form is the checkpoint's existing "retry next beat", not
+// a torn snapshot.
+//
+// mirrorBackupStepPages is the batch size. SQLite's default page size
+// makes 128 pages a few hundred KiB per step — one step is sub-10ms
+// against OPFS, and a few-MB store finishes in tens of steps.
+const mirrorBackupStepPages = 128
+
+// backupStepper is the slice of ncruces' *sqlite3.Backup the stepped
+// copy drives. A structural seam, not an abstraction for its own sake:
+// the js contract tests drive a fake to pin the stepping/breathing
+// policy without an OPFS file (the real VFS needs a Worker host).
+type backupStepper interface {
+	Step(nPage int) (done bool, err error)
+	Close() error
+}
+
+func driveBackupSteps(ctx context.Context, b backupStepper) error {
+	defer b.Close()
+	for {
+		// Step first, breathe after: a copy that finishes on step one
+		// (a tiny store) pays no sleep at all, and the breath only ever
+		// runs when more pages remain — the last step's completion
+		// returns immediately.
+		done, err := b.Step(mirrorBackupStepPages)
+		if err != nil || done {
+			return err
+		}
+		// The breath: yield to turn the event loop, then a bounded park
+		// queued messages land inside. The caller's ctx bounds the whole
+		// copy — a deadline landing mid-copy aborts it (the destination
+		// rolls back; the next beat retries).
+		runtime.Gosched()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(mirrorBackupBreath):
+		}
+	}
 }
 
 // restore loads the OPFS snapshot into the fresh in-memory database:
