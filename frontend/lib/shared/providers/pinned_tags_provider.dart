@@ -97,19 +97,25 @@ class PinnedTagsController extends Notifier<List<String>> {
       // the pre-call snapshot would silently undo a pin the backend
       // accepted (the user's "subscriptions cleared after ~20s": the
       // picker's optimistic rows vanished while the backend kept
-      // them). Resync from the backend instead — its state is the
-      // truth either way.
+      // them). The resync is the landed oracle: a pin the backend took
+      // falls through to the plan leg so the subscribe completes
+      // atomically; one it did not take reports the miss with state
+      // already holding the backend's truth.
       debugPrint('active-interest pin failed: $e');
       await _resyncFromBackend();
-      return state.contains(tag);
+      if (!state.contains(tag)) return false;
     }
     // The subscribe action's third effect (the sweep's settled grilling
     // Q2): the relay-fetch plan. Subscribing creates it fetch-everything —
     // the plan a tag subscription has always implied — while an existing
     // plan, a notify-only one in particular, is preserved rather than
-    // reset by the re-subscribe. A plan op that fails rolls the whole
-    // subscribe back: an inventory row whose plan the backend never took
-    // would be the UI promising coverage it has not asked for.
+    // reset by the re-subscribe. A plan op that reports false means the
+    // backend's ledger holds no plan for the tag (the report is the
+    // ledger's own truth, resync-verified) — the whole subscribe rolls
+    // back: an inventory row whose plan the backend never took would be
+    // the UI promising coverage it has not asked for. The rollback write
+    // itself may burn its ladder: the catch resyncs rather than leaving
+    // a reverted-to state the backend never took.
     final bool planned = await ref
         .read(noticeSubscriptionsProvider.notifier)
         .ensureTagPlan(tag);
@@ -120,6 +126,7 @@ class PinnedTagsController extends Notifier<List<String>> {
         await _writeBackend(previous);
       } on Exception catch (e) {
         debugPrint('active-interest pin rollback failed: $e');
+        await _resyncFromBackend();
       }
       return false;
     }
@@ -173,13 +180,26 @@ class PinnedTagsController extends Notifier<List<String>> {
     try {
       await _writeBackend(next);
     } on Exception catch (e) {
-      // Same timeout-vs-failure ambiguity as pinTag's: resync from the
-      // backend instead of reverting to the stale snapshot.
+      // Same timeout-vs-failure ambiguity as pinTag's: the resync is
+      // the landed oracle, and a burn falls through to the per-tag
+      // plan loop below — the plan ledger's truthful per-tag reports
+      // make that loop the honest completion (a plan the backend took
+      // stays; one it refused rolls the whole subscribe back).
       debugPrint('active-interest pinAll failed: $e');
       await _resyncFromBackend();
-      return false;
+      // Fall through to the per-tag plan loop only when the whole-list
+      // write landed for every fresh tag (one op, all-or-nothing);
+      // anything less reports the miss — with no orphans possible, the
+      // loop's filter below would plan nothing.
+      if (!fresh.every(state.contains)) return false;
     }
     for (final String tag in fresh) {
+      // The burn path's resync leaves state holding the backend's own
+      // list: tags it never took get no plan (an inventory row the
+      // backend does not hold must not gain a plan row — the orphan
+      // that resurrects a tag in the union view). The success path's
+      // state holds every fresh tag, so the check passes for all.
+      if (!state.contains(tag)) continue;
       final bool planned = await ref
           .read(noticeSubscriptionsProvider.notifier)
           .ensureTagPlan(tag);
@@ -189,22 +209,23 @@ class PinnedTagsController extends Notifier<List<String>> {
         try {
           await _writeBackend(previous);
         } on Exception catch (e) {
+          // The rollback write may burn its ladder; a landed one took
+          // `previous`, a burned one left the backend's own state —
+          // either way the resync realigns state with the backend.
           debugPrint('active-interest pinAll rollback failed: $e');
+          await _resyncFromBackend();
         }
         // The plans written BEFORE the failure must go too: the
         // subscription home lists pins UNION notice subscriptions, so a
         // left-behind plan resurrects the tag after the rollback — the
-        // user's report: a multi-pick saved one tag. Best-effort in
-        // reverse order; a failed retraction leaves the orphaned plan
-        // visible in the sheet where unpinning retracts it honestly.
+        // user's report: a multi-pick saved one tag. Truthful removes
+        // in reverse order: a landed retraction drops the row, a burned
+        // one reports the row it still holds, and the final resync
+        // leaves state holding whatever the backend actually kept.
         for (final String plannedTag in plansWritten.reversed) {
-          try {
-            await ref
-                .read(noticeSubscriptionsProvider.notifier)
-                .remove(subject: noticeSubjectTag, value: plannedTag);
-          } on Exception catch (e) {
-            debugPrint('active-interest pinAll plan retraction failed: $e');
-          }
+          await ref
+              .read(noticeSubscriptionsProvider.notifier)
+              .remove(subject: noticeSubjectTag, value: plannedTag);
         }
         await _resyncFromBackend();
         return false;
@@ -227,14 +248,22 @@ class PinnedTagsController extends Notifier<List<String>> {
     } on Exception catch (e) {
       // The same timeout-vs-failure ambiguity: the unpin may have
       // landed; reverting would resurrect a tag the backend dropped.
+      // The resync is the landed oracle: an unpin the backend took
+      // falls through to the plan-release leg so the unsubscribe
+      // completes atomically; one it did not take reports the miss
+      // with state holding the backend's truth (the pin survives).
       debugPrint('active-interest unpin failed: $e');
       await _resyncFromBackend();
-      return !state.contains(tag);
+      if (state.contains(tag)) return false;
     }
     // Unsubscribing releases the relay-fetch plan with the inventory and
     // Home effects — the want projection's retraction rides the same
-    // change. A failed release rolls the unsubscribe back so the three
-    // effects never half-disappear.
+    // change. A release that reports false means the backend's ledger
+    // still holds the plan (the report is the ledger's own truth,
+    // resync-verified) — the unsubscribe rolls back so its three
+    // effects never half-disappear. The rollback write itself may burn
+    // its ladder: the catch resyncs rather than leaving a reverted-to
+    // state the backend never took.
     final bool released = await ref
         .read(noticeSubscriptionsProvider.notifier)
         .remove(subject: noticeSubjectTag, value: tag);
@@ -245,6 +274,7 @@ class PinnedTagsController extends Notifier<List<String>> {
         await _writeBackend(previous);
       } on Exception catch (e) {
         debugPrint('active-interest unpin rollback failed: $e');
+        await _resyncFromBackend();
       }
       return false;
     }

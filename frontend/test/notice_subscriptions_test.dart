@@ -98,7 +98,7 @@ void main() {
       );
     });
 
-    test('a failed setPlan reverts the optimistic row', () async {
+    test('a failed setPlan leaves the ledger as the backend holds it', () async {
       final MockHyfaeEngine engine = MockHyfaeEngine(
         failures: <String, Map<String, Object?>>{
           'retention.subscription.set': <String, Object?>{'message': 'refused'},
@@ -113,6 +113,64 @@ void main() {
           .read(noticeSubscriptionsProvider.notifier)
           .setPlan(subject: noticeSubjectTag, value: 'myco');
       expect(ok, isFalse);
+      expect(engine.noticeSubscriptions, isEmpty);
+      expect(container.read(noticeSubscriptionsProvider).value, isEmpty);
+    });
+
+    test('a setPlan that landed while its ladder burned reports true', () async {
+      // The timeout-kill shape: the engine took the idempotent set and
+      // the answer never arrived, so the ladder reports failure — but
+      // the ledger's resync sees the row. The report is the backend's
+      // truth (the old false would send callers into rollback for a
+      // write that landed).
+      final MockHyfaeEngine engine = MockHyfaeEngine(
+        failures: <String, Map<String, Object?>>{
+          'retention.subscription.set': <String, Object?>{'message': 'burned'},
+        },
+        landThenFail: <String>{'retention.subscription.set'},
+      );
+      final ProviderContainer container = newContainer(engine);
+      addTearDown(container.dispose);
+      container.read(noticeSubscriptionsProvider);
+      await Future<void>.delayed(Duration.zero);
+
+      final bool ok = await container
+          .read(noticeSubscriptionsProvider.notifier)
+          .setPlan(subject: noticeSubjectTag, value: 'myco');
+      expect(ok, isTrue);
+      expect(engine.noticeSubscriptions, <Map<String, Object?>>[
+        _notice('exact-tag-notice', 'myco'),
+      ]);
+      expect(
+        container
+            .read(noticeSubscriptionsProvider)
+            .value
+            ?.map((NoticeSubscriptionRow row) => row.value),
+        <String>['myco'],
+      );
+    });
+
+    test('a remove that landed while its ladder burned reports true', () async {
+      final MockHyfaeEngine engine = MockHyfaeEngine(
+        noticeSubscriptions: <Map<String, Object?>>[
+          _notice('exact-tag-notice', 'mycology'),
+        ],
+        failures: <String, Map<String, Object?>>{
+          'retention.subscription.remove': <String, Object?>{
+            'message': 'burned',
+          },
+        },
+        landThenFail: <String>{'retention.subscription.remove'},
+      );
+      final ProviderContainer container = newContainer(engine);
+      addTearDown(container.dispose);
+      container.read(noticeSubscriptionsProvider);
+      await Future<void>.delayed(Duration.zero);
+
+      final bool ok = await container
+          .read(noticeSubscriptionsProvider.notifier)
+          .remove(subject: noticeSubjectTag, value: 'mycology');
+      expect(ok, isTrue);
       expect(engine.noticeSubscriptions, isEmpty);
       expect(container.read(noticeSubscriptionsProvider).value, isEmpty);
     });

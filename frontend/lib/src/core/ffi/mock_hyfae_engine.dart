@@ -12,13 +12,15 @@ class MockHyfaeEngine implements HyfaeEngine {
     List<String> activeInterests = const <String>[],
     List<Map<String, Object?>> noticeSubscriptions =
         const <Map<String, Object?>>[],
+    Set<String> landThenFail = const <String>{},
   }) : _responses = responses ?? const {},
        _failures = failures ?? const {},
        _onSend = onSend,
        _activeInterests = List<String>.of(activeInterests),
        _noticeSubscriptions = List<Map<String, Object?>>.of(
          noticeSubscriptions,
-       );
+       ),
+       _landThenFail = Set<String>.of(landThenFail);
 
   final Map<String, Map<String, Object?>> _responses;
   final List<String> _activeInterests;
@@ -47,6 +49,15 @@ class MockHyfaeEngine implements HyfaeEngine {
   /// answer success, leaving every failure path in the providers
   /// (optimistic reverts, load-failure fallbacks) untestable.
   final Map<String, Map<String, Object?>> _failures;
+
+  /// Requests that LAND their mutation on the fake backend and THEN
+  /// answer with the mapped failure — the timeout-kill shape: the real
+  /// engine took the write (or its effect is indistinguishable from
+  /// taken) while the caller's ladder burned and reported failure.
+  /// Backing the resync doctrine's test surface: a failure handler that
+  /// reverts to a stale snapshot instead of resyncing silently undoes
+  /// these writes, which the tests assert survive.
+  final Set<String> _landThenFail;
   final void Function(EngineRequest request)? _onSend;
 
   final StreamController<EngineEvent> _controller =
@@ -99,7 +110,8 @@ class MockHyfaeEngine implements HyfaeEngine {
     // would otherwise answer whichever the map lookup found first, and
     // the failure contract is what the tests keyed on.
     final Map<String, Object?>? failure = _failures[key];
-    if (failure != null) {
+    final bool landThenFail = failure != null && _landThenFail.contains(key);
+    if (failure != null && !landThenFail) {
       _controller.add(
         EngineEvent(
           type: 'error',
@@ -196,6 +208,21 @@ class MockHyfaeEngine implements HyfaeEngine {
       };
     }
 
+    if (failure != null && landThenFail) {
+      // The mutation above already landed on the fake backend; the
+      // answer is the failure the caller's ladder reports. This is the
+      // timeout-kill shape the resync doctrine's tests replay.
+      _controller.add(
+        EngineEvent(
+          type: 'error',
+          module: request.module,
+          operation: request.operation,
+          requestId: request.requestId,
+          payload: failure,
+        ),
+      );
+      return 0;
+    }
     if (response != null) {
       _controller.add(
         EngineEvent(

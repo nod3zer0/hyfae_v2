@@ -65,7 +65,8 @@ String normalizeSubscriptionValue(String subject, String value) {
 
 /// Every notice subscription the backend holds, and the ops that change
 /// them. Read once at build; set/remove write through optimistically and
-/// revert on failure, so a row the UI shows is a row the backend took.
+/// resync from the backend on failure, so a row the UI shows is a row
+/// the backend took (or, after a failed remove, no longer does).
 final noticeSubscriptionsProvider =
     AsyncNotifierProvider<
       NoticeSubscriptionsController,
@@ -76,22 +77,11 @@ class NoticeSubscriptionsController
     extends AsyncNotifier<List<NoticeSubscriptionRow>> {
   @override
   Future<List<NoticeSubscriptionRow>> build() async {
+    // The engine-swap watch the original build held directly;
+    // _loadRows reads the engine so the failure resyncs reuse it.
+    ref.watch(engineProvider);
     try {
-      final Map<String, Object?> response = await EngineHelper.sendQuery(
-        engine: ref.watch(engineProvider),
-        module: BackendEndpoints.retentionModule,
-        operation: BackendEndpoints.retentionSubscriptionList,
-        retries: 2, // boot-burst contention: reads re-issue idempotently
-      );
-      final List<Object?> rows = response['rows'] as List<Object?>? ?? const [];
-      return rows
-          .whereType<Map>()
-          .map(
-            (Map row) =>
-                NoticeSubscriptionRow.fromJson(row.cast<Object?, Object?>()),
-          )
-          .where((NoticeSubscriptionRow row) => row.kind.isNotEmpty)
-          .toList(growable: false);
+      return await _loadRows();
     } on Exception catch (e) {
       // A failed read leaves the last known state visible and the next
       // invalidation retries, rather than inventing rows (the
@@ -99,6 +89,26 @@ class NoticeSubscriptionsController
       debugPrint('notice-subscription load failed: $e');
       return const <NoticeSubscriptionRow>[];
     }
+  }
+
+  /// The backend's rows: the list read plus its shape mapping, one
+  /// implementation for the provider's build and the failure resyncs.
+  Future<List<NoticeSubscriptionRow>> _loadRows() async {
+    final Map<String, Object?> response = await EngineHelper.sendQuery(
+      engine: ref.read(engineProvider),
+      module: BackendEndpoints.retentionModule,
+      operation: BackendEndpoints.retentionSubscriptionList,
+      retries: 2, // boot-burst contention: reads re-issue idempotently
+    );
+    final List<Object?> rows = response['rows'] as List<Object?>? ?? const [];
+    return rows
+        .whereType<Map>()
+        .map(
+          (Map row) =>
+              NoticeSubscriptionRow.fromJson(row.cast<Object?, Object?>()),
+        )
+        .where((NoticeSubscriptionRow row) => row.kind.isNotEmpty)
+        .toList(growable: false);
   }
 
   NoticeSubscriptionRow? _find(String subject, String value) {
@@ -126,7 +136,11 @@ class NoticeSubscriptionsController
   }
 
   /// Creates or updates one notice subscription's plan
-  /// (`retention.subscription.set`). Optimistic; reverts on failure.
+  /// (`retention.subscription.set`). Optimistic; on failure resyncs from
+  /// the backend rather than reverting to the stale snapshot — the
+  /// write may have landed (the timeout-kill shape: the engine took the
+  /// idempotent set while the caller's ladder burned), and reverting
+  /// would silently undo a plan the backend took.
   Future<bool> setPlan({
     required String subject,
     required String value,
@@ -157,13 +171,20 @@ class NoticeSubscriptionsController
       return true;
     } on Exception catch (e) {
       debugPrint('notice-subscription set failed: $e');
-      state = AsyncData(previous);
-      return false;
+      // The write may have landed while the ladder burned (the
+      // timeout-kill shape): the ledger's own resync is the landed
+      // oracle, so the report is the backend's truth, not the ladder's
+      // outcome — a caller's rollback branch keys on it.
+      await resync();
+      return _find(subject, value) != null;
     }
   }
 
   /// Removes one notice subscription (`retention.subscription.remove`).
-  /// Optimistic; reverts on failure.
+  /// Optimistic; on failure resyncs from the backend rather than
+  /// reverting to the stale snapshot — the remove may have landed
+  /// (the timeout-kill shape), and reverting would resurrect a row the
+  /// backend dropped.
   Future<bool> remove({required String subject, required String value}) async {
     final String? kind = noticeKindForSubject(subject);
     final String normalized = normalizeSubscriptionValue(subject, value);
@@ -187,8 +208,26 @@ class NoticeSubscriptionsController
       return true;
     } on Exception catch (e) {
       debugPrint('notice-subscription remove failed: $e');
-      state = AsyncData(previous);
-      return false;
+      // The remove may have landed while the ladder burned: the
+      // ledger's own resync is the landed oracle — the report is the
+      // backend's truth (row gone = remove took), not the ladder's
+      // outcome, so a caller's rollback branch keys on it.
+      await resync();
+      return _find(subject, value) == null;
+    }
+  }
+
+  /// Re-reads the backend's rows into state. The failure handlers'
+  /// honest rollback: a burned ladder says nothing about whether the
+  /// backend took the op — the idempotent set/remove may have landed —
+  /// so the backend's own state is the truth either way. Best-effort:
+  /// a failed resync leaves the optimistic state standing (the next
+  /// mutation or invalidation re-reads).
+  Future<void> resync() async {
+    try {
+      state = AsyncData(await _loadRows());
+    } on Exception catch (e) {
+      debugPrint('notice-subscription resync failed: $e');
     }
   }
 

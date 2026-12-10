@@ -119,3 +119,20 @@ profiles.
   survived a rollback inside committed post.go — removed. Also noted:
   backfills consult real bootstrap relays on a fresh account (empty
   tag-activity map) — bounded but should prefer pins; follow-up.
+
+- 08 (2026-12-10 22:01): the gate minted a fresh account on a full
+  device — the picker ended in the create form and an Enter in its
+  autofocused passphrase field submitted it. Explicit create/restore
+  on a device listing accounts now confirms first; the add flows'
+  passphrase field no longer autofocuses. Owner recovery notes in the
+  ticket (all twelve accounts intact; the stray 13th removable).
+
+- [09-rollback-stale-snapshot-desync](issues/09-rollback-stale-snapshot-desync.md)
+  — done 2026-12-10 ~23:00: the vanish regression's real root — the
+  resync doctrine covered only the inventory write. setPlan/remove
+  still reverted their ledger to stale snapshots (and reported
+  failure for writes the backend took), the inventory-burn paths
+  skipped the plan/release leg for landed writes (the orphaned-plan
+  resurrect), and rollback writes themselves burned unguarded. All
+  now resync + report the backend's truth; MockHyfaeEngine.landThenFail
+  replays the timeout-kill shape in tests.
