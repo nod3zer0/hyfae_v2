@@ -3180,5 +3180,14 @@
   "dataSaverUsageToday": "Dnes:",
   "quoteTagHint": "Označte tento citát štítkem (vyžadováno)",
   "quoteTagMissing": "Přidejte alespoň jeden štítek pro citování",
-  "quotedSourceRequest": "Vyžádat"
+  "quotedSourceRequest": "Vyžádat",
+  "accountGateCreateConfirmTitle": "Vytvořit další účet?",
+  "@accountGateCreateConfirmTitle": {
+    "description": "Title of the confirm dialog shown when a create, restore, or import is submitted on a device that already lists accounts."
+  },
+  "accountGateCreateConfirmBody": "Toto zařízení už má {count, plural, =1{jeden účet} other{{count} účtů}}. Nový začne prázdný a objeví se v seznamu vedle nich.",
+  "@accountGateCreateConfirmBody": {
+    "description": "Body of the confirm dialog: states plainly that the device is not empty and that a new account starts empty."
+  },
+  "accountGateCreateConfirmAction": "Vytvořit"
 }

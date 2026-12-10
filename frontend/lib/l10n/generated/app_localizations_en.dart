@@ -7185,4 +7185,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get moderationReasonImpersonation => 'Impersonation';
+
+  @override
+  String get accountGateCreateConfirmTitle => 'Create another account?';
+
+  @override
+  String accountGateCreateConfirmBody(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count accounts',
+      one: 'one account',
+    );
+    return 'This device already holds $_temp0. A new one starts empty and will appear in the list alongside them.';
+  }
+
+  @override
+  String get accountGateCreateConfirmAction => 'Create it';
 }

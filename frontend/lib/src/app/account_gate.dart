@@ -447,8 +447,47 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     if (!opened && mounted) setState(() => _extensionRefused = true);
   }
 
-  void _submitCreate() {
+  /// The explicit-create submissions' shared guard (the 21:38 session's
+  /// fix): a create, restore, or import that lands on a device that already
+  /// lists accounts is confirmed first. The session logs show the shape that
+  /// hurts — a picker with rows above it, the add-account row opening the
+  /// create form, and an Enter into the autofocused passphrase field minting
+  /// a fresh empty account with no word said — and a reader who wanted one of
+  /// the twelve rows they were scrolling past loses nothing by a confirm.
+  /// The cold-device create (the engine answered `no-account`) skips the
+  /// dialog: there the create IS the way forward, and asking would be noise.
+  ///
+  /// Returns true when the submit was cancelled; callers bail before booting.
+  Future<bool> _confirmExplicitCreate() async {
+    if (!_addingToList) return false;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        final AppLocalizations l10n = AppLocalizations.of(dialogContext);
+        return AlertDialog(
+          title: Text(l10n.accountGateCreateConfirmTitle),
+          content: Text(
+            l10n.accountGateCreateConfirmBody(_slots.length),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.commonCancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.accountGateCreateConfirmAction),
+            ),
+          ],
+        );
+      },
+    );
+    return !(confirmed ?? false);
+  }
+
+  void _submitCreate() async {
     if (_passphraseFieldsFail()) return;
+    if (await _confirmExplicitCreate()) return;
     _boot(
       BootRequest(
         passphrase: _passphrase.text,
@@ -468,7 +507,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   /// screen's business. Everything else about the blob is the engine's judgement,
   /// which is why there is no checksum here: a shape check that passed would
   /// still not tell the reader whether the file opens.
-  void _submitBackup() {
+  Future<void> _submitBackup() async {
     final String blob = _backup.text.trim();
     if (blob.isEmpty || !blob.toLowerCase().startsWith(_ncryptsecPrefix)) {
       setState(() {
@@ -485,6 +524,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
       return;
     }
     if (_passphraseFieldsFail()) return;
+    if (await _confirmExplicitCreate()) return;
     _boot(
       BootRequest(
         passphrase: _passphrase.text,
@@ -501,7 +541,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   /// is a "did you paste the right thing" check and nothing more.
   static const String _ncryptsecPrefix = 'ncryptsec1';
 
-  void _submitRestore() {
+  Future<void> _submitRestore() async {
     // _submitBackup's local half: an empty paste must not boot. The
     // engine answers a boot with no restore phrase as a plain unlock of
     // nothing — no such slot — and the gate lands on the picker/create
@@ -515,6 +555,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
       return;
     }
     if (_passphraseFieldsFail()) return;
+    if (await _confirmExplicitCreate()) return;
     _boot(
       BootRequest(
         passphrase: _passphrase.text,
@@ -1001,8 +1042,15 @@ class _AccountGateState extends ConsumerState<AccountGate> {
         ? l10n.accountGatePassphraseRule(kMinPassphraseLength)
         : null,
     // In the import form this is the third field down, and the reader arrives at
-    // the first one, so the focus must not be claimed from above it.
-    autofocus: _mode != AccountGateMode.backup,
+    // the first one, so the focus must not be claimed from above it. The add
+    // flows (create/restore/backup reached through the picker's add row) claim
+    // no focus either: an autofocused field converts an Enter the reader aimed
+    // at nothing into the form's submit, and the session logs show that Enter
+    // minting a fresh account on a twelve-account device. Cold-device create
+    // keeps the focus: there the field is the only thing on the screen.
+    autofocus:
+        _mode != AccountGateMode.backup &&
+        !(_addingToList && _choosingPassphrase),
     onSubmitted: switch (_mode) {
       AccountGateMode.create => _submitCreate,
       AccountGateMode.backup => _submitBackup,

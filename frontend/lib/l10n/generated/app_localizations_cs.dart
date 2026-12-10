@@ -7417,4 +7417,21 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get moderationReasonImpersonation => 'Zosobnění';
+
+  @override
+  String get accountGateCreateConfirmTitle => 'Vytvořit další účet?';
+
+  @override
+  String accountGateCreateConfirmBody(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count účtů',
+      one: 'jeden účet',
+    );
+    return 'Toto zařízení už má $_temp0. Nový začne prázdný a objeví se v seznamu vedle nich.';
+  }
+
+  @override
+  String get accountGateCreateConfirmAction => 'Vytvořit';
 }

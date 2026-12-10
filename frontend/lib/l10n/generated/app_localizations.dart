@@ -11018,6 +11018,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Impersonation'**
   String get moderationReasonImpersonation;
+
+  /// Title of the confirm dialog shown when a create, restore, or import is submitted on a device that already lists accounts. The verb minting a fresh account on a full device is the one the session logs show landing by an accidental Enter, so the confirmation is the guard.
+  ///
+  /// In en, this message translates to:
+  /// **'Create another account?'**
+  String get accountGateCreateConfirmTitle;
+
+  /// Body of the confirm dialog: states plainly that the device is not empty and that a new account starts empty, so a reader who landed here by accident can step back.
+  ///
+  /// In en, this message translates to:
+  /// **'This device already holds {count, plural, =1{one account} other{{count} accounts}}. A new one starts empty and will appear in the list alongside them.'**
+  String accountGateCreateConfirmBody(num count);
+
+  /// Confirm button of the dialog shown before an explicit create lands on a device that already holds accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Create it'**
+  String get accountGateCreateConfirmAction;
 }
 
 class _AppLocalizationsDelegate

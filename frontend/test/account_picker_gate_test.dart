@@ -274,6 +274,27 @@ void main() {
     );
     await tester.pump();
 
+    // A device that already lists an account confirms before a create lands:
+    // the session logs show an unconfirmed Enter minting a fresh account on a
+    // twelve-account device (ui-crash-fixes ticket 08). The dialog is the
+    // guard, and its cancel is the reader's way back.
+    expect(find.text(l10n.accountGateCreateConfirmTitle), findsOneWidget);
+    await tester.tap(
+      find.widgetWithText(TextButton, l10n.commonCancel),
+    );
+    await tester.pump();
+    expect(booted, isEmpty);
+
+    // The confirmed path boots the create as before.
+    await tester.tap(
+      find.widgetWithText(FilledButton, l10n.accountGateActionCreate),
+    );
+    await tester.pump();
+    await tester.tap(
+      find.widgetWithText(FilledButton, l10n.accountGateCreateConfirmAction),
+    );
+    await tester.pump();
+
     // A create names no account to open: the engine makes the slot, the
     // host learns the key from the boot that sealed it.
     expect(booted.single.createAccount, isTrue);
