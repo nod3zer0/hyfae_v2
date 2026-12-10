@@ -180,6 +180,27 @@ func NoteFromEvent(evt nostr.Event) Note {
 	return n
 }
 
+// NoteFromRaw converts a stored wire event into a Note with ONE
+// json.Unmarshal. The per-field helpers (MediaFromNoteRaw,
+// URLsFromNoteRaw, LangFromNoteRaw, QuoteIDFromNoteRaw) each re-parse
+// the same bytes; on the wasm tier every parse is a synchronous call
+// holding the worker, and the materialized feed pools' rebuild — which
+// runs over the whole recent-notes table every debounce window — was
+// paying five parses per row (~7000 unmarshals across a 1430-note
+// replay): seconds of captive worker per rebuild, every two seconds,
+// stretching every ingest and timing out every racing UI op. One parse
+// per row is the fix's whole shape.
+func NoteFromRaw(raw []byte) (Note, bool) {
+	if len(raw) == 0 {
+		return Note{}, false
+	}
+	var evt nostr.Event
+	if err := json.Unmarshal(raw, &evt); err != nil {
+		return Note{}, false
+	}
+	return NoteFromEvent(evt), true
+}
+
 // NoteRef points at another note in a thread (NIP-10). RelayHints record where
 // the referenced note was seen so a reply can be delivered back to the thread.
 type NoteRef struct {

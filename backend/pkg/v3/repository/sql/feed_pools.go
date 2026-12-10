@@ -137,12 +137,31 @@ func (r *sqlFeedPoolRepo) rebuildLocked(ctx context.Context) error {
 			rows.Close()
 			return err
 		}
-		note := network.Note{
-			ID: id, Content: content, Timestamp: time.Unix(stamp, 0).UTC(), Kind: kind, Raw: raw,
-			Author: social.Contact{Node: social.NewNode(author, "")},
-			Media:  network.MediaFromNoteRaw(raw), URLs: network.URLsFromNoteRaw(raw),
-			Anchor: network.AnchorFromNoteRaw(raw), Lang: network.LangFromNoteRaw(raw),
-			QuoteID: network.QuoteIDFromNoteRaw(raw),
+		// One parse per row (NoteFromRaw): the five per-field helpers
+		// each re-unmarshaled the same raw_event, and on the wasm tier
+		// that was five synchronous parses per note across the whole
+		// rebuild — seconds of captive worker per pass (the
+		// "subscriptions cleared" storm's per-note crawl amplifier).
+		//
+		// An empty raw is a legitimate row shape (the tests save Notes
+		// without one, and raw_event is nullable): the scanned columns
+		// are the note's canonical fields, so the projection builds
+		// from them exactly as it did before the single-parse change.
+		// A PRESENT-but-unparseable raw is the only skip: nothing
+		// honest can be projected from bytes no event could derive
+		// from.
+		note, ok := network.NoteFromRaw(raw)
+		if !ok {
+			if len(raw) != 0 {
+				continue // present but not a wire event; skip
+			}
+			note = network.Note{
+				ID: id, Content: content, Timestamp: time.Unix(stamp, 0).UTC(), Kind: kind,
+				Author: social.Contact{Node: social.NewNode(author, "")},
+			}
+		}
+		if note.ID == "" {
+			note.ID = id
 		}
 		candidates = append(candidates, candidate{note: note})
 		ids = append(ids, id)
@@ -402,11 +421,14 @@ func (r *sqlFeedPoolRepo) List(ctx context.Context) ([]repository.FeedPoolRow, e
 		row.Note.Timestamp = time.Unix(stamp, 0).UTC()
 		row.Note.Author = social.Contact{Node: social.NewNode(author, "")}
 		row.Note.Kind, row.Note.Raw = kind, raw
-		row.Note.Media = network.MediaFromNoteRaw(raw)
-		row.Note.URLs = network.URLsFromNoteRaw(raw)
-		row.Note.Anchor = network.AnchorFromNoteRaw(raw)
-		row.Note.Lang = network.LangFromNoteRaw(raw)
-		row.Note.QuoteID = network.QuoteIDFromNoteRaw(raw)
+		// One parse per row (NoteFromRaw), the same rule the candidate
+		// pass keeps: five per-field helpers re-unmarshaled the same
+		// bytes five times per row.
+		if note, ok := network.NoteFromRaw(raw); ok {
+			row.Note.Media, row.Note.URLs = note.Media, note.URLs
+			row.Note.Anchor, row.Note.Lang = note.Anchor, note.Lang
+			row.Note.QuoteID, row.Note.Tags = note.QuoteID, note.Tags
+		}
 		out = append(out, row)
 	}
 	if err := rows.Err(); err != nil {
