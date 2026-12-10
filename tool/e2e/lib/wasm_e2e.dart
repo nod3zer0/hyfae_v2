@@ -23,6 +23,7 @@ import 'flows/transport_defaults.dart';
 import 'flows/cors_image.dart';
 import 'flows/p2p_two_tabs.dart';
 import 'flows/widen_saves.dart';
+import 'flows/pin_bench.dart';
 import 'src/blossom_server.dart';
 
 // ---- static server ----------------------------------------------------
@@ -497,6 +498,7 @@ final _flows = <String, Future<void> Function(Driver, FlowContext, {required boo
   'cors_image': runCorsImage,
   'p2p_two_tabs': runP2PTwoTabs,
   'widen_saves': runWidenSaves,
+  'pin_bench': runPinBench,
 };
 
 class FlowContext {

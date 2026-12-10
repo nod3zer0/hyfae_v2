@@ -91,9 +91,17 @@ class PinnedTagsController extends Notifier<List<String>> {
     try {
       await _writeBackend(next);
     } on Exception catch (e) {
-      state = previous;
+      // The write timed out, not necessarily failed: the op is
+      // idempotent (the whole-list set), and a burned ladder says
+      // nothing about whether the backend TOOK the write. Reverting to
+      // the pre-call snapshot would silently undo a pin the backend
+      // accepted (the user's "subscriptions cleared after ~20s": the
+      // picker's optimistic rows vanished while the backend kept
+      // them). Resync from the backend instead — its state is the
+      // truth either way.
       debugPrint('active-interest pin failed: $e');
-      return false;
+      await _resyncFromBackend();
+      return state.contains(tag);
     }
     // The subscribe action's third effect (the sweep's settled grilling
     // Q2): the relay-fetch plan. Subscribing creates it fetch-everything —
@@ -116,6 +124,28 @@ class PinnedTagsController extends Notifier<List<String>> {
       return false;
     }
     return true;
+  }
+
+  /// Re-reads the backend's active-interest list into state (and the
+  /// notice-subscription controller's ledger along with it). The
+  /// timeout-rollbacks' replacement: a burned ladder says nothing about
+  /// whether the backend took the write — the idempotent whole-list set
+  /// may have landed — so the honest rollback is the backend's own
+  /// state, not the caller's stale snapshot. Best-effort: a failed
+  /// resync leaves the optimistic state standing (the next pin/unpin or
+  /// provider restart re-reads).
+  Future<void> _resyncFromBackend() async {
+    try {
+      final List<String> tags = await _readBackend();
+      _revision += 1;
+      state = tags;
+      // The subscription home's rows follow the pins: a pin the
+      // backend kept needs its plan re-checked, one it dropped must not
+      // keep a stale plan row visible.
+      ref.invalidate(noticeSubscriptionsProvider);
+    } on Exception catch (e) {
+      debugPrint('active-interest resync failed: $e');
+    }
   }
 
   /// The interest picker's multi-select: one optimistic state update,
@@ -143,8 +173,10 @@ class PinnedTagsController extends Notifier<List<String>> {
     try {
       await _writeBackend(next);
     } on Exception catch (e) {
-      state = previous;
+      // Same timeout-vs-failure ambiguity as pinTag's: resync from the
+      // backend instead of reverting to the stale snapshot.
       debugPrint('active-interest pinAll failed: $e');
+      await _resyncFromBackend();
       return false;
     }
     for (final String tag in fresh) {
@@ -174,6 +206,7 @@ class PinnedTagsController extends Notifier<List<String>> {
             debugPrint('active-interest pinAll plan retraction failed: $e');
           }
         }
+        await _resyncFromBackend();
         return false;
       }
       plansWritten.add(tag);
@@ -192,9 +225,11 @@ class PinnedTagsController extends Notifier<List<String>> {
     try {
       await _writeBackend(next);
     } on Exception catch (e) {
-      state = previous;
+      // The same timeout-vs-failure ambiguity: the unpin may have
+      // landed; reverting would resurrect a tag the backend dropped.
       debugPrint('active-interest unpin failed: $e');
-      return false;
+      await _resyncFromBackend();
+      return !state.contains(tag);
     }
     // Unsubscribing releases the relay-fetch plan with the inventory and
     // Home effects — the want projection's retraction rides the same
