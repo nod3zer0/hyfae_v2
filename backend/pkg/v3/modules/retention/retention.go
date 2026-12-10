@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -89,7 +90,43 @@ type Retention struct {
 	mediaEnforcer  func(context.Context) (int64, error)
 	aliases        acceptedgroup.Resolver
 	groupMu        sync.Mutex
+
+	// backgroundGate reports whether background derived work (the
+	// replan goroutines the set/remove ops spawn) must keep waiting:
+	// true while a foreground engine op is in flight or inside the
+	// quiet window after the last one. Wired by the composition root
+	// to the engine's foreground-op counter; nil (tests, non-wasm
+	// tiers) runs the work immediately — the gate is a scheduling
+	// courtesy, never a correctness dependency.
+	backgroundGate func() bool
 }
+
+// SetBackgroundGate wires the foreground-first predicate the replan
+// goroutines wait on before taking the store. The composition root
+// calls it once at construction; the field stays unexported so the
+// gate cannot be swapped under a running replan.
+func (r *Retention) SetBackgroundGate(fn func() bool) {
+	r.backgroundGate = fn
+}
+
+// waitBackgroundGate blocks until the background gate opens, bounded:
+// after backgroundGateWaitBound the work runs regardless — a bounded
+// fight beats a permanently starved replan (the same policy the pool
+// drain's stand-down uses).
+func (r *Retention) waitBackgroundGate() {
+	if r.backgroundGate == nil {
+		return
+	}
+	deadline := time.Now().Add(backgroundGateWaitBound)
+	for r.backgroundGate() {
+		if time.Now().After(deadline) {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
+const backgroundGateWaitBound = 2 * time.Second
 
 type transientNote struct {
 	note     network.Note
@@ -684,7 +721,19 @@ func (r *Retention) handleSubscriptionSet(ctx context.Context, req SubscriptionS
 	// subscription writes must not serialize the caller behind each
 	// other's reconcile. The row is persisted above; the projection
 	// catches up on its own goroutine.
-	go r.fireSubscriptionsChanged()
+	//
+	// But "off the op path" is not "off the connection": the replan
+	// goroutines still take the single wasm connection for their
+	// multi-second scans, and an ungated replan landing mid-burn is the
+	// 00:52 log's remaining storm (setPlan burning its ladder while
+	// the previous join's replan holds the store). backgroundGate —
+	// wired by the composition root to the engine's foreground-op
+	// counter — makes every spawned replan wait the same quiet window
+	// the pool drain uses: foreground first, derived work after.
+	go func() {
+		r.waitBackgroundGate()
+		r.fireSubscriptionsChanged()
+	}()
 	return SubscriptionSetResponse{Scope: kind + ":" + value, Kind: kind}, nil
 }
 
@@ -704,8 +753,13 @@ func (r *Retention) handleSubscriptionRemove(ctx context.Context, req Subscripti
 		return SubscriptionRemoveResponse{}, err
 	}
 	// Off the op path, same as set's: the retraction reconcile signs and
-	// enqueues on the single connection.
-	go r.fireSubscriptionsChanged()
+	// enqueues on the single connection — behind the same background
+	// gate, so a burst of writes does not serialize the caller against
+	// a replan that holds the store.
+	go func() {
+		r.waitBackgroundGate()
+		r.fireSubscriptionsChanged()
+	}()
 	return SubscriptionRemoveResponse{Scope: kind + ":" + value}, nil
 }
 
@@ -784,11 +838,19 @@ func (r *Retention) handleInterestSet(ctx context.Context, req InterestSetReques
 	// deadline, so the join's write "timed out" without the handler
 	// ever erroring and the subscription never existed. The interest
 	// rows are persisted above; the replan is the derived consequence
-	// and runs on a background goroutine, exactly like the pool
-	// projection's drain. The plan is NOT included in this response —
-	// the caller asked for the interest set, not for an eviction pass.
+	// and runs on a background goroutine, behind the background gate —
+	// foreground ops first, derived work after (the pinAll burst
+	// leaves N replans queued; each waits out the UI, not the other
+	// way around). The plan is NOT included in this response — the
+	// caller asked for the interest set, not for an eviction pass.
 	go func() {
-		_, _ = r.executeCurrent(context.Background())
+		r.waitBackgroundGate()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if _, err := r.executeCurrent(ctx); err != nil {
+			log.Printf("retention: background replan after interest.set: %v", err)
+		}
+		log.Printf("retention: background replan finished")
 		r.fireInterestsChanged()
 	}()
 	return InterestSetResponse{Tags: req.Tags, Objects: req.Objects}, nil

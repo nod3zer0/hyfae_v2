@@ -116,6 +116,16 @@ class HomeFeedController extends Notifier<FeedState> {
   int _pageSize = defaultFeedPageSize;
   int _refreshGeneration = 0;
 
+  // The ingest-driven re-read's backoff (the 00:52 live run's storm
+  // driver): a backfill burst delivers a post.ingested per window and
+  // each one fired a full multi-branch read — during a write storm
+  // every one of those reads burned its ladder, and the NEXT signal
+  // re-fired immediately, an unthrottled read stream competing with
+  // the writes it was trying to show. After a failed quiet re-read
+  // the next signals are held off for the backoff window; a manual
+  // refresh (the user pulled, the tab re-entered) always runs.
+  DateTime _quietReadBlockedUntil = DateTime.fromMillisecondsSinceEpoch(0);
+
   /// The held-page cache key: tags AND objects — two different
   /// subscription sets must never share a page.
   late final String _cacheKey =
@@ -235,14 +245,31 @@ class HomeFeedController extends Notifier<FeedState> {
   /// way refresh's do: the read is the page top, not the next page.
   Future<void> _refreshHeadQuietly() async {
     if (state.loading) return; // a refresh/load-more is already flying
+    if (DateTime.now().isBefore(_quietReadBlockedUntil)) {
+      return; // the last quiet read failed; hold off (the storm's backoff)
+    }
     _authorsCursor = null;
     _tagsCursor = null;
     _objectsCursor = null;
     _allCursor = null;
     _authorsHasMore = _tagsHasMore = _objectsHasMore = _allHasMore = false;
     _appending = false;
+    final int failedBefore = _quietReadFailures;
     await _requestFeed();
+    if (_quietReadFailures > failedBefore) {
+      // The read burned: back off before the next ingest signal re-fires.
+      _quietReadBlockedUntil = DateTime.now().add(homeQuietReadBackoff);
+    }
   }
+
+  int _quietReadFailures = 0;
+
+  /// The quiet re-read's backoff window. One failed read during a
+  /// write storm holds the signal-driven re-reads off this long —
+  /// long enough for a burst to drain, short enough that the feed
+  /// still updates within seconds of the storm ending. The ladder
+  /// itself (3 attempts × 4s) already spans ~12s per failed read.
+  static const Duration homeQuietReadBackoff = Duration(seconds: 8);
 
   Future<void> loadMore() async {
     if (state.loading) return;
@@ -402,6 +429,10 @@ class HomeFeedController extends Notifier<FeedState> {
       // a failed load-more must not poison the next head refresh.
       debugPrint('home feed refresh failed: $error');
       _appending = false;
+      // The ingest signal's backoff counts this burn, whatever kind of
+      // read it was: a storm that burns every read must not have the
+      // signals re-fire into the same wall without a pause.
+      _quietReadFailures++;
       if (_stillCurrent(generation)) {
         state = state.copyWith(loading: false);
       }

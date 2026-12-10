@@ -37,6 +37,18 @@ import (
 // note delivered before the yield, never correctness.
 var foregroundOps atomic.Int64
 
+// lastForegroundOpEnd is when the most recent foreground op finished.
+// Background derived work (the retention replans) reads it to hold a
+// quiet window after the last op before starting: the counter alone
+// dips to zero between two queued UI ops, and a replan slipping into
+// that gap is what the next op then queues behind.
+var lastForegroundOpEnd atomic.Value // time.Time
+
+// poolForegroundQuietWindow is how long the background gate stays
+// closed after the last foreground op finished. Mirrors the pool
+// drain's quiet requirement (feed_pools.go's poolForegroundQuiet).
+const poolForegroundQuietWindow = 400 * time.Millisecond
+
 // ingestYieldPause is how long an ingest loop sleeps per note while a
 // foreground op is in flight. One pool-release window per note is what
 // lets the waiter win; the value bounds the storm's added latency at

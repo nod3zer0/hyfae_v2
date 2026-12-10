@@ -775,6 +775,19 @@ func InitEngine(configJSON string) error {
 	retentionInfo := retentionMod.HyfaeModule()
 	retentionInfo.New = func() module.Module { return retentionMod }
 	modules["retention"] = retentionInfo
+	// The replan goroutines the retention ops spawn (interest.set,
+	// subscription.set/remove) wait for the foreground op stream to
+	// quiet down before they take the single connection — the same
+	// foreground-first discipline the pool drain and the mirror
+	// checkpoint follow. Without it the ungated replan of join N is
+	// the reason join N+1's write burns its ladder (the 00:52 log).
+	retentionMod.SetBackgroundGate(func() bool {
+		if foregroundOps.Load() > 0 {
+			return true
+		}
+		last, _ := lastForegroundOpEnd.Load().(time.Time)
+		return !last.IsZero() && time.Since(last) < poolForegroundQuietWindow
+	})
 
 	// The follow module gets the same pre-made-instance treatment, for
 	// the pump's follow hook: OnFollowsChanged re-scopes the standing
@@ -3948,7 +3961,10 @@ func handleRequest(req EngineRequest) {
 		// foreground op always runs, it only demotes the background
 		// traffic racing it for the store's single connection.
 		foregroundOps.Add(1)
-		defer foregroundOps.Add(-1)
+		defer func() {
+			foregroundOps.Add(-1)
+			lastForegroundOpEnd.Store(time.Now())
+		}()
 		return e.Handle(context.Background(), req.Module, req.Operation, req.Payload)
 	}()
 

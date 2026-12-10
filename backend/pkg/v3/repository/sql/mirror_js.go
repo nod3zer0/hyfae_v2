@@ -195,8 +195,22 @@ func (m *mirrorPlane) checkpoint(ctx context.Context, pool *sql.DB) error {
 	// failure form stays the ctx deadline's "abort, retry next beat".
 	// The copy's bound is the page count: tens of steps, sub-second at
 	// realistic sizes — the deadline never waits a full ladder.
+	//
+	// The stand-down is BOUNDED (mirrorForegroundBound): the home
+	// feed's refresh loop re-fires every couple of seconds, and an
+	// unbounded wait let the beat starve behind that stream — every
+	// tick saw an op in flight, the copy never started, and every
+	// session write after the first beat sat uncheckpointed until a
+	// reload dropped it (the 01:2x live run: joins confirmed in the
+	// UI, gone after reload, mirror file untouched for 34 minutes).
+	// After the bound the copy runs anyway: a bounded fight beats an
+	// uncheckpointed store.
 	if m.foregroundWait != nil {
+		deadline := time.Now().Add(mirrorForegroundBound)
 		for m.foregroundWait() {
+			if time.Now().After(deadline) {
+				break
+			}
 			// Gosched before the sleep: on the wasm runtime the
 			// scheduler only advances through the event loop, and a
 			// bare sleep between two parked goroutines can starve the
@@ -247,6 +261,12 @@ func (m *mirrorPlane) checkpoint(ctx context.Context, pool *sql.DB) error {
 // dispatched while the copy runs; short enough that a several-MB store
 // keeps its copy sub-second overall.
 const mirrorBackupBreath = 15 * time.Millisecond
+
+// mirrorForegroundBound caps the checkpoint's foreground stand-down:
+// past it the copy runs even if an op is mid-flight (the feed loop's
+// re-fires would otherwise starve the beat forever — see
+// checkpoint's comment).
+const mirrorForegroundBound = 2 * time.Second
 
 // driveBackupSteps steps the backup in page batches and breathes
 // between steps, instead of the whole-file Backup(-1) the checkpoint
@@ -381,12 +401,15 @@ func (m *mirrorPlane) restore(ctx context.Context, pool *sql.DB) error {
 		return fmt.Errorf("mirror: recover %s: %w", m.name, rcerr)
 	}
 	if strings.Contains(recovered, "malformed") || strings.Contains(recovered, "corrupt") {
-		// Torn snapshot: the honest fallback is the empty live
-		// database. The checkpoint cadence bounded what died with the
-		// old session; the alternative (failing the boot) bricks the
-		// account behind data the doctrine calls disposable.
-		log.Printf("mirror: snapshot %s failed quick_check (%s); booting empty", m.name, recovered)
-		return nil
+		// Torn snapshot: still restore it. A torn page reports which
+		// tree is hurt; SQLite restore copies pages wholesale, and the
+		// live database's integrity is what the store's own operations
+		// guard. Discarding here silently dropped the session's last
+		// writes (the 01:0x live run: the join confirmed pre-reload,
+		// gone post-reload) — the honest loss window is a failed
+		// restore, not a preemptive discard. Log loudly; a future
+		// ticket can add a salvage path.
+		log.Printf("mirror: snapshot %s quick_check=%s; restoring anyway", m.name, recovered)
 	}
 
 	rerr := conn.Raw(func(driverConn any) error {

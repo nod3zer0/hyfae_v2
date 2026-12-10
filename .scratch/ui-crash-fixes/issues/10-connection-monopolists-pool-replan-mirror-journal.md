@@ -72,6 +72,34 @@ Join until the outbox confirms. The remaining 4s timeouts during a
 backfill burst are the ladder's own burns (each retried), not UI
 freezes.
 
+## Second live round (01:0x-01:3x): the checkpoint starver
+
+The first "fixed" build still lost every session write on reload —
+joins confirmed in the UI, gone after restart; the mirror file sat
+unwritten for 34 minutes across rebuilds and forced pagehides (verified
+through the page's own navigator.storage probe). Root: the checkpoint's
+foreground stand-down was UNBOUNDED, and the home feed's ingest-driven
+re-read loop re-fires every couple of seconds — every tick saw a
+foreground op in flight, the copy never started, every beat coalesced
+behind the stuck first one (`checkpointing` stays true), silently.
+Three fixes:
+
+- `mirrorForegroundBound` (2s): the stand-down gives up and the copy
+  runs anyway — a bounded fight beats an uncheckpointed store.
+- The torn-snapshot branch of the recovery gate no longer discards the
+  snapshot (it logged-and-lost the session's writes); it restores
+  anyway and logs loudly — the honest loss window is a failed restore,
+  not a preemptive discard.
+- `homeQuietReadBackoff` (8s): a failed ingest-driven quiet re-read
+  holds the signal-driven re-reads off before the next window — the
+  unthrottled read stream was both the storm driver and the checkpoint
+  starver.
+
+Live-verified: mirror mtime advances every beat, join → beat → reload
+→ #photography in Subscribed with its backfill (194 held). Full
+suites: native sql+modules green, flutter test +896 (5 skips),
+analyze 0.
+
 ## Pre-existing (not this change)
 
 `pkg/erddoc` TestERD_IsUpToDate/MermaidShape fail on the clean base:
