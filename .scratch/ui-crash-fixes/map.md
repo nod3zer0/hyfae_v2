@@ -80,3 +80,15 @@ profiles.
   content (122s replay delivered 0; the ring trickled 37 at ~3.3s/note)
   — the widen fetch with its promotion fix is the backfill path; a
   subscription-time history pull is a separate product decision.
+
+- Bench round 2 (2026-12-10 late): the 300-note replay re-measured
+  IDENTICALLY after the pool parse fix — 37/300 in 122s, exactly the
+  pump chain's documented 0.3-0.7 notes/sec drain rate (v.mu contention,
+  notice_coverage.go's own trace note). Admission snapshot: 8.9ms at
+  N=1000 (TestAdmissionCostAtScale); Save 4.9ms/row native. The funnel
+  pace is the open ticket, not the pool (its 5x per-row reparsing was
+  real dead weight and is fixed — NoteFromRaw, one parse per row in
+  both rebuild passes). User-facing note: pins work and persist now;
+  tag content arrives via the ring sample + the widen's fetch-on-open,
+  NOT via a fast backfill — a subscribe-time history pull remains a
+  product decision.
