@@ -68,3 +68,15 @@ profiles.
   snackbar. The widen_saves e2e flow (relayhub -seed fixture) proves
   widen-with-results works AND catches the ticket-04 deadlock on the
   bad variant. Standing-query card duplication: open, next ticket.
+
+- Follow-up (2026-12-10 late): "tags cleared after ~20 seconds" — the
+  pin-bench flow (E2E_HUB_SEED=300) measured the pins themselves fast
+  (70-140ms even during the ingest burst; TestLoadNotesProbesAreIndexed
+  pins all 8 loadNotes subqueries as index seeks). What cleared them:
+  the timeout rollbacks reverting to the pre-call snapshot when the
+  ladder burned — pins the backend had accepted got silently undone.
+  pinTag/pinAll/unpinTag now resync from the backend. Second finding,
+  open: the tags REQ's since-cutoff never backfills pre-existing tag
+  content (122s replay delivered 0; the ring trickled 37 at ~3.3s/note)
+  — the widen fetch with its promotion fix is the backfill path; a
+  subscription-time history pull is a separate product decision.
