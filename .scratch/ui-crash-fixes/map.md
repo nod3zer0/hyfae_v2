@@ -108,3 +108,14 @@ profiles.
   Also: NoteFromRaw single-parse in the pool rebuild (was 5/row).
   Open decision for the owner: subscribe-time tag-history backfill vs
   widen-on-open only.
+
+- 07 (2026-12-10 late): the tag-history backfill's first live run
+  (21:31 log) WAS the freeze the user reported — five pins fired five
+  concurrent fetch+save bursts on the single connection; every screen
+  timed out 4s behind them. Fixed: backfillSem serializes per-tag
+  backfills; the save loop yields while foreground ops run + breathes
+  10ms between saves (safe on the background path where the foreground
+  variant deadlocked); the unwired ticket-04 deadlock seam — which had
+  survived a rollback inside committed post.go — removed. Also noted:
+  backfills consult real bootstrap relays on a fresh account (empty
+  tag-activity map) — bounded but should prefer pins; follow-up.
