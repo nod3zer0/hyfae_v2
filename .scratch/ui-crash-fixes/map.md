@@ -286,3 +286,16 @@ profiles.
   news's lock-died widen blocked its tag for the 5-minute cooldown —
   the empty-news-after-relogin shape. The worker now marks the job
   failed and skips the stamp; the next enqueue runs immediately.
+
+- [22-admission-gate](issues/22-admission-gate.md)
+  — DONE 2026-12-11 ~18:20: the owner's "kill blocking requests,
+  prioritize the newest ask." Admission cap 8 on concurrent
+  foreground ops (CAS loop; the -race gate test caught the first
+  version's Load-then-Add race admitting 14); a waiter held past the
+  3s reap age answers "engine busy: queue full" itself (kill the
+  WAITER, never the executor); foregroundOps is now the EXECUTING
+  count, so queued waiters no longer pause the ingest yield loops
+  (the 16:31 fg=47 shape, inverted); QueueFullException on the Dart
+  side passes both retry ladders untouched. Gate tests -race clean,
+  triple-run stable; full flutter suite +897 all passed; wasm
+  rebuilt.
