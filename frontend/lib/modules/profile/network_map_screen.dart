@@ -83,7 +83,11 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
       ),
       error: (Object error, StackTrace stackTrace) => ListView(
         // RefreshIndicator needs a scrollable even on the error
-        // branch — pull-to-retry is the recovery path.
+        // branch — pull-to-retry is the recovery path. The button
+        // beside it (AsyncScreenView's affordance, the same one the
+        // thread and saved screens carry) is the discoverable half:
+        // a reader who never thinks to pull down still gets the
+        // retry the failure owes.
         children: <Widget>[
           const SizedBox(height: 120),
           Icon(Icons.cloud_off, color: HyfaeColors.red, size: 36),
@@ -99,6 +103,21 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
               // thing on this branch that must be readable.
               style: HyfaeText.body,
               textAlign: TextAlign.center,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: TextButton.icon(
+              onPressed: () => ref.invalidate(networkGraphProvider),
+              icon: const Icon(
+                Icons.refresh,
+                size: 18,
+                color: HyfaeColors.accent,
+              ),
+              label: Text(
+                l10n.commonRetry,
+                style: const TextStyle(color: HyfaeColors.accent),
+              ),
             ),
           ),
         ],

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/providers/saved_posts_provider.dart';
+import '../../shared/widgets/async_screen_view.dart';
 import '../../shared/theme/app_theme.dart';
 import 'widgets/post_card.dart';
 
@@ -24,46 +25,18 @@ class SavedScreen extends ConsumerWidget {
         backgroundColor: HyfaeTokens.surface,
         title: Text(l10n.savedScreenTitle, style: HyfaeText.title),
       ),
-      body: saved.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(HyfaeTokens.space4),
-            child: Text(
-              l10n.savedScreenLoadFailed('$error'),
-              style: const TextStyle(
-                color: HyfaeColors.textMuted,
-                fontSize: 13,
-              ),
-            ),
+      body: AsyncScreenView(
+        value: saved.toViewValue(),
+        onRetry: () => ref.invalidate(savedPostsProvider),
+        emptyMessage: l10n.savedScreenEmpty,
+        data: (context, posts) => RefreshIndicator(
+          onRefresh: () async => ref.invalidate(savedPostsProvider),
+          child: ListView.separated(
+            itemCount: posts.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 4),
+            itemBuilder: (context, index) => PostCard(post: posts[index]),
           ),
         ),
-        data: (posts) {
-          if (posts.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(HyfaeTokens.space4),
-                child: Text(
-                  l10n.savedScreenEmpty,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: HyfaeColors.textMuted,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            );
-          }
-          return RefreshIndicator(
-            onRefresh: () async => ref.invalidate(savedPostsProvider),
-            child: ListView.separated(
-              itemCount: posts.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 4),
-              itemBuilder: (context, index) =>
-                  PostCard(post: posts[index]),
-            ),
-          );
-        },
       ),
     );
   }

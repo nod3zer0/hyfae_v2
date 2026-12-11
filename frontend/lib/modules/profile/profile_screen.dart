@@ -275,19 +275,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
       body: viewingOther
           ? _profileTabs(const <String>[], identityState, authorPubkey, ref)
           : followsAsync.when(
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: HyfaeColors.accent),
-        ),
-        error: (error, stack) => Center(
-          child: Text(
-            l10n.profileFollowsLoadFailed(error.toString()),
-            style: const TextStyle(color: HyfaeColors.red),
-          ),
-        ),
-        data: (List<String> follows) {
-          return _profileTabs(follows, identityState, authorPubkey, ref);
-        },
-      ),
+              loading: () => const Center(
+                child: CircularProgressIndicator(color: HyfaeColors.accent),
+              ),
+              error: (error, stack) => Center(
+                child: Text(
+                  l10n.profileFollowsLoadFailed(error.toString()),
+                  style: const TextStyle(color: HyfaeColors.red),
+                ),
+              ),
+              data: (List<String> follows) {
+                return _profileTabs(follows, identityState, authorPubkey, ref);
+              },
+            ),
       floatingActionButton: viewingOther
           ? null
           : FloatingActionButton.extended(
@@ -369,8 +369,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     // older browsers, its bundled zxing-wasm reader — so a phone's
     // browser scans the same QR the native app does. Desktop keeps the
     // paste field; no dead scanner control.
-    final bool scanAvailable =
-        kIsWeb || Platform.isAndroid || Platform.isIOS;
+    final bool scanAvailable = kIsWeb || Platform.isAndroid || Platform.isIOS;
 
     // The controller outlives the sheet's builders; dispose it once the
     // sheet is gone (the showQuoteDialog rule — a leaked
@@ -437,13 +436,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                               onPressed: () async {
                                 final String? scanned =
                                     await Navigator.of(context).push(
-                                  MaterialPageRoute<String>(
-                                    settings: const RouteSettings(
-                                      name: 'qr-scan',
-                                    ),
-                                    builder: (_) => const QrScanScreen(),
-                                  ),
-                                );
+                                      MaterialPageRoute<String>(
+                                        settings: const RouteSettings(
+                                          name: 'qr-scan',
+                                        ),
+                                        builder: (_) => const QrScanScreen(),
+                                      ),
+                                    );
                                 if (scanned != null && scanned.isNotEmpty) {
                                   npubController.text = scanned;
                                 }
@@ -1411,7 +1410,11 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
                 ),
               )
             else if (_error != null)
-              _emptyState(l10n.profileEvaluationsLoadFailed, _error.toString())
+              _emptyState(
+                l10n.profileEvaluationsLoadFailed,
+                _error.toString(),
+                retry: () => _loadHistory(),
+              )
             else if (_recent.isEmpty)
               _emptyState(
                 l10n.profileNoEvaluations,
@@ -1426,7 +1429,8 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
     );
   }
 
-  Widget _emptyState(String title, String subtitle) {
+  Widget _emptyState(String title, String subtitle, {VoidCallback? retry}) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -1452,6 +1456,25 @@ class _ReputationTabState extends ConsumerState<_ReputationTab> {
             textAlign: TextAlign.center,
             style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11),
           ),
+          // A load failure carries its own recovery: the same Retry
+          // affordance AsyncScreenView renders for provider-backed
+          // screens, here for the section's own future. An empty
+          // history passes no retry — there is nothing to retry.
+          if (retry != null) ...[
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: retry,
+              icon: const Icon(
+                Icons.refresh,
+                size: 16,
+                color: HyfaeColors.accent,
+              ),
+              label: Text(
+                l10n.commonRetry,
+                style: const TextStyle(color: HyfaeColors.accent, fontSize: 12),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1628,9 +1651,7 @@ class _AuthorPostsSectionState extends ConsumerState<_AuthorPostsSection> {
       selectedProfileTagProvider(widget.authorPubkey),
     );
     final FeedState posts = ref.watch(
-      authorPostsProvider(
-        (author: widget.authorPubkey, tag: selectedTag),
-      ),
+      authorPostsProvider((author: widget.authorPubkey, tag: selectedTag)),
     );
 
     // The chip set: tags the loaded posts actually carry, most
@@ -1642,17 +1663,18 @@ class _AuthorPostsSectionState extends ConsumerState<_AuthorPostsSection> {
       }
     }
     final List<String> chips = tagCounts.keys.toList()
-      ..sort((String a, String b) => (tagCounts[b] ?? 0).compareTo(
-            tagCounts[a] ?? 0,
-          ));
+      ..sort(
+        (String a, String b) =>
+            (tagCounts[b] ?? 0).compareTo(tagCounts[a] ?? 0),
+      );
     final List<String> visibleChips = chips.take(12).toList(growable: false);
 
     final String needle = _query.trim().toLowerCase();
     final List<Post> searched = needle.isEmpty
         ? posts.posts
         : posts.posts
-            .where((Post post) => post.content.toLowerCase().contains(needle))
-            .toList(growable: false);
+              .where((Post post) => post.content.toLowerCase().contains(needle))
+              .toList(growable: false);
 
     return Column(
       children: <Widget>[
@@ -2004,7 +2026,9 @@ class _BoostsSection extends ConsumerWidget {
               child: TextButton(
                 onPressed: boosts.loadingMore
                     ? null
-                    : () => ref.read(boostsProvider(authorPubkey).notifier).loadMore(),
+                    : () => ref
+                          .read(boostsProvider(authorPubkey).notifier)
+                          .loadMore(),
                 child: Text(
                   boosts.loadingMore
                       ? l10n.profileBoostsLoadingOlder
@@ -2036,10 +2060,7 @@ class _BoostsShell extends StatelessWidget {
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              title,
-              style: HyfaeText.title,
-            ),
+            child: Text(title, style: HyfaeText.title),
           ),
           const SizedBox(height: 8),
           Padding(
@@ -2372,9 +2393,8 @@ class _StandingActionsRowState extends ConsumerState<_StandingActionsRow> {
   /// authors provider the feeds already watch — one read, no second
   /// store, and the row's undo label tracks it the way the vouch and
   /// exclude labels track theirs.
-  bool get _blockedAuthor => ref.watch(
-    blockedAuthorsProvider,
-  ).contains(widget.authorPubkey);
+  bool get _blockedAuthor =>
+      ref.watch(blockedAuthorsProvider).contains(widget.authorPubkey);
 
   Future<void> _setVouch(bool vouched) async {
     if (_busyVouch) return;
@@ -2522,9 +2542,7 @@ class _StandingActionsRowState extends ConsumerState<_StandingActionsRow> {
                 // confirm dialog included — one tap on a destructive
                 // row stays one slip from a purge, on every surface.
                 TextButton.icon(
-                  onPressed: _busyBlock
-                      ? null
-                      : () => _openBlockSheet(context),
+                  onPressed: _busyBlock ? null : () => _openBlockSheet(context),
                   icon: const Icon(
                     Icons.block_outlined,
                     size: 16,
@@ -2627,9 +2645,7 @@ class _FollowStandingBadge extends StatelessWidget {
       vouched
           ? l10n.profileFollowBadgeVouched
           : l10n.settingsFollowListListening,
-      style: HyfaeText.caption.copyWith(
-        color: HyfaeColors.textMuted,
-      ),
+      style: HyfaeText.caption.copyWith(color: HyfaeColors.textMuted),
     );
   }
 }
@@ -3070,10 +3086,7 @@ class _PeerParticipationLine extends ConsumerWidget {
     };
     final ParticipationWindow week = peer.week;
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 16.0,
-        vertical: 8.0,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -3110,10 +3123,7 @@ class _PeerParticipationLine extends ConsumerWidget {
                 // separator so an empty verdict renders no punctuation.
                 classification.isEmpty ? '' : ' · $classification',
               ),
-              style: const TextStyle(
-                color: HyfaeColors.text,
-                fontSize: 12,
-              ),
+              style: const TextStyle(color: HyfaeColors.text, fontSize: 12),
             ),
           ],
         ),
@@ -3134,7 +3144,6 @@ class _PeerParticipationLine extends ConsumerWidget {
     return '${(bytes / (1024 * 1024)).round()} MiB';
   }
 }
-
 
 /// The pubkey's QR: the share surface for two devices in one room. The
 /// full npub rides in the dialog (selectable, copyable) so the scan and
@@ -3195,9 +3204,7 @@ class _NpubQrDialog extends StatelessWidget {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  copied
-                      ? l10n.profileKeyCopied
-                      : l10n.commonCopyFailed,
+                  copied ? l10n.profileKeyCopied : l10n.commonCopyFailed,
                 ),
                 duration: const Duration(seconds: 2),
               ),

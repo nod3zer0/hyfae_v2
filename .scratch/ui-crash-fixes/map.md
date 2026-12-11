@@ -315,3 +315,15 @@ profiles.
   (d) ARCHIVED OPEN: the unlock bounce-back (account gate returns to
   the devices screen ~25s after unlock, no engine error, reproducible)
   — next session's first item. Resource numbers in the ticket.
+
+- **24-empty-store-canary** (`issues/24-empty-store-canary.md`): the
+  "saved posts / network map / evaluations load forever" report's root —
+  the OPFS handle race booting a schemaless store that then errored
+  once a second forever. Fixed three ways: the worker retries handle
+  acquisition; the mirror beat canaries the live schema and recovers
+  by re-running the boot sequence + restoring the snapshot; the three
+  broken screens adopted the shared AsyncScreenView contract (loading,
+  error+Retry, empty) so no read-backed screen can ship the
+  spinner-forever shape by omission. Canary tests 4/4 under Node;
+  wasmtest all PASS; full suite +898 all passed; wasm rebuilt,
+  e2e pair identical.

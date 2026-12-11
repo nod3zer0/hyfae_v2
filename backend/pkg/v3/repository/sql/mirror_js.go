@@ -511,3 +511,8 @@ func (s *SQLStore) CheckpointMirror(ctx context.Context) error {
 // gate); a nil plane is never due. Exported like CheckpointMirror for
 // the beat in cmd/hyfae_ffi.
 func (s *SQLStore) MirrorDue() bool { return s.mirror.due() }
+
+// Pool exposes the store's live connection pool to the js tier's own
+// tests (the canary's dropped-schema simulation drops tables through
+// it); production code reaches the repositories, never this.
+func (s *SQLStore) Pool() *sql.DB { return s.pool }

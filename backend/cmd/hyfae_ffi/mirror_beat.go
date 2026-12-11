@@ -54,6 +54,19 @@ func startMirrorBeat() {
 				if s == nil {
 					return
 				}
+				// The live-schema canary runs BEFORE the due() gate:
+				// a store that lost its schema writes nothing, so
+				// due() would never fire and the empty-database
+				// shape would go unnoticed forever (the 2026-12-11
+				// saved-posts/network-map/evaluations "load forever"
+				// report). Recovery re-runs the boot sequence and
+				// restores the last snapshot; a healthy store costs
+				// one sqlite_master read.
+				if !s.LiveSchemaHealthy() {
+					if err := s.RecoverLiveSchema(context.Background()); err != nil {
+						log.Printf("mirror: live schema recovery failed: %v", err)
+					}
+				}
 				// The beat's due() gate keeps an idle store's
 				// tick a cheap flag read: a full OPFS copy runs
 				// only when writes happened since the last one
