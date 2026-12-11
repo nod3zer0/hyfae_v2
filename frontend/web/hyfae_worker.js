@@ -78,13 +78,32 @@ async function openOpfsHandles(dbName) {
   // the first write, and an unregistered name is a CANTOPEN that
   // fails every checkpoint (live 2026-12-09: pagehide checkpoints
   // died with "unable to open database file").
+  //
+  // Each acquisition retries: a sibling worker's sync access handles
+  // outlive its terminate() for a beat (measured live 2026-12-11 —
+  // the demo seed's one-shot worker answered, was terminated, and
+  // the boot worker's createSyncAccessHandle still lost the race),
+  // and a failed acquisition left the engine serving an empty
+  // in-memory database ("no such table: notes" once a second,
+  // forever). The handles free within ~100ms of the holder's death;
+  // a bounded backoff rides that out instead of losing the boot.
   for (const suffix of [
     "", "-journal", "-wal",
     "-mirror", "-mirror-journal",
   ]) {
     const name = dbName + suffix;
     const fh = await root.getFileHandle(name, { create: true });
-    handles[name] = await fh.createSyncAccessHandle();
+    let handle = null;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      try {
+        handle = await fh.createSyncAccessHandle();
+        break;
+      } catch (err) {
+        if (attempt === 19) throw err;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
+    handles[name] = handle;
   }
   return handles;
 }
