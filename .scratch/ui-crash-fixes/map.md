@@ -165,3 +165,16 @@ profiles.
   8s debounce + post-op quiet window + SQLITE_BUSY yield-retry.
   post.feed timeouts: zero in the live settled windows. Residual:
   profile/labels/notification burns — separate op family.
+
+- [12-wasm-session-budget](issues/12-wasm-session-budget.md)
+  — DONE 2026-12-11 ~12:30: the owner's ingest-budget direction —
+  ingestSessionBudget 30 on the wasm tier (native keeps 100), applied
+  to the widen queue and the tag-history backfill; newest-first, the
+  scroll's wantlist backfill fills older history. Also: the two
+  people reads' per-call wot.Rehydrate cached per module instance
+  (the recommend provider mounts on every feed build), and ticket
+  10's "restore anyway" reverted — a malformed snapshot (killed
+  mid-page-write) boots EMPTY; restoring one hangs every note query
+  while smaller tables survive (the haunted-account live run). Live
+  caveat: the headless test browser has no DNS — its burn counts
+  measure the environment, not the app.

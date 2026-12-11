@@ -401,15 +401,19 @@ func (m *mirrorPlane) restore(ctx context.Context, pool *sql.DB) error {
 		return fmt.Errorf("mirror: recover %s: %w", m.name, rcerr)
 	}
 	if strings.Contains(recovered, "malformed") || strings.Contains(recovered, "corrupt") {
-		// Torn snapshot: still restore it. A torn page reports which
-		// tree is hurt; SQLite restore copies pages wholesale, and the
-		// live database's integrity is what the store's own operations
-		// guard. Discarding here silently dropped the session's last
-		// writes (the 01:0x live run: the join confirmed pre-reload,
-		// gone post-reload) — the honest loss window is a failed
-		// restore, not a preemptive discard. Log loudly; a future
-		// ticket can add a salvage path.
-		log.Printf("mirror: snapshot %s quick_check=%s; restoring anyway", m.name, recovered)
+		// Torn snapshot (a checkpoint killed mid-page-write): boot
+		// EMPTY. Restoring a malformed snapshot boots a database whose
+		// notes tree hangs every query while smaller tables survive —
+		// the account looks haunted (the 12:0x live run: feed reads
+		// burn their ladders forever on held data). The empty boot is
+		// the honest loss window: the checkpoint cadence bounded what
+		// died with the old session, and the next session re-ingests
+		// through the standing queries and the widen queue. The hot-
+		// journal case above is different — a journal the recovery
+		// open rolls back leaves a CLEAN snapshot; quick_check passes
+		// and the restore proceeds normally.
+		log.Printf("mirror: snapshot %s failed quick_check (%s); booting empty", m.name, recovered)
+		return nil
 	}
 
 	rerr := conn.Raw(func(driverConn any) error {

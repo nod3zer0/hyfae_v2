@@ -187,7 +187,7 @@ func (r *Rendezvous) handlePeopleRecommend(ctx context.Context, _ struct{}) (Peo
 	// and contribution summaries use. Missing trust is neutral.
 	var engine *wot.WoTEngine
 	if r.wotStore != nil {
-		if rehydrated, err := wot.Rehydrate(ctx, r.wotStore); err == nil {
+		if rehydrated := r.peopleWotEngine(ctx); rehydrated != nil {
 			engine = rehydrated
 		}
 	}

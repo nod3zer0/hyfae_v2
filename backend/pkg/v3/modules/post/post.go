@@ -2910,7 +2910,9 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			for a := range authors {
 				authorList = append(authorList, a)
 			}
-			p.queueWidenAuthors(authorList, tag)
+			// Same escape as the tag path: the widen's network work
+			// must not queue against the read still answering.
+			time.AfterFunc(0, func() { p.queueWidenAuthors(authorList, tag) })
 		}
 
 		// Re-read after the fetch, exactly like the tag path: ingested
@@ -3073,6 +3075,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	if err != nil {
 		return FeedResponse{}, err
 	}
+	println("post: feed read tags=", len(tagSet), "local=", len(observed.Notes), "muted=", len(observed.MutedNotes))
 	hidden.add(observed)
 	notes := observed.Notes
 	// A thin set feed widens over EVERY member (the single-tag day-one
@@ -3139,7 +3142,14 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			}
 		}
 	} else if stale || len(notes) == 0 {
-		p.queueWiden(tagSet)
+		// The enqueue escapes the read's own op: the worker's first
+		// action is a network fetch, and starting it INSIDE the read's
+		// goroutine let the fetch's connection work queue against the
+		// read that was still composing its answer — the read then
+		// waited out both, past its ladder (the 11:5x live run's
+		// frozen reads with data held). AfterFunc(0) hands the job to
+		// a fresh goroutine the moment the handler returns.
+		time.AfterFunc(0, func() { p.queueWiden(tagSet) })
 	}
 	// Re-read after the fetch: ingested notes land in storage, so the
 	// feed below is one query over the merged local+ingested set, not a
@@ -4291,7 +4301,11 @@ func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, local []
 		// read: one page now, the scroll's wantlist backfill asks for
 		// older ranges on demand. Fan-in across the three seeds merges
 		// and dedupes, so the worst case is 3x this, still bounded.
-		Limit: maxFeedLimit,
+		// The tier's ingest budget, not the raw 100 (the owner's
+		// 2026-12-11 direction): the wasm session holds the newest
+		// batch per tag and fills older history through the scroll's
+		// wantlist backfill.
+		Limit: ingestSessionBudget,
 		AnswerBudget: 1500 * time.Millisecond,
 	})
 	if err != nil {

@@ -121,7 +121,8 @@ func (r *Rendezvous) handlePeopleInTag(ctx context.Context, req PeopleInTagReque
 	// shape the contribution read and the compromise tally use.
 	var engine *wot.WoTEngine
 	if r.wotStore != nil {
-		if rehydrated, err := wot.Rehydrate(ctx, r.wotStore); err == nil {
+		rehydrated := r.peopleWotEngine(ctx)
+		if rehydrated != nil {
 			engine = rehydrated
 		}
 	}

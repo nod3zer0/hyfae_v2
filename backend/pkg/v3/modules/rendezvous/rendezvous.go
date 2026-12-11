@@ -129,6 +129,18 @@ type Rendezvous struct {
 	// publication (the op errors).
 	signer network.SignerOfEvents
 
+	// cachedWot is the people-half's rehydrated trust engine. The two
+	// people reads (people-in-tag, people-recommend) used to run
+	// wot.Rehydrate on EVERY call — two full graph scans plus two
+	// score recomputes per read — and the feed screen mounts the
+	// recommend provider on every build, so on the wasm tier each
+	// mount held the single connection for the whole rehydrate and
+	// the read burned its ladder. One load per module instance; the
+	// engine ages by at most a session (trust changes arrive via
+	// events, and a restart rehydrates fresh).
+	cachedWotMu sync.Mutex
+	cachedWot  *wot.WoTEngine
+
 	// Own relay-list publication state (relays-as-trackers ticket 01).
 	// relayListQueued is the canonical body of the last kind-10002 handed
 	// to the delivery queue this session — the dedupe record, so relay-set
@@ -180,6 +192,26 @@ var (
 // module. A nil FollowGraph is accepted: ticket 25 (follow module) will
 // build the live graph; until then coverage honestly reports zero rather
 // than failing an engine that legitimately has no follow data yet.
+// peopleWotEngine answers the people-half's rehydrated trust engine:
+// one load per module instance (the class comment on cachedWot).
+// A failed load answers nil — the reads' neutral-trust fallback —
+// without retrying on every read (the retry-per-read was the pool
+// repo's worker seizure, the same shape).
+func (r *Rendezvous) peopleWotEngine(ctx context.Context) *wot.WoTEngine {
+	if r.wotStore == nil {
+		return nil
+	}
+	r.cachedWotMu.Lock()
+	defer r.cachedWotMu.Unlock()
+	if r.cachedWot != nil {
+		return r.cachedWot
+	}
+	if engine, err := wot.Rehydrate(ctx, r.wotStore); err == nil {
+		r.cachedWot = engine
+	}
+	return r.cachedWot
+}
+
 func (r *Rendezvous) Provision(ctx module.Context) error {
 	anyMod, err := ctx.Module(relay.HostID)
 	if err != nil {
