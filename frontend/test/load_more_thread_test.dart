@@ -179,6 +179,82 @@ void main() {
     );
   });
 
+  testWidgets('a starving context poll stands down and lets the error speak', (
+    WidgetTester tester,
+  ) async {
+    // The poll's own surface needs the timer the default test binding
+    // skips (debugArmContextPoll), and explicit pumps instead of a
+    // settle: a periodic timer never settles. The starved read is the
+    // root's own (post.get): its failure is what the error panel
+    // renders — a failing comment.list under a loaded root renders
+    // the root without its replies, no error panel at all.
+    final List<EngineRequest> rootSends = <EngineRequest>[];
+    final responses = <String, Map<String, Object?>>{
+      'identity.whoami': <String, Object?>{'pubkey': 'signed-in'},
+      'comment.list': <String, Object?>{'comments': <Object>[]},
+      'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
+      'post.tombstone': <String, Object?>{'found': false},
+    };
+    final failures = <String, Map<String, Object?>>{
+      'post.get': <String, Object?>{'message': 'forced failure'},
+    };
+    await pumpLocalizedApp(
+      tester,
+      const PostScreen(postId: 'root', debugArmContextPoll: true),
+      responses: responses,
+      failures: failures,
+      onSend: (EngineRequest request) {
+        if (request.module == 'post' && request.operation == 'get') {
+          rootSends.add(request);
+        }
+      },
+    );
+    await tester.binding.setSurfaceSize(const Size(600, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    // The initState pass (1) plus one poll pass per 3s tick while
+    // nothing is in flight. The budget is 5 failures; the first pass
+    // is the reader-visible initState one (not counted, not a poll
+    // pass), so the poll adds passes 2..6 — after the 6th failure
+    // (5 counted) the poll stands down.
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.textContaining('forced failure'), findsOneWidget,
+        reason: 'the failing read surfaces its sentence');
+    // 16s of starvation: ticks at 3s intervals, passes stack no more
+    // than one per tick (in-flight guard), failures count up.
+    for (var i = 0; i < 16; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    final int sendsAtStandstill = rootSends.length;
+    expect(sendsAtStandstill, greaterThanOrEqualTo(3),
+        reason: 'the poll re-read while the root read was failing');
+    expect(find.textContaining('forced failure'), findsOneWidget,
+        reason: 'a poll pass must not wipe the previous error');
+    // Once the budget is spent the poll stands down: more time, no
+    // more sends, the sentence still on screen with its Retry.
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(rootSends.length, sendsAtStandstill,
+        reason: 'the budgeted poll stopped re-asking');
+    expect(find.textContaining('forced failure'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+
+    // The reader's Retry re-enters with a clean budget and a working
+    // read: the thread renders.
+    failures.remove('post.get');
+    responses['post.get'] = <String, Object?>{'note': _note('root', null)};
+    responses['comment.list'] = <String, Object?>{
+      'comments': <Object>[_note('reply-1', 'root')],
+    };
+    await tester.tap(find.text('Retry'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.text('The root post.'), findsOneWidget,
+        reason: 'the retried root read answers');
+    expect(find.text('A held reply.'), findsOneWidget);
+  });
+
   testWidgets('a reply requires a compass and carries commenter verdicts', (
     WidgetTester tester,
   ) async {

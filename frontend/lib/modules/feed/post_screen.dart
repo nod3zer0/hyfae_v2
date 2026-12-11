@@ -53,6 +53,7 @@ class PostScreen extends ConsumerStatefulWidget {
     required this.postId,
     this.autoFocusReply = false,
     this.initialEdition,
+    this.debugArmContextPoll = false,
   });
 
   final String postId;
@@ -64,6 +65,15 @@ class PostScreen extends ConsumerStatefulWidget {
   /// same edition — the reading continues where the card left off.
   /// Null opens the precedence pick (viewer locale, else original).
   final Post? initialEdition;
+
+  /// Arms the 3s context poll under a test binding. The poll is
+  /// skipped there by default because a periodic timer never lets
+  /// pumpAndSettle finish — which is also why the poll's own
+  /// behaviors (failure budget, error wipe) were invisible to the
+  /// tests that shipped the unbounded poll. A test that wants the
+  /// real surface passes true and pumps explicit durations instead
+  /// of settling.
+  final bool debugArmContextPoll;
   @override
   ConsumerState<PostScreen> createState() => _PostScreenState();
 }
@@ -103,6 +113,18 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   Map<String, double> _agreementMeans = const <String, double>{};
 
   Object? _error;
+
+  /// Consecutive poll passes that ended in failure. The context poll
+  /// re-runs every 3s while the thread's replies are missing; under an
+  /// engine storm every pass can time out, and an unbounded poll turns
+  /// the screen into a spinner that outlives any patience (and wiped
+  /// each pass's error before this budget existed). After
+  /// [_contextPollMaxFailures] failed passes the poll stops and the
+  /// error panel with its Retry button stands — the reader, not a
+  /// timer, decides when to ask again (the outbox's bounded-attempts
+  /// shape, pinned_tags_provider's rule).
+  int _pollFailures = 0;
+  static const int _contextPollMaxFailures = 5;
 
   /// The blocked tag behind this thread's dead reference (wayfinder
   /// ticket 03): set when post.get failed but the tombstone named a
@@ -288,7 +310,8 @@ class _PostScreenState extends ConsumerState<PostScreen> {
         // firing), and the tests pin the non-poll behaviors - the gather
         // affordance, the stand and the drop. The real surface: the poll
         // is what makes the arrived context show up without a gesture.
-        if (WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding')) {
+        if (WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding') &&
+            !widget.debugArmContextPoll) {
           return;
         }
         _contextPoll = Timer.periodic(const Duration(seconds: 3), (_) {
@@ -297,7 +320,23 @@ class _PostScreenState extends ConsumerState<PostScreen> {
             _contextPoll = null;
             return;
           }
-          _fetchPostAndReplies();
+          // A pass still in flight: firing another would stack two
+          // ladders of the same three reads.
+          if (_loading) return;
+          // The last pass failed: count it. Once the budget is spent
+          // the poll stands down and the error panel shows — an
+          // unbounded poll would wipe that panel every tick and spin
+          // forever (the freeze the 2026-12-11 thread observation
+          // reproduced).
+          if (_error != null) {
+            _pollFailures++;
+            if (_pollFailures >= _contextPollMaxFailures) {
+              _contextPoll?.cancel();
+              _contextPoll = null;
+              return;
+            }
+          }
+          _fetchPostAndReplies(viaPoll: true);
         });
       }).catchError((Object _) => null),
     );
@@ -326,10 +365,17 @@ class _PostScreenState extends ConsumerState<PostScreen> {
     );
   }
 
-  Future<void> _fetchPostAndReplies({bool askNetwork = false}) async {
+  Future<void> _fetchPostAndReplies({bool askNetwork = false, bool viaPoll = false}) async {
+    // The reader acted: the poll's failure budget starts over.
+    if (!viaPoll) _pollFailures = 0;
     setState(() {
       _loading = _rootPost == null && _replies.isEmpty;
-      _error = null;
+      // A poll pass does not erase the previous pass's failure: the
+      // 3s poll would otherwise wipe the sentence the reader just saw
+      // and restart the spinner, forever, whenever the engine read
+      // keeps timing out. Only an act of the reader (retry button,
+      // ask-network, fetch-anyway) or a fresh navigation clears it.
+      if (!viaPoll) _error = null;
       if (askNetwork) {
         _retrievalPhase = ShelfAskPhase.waiting;
       }

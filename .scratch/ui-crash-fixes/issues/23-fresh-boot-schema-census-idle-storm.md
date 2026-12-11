@@ -80,3 +80,58 @@ app cheap at rest.
 sql suite green (with the new verifier test); home/ffi provider tests
 17/17; analyze 0; full flutter suite (bg) at write time; wasm
 rebuilt.
+
+## 23e - the unlock bounce-back: not reproducible (2026-12-11 ~21:00)
+
+Ticket 23d's repro (unlock -> app -> back on the device-accounts
+screen ~25s later, no console error) did not reproduce under a
+controlled run: fresh unlock (keep-me-signed-in both checked and
+unchecked), 5+ minutes in-app, reload with an enrolled resume booting
+straight back in, scroll and Discover widening, a starving thread
+screen - no bounce in any of it. Static side checked too: the only
+`bootstrapApp` callers are main's probe and app.dart's `_boot` paths;
+nothing re-boots on a timer or on lifecycle events, and `sessionHeld`
+(resume) is consumed exactly once per boot with an explicit
+credential required to clear it.
+
+The 25s return in the original measurement is plausibly its own
+artifact: on the picker's layout, "All accounts" sits within a couple
+of pixels of the unlock button's recorded y - a mis-aimed tap
+navigates back to the picker after the feed had already loaded, which
+reads exactly like a bounce. Archived with that verdict; reopen only
+with a fresh reproduction that distinguishes navigation from boot
+failure.
+
+## 23f - thread screen: bounded context poll, standing error (FIXED)
+
+Reproduced while hunting 23d on the live bundle: a thread whose
+engine reads starve shows an endless spinner. Two defects, both in
+`post_screen.dart`'s context poll:
+
+1. The 3s poll re-ran `_fetchPostAndReplies` while the previous pass
+   was still in flight, and every pass entered with `_error = null`,
+   wiping the failure sentence the reader had just been shown. A read
+   that keeps timing out produced spinner -> error -> spinner,
+   indefinitely - the visible "feature freeze" while the rest of the
+   app stays alive.
+2. Nothing bounded the poll: as long as replies stayed missing, the
+   passes kept going forever.
+
+Fix: the poll tick stands down after 5 consecutive failed passes
+(the outbox's bounded-attempts shape), skips a tick while a pass is
+in flight, and poll-initiated passes no longer erase `_error` - only
+a reader act (retry, ask-network, fetch-anyway) or a fresh navigation
+does. The error panel with its Retry button is where a starved thread
+lands, the same place every other failed surface lands.
+
+Testing: the poll never armed under the test binding (pumpAndSettle
+cannot complete under a periodic timer), which is why the unbounded
+poll shipped untested. `PostScreen` gains `debugArmContextPoll` for
+the test that owns the real surface - it pumps explicit durations and
+asserts the sentence stands, the sends stop at the budget, and the
+reader's Retry recovers the thread.
+
+Verification: load_more_thread_test + comment_thread_provider_test
+8/8; analyze 0 errors (18 pre-existing warnings in files this change
+does not touch); full flutter suite at write time; e2e bundle
+rebuilt, engine wasm byte-identical.
