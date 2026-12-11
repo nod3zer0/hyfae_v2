@@ -209,3 +209,18 @@ profiles.
   stream. Phased P1 (profile/labels/engagement storms) / P2 (feed
   rows) / P3 (delete the obsoleted engine projections). Costs: two
   stores, event-driven consistency, precomposed join payloads.
+  SHELF NOTE (ticket 16): the WoT epoch cache removed the read-storm
+  families at the root; 15 stays shelved pending the owner's next
+  live run.
+
+- [16-wot-epoch-cache-oracle](issues/16-wot-epoch-cache-oracle.md)
+  — DONE 2026-12-11 ~16:00: the grill's implementation, proof-first.
+  T1/T2 semantic anchors (hand-computed fixtures + six seeded
+  invariants); A point reads (GetOpinion/GetScore O(1), ~100x less
+  waste); C cold-path halved; the write-COUNTER epoch (wot_epoch)
+  fixing ticket 13's delete gap; the shared wot.CachedEngine
+  ((epoch, UTC day)) converted every production rehydrate site;
+  T3 the differential oracle (cached == fresh Rehydrate after every
+  mutation, 12 seeds x 40); T4 invalidation coverage including the
+  delete/retract shapes; T5 -race. 12 backend packages green,
+  analyze 0, full flutter suite +896, wasm rebuilt. Spec 15 shelved.
