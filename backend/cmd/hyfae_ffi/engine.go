@@ -3961,9 +3961,21 @@ func handleRequest(req EngineRequest) {
 		// foreground op always runs, it only demotes the background
 		// traffic racing it for the store's single connection.
 		foregroundOps.Add(1)
+		start := time.Now()
 		defer func() {
 			foregroundOps.Add(-1)
 			lastForegroundOpEnd.Store(time.Now())
+			// The slow-op probe (the 01:3x live run): the home feed's
+			// timeouts never named their op — the Dart stack dies at
+			// the helper. Every op over a quarter of the 4s ladder
+			// logs module.operation + duration, so the next log names
+			// the monopolist directly. Strip before shipping a
+			// release cut if the noise bothers; a 250ms floor keeps
+			// the common reads silent.
+			if d := time.Since(start); d > 250*time.Millisecond {
+				log.Printf("engine: slow op %s.%s took %v (fg=%d)",
+					req.Module, req.Operation, d.Round(time.Millisecond), foregroundOps.Load())
+			}
 		}()
 		return e.Handle(context.Background(), req.Module, req.Operation, req.Payload)
 	}()

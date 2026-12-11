@@ -3045,13 +3045,30 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// follow-scoped pump owns fresh posts from followed authors, and
 	// re-asking relays for a tag whose head is fresh would be a
 	// query-per-read flood.
+	//
+	// The per-read cap (the 01:4x live run's home-feed starvation): a
+	// home feed spanning six stale tags paid six serial relay consults
+	// INSIDE the handler — with an unhealthy relay set that was tens
+	// of seconds past the read's own ladder, data already held
+	// locally. A read widens at most widenPerRead tags, and only ones
+	// that are themselves stale; the rest stay local until a later
+	// read widens them (the staleness gate keeps re-firing per tag,
+	// the cooldown does not). The feed answers inside its ladder in
+	// every case; freshness converges over the following reads.
 	var consulted []string
 	if len(notes) == 0 || req.Widen || p.tagFeedIsStale(notes) {
+		widened := 0
 		seen := make(map[string]struct{})
 		for _, tag := range tagSet {
+			if widened >= widenPerRead {
+				break
+			}
 			memberConsulted, err := p.widenThinTagFeed(ctx, tag, notes)
 			if err != nil {
 				return FeedResponse{}, err
+			}
+			if len(memberConsulted) > 0 {
+				widened++
 			}
 			for _, id := range memberConsulted {
 				if _, dup := seen[id]; !dup {
@@ -3794,6 +3811,12 @@ func (p *Post) handleDiscoveryFeed(ctx context.Context, req DiscoveryFeedRequest
 // first capped fetch instead of freezing at it.
 const tagStalenessWiden = 15 * time.Minute
 
+// widenPerRead caps how many stale tags one feed read widens inline
+// (the 01:4x home-feed starvation's bound): the remaining stale tags
+// stay local until a later read, the ladder never pays more than this
+// many consults per read.
+const widenPerRead = 2
+
 // tagFeedIsStale reports whether the newest note in the (newest-first)
 // feed is older than the staleness window. An empty feed is stale (the
 // caller's own empty case).
@@ -3933,6 +3956,30 @@ func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, local []
 			consulted = append(consulted, r.ID)
 		}
 	}
+	// The in-handler bound, hardened (the 01:4x live run's home-feed
+	// starvation): this fetch runs INSIDE the post.feed handler,
+	// serially per tag — a non-empty relay plan gets no seed budget,
+	// so each silent relay cost its full dialer ceiling (10s) and five
+	// tags cost tens of seconds of in-handler network wait: the feed
+	// request could not answer inside any deadline, and every retry
+	// re-widened. Three bounds now: the AnswerBudget abandons a silent
+	// relay and reports it (as before); the 1.5s cap keeps one tag's
+	// whole consult inside the read's own ladder even with the budget
+	// split across relays; and backfillSem serializes widens
+	// GLOBALLY — a read that arrives while another widen (another
+	// screen's stale feed, a subscription backfill) is on the wire
+	// takes the semaphore's turn or abandons with the local feed
+	// standing, instead of queueing behind every other reader's fetch.
+	// The read still returns whatever answered.
+	select {
+	case backfillSem <- struct{}{}:
+		defer func() { <-backfillSem }()
+	default:
+		// Another widen owns the line (another screen's stale feed, a
+		// subscription backfill): the read answers from local data
+		// instead of queueing behind someone else's fetch.
+		return nil, nil
+	}
 	notes, err := p.conn.Query(network.Filter{
 		Tags:                []string{tag},
 		Kinds:               []int{Kind},
@@ -3946,15 +3993,7 @@ func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, local []
 		// older ranges on demand. Fan-in across the three seeds merges
 		// and dedupes, so the worst case is 3x this, still bounded.
 		Limit: maxFeedLimit,
-		// The in-handler bound (the evening-log fix): this fetch runs
-		// INSIDE the post.feed handler, serially per tag — a non-empty
-		// relay plan gets no seed budget, so each silent relay cost its
-		// full dialer ceiling (10s) and five tags cost tens of seconds
-		// of in-handler network wait: the feed request could not answer
-		// inside any deadline, and every retry re-widened. The budget
-		// abandons a silent relay and reports it, the same treatment a
-		// seed round gets; the read still returns whatever answered.
-		AnswerBudget: 4 * time.Second,
+		AnswerBudget: 1500 * time.Millisecond,
 	})
 	if err != nil {
 		// A failed fan-in still dialed: report the attempted relays so
@@ -4034,6 +4073,16 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 	if p.conn == nil || len(authors) == 0 {
 		return nil
 	}
+	// The widen line's semaphore (the tag widen's third bound): another
+	// screen's stale feed or a backfill owning the wire makes this read
+	// answer local data instead of queueing behind someone else's
+	// fetch.
+	select {
+	case backfillSem <- struct{}{}:
+		defer func() { <-backfillSem }()
+	default:
+		return nil
+	}
 	authorList := make([]string, 0, len(authors))
 	for a := range authors {
 		authorList = append(authorList, a)
@@ -4046,8 +4095,10 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 		// A bounded chunk, the tag widen's own rule: one page now, the
 		// scroll's wantlist backfill asks for older ranges on demand.
 		Limit: maxFeedLimit,
-		// The tag widen's in-handler bound: same reasoning, same shape.
-		AnswerBudget: 4 * time.Second,
+		// The tag widen's in-handler bound: same reasoning, same shape,
+		// and the same 1.5s cap so one author set's consult stays
+		// inside the read's own ladder.
+		AnswerBudget: 1500 * time.Millisecond,
 	}
 	if tag != "" {
 		group, err := p.acceptedAliases(ctx, tag)

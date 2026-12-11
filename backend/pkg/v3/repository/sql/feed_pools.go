@@ -81,6 +81,12 @@ type sqlFeedPoolRepo struct {
 	dirty       bool
 	lastRebuild time.Time
 
+	// rehydrateTried guards Provisional's one-shot on-demand WoT load:
+	// without it a failing boot load retried on every read, and each
+	// retry held the single connection until the worker stopped
+	// answering (the 01:5x live run's seizure).
+	rehydrateTried bool
+
 	// Background-drain scheduling (the 2026-12-10 demotion): the
 	// rebuild's full scan + DELETE + re-INSERT holds the wasm tier's
 	// single store connection for its whole pass, so running it inline
@@ -111,9 +117,13 @@ func (r *sqlFeedPoolRepo) refresh(ctx context.Context) error {
 		return nil
 	}
 	r.mu.Lock()
+	// The pass rehydrates the WoT engine when the stored one is nil
+	// (the trust-ranking contract): ratings and follows land after
+	// boot, and a nil engine would rank every author neutral. The
+	// drain runs at most once per debounce window, off the read path,
+	// so the two scans + two recomputes never ride a UI op.
 	if r.engine == nil {
-		engine, err := wot.Rehydrate(ctx, &sqlWoTRepo{pool: r.pool, q: r.q})
-		if err == nil {
+		if engine, err := wot.Rehydrate(ctx, &sqlWoTRepo{pool: r.pool, q: r.q}); err == nil {
 			r.engine = engine
 		}
 	}
@@ -701,12 +711,20 @@ func (r *sqlFeedPoolRepo) Provisional(ctx context.Context, noteIDs []string) ([]
 	r.kickDrain()
 	encoded, _ := json.Marshal(noteIDs)
 
+	// The engine: the drain owns the rehydrate, but a repo whose boot
+	// rebuild has not reached the refresh yet (tests read immediately
+	// after saving ratings) would rank every provisional author
+	// neutral and fail the trust contracts. One attempt per repo
+	// instance, best-effort: a failed boot load does NOT retry here
+	// (that retry-on-every-read was the 01:5x worker seizure — the
+	// failing load held the single connection past every op's ladder);
+	// the drain's own pass keeps retrying off the read path.
 	r.mu.Lock()
 	engine := r.engine
-	r.mu.Unlock()
-	if engine == nil {
-		loaded, err := wot.Rehydrate(ctx, &sqlWoTRepo{pool: r.pool, q: r.q})
-		if err == nil {
+	if engine == nil && !r.rehydrateTried {
+		r.rehydrateTried = true
+		r.mu.Unlock()
+		if loaded, err := wot.Rehydrate(ctx, &sqlWoTRepo{pool: r.pool, q: r.q}); err == nil {
 			r.mu.Lock()
 			if r.engine == nil {
 				r.engine = loaded
@@ -714,6 +732,8 @@ func (r *sqlFeedPoolRepo) Provisional(ctx context.Context, noteIDs []string) ([]
 			engine = r.engine
 			r.mu.Unlock()
 		}
+	} else {
+		r.mu.Unlock()
 	}
 
 	rows, err := r.pool.QueryContext(ctx, `SELECT id, content, timestamp, author_pubkey, kind, raw_event

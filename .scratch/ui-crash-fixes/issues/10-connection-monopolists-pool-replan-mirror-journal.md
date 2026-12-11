@@ -100,6 +100,29 @@ Live-verified: mirror mtime advances every beat, join → beat → reload
 suites: native sql+modules green, flutter test +896 (5 skips),
 analyze 0.
 
+## Known residual (01:5x, after the bounded-widen round)
+
+The home feed's `post.feed` still burns its ladder when the relay set
+is unhealthy. The widen is bounded now (1.5s AnswerBudget, global
+semaphore via backfillSem, widenPerRead = 2 stale tags per read,
+Provisional budget-capped to two pages, on-demand Rehydrate demoted to
+one attempt per repo) — and it still exceeds the 4s ladder, because
+2 consults + the save burst ride the read on a worker whose network
+waits share one event loop with every op. `relay.list` (a trivial
+metadata read) burns too — the worker itself, not one op, is
+overloaded. The structural fix (the next ticket): move the staleness
+widen entirely off the op path into the sweep's existing bounded
+backfill machinery — reads mark stale tags, the sweep widens them on
+its own cadence (it already owns backfillSem), reads answer purely
+from local data. Also opening this session: the onboarding picker's
+JOIN row hit-navigation made my driven testing partly coordinate-guess
+work; the live runs were honest but slow.
+
+Tags, pins, plans and the mirror all persist correctly through
+reloads (six tags verified across three reload cycles); the account
+gate holds (picker, no auto-mint); boot recovery survives killed
+checkpoints.
+
 ## Pre-existing (not this change)
 
 `pkg/erddoc` TestERD_IsUpToDate/MermaidShape fail on the clean base:

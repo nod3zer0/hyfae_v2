@@ -217,6 +217,12 @@ class EngineHelper {
       );
       return event;
     } on TimeoutException {
+      // Name the burned op on the console (the 01:4x live run's probe:
+      // the user-facing TimeoutException stack dies at the helper and
+      // never says which module.operation starved — the backfill
+      // storms' leftovers were unattributable). One line per burn.
+      debugPrint('engine op timeout: $module.$operation '
+          '(${stopwatch.elapsedMilliseconds}ms, attempt ${timeout.inSeconds}s)');
       DiagnosticsStore.instance.recordOpTimeout(
         module: module,
         operation: operation,
