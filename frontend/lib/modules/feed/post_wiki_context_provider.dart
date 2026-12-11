@@ -9,16 +9,40 @@ import '../../shared/context_blocks/wiki_block.dart' show WikiBlock, wotScoreFro
 /// ticket 27) — no live push event exists for "post got new wiki context"
 /// yet, so a family FutureProvider (rather than a Notifier + subscription)
 /// is the right weight.
+///
+/// The provider pins itself once an answer lands (ref.keepAlive): the
+/// card remounts on every scroll pass, and a dropped cache meant every
+/// remount re-fired the op — the 2026-12-11 22:1x live run: a reload's
+/// feed built ~8 concurrent getContext reads against the single
+/// connection, each 300-700ms of serialized queue time, the 4s ladder
+/// burning on all of them ("post.getContext attempt 4s" ×8), and the
+/// context block appearing/disappearing under the reader's finger as
+/// answers landed and ladders died — the card heights changing, the
+/// scroll position moving, the pagination trigger scrolling past
+/// unfired. Pinned: the first answer (articles OR the honest empty
+/// list) is what every later mount renders, no re-ask, no height
+/// change on scroll-back, and the feed's own reads keep the
+/// connection.
+///
+/// retries: 0 — the read is decorative (the attached-articles block),
+/// and a retry ladder here competes with the feed's pagination for
+/// the connection. An unanswered ask surfaces as the collapsed block
+/// (maybeWhen's orElse), not an error the reader must see; the next
+/// fresh mount of the session asks again only if the pin never landed.
 final postWikiContextProvider = FutureProvider.autoDispose
     .family<List<WikiBlock>, String>((ref, postId) async {
       final Map<String, Object?> payload = await ref.read(engineProvider).query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postGetWikiContext,
         payload: <String, Object?>{'postId': postId},
-        // Ticket 07: store-local read — a timeout is a dropped/congested
-        // answer, so the retry asks again instead of just waiting longer.
-        retries: 2,
+        // Decorative read: no ladder (see the doc above).
+        retries: 0,
+        timeout: const Duration(seconds: 10),
       );
+      // Pin the family: the answer outlives the card that asked for
+      // it, so a scrolled-back card renders from cache at its settled
+      // height instead of re-firing the op and changing size mid-read.
+      ref.keepAlive();
       final Object? items = payload['contexts'];
       if (items is! List) return const <WikiBlock>[];
       return items

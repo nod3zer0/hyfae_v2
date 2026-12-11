@@ -115,3 +115,53 @@ Verification: full flutter suite +898 all passed; analyze 0 errors
 (the two unused-import warnings in the touched tests' files
 predate this change and were not introduced by it); e2e bundle
 rebuilt, engine wasm byte-identical.
+
+## 24e - the feed's moving bottom (2026-12-11 ~22:30)
+
+The second half of the same live run: "home feed stuck on old posts
+after a while, can't scroll lower. On most feeds the scroll suddenly
+shrinks or increases in size, and to force new posts I need to be in
+a specific place, not at bottom." The engine log named the trigger:
+eight concurrent `post.getContext` ops, each 300-700ms of serialized
+queue time on the single connection, every 4s ladder burning
+("post.getContext attempt 4s" x8).
+
+The chain: every feed card mounts → `postWikiContextProvider` fires
+an unbatched, unbounded engine read per post → the burst saturates
+the connection (the feed's own pagination reads starve inside it) →
+the ladder burns → the context block appears/disappears under the
+reader's finger as answers land and ladders die → **card heights
+change** → `maxScrollExtent` moves past the reader without any scroll
+gesture → the pagination trigger (position within 200px of the
+bottom, debounced 300ms on scroll events) never sees their position
+inside its window again → the feed stops paging. The "specific
+place" is wherever the moving bottom happened to settle.
+
+Three fixes:
+
+1. **`postWikiContextProvider` pins its answer** (`ref.keepAlive()`
+   once the read resolves — articles OR the honest empty list) and
+   drops its retry ladder (retries: 0, timeout 10s). The read is
+   decorative: an unanswered ask collapses the block (the card's
+   `maybeWhen` orElse), it never competes with the feed's pagination,
+   and a scrolled-back card renders from cache at its settled height
+   instead of re-firing the op and changing size mid-read. One op per
+   post per session, not one per remount.
+
+2. **The extent listener** (`feed_screen.dart`): extent changes
+   generate no scroll events, so when cards above the fold changed
+   height the trigger waited for a gesture that never came. The new
+   `_onExtentChanged` re-runs the near-bottom check when the extent
+   moves, through the same 300ms debounce (attached post-frame — the
+   controller has no position before first layout; removed under a
+   `hasClients` guard).
+
+3. The height-churn source is gone with (1): the context block
+   renders once from the pinned cache, so the bottom stops moving
+   under a resting reader in the common case.
+
+Verification: full flutter suite +898 all passed; analyze 0 errors;
+feed tests (home, load-more, gathering, language filter) green
+after fixing the listener's attach-time crash (the position does not
+exist until first layout); e2e bundle rebuilt, engine wasm
+byte-identical.

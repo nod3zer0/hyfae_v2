@@ -228,6 +228,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    // The extent listener needs the position, which exists only after
+    // the first layout attaches the controller's scroll view.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      _scrollController.position.addListener(_onExtentChanged);
+    });
     // The ask's arrival is the feed's refresh signal: a completed
     // tag-range want re-reads the tag slice in place, instead of the
     // reader having to leave and come back (feed-integrity ticket 06).
@@ -317,6 +323,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   void dispose() {
     _backfillStatusSub?.close();
     _scrollController.removeListener(_onScroll);
+    if (_scrollController.hasClients) {
+      _scrollController.position.removeListener(_onExtentChanged);
+    }
     _scrollController.dispose();
     _scrollDebounce?.cancel();
     _identityWaitTimer?.cancel();
@@ -411,6 +420,27 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   // guidance) before issuing a backfill want, so fast scrolling doesn't hammer the
   // network with a want per scroll tick.
   void _onScroll() {
+    _scrollDebounce?.cancel();
+    _scrollDebounce = Timer(
+      const Duration(milliseconds: 300),
+      _maybeTriggerBackfill,
+    );
+  }
+
+  /// The viewport's extent grew while the reader sat near the bottom:
+  /// cards above the fold changed height (a context block resolving,
+  /// an image landing) and moved the bottom past the reader, so their
+  /// position no longer sits inside the trigger window even though
+  /// they never scrolled. Extent changes generate no scroll events —
+  /// without this listener the trigger waits for a scroll gesture
+  /// that never comes (the "stuck on old posts, can't scroll lower"
+  /// report), because the reader IS at the bottom of what they can
+  /// see. Re-run the check when the extent moves; the debounce keeps
+  /// it from hammering.
+  void _onExtentChanged() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels < pos.maxScrollExtent - 200) return;
     _scrollDebounce?.cancel();
     _scrollDebounce = Timer(
       const Duration(milliseconds: 300),
