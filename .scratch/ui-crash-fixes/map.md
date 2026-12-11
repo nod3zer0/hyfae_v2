@@ -299,3 +299,19 @@ profiles.
   side passes both retry ladders untouched. Gate tests -race clean,
   triple-run stable; full flutter suite +897 all passed; wasm
   rebuilt.
+
+- [23-fresh-boot-schema-census-idle-storm](issues/23-fresh-boot-schema-census-idle-storm.md)
+  — DONE 2026-12-11 ~19:00: the perf-measurement run's three finds.
+  (a) fresh-boot search "no such table: nodes" — core-tables
+  verification in finishStore after schema+FTS, re-run both on miss,
+  fatal on second failure (the snapshot itself verified clean; the
+  gap was the live boot's in-memory state, and the verifier caught
+  that notes_fts lives OUTSIDE schema.sql). (b) tag census showed
+  zeros mid-session — it now watches the ingest signal and re-runs
+  per tick. (c) the idle retry storm (~100% core at idle, 26
+  timeouts/30s): postLabels per-card full read switched to the
+  batched cache; notification.list leading+trailing debounce with a
+  2s floor; trending census a 30s cache aged by the ingest signal.
+  (d) ARCHIVED OPEN: the unlock bounce-back (account gate returns to
+  the devices screen ~25s after unlock, no engine error, reproducible)
+  — next session's first item. Resource numbers in the ticket.

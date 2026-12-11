@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine/engine_helper.dart';
+import '../../modules/feed/home_feed_provider.dart';
 import '../engine_provider.dart';
 
 /// One row of the tag census (post.tagCounts, ui-rework ticket 10): a
@@ -47,11 +48,17 @@ class TagCountView {
   bool get merged => exactMembers.length > 1 || displayTag?.isNotEmpty == true;
 }
 
-/// The tag census over held posts, most-used first. A FutureProvider:
-/// there is nothing to write — surfaces invalidate it (pin/unpin, a
-/// compose, a pull-to-refresh) and the next read is current.
+/// The tag census over held posts, most-used first. A FutureProvider
+/// that also watches the ingest signal: the census is over HELD posts,
+/// and ingest lands posts continuously (the session-budget design's
+/// whole point) — a count read once at boot showed zeros while the
+/// feeds filled (the 16:2x live run: YOUR TAGS all zero mid-session,
+/// correct after a reload). Every post.ingested tick re-runs the
+/// census; the autoDispose family keeps it off surfaces that aren't
+/// rendering counts.
 final tagCountsProvider = FutureProvider.autoDispose
     .family<List<TagCountView>, String>((ref, prefix) async {
+      ref.watch(postIngestedSignalProvider);
       final Map<String, Object?> payload = await ref.watch(engineProvider).query(
         module: BackendEndpoints.postModule,
         operation: BackendEndpoints.postTagCounts,

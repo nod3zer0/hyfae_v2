@@ -80,3 +80,27 @@ func TestMirrorNilPlaneNoOps(t *testing.T) {
 	}
 	s.mirror.markDirty() // must not panic
 }
+
+// TestLiveMemoryStoreHasNodesTable pins the search failure's shape
+// (the 16:2x live run: "Search failed: sqlite3: SQL logic error: no
+// such table: nodes" on a fresh wasm account): the js tier's boot
+// sequence — the mirrored arm's restore, then finishStore's schema and
+// ensure passes over the in-memory live database — must leave the
+// nodes table present, and SearchNodes must run against it. Node lacks
+// the opfs VFS (browser-only), so this probes the same finishStore
+// sequence through the plain in-memory path; the schema exec is the
+// code under test, not the VFS.
+func TestLiveMemoryStoreHasNodesTable(t *testing.T) {
+	st, err := NewStore(":memory:", WithLocalPubkey("probe"))
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	defer st.Close()
+	var name string
+	if err := st.pool.QueryRow("SELECT name FROM sqlite_master WHERE type='table' AND name='nodes'").Scan(&name); err != nil {
+		t.Fatalf("nodes table missing after boot: %v", err)
+	}
+	if _, err := st.Nodes().Search(context.Background(), "gaming", 10); err != nil {
+		t.Fatalf("SearchNodes against the live db: %v", err)
+	}
+}

@@ -136,12 +136,32 @@ class NotificationCenterController extends Notifier<NotificationCenterState> {
     if (event.type != 'notification') {
       return;
     }
-    _refreshDebounce?.cancel();
-    _refreshDebounce = Timer(_refreshDebounceDelay, () {
+    // The debounce is TRAILING-RESET (cancel + re-arm), so a steady
+    // ingest stream delayed every refresh forever — and during a storm
+    // each delayed refresh burned its ladder and retried (the 17:0x
+    // idle run: notification.list 29 timeouts/30s, ~100% CPU at idle).
+    // LEADING+trailing: refresh now if none is in flight in this
+    // window; the trailing timer only covers the rest of the window.
+    final now = DateTime.now();
+    if (_lastRefresh.isBefore(now.subtract(_refreshMinInterval))) {
+      _lastRefresh = now;
+      _refreshDebounce?.cancel();
       _refreshDebounce = null;
+      unawaited(_refresh());
+      return;
+    }
+    _refreshDebounce ??= Timer(_refreshDebounceDelay, () {
+      _refreshDebounce = null;
+      _lastRefresh = DateTime.now();
       unawaited(_refresh());
     });
   }
+
+  /// The refresh rate's floor: at most one notification.list per this
+  /// window no matter how dense the ingest stream is. The unread badge
+  /// tolerates a second of lag; the retry storm did not.
+  static const Duration _refreshMinInterval = Duration(seconds: 2);
+  DateTime _lastRefresh = DateTime.fromMillisecondsSinceEpoch(0);
 
   void _observeAppResume() {
     observeAppResume(ref, () => unawaited(_refresh()));

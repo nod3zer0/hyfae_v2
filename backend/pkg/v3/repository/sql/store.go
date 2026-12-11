@@ -486,6 +486,28 @@ func ensureColumns(pool *sql.DB, table string, columns ...columnDef) error {
 // build-tag pair: see foreign_keys' per-connection-session semantics in
 // dsn_other.go and the ncruces _pragma equivalent in dsn_js.go.
 
+// verifyCoreTables asserts the tables every read path assumes — the
+// ones a partial-schema state starves mid-flight (the 16:17 live
+// run's search failure). The list is the SQL-layer's load-bearing
+// surfaces, not every table: a table only one module reads fails at
+// that module with its own error; these are the ones every boot's
+// first screen touches.
+func verifyCoreTables(pool *sql.DB) error {
+	for _, table := range []string{
+		"notes", "note_tags", "nodes", "ratings", "note_embeddings",
+		"feed_pool_posts", "wot_self", "wot_peers", "wot_epoch",
+		"notes_fts",
+	} {
+		var name string
+		if err := pool.QueryRow(
+			"SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name = ?", table,
+		).Scan(&name); err != nil {
+			return fmt.Errorf("core table %s missing after schema apply: %w", table, err)
+		}
+	}
+	return nil
+}
+
 // ensureTagAliasHistory carries pre-sharing rows forward without inventing a
 // wire withdrawal target or a viewer choice. Their old upsert semantics mean
 // at most one legacy row per pair and signer exists.
@@ -782,6 +804,30 @@ func finishStore(pool *sql.DB, multiConn bool, opts ...StoreOption) (*SQLStore, 
 	if err := ensureFullTextSearch(pool); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("initialize full-text search: %w", err)
+	}
+	// The core-tables verification (the 16:17 live run: a fresh wasm
+	// account's search died with "no such table: nodes"/"note_tags"
+	// while feeds on the SAME store read fine — a partial schema state
+	// the exec's own lack of error cannot explain, and a reload
+	// healed). It runs here — after the schema exec AND the FTS init,
+	// whose virtual tables are created outside schema.sql — and every
+	// table the read paths assume must exist. A missing one re-runs
+	// the schema exec plus the FTS init once (both idempotent) and
+	// verifies again before the store is handed to any caller. A
+	// second failure is fatal: an unusable schema must not boot.
+	if verr := verifyCoreTables(pool); verr != nil {
+		if _, reerr := pool.Exec(schema); reerr != nil {
+			pool.Close()
+			return nil, fmt.Errorf("apply schema (retry): %w", reerr)
+		}
+		if ferr := ensureFullTextSearch(pool); ferr != nil {
+			pool.Close()
+			return nil, fmt.Errorf("initialize full-text search (retry): %w", ferr)
+		}
+		if verr := verifyCoreTables(pool); verr != nil {
+			pool.Close()
+			return nil, fmt.Errorf("schema verification after retry: %w", verr)
+		}
 	}
 	st := newStore(pool, db.New(pool))
 	for _, opt := range opts {

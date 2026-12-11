@@ -1144,9 +1144,14 @@ class _PostCardState extends ConsumerState<PostCard>
             }
           }
         }
+        // The card tier's batched view carries effectsEnabled (the
+        // batch read stamps it on every cached entry); reading the
+        // per-post provider here fired a FULL postLabels read per
+        // media card per build — the idle retry storm's biggest
+        // contributor (30 timeouts/30s in the 17:0x live run).
         final effectsEnabled =
             ref
-                .read(postLabelsProvider(widget.post.id))
+                .read(postLabelsCardProvider(widget.post.id))
                 .value
                 ?.effectsEnabled ??
             true;

@@ -1,8 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
+import 'home_feed_provider.dart';
 
 /// One row of the trending read (post.trendingTags, feed tailoring): a
 /// flat tag and how many held posts carried it inside the recent
@@ -34,6 +35,18 @@ class TrendingTagView {
 /// widen it into a lie about "all time".
 final trendingTagsProvider = FutureProvider.autoDispose
     .family<List<TrendingTagView>, int>((ref, limit) async {
+  // The census is a 30-second cache, not a per-frame read: the tailoring
+  // consumer watches it on every feed build, and an autoDispose family
+  // with retries re-fired the read per build during the idle storm
+  // (15 timeouts/30s in the 17:0x live run). The cache key is the
+  // limit, matching the family parameter; the clock is the engine's
+  // own signal — every post.ingested tick ages the cache past its
+  // window and the next watch re-reads.
+  final tick = ref.watch(postIngestedSignalProvider);
+  final cached = _trendingCache[limit];
+  if (cached != null && tick - cached.tick < _trendingCacheTicks && DateTime.now().difference(cached.at) < _trendingCacheWindow) {
+    return cached.rows;
+  }
   final Map<String, Object?> payload = await ref.watch(engineProvider).query(
     module: BackendEndpoints.postModule,
     operation: BackendEndpoints.postTrendingTags,
@@ -45,8 +58,21 @@ final trendingTagsProvider = FutureProvider.autoDispose
   );
   final Object? raw = payload['tags'];
   if (raw is! List) return const <TrendingTagView>[];
-  return raw
+  final rows = raw
       .whereType<Map>()
       .map((row) => TrendingTagView.fromJson(row.cast<String, Object?>()))
       .toList(growable: false);
+  _trendingCache[limit] = _TrendingCacheEntry(tick: tick, at: DateTime.now(), rows: rows);
+  return rows;
 });
+
+class _TrendingCacheEntry {
+  const _TrendingCacheEntry({required this.tick, required this.at, required this.rows});
+  final int tick;
+  final DateTime at;
+  final List<TrendingTagView> rows;
+}
+
+final _trendingCache = <int, _TrendingCacheEntry>{};
+const _trendingCacheTicks = 5; // ingest signals between refreshes
+const _trendingCacheWindow = Duration(seconds: 30);
