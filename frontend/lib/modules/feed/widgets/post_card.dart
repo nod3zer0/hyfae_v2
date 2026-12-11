@@ -7,11 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/l10n/locale_provider.dart';
-import '../../../shared/l10n/relative_time.dart';
 import '../../../shared/models/post.dart';
 import '../../../shared/models/profile.dart';
 import '../../../shared/providers/author_profiles_provider.dart';
-import '../../../src/core/modules/active_modules_provider.dart';
 import '../../../shared/providers/post_editions_provider.dart';
 import '../../../shared/providers/saved_posts_provider.dart';
 import '../../../shared/utils/npub.dart' as npub;
@@ -37,7 +35,6 @@ import '../../../shared/widgets/avatar_widget.dart';
 import '../../../shared/widgets/compass_education.dart';
 import '../../../shared/widgets/compass_grid.dart';
 import '../../../shared/widgets/content_rating_mixin.dart';
-import '../../../shared/widgets/context_list_widget.dart';
 import '../../../shared/widgets/feed_video_player.dart';
 import '../../../shared/widgets/tag_chip.dart';
 import '../../../shared/widgets/object_chip.dart';
@@ -46,7 +43,6 @@ import '../trending_objects_provider.dart';
 import '../../profile/profile_screen.dart';
 import '../../../src/core/identity/identity_provider.dart';
 import '../../../shared/utils/npub.dart';
-import '../../../shared/context_blocks/wiki_block.dart';
 import '../edition_display.dart';
 import 'block_mute_sheet.dart';
 import '../media_viewer_screen.dart';
@@ -54,7 +50,6 @@ import '../post_debug_screen.dart';
 import '../compose_screen.dart';
 import '../post_mutations.dart';
 import '../post_screen.dart';
-import '../post_wiki_context_provider.dart';
 
 class PostCard extends ConsumerStatefulWidget {
   const PostCard({
@@ -966,17 +961,6 @@ class _PostCardState extends ConsumerState<PostCard>
               ),
             ],
 
-            // The attached-check marker (fact-checks tickets 07/09):
-            // the strongest-supported wiki article attached to this
-            // post on this node, with this viewer's own verdict. A
-            // hidden-tier check renders nothing — hiding the check
-            // from this viewer is exactly what that tier means; the
-            // article is still reachable through the context list.
-            if (!showCompass &&
-                widget.post.attachedCheck != null &&
-                widget.post.attachedCheck!.tier != 'hidden')
-              _AttachedCheckMarker(check: widget.post.attachedCheck!),
-
             // Inline rating compass
             if (showCompass) ...<Widget>[
               const SizedBox(height: 12),
@@ -1015,23 +999,6 @@ class _PostCardState extends ConsumerState<PostCard>
                 textAlign: TextAlign.center,
               ),
             ],
-
-            // Attached wiki article(s), if this post has been escalated to wiki
-            if (!showCompass)
-              Consumer(
-                builder: (context, ref, _) {
-                  final AsyncValue<List<WikiBlock>> ctx = ref.watch(
-                    postWikiContextProvider(widget.post.id),
-                  );
-                  return ctx.maybeWhen(
-                    data: (blocks) => ContextListWidget(
-                      blocks: blocks,
-                      postId: widget.post.id,
-                    ),
-                    orElse: () => const SizedBox.shrink(),
-                  );
-                },
-              ),
 
             // Actions row
             const SizedBox(height: 4),
@@ -2482,87 +2449,6 @@ class _AuthorTrustSheet extends StatelessWidget {
   }
 }
 
-/// The attached-check marker row (fact-checks tickets 07/09): the
-/// strongest-supported wiki article attached to this post on this
-/// node, named by its d-tag with this viewer's verdict tier. Tapping
-/// opens the article reader at that article. The tier is the viewer's
-/// own graph's verdict — prominent renders accented with the tier
-/// chip; plain and unknown tiers render muted without one (a check
-/// with no tally yet is still a check).
-class _AttachedCheckMarker extends StatelessWidget {
-  const _AttachedCheckMarker({required this.check});
-
-  final AttachedCheck check;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final bool prominent = check.tier == 'prominent';
-    final Color color = prominent ? HyfaeColors.accent : HyfaeColors.textMuted;
-    // The revision time reads through the localized seam, not a hand-rolled
-    // `Xh ago`: this marker landed here after the shared formatter replaced
-    // the private helper that used to print English in the Czech build, and
-    // `Localizations.localeOf` is the locale the tree is actually rendering
-    // in (app.dart feeds it from the same preference the seam's provider
-    // resolves), so a widget with no `ref` still cannot drift from it.
-    final String? revisedAgo = check.revisedAt > 0
-        ? formatRelative(
-            DateTime.fromMillisecondsSinceEpoch(check.revisedAt * 1000),
-            languageCode: Localizations.localeOf(context).languageCode,
-          )
-        : null;
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      // The marker's tap used to open the wiki article — retired with the
-      // wiki module; the chip is now a non-navigating status badge.
-      child: Container(
-        decoration: const BoxDecoration(),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          decoration: BoxDecoration(
-            color: prominent ? HyfaeColors.accentGlow : HyfaeTokens.surface,
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(
-              color: prominent ? HyfaeColors.accent : HyfaeTokens.outline,
-              width: 0.5,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(Icons.fact_check_outlined, size: 12, color: color),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  l10n.postAttachedCheckLabel(check.dTag),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: HyfaeText.caption.copyWith(color: color),
-                ),
-              ),
-              if (revisedAgo != null) ...<Widget>[
-                const SizedBox(width: 6),
-                Text(
-                  l10n.postAttachedCheckUpdated(revisedAgo),
-                  style: HyfaeText.caption.copyWith(
-                    color: HyfaeColors.textMuted,
-                  ),
-                ),
-              ],
-              if (prominent) ...<Widget>[
-                const SizedBox(width: 6),
-                Text(
-                  l10n.checkTierProminent,
-                  style: HyfaeText.label.copyWith(color: HyfaeColors.accent),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// One language chip in a grouped card's edition switcher (i18n ticket
 /// 06): the member's declared language, uppercase, visually distinct

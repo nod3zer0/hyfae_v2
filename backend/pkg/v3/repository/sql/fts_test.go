@@ -12,7 +12,6 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -97,71 +96,6 @@ func TestFTS_PostInsertUpdateDeleteAndRanking(t *testing.T) {
 	}
 }
 
-func TestFTS_WikiInsertUpdateDeleteAndNewestRevision(t *testing.T) {
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "wiki.db")
-	store, err := sqlstore.NewStore(path)
-	if err != nil {
-		t.Fatalf("NewStore: %v", err)
-	}
-	old := repository.WikiRevision{
-		ID: "old", DTag: "article", Title: "ordinary", Content: "mycology",
-		AuthorPubkey: "alice", CreatedAt: 100,
-	}
-	other := repository.WikiRevision{
-		ID: "other", DTag: "other", Title: "mycology", Content: "other",
-		AuthorPubkey: "bob", CreatedAt: 100,
-	}
-	for _, rev := range []repository.WikiRevision{old, other} {
-		if err := store.Wiki().SaveRevision(ctx, rev); err != nil {
-			t.Fatalf("SaveRevision(%s): %v", rev.ID, err)
-		}
-	}
-	if err := store.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-
-	raw, err := sql.Open("sqlite3", path)
-	if err != nil {
-		t.Fatalf("sql.Open: %v", err)
-	}
-	if _, err := raw.Exec(`UPDATE wiki_revisions SET title = 'renamed', content = 'lichen' WHERE id = 'old'`); err != nil {
-		t.Fatalf("direct UPDATE: %v", err)
-	}
-	if _, err := raw.Exec(`DELETE FROM wiki_revisions WHERE id = 'other'`); err != nil {
-		t.Fatalf("direct DELETE: %v", err)
-	}
-	if err := raw.Close(); err != nil {
-		t.Fatalf("raw.Close: %v", err)
-	}
-
-	store, err = sqlstore.NewStore(path)
-	if err != nil {
-		t.Fatalf("NewStore after direct writes: %v", err)
-	}
-	defer store.Close()
-	got, err := store.Wiki().Search(ctx, "mycology", 10)
-	if err != nil || len(got) != 0 {
-		t.Fatalf("stale wiki results = %+v, %v; want none", got, err)
-	}
-	got, err = store.Wiki().Search(ctx, "lichen renamed", 10)
-	if err != nil || len(got) != 1 || got[0].ID != "old" {
-		t.Fatalf("updated wiki result = %+v, %v; want old", got, err)
-	}
-	newer := old
-	newer.ID = "new"
-	newer.Title = "lichen updated"
-	newer.Content = "mycology returns"
-	newer.CreatedAt = 200
-	if err := store.Wiki().SaveRevision(ctx, newer); err != nil {
-		t.Fatalf("SaveRevision(new): %v", err)
-	}
-	got, err = store.Wiki().Search(ctx, "lichen mycology", 10)
-	if err != nil || len(got) != 1 || got[0].ID != "new" {
-		t.Fatalf("new revision result = %+v, %v; want newest matching revision only", got, err)
-	}
-}
-
 func TestFTS_NewStoreBackfillsPreExistingContent(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "legacy.db")
@@ -179,16 +113,6 @@ CREATE TABLE notes (
 );
 INSERT INTO notes VALUES ('legacy-post', 'ancient spores', 100, 'alice', 1);
 INSERT INTO notes VALUES ('legacy-comment', 'ancient spores', 101, 'alice', 1111);
-CREATE TABLE wiki_revisions (
-    id TEXT PRIMARY KEY,
-    d_tag TEXT NOT NULL,
-    title TEXT NOT NULL,
-    content TEXT NOT NULL,
-    author_pubkey TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    fork_of TEXT
-);
-INSERT INTO wiki_revisions VALUES ('legacy-rev', 'article', 'ancient lichens', 'body', 'alice', 100, NULL);
 `)
 	if err != nil {
 		t.Fatalf("create legacy database: %v", err)
@@ -205,9 +129,5 @@ INSERT INTO wiki_revisions VALUES ('legacy-rev', 'article', 'ancient lichens', '
 	posts, err := store.Notes().SearchPosts(ctx, "spores", 10)
 	if err != nil || len(posts) != 1 || posts[0].ID != "legacy-post" {
 		t.Fatalf("backfilled posts = %+v, %v; want the post but not its comment", posts, err)
-	}
-	revisions, err := store.Wiki().Search(ctx, "lichens", 10)
-	if err != nil || len(revisions) != 1 || revisions[0].ID != "legacy-rev" {
-		t.Fatalf("backfilled revisions = %+v, %v; want legacy-rev", revisions, err)
 	}
 }

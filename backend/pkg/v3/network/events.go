@@ -30,10 +30,10 @@ const KindComment = 1111
 // about, so it rides the parameterized-replaceable range instead — see its
 // own doc comment.
 const (
-	// KindTextNote and KindWikiRevision are the two content indexes a
-	// Query-carrying want may address. They live with the want protocol so
-	// requesters and responders cannot silently disagree about which kind
-	// selects post FTS versus wiki FTS.
+	// KindTextNote is the content index a Query-carrying want may
+	// address. It lives with the want protocol so requesters and
+	// responders cannot silently disagree about which kind selects post
+	// FTS.
 	KindTextNote = 1
 	// KindFollowList is the NIP-02 contact list (replaceable, latest per
 	// author wins): the wire kind the follow module publishes and the
@@ -41,7 +41,6 @@ const (
 	// the person being followed, or they never learn they have a follower.
 	// The follow module's own KindFollow aliases the same protocol number.
 	KindFollowList   = 3
-	KindWikiRevision = 8818
 
 	// KindWantList is the discovery request (NIP-HR phase A): "which events matching
 	// this filter do you hold?" Peers answer with a Have (kind 21003) listing the
@@ -280,7 +279,7 @@ type WantList struct {
 	RefEvents  []string  `json:"ref_events,omitempty"`  // notes referencing these ids (replies/reactions)
 	RefPubkeys []string  `json:"ref_pubkeys,omitempty"` // notes referencing these pubkeys
 	DTag       string    `json:"d_tag,omitempty"`       // wanted d-tag: a revision of a parameterized-replaceable event (kind + d-tag, author optional)
-	Query      string    `json:"query,omitempty"`       // free-text local-index search: kind 0 searches profile names, kind 1 posts, kind 8818 wiki revisions
+	Query      string    `json:"query,omitempty"`       // free-text local-index search: kind 0 searches profile names, kind 1 posts
 	Since      time.Time `json:"since,omitempty"`       // lower time bound
 	Until      time.Time `json:"until,omitempty"`       // upper time bound / pagination cursor
 	Limit      int       `json:"limit,omitempty"`       // soft cap on events to return
@@ -460,7 +459,7 @@ func (w WantList) contentSearchKind() (int, bool) {
 		return 0, false
 	}
 	kind := w.Kinds[0]
-	return kind, kind == KindTextNote || kind == KindWikiRevision
+	return kind, kind == KindTextNote
 }
 
 // ToFilter maps the want-list to the relay-expressible subset of a Filter, in

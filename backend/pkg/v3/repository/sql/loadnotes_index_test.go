@@ -12,7 +12,7 @@ import (
 
 // The accounting snapshot's plan contract (the silent-pin fix, ticket 06
 // round 2): loadNotes runs 8 correlated EXISTS probes PER NOTE ROW —
-// ratings, reposts, labels, thread-owning replies, wiki context, tag
+// ratings, reposts, labels, thread-owning replies, tag
 // disputes, check votes, flag votes, reads. Any probe without a
 // post_id/note_id-leading index is a full scan of that table per row,
 // which at a backfilled account's scale turned interest.set (a pin)
@@ -29,7 +29,6 @@ OR EXISTS (SELECT 1 FROM ratings p WHERE p.post_id = notes.id AND p.rater_pubkey
 OR EXISTS (SELECT 1 FROM post_reposts p WHERE p.post_id = notes.id AND p.reposter_pubkey = 'self')
 OR EXISTS (SELECT 1 FROM notes own WHERE own.root_id = notes.id AND own.author_pubkey = 'self')
 OR EXISTS (SELECT 1 FROM post_labels p WHERE p.post_id = notes.id AND p.labeler_pubkey = 'self')
-OR EXISTS (SELECT 1 FROM post_wiki_context p WHERE p.post_id = notes.id AND p.attacher_pubkey = 'self')
 OR EXISTS (SELECT 1 FROM tag_disputes p WHERE p.post_id = notes.id AND p.disputer_pubkey = 'self')
 OR EXISTS (SELECT 1 FROM check_votes p WHERE p.post_id = notes.id AND p.voter_pubkey = 'self')
 OR EXISTS (SELECT 1 FROM flag_votes p WHERE p.post_id = notes.id AND p.voter_pubkey = 'self')

@@ -43,24 +43,6 @@ type fakeStoreNotes struct {
 
 func (f fakeStoreNotes) Notes() repository.NoteRepository { return f.notes }
 
-// fakeWikiRepoGetErr reports ErrNotFound from GetRevision and
-// genuinely-unknown root still drops silently rather than panicking on
-type fakeWikiRepoGetErr struct {
-	repository.WikiRepository
-}
-
-func (fakeWikiRepoGetErr) GetRevision(context.Context, string) (repository.WikiRevision, error) {
-	return repository.WikiRevision{}, repository.ErrNotFound
-}
-
-func (fakeWikiRepoGetErr) GetMergeRequest(context.Context, string) (repository.WikiMergeRequest, error) {
-	return repository.WikiMergeRequest{}, repository.ErrNotFound
-}
-
-func (f fakeStoreNotes) Wiki() repository.WikiRepository {
-	return fakeWikiRepoGetErr{}
-}
-
 // user bundles one identity's engine — post, comment, and rating modules
 // all registered, since commenting needs a root to exist and rating a
 // comment exercises the existing rating mechanism unchanged.

@@ -489,13 +489,6 @@ func (d *Driver) runTurn(ctx context.Context, p *Persona) bool {
 		// fields. Same contract: before dedup and dispatch, so both see
 		// the exact bytes (forcing.go).
 		action.Request = RawJSON(d.resolveScenarioRefs(json.RawMessage(action.Request)))
-		// post.attachContext gets the same by-name resolution: the
-		// model may attach another checker's article by author and
-		// dTag, and a carried revision id is ground truth over
-		// mismatched names. (The wiki/community op resolvers —
-		// resolveCheckFields, resolveForkFields, resolveMergeFields,
-		// resolveEndorseVerdict — retired with their modules.)
-		action.Request = RawJSON(d.resolveAttachFields(ctx, p, action.Module, action.Op, json.RawMessage(action.Request)))
 		if d.alreadyFlagged(p, action.Module, action.Op, json.RawMessage(action.Request)) {
 			_ = d.log.Append(Event{Kind: EventThink, Turn: turn, Persona: p.Name,
 				Module: action.Module, Op: action.Op, Request: json.RawMessage(action.Request),
@@ -1265,7 +1258,6 @@ func (d *Driver) fireActionBeat(ctx context.Context, b Beat) {
 	req = coerceRequest(b.Action.Module, b.Action.Op, req)
 	req = d.resolveVoteLabeler(b.Action.Module, b.Action.Op, req)
 	req = d.resolveScenarioRefs(req)
-	req = d.resolveAttachFields(ctx, p, b.Action.Module, b.Action.Op, req)
 	req = json.RawMessage(d.substituteHubs(p.Name, string(req)))
 	if len(req) == 0 {
 		req = json.RawMessage("null")

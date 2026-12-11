@@ -4053,9 +4053,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'No local articles match — keep typing, or close the brackets for a title link.';
 
   @override
-  String get checkTierProminent => 'well supported';
-
-  @override
   String get checkTierPlain => 'noted';
 
   @override
@@ -4092,16 +4089,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String checkVoteFailed(String error) {
     return 'Could not record your verdict: $error';
-  }
-
-  @override
-  String postAttachedCheckLabel(String dTag) {
-    return 'checked by “$dTag”';
-  }
-
-  @override
-  String postAttachedCheckUpdated(String ago) {
-    return 'updated $ago';
   }
 
   @override

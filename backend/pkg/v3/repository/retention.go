@@ -229,7 +229,6 @@ type RetentionRepository interface {
 // TTL, bounded read results; they never become durable retained notes.
 type RetentionController interface {
 	AdmitNote(ctx context.Context, note network.Note, purpose AdmissionPurpose) (AdmissionDecision, error)
-	AdmitWikiRevision(ctx context.Context, revision WikiRevision, purpose AdmissionPurpose) (AdmissionDecision, error)
 	AdmitMedia(ctx context.Context, admission MediaAdmission) (AdmissionDecision, error)
 	MediaPolicy(ctx context.Context) (MediaPolicyPlan, error)
 	StoreTransientNote(note network.Note, reason string) bool

@@ -86,7 +86,7 @@ FROM notes WHERE root_id = ? ORDER BY timestamp ASC;
 -- The conflict arm clears `discovered`: the ordinary path's acceptance
 -- IS the promotion (the mirror of SaveDiscoveryNote's re-affirmation).
 -- A note the ring sampled as a stranger's post becomes a first-class
--- held row the moment an ordinary ingest path accepts it — the follow
+-- held row the moment an ordinary ingest path accepts it - the follow
 -- flip's rule (ClearDiscoveryForAuthor), generalized to every path
 -- that promotes: the tags-sub's subscribed-tag deliveries, the widen's
 -- explicitly fetched rows, a followed author's re-ingest after the
@@ -206,51 +206,6 @@ FROM post_labels pl
 JOIN notes n ON n.id = pl.post_id
 WHERE n.author_pubkey = ?
 ORDER BY pl.created_at ASC;
-
--- A post's attached wiki context (ticket 27). Latest-per-(post,
--- attacher): a re-attach replaces, never double-counts. The
--- attached_at guard (ADR 0035, the community note's shape) stops a
--- stale wire replay from resurrecting a replaced attachment. It is
--- >= and not the community note's strict > because the attacher's own
--- handler save and the echo of the very event that saved it carry the
--- same second: a strict guard would make the local row depend on
--- whether the echo arrived at all, and a same-second re-attach would
--- silently not replace locally while replacing everywhere else. Only
--- the attacher's own signed events can ever touch their own row (the
--- PK includes the attacher), so last-arrival-wins on ties gives a
--- self-inflicted rewind at worst.
--- A NIP-09 deletion of the attacher's kind:30007 address. Keep this
--- scoped to the attacher: every person has one independent slot on a post.
--- An older deletion must not remove a newer replacement. No tombstone is
--- retained for a row this node has not held, matching note deletions.
--- name: DeletePostWikiContext :execrows
-DELETE FROM post_wiki_context
-WHERE post_id = ? AND attacher_pubkey = ? AND attached_at <= ?;
-
--- name: SavePostWikiContext :exec
-INSERT INTO post_wiki_context (post_id, attacher_pubkey, author_pubkey, d_tag, revision_id, attached_at)
-VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT(post_id, attacher_pubkey) DO UPDATE SET
-    author_pubkey = excluded.author_pubkey,
-    d_tag = excluded.d_tag,
-    revision_id = excluded.revision_id,
-    attached_at = excluded.attached_at
-WHERE excluded.attached_at >= post_wiki_context.attached_at;
-
--- The join demands the pinned revision actually belong to the article
--- the attacher named (author and d-tag agreeing): a card never renders
--- one article's title beside another article's identity. A forged
--- triple from the wire is usually dropped at ingestion; this is the
--- read-side half, holding the line for triples that arrived before the
--- revision did (backfill ordering stored them unchecked).
--- name: ListPostWikiContext :many
-SELECT c.attacher_pubkey, c.author_pubkey, c.d_tag, c.revision_id, c.attached_at,
-       r.title, r.content, r.created_at AS revision_created_at, r.raw_event
-FROM post_wiki_context c
-LEFT JOIN wiki_revisions r ON r.id = c.revision_id
-    AND r.author_pubkey = c.author_pubkey AND r.d_tag = c.d_tag
-WHERE c.post_id = ?
-ORDER BY c.attached_at DESC;
 
 -- Tag census (ui-rework ticket 10): which flat tags exist on kind-1
 -- posts this node holds and how many posts carry each. Kind-scoped for

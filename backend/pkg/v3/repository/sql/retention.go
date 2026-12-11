@@ -203,14 +203,11 @@ func (r *sqlRetentionRepo) ClearSubscriptionWant(ctx context.Context, scope stri
 var retentionAuthorColumns = map[string]string{
 	"ratings": "rater_pubkey", "post_labels": "labeler_pubkey",
 	"person_labels": "labeler_pubkey", "media_labels": "labeler_pubkey",
-	"post_reposts": "reposter_pubkey", "wiki_merge_requests": "proposer_pubkey",
-	"wiki_merge_responses": "responder_pubkey", "wiki_endorsements": "labeler_pubkey",
-	"wiki_resolutions": "resolver_pubkey", "post_wiki_context": "attacher_pubkey",
+	"post_reposts": "reposter_pubkey",
 	"check_votes": "voter_pubkey", "flag_votes": "voter_pubkey",
 	"dm_messages": "author", "tag_disputes": "disputer_pubkey",
 	"tag_aliases": "declarer_pubkey", "tag_alias_declarations": "declarer_pubkey",
 	"tag_alias_withdrawals": "withdrawer_pubkey", "notes": "author_pubkey",
-	"wiki_revisions": "author_pubkey",
 }
 
 const protectedNotePredicate = `author_pubkey <> ? AND discovered = 0
@@ -218,19 +215,10 @@ AND NOT EXISTS (SELECT 1 FROM ratings p WHERE p.post_id = notes.id AND p.rater_p
 AND NOT EXISTS (SELECT 1 FROM post_reposts p WHERE p.post_id = notes.id AND p.reposter_pubkey = ?)
 AND NOT EXISTS (SELECT 1 FROM notes own WHERE own.root_id = notes.id AND own.author_pubkey = ?)
 AND NOT EXISTS (SELECT 1 FROM post_labels p WHERE p.post_id = notes.id AND p.labeler_pubkey = ?)
-AND NOT EXISTS (SELECT 1 FROM post_wiki_context p WHERE p.post_id = notes.id AND p.attacher_pubkey = ?)
 AND NOT EXISTS (SELECT 1 FROM tag_disputes p WHERE p.post_id = notes.id AND p.disputer_pubkey = ?)
 AND NOT EXISTS (SELECT 1 FROM check_votes p WHERE p.post_id = notes.id AND p.voter_pubkey = ?)
 AND NOT EXISTS (SELECT 1 FROM flag_votes p WHERE p.post_id = notes.id AND p.voter_pubkey = ?)
 AND NOT EXISTS (SELECT 1 FROM post_reads p WHERE p.note_id = notes.id)`
-
-const protectedWikiPredicate = `author_pubkey <> ?
-AND NOT EXISTS (SELECT 1 FROM notes own WHERE own.root_id = wiki_revisions.id AND own.author_pubkey = ?)
-AND NOT EXISTS (SELECT 1 FROM wiki_endorsements own WHERE own.revision_id = wiki_revisions.id AND own.labeler_pubkey = ?)
-AND NOT EXISTS (SELECT 1 FROM post_wiki_context own WHERE own.revision_id = wiki_revisions.id AND own.attacher_pubkey = ?)
-AND NOT EXISTS (SELECT 1 FROM wiki_merge_requests own WHERE (own.base_revision_id = wiki_revisions.id OR own.proposed_revision_id = wiki_revisions.id) AND own.proposer_pubkey = ?)
-AND NOT EXISTS (SELECT 1 FROM wiki_reads own WHERE own.author_pubkey = wiki_revisions.author_pubkey AND own.d_tag = wiki_revisions.d_tag)
-AND NOT EXISTS (SELECT 1 FROM wiki_library own WHERE own.author_pubkey = wiki_revisions.author_pubkey AND own.d_tag = wiki_revisions.d_tag)`
 
 func execRetentionDelete(ctx context.Context, tx *sql.Tx, table, authorColumn, self string, rowID int64) (bool, error) {
 	var result sql.Result
@@ -238,10 +226,7 @@ func execRetentionDelete(ctx context.Context, tx *sql.Tx, table, authorColumn, s
 	switch table {
 	case "notes":
 		result, err = tx.ExecContext(ctx, `DELETE FROM notes WHERE rowid = ? AND `+protectedNotePredicate,
-			rowID, self, self, self, self, self, self, self, self, self)
-	case "wiki_revisions":
-		result, err = tx.ExecContext(ctx, `DELETE FROM wiki_revisions WHERE rowid = ? AND `+protectedWikiPredicate,
-			rowID, self, self, self, self, self)
+			rowID, self, self, self, self, self, self, self, self)
 	case "tag_alias_declarations":
 		result, err = tx.ExecContext(ctx, `DELETE FROM tag_alias_declarations WHERE rowid = ? AND declarer_pubkey <> ?
 AND NOT EXISTS (SELECT 1 FROM tag_alias_local_states s WHERE s.event_id = tag_alias_declarations.event_id)`, rowID, self)

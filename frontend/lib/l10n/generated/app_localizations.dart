@@ -6433,12 +6433,6 @@ abstract class AppLocalizations {
   /// **'No local articles match — keep typing, or close the brackets for a title link.'**
   String get wikiAutocompleteEmpty;
 
-  /// The chip on a community note or attached check whose tally this viewer's trust graph strongly supports (fact-checks ticket 09).
-  ///
-  /// In en, this message translates to:
-  /// **'well supported'**
-  String get checkTierProminent;
-
   /// The chip on a check with a middling tally in this viewer's graph (fact-checks ticket 09).
   ///
   /// In en, this message translates to:
@@ -6492,18 +6486,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not record your verdict: {error}'**
   String checkVoteFailed(String error);
-
-  /// The feed card's attached-check marker: the d-tag of the wiki article attached to the post as a fact check (fact-checks ticket 09).
-  ///
-  /// In en, this message translates to:
-  /// **'checked by “{dTag}”'**
-  String postAttachedCheckLabel(String dTag);
-
-  /// The attached-check marker's revision time note on the feed card (fact-checks ticket 09).
-  ///
-  /// In en, this message translates to:
-  /// **'updated {ago}'**
-  String postAttachedCheckUpdated(String ago);
 
   /// The changed-since-last-read badge on the article reader (fact-checks ticket 09).
   ///

@@ -86,21 +86,13 @@ func TestBackfill_RequestHistoryRecordsEverySatisfiedKind(t *testing.T) {
 	b.now = func() time.Time { return finished }
 	b.fetchWanted()
 
-	// Saved-article closed wants carry their d-tag rather than an unknown
-	// future revision id through the same completion ledger.
-	b.now = func() time.Time { return started }
-	b.emitWant(WantList{Handle: "saved-handle", Authors: []string{"alice"}, DTag: "article-id"})
-	b.SetSavedArticles(&fakeSavedArticles{revisions: map[[2]string]bool{{"alice", "article-id"}: true}})
-	b.now = func() time.Time { return finished }
-	b.retractSatisfiedWants()
-
 	rows := history.snapshot()
-	require.Len(t, rows, 4)
-	assert.Equal(t, []string{RequestKindID, RequestKindReplies, RequestKindWantedID, RequestKindSavedArticle}, []string{
-		rows[0].Kind, rows[1].Kind, rows[2].Kind, rows[3].Kind,
+	require.Len(t, rows, 3)
+	assert.Equal(t, []string{RequestKindID, RequestKindReplies, RequestKindWantedID}, []string{
+		rows[0].Kind, rows[1].Kind, rows[2].Kind,
 	})
-	assert.Equal(t, []string{"post-id", "thread-id", "wanted-id", "article-id"}, []string{
-		rows[0].ID, rows[1].ID, rows[2].ID, rows[3].ID,
+	assert.Equal(t, []string{"post-id", "thread-id", "wanted-id"}, []string{
+		rows[0].ID, rows[1].ID, rows[2].ID,
 	})
 	for _, row := range rows {
 		assert.True(t, row.RequestedAt.Equal(started), "requested timestamp for %s", row.ID)
@@ -119,9 +111,9 @@ func TestBackfill_RequestHistoryRecordsEverySatisfiedKind(t *testing.T) {
 	store.Put(Note{ID: "second-id"})
 	b.retractSatisfiedWants()
 	rows = history.snapshot()
-	require.Len(t, rows, 6)
-	assert.Equal(t, "first-id", rows[4].ID)
-	assert.Equal(t, "second-id", rows[5].ID)
+	require.Len(t, rows, 5)
+	assert.Equal(t, "first-id", rows[3].ID)
+	assert.Equal(t, "second-id", rows[4].ID)
 	assert.Equal(t, RequestKindWantedID, rows[4].Kind)
 }
 
@@ -238,7 +230,7 @@ func TestBackfill_PendingHistoryReadIsBoundedAndLiveRowsSurviveFailure(t *testin
 func TestNetState_SnapshotReadsHistoryThroughPendingDataSource(t *testing.T) {
 	b, history := historyBackfill(NewNoteStore(8))
 	history.rows = []CompletedRequest{{
-		ID: "article", Kind: RequestKindSavedArticle,
+		ID: "article", Kind: RequestKindWantedID,
 		RequestedAt: time.Unix(100, 0).UTC(), SatisfiedAt: time.Unix(200, 0).UTC(),
 	}}
 	state := NewNetState(nil, nil)

@@ -11,7 +11,6 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -130,66 +129,5 @@ func TestNewStore_AddsRawEventColumnToANotesTableThatAlreadyHasThreadColumns(t *
 	}
 	if string(got.Raw) != `{"id":"n1"}` {
 		t.Fatalf("Get.Raw = %q, want the saved bytes", got.Raw)
-	}
-}
-
-// TestNewStore_AddsRawEventColumnToAPreExistingWikiRevisionsTable simulates
-// opening a database file created by ticket 12's build, before ticket 13
-// added raw_event: a wiki_revisions table without it. NewStore's schema
-// applies CREATE TABLE IF NOT EXISTS, a no-op against a table that already
-// exists, so without a data-preserving column migration the column would
-// simply never appear.
-func TestNewStore_AddsRawEventColumnToAPreExistingWikiRevisionsTable(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "pre-ticket-13.db")
-
-	raw, err := sql.Open("sqlite3", path)
-	if err != nil {
-		t.Fatalf("sql.Open: %v", err)
-	}
-	if _, err := raw.Exec(`CREATE TABLE wiki_revisions (
-		id            TEXT    PRIMARY KEY,
-		d_tag         TEXT    NOT NULL,
-		title         TEXT    NOT NULL,
-		content       TEXT    NOT NULL,
-		author_pubkey TEXT    NOT NULL,
-		created_at    INTEGER NOT NULL,
-		fork_of       TEXT
-	)`); err != nil {
-		t.Fatalf("create legacy wiki_revisions table: %v", err)
-	}
-	if _, err := raw.Exec(`INSERT INTO wiki_revisions (id, d_tag, title, content, author_pubkey, created_at) VALUES ('old', 'd', 't', 'c', 'author-old', 100)`); err != nil {
-		t.Fatalf("seed legacy row: %v", err)
-	}
-	if err := raw.Close(); err != nil {
-		t.Fatalf("close legacy db: %v", err)
-	}
-
-	store, err := sqlstore.NewStore(path)
-	if err != nil {
-		t.Fatalf("NewStore on a pre-ticket-13 database: %v", err)
-	}
-	defer store.Close()
-
-	old, err := store.Wiki().GetRevision(context.Background(), "old")
-	if err != nil {
-		t.Fatalf("GetRevision(old): %v", err)
-	}
-	if old.RawEvent != nil {
-		t.Fatalf("GetRevision(old).RawEvent = %v, want nil for a revision that predates it", old.RawEvent)
-	}
-
-	newRev := repository.WikiRevision{
-		ID: "new", DTag: "d", Title: "t2", Content: "c2", AuthorPubkey: "author-new",
-		CreatedAt: 200, RawEvent: []byte(`{"id":"new"}`),
-	}
-	if err := store.Wiki().SaveRevision(context.Background(), newRev); err != nil {
-		t.Fatalf("SaveRevision (new): %v", err)
-	}
-	got, err := store.Wiki().GetRevision(context.Background(), "new")
-	if err != nil {
-		t.Fatalf("GetRevision(new): %v", err)
-	}
-	if string(got.RawEvent) != `{"id":"new"}` {
-		t.Fatalf("GetRevision(new).RawEvent = %q, want the saved bytes", got.RawEvent)
 	}
 }

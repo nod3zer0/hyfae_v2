@@ -38,7 +38,6 @@ type SQLStore struct {
 	ratings             *sqlRatingRepo
 	reposts             *sqlRepostRepo
 	disputes            *sqlDisputeRepo
-	wiki                *sqlWikiRepo
 	relay               *sqlRelayRepo
 	media               *sqlMediaRepo
 	accounting          *sqlAccountingRepo
@@ -156,23 +155,6 @@ func ensureNoteColumns(pool *sql.DB) error {
 		columnDef{"raw_event", "BLOB"},
 		columnDef{"discovered", "INTEGER NOT NULL DEFAULT 0"},
 		columnDef{"ingested_at", "INTEGER NOT NULL DEFAULT 0"},
-	)
-}
-
-// ensureWikiRevisionColumns adds the ticket 13 raw_event column to a
-// wiki_revisions table that was created by a build predating it — same
-// reasoning and mechanism as ensureNoteThreadColumns.
-func ensureWikiRevisionColumns(pool *sql.DB) error {
-	return ensureColumns(pool, "wiki_revisions", columnDef{"raw_event", "BLOB"})
-}
-
-// ensureWikiEndorsementColumns preserves every legacy current verdict and
-// interprets its absent line range as the whole revision. The migration runs
-// before CREATE INDEX so a legacy table receives the columns used by queries.
-func ensureWikiEndorsementColumns(pool *sql.DB) error {
-	return ensureColumns(pool, "wiki_endorsements",
-		columnDef{"start_line", "INTEGER NOT NULL DEFAULT 0"},
-		columnDef{"end_line", "INTEGER NOT NULL DEFAULT 0"},
 	)
 }
 
@@ -537,7 +519,6 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.ratings = &sqlRatingRepo{pool: pool, q: q, aliasDB: pool}
 	s.reposts = &sqlRepostRepo{q: q}
 	s.disputes = &sqlDisputeRepo{q: q}
-	s.wiki = &sqlWikiRepo{pool: pool, q: q}
 	s.relay = &sqlRelayRepo{q: q}
 	s.media = &sqlMediaRepo{pool: pool, q: q}
 	s.accounting = &sqlAccountingRepo{pool: pool}
@@ -584,7 +565,6 @@ func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 	s.ratings = &sqlRatingRepo{pool: nil, q: q, aliasDB: aliasDB}
 	s.reposts = &sqlRepostRepo{q: q}
 	s.disputes = &sqlDisputeRepo{q: q}
-	s.wiki = &sqlWikiRepo{pool: nil, q: q}
 	s.relay = &sqlRelayRepo{q: q}
 	s.media = &sqlMediaRepo{pool: nil, q: q}
 	s.accounting = &sqlAccountingRepo{pool: nil}
@@ -621,7 +601,6 @@ func (s *SQLStore) WoT() repository.WoTRepository          { return s.wot }
 func (s *SQLStore) Ratings() repository.RatingRepository   { return s.ratings }
 func (s *SQLStore) Reposts() repository.RepostRepository   { return s.reposts }
 func (s *SQLStore) Disputes() repository.DisputeRepository { return s.disputes }
-func (s *SQLStore) Wiki() repository.WikiRepository        { return s.wiki }
 func (s *SQLStore) Relay() repository.RelayRepository      { return s.relay }
 func (s *SQLStore) Media() repository.MediaRepository      { return s.media }
 func (s *SQLStore) StorageAccounting() repository.StorageAccountingRepository {
@@ -644,7 +623,6 @@ var _ repository.CachePurgeStore = (*SQLStore)(nil)
 func (s *SQLStore) SetRetentionController(controller repository.RetentionController) {
 	s.retentionController = controller
 	s.notes.retention = controller
-	s.wiki.retention = controller
 }
 func (s *SQLStore) RetentionController() repository.RetentionController {
 	return s.retentionController
@@ -737,14 +715,6 @@ func finishStore(pool *sql.DB, multiConn bool, opts ...StoreOption) (*SQLStore, 
 	if err := ensureNoteColumns(pool); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("ensure notes columns: %w", err)
-	}
-	if err := ensureWikiRevisionColumns(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ensure wiki_revisions columns: %w", err)
-	}
-	if err := ensureWikiEndorsementColumns(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ensure wiki_endorsements columns: %w", err)
 	}
 	if err := ensureRelayColumns(pool); err != nil {
 		pool.Close()

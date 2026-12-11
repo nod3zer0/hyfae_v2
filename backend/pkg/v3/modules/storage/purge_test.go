@@ -214,12 +214,9 @@ func TestPurgePersonAndExactTagPartSelection(t *testing.T) {
 	}
 }
 
-func TestPurgeTimelineWikiAndForeignSocialEvidenceScopes(t *testing.T) {
+func TestPurgeTimelineAndForeignSocialEvidenceScopes(t *testing.T) {
 	f := newAccountingFixture(t, ":memory:", t.TempDir(), nil)
 	f.saveNote("timeline-root", "alice", 1, []string{"category"}, "")
-	if err := f.store.Wiki().SaveRevision(context.Background(), repository.WikiRevision{ID: "foreign-revision", DTag: "article", AuthorPubkey: "alice", Title: "cached", Content: "foreign wiki", CreatedAt: 100}); err != nil {
-		t.Fatal(err)
-	}
 	if err := f.store.Ratings().Save(context.Background(), repository.Rating{PostID: "timeline-root", RaterPubkey: "bob", AuthorPubkey: "alice", Agreement: 1, Quality: 0.5, CreatedAt: 100}); err != nil {
 		t.Fatal(err)
 	}
@@ -232,13 +229,6 @@ func TestPurgeTimelineWikiAndForeignSocialEvidenceScopes(t *testing.T) {
 	}
 	if _, err := f.store.Ratings().Get(context.Background(), "timeline-root", "bob"); err != nil {
 		t.Fatalf("timeline root deletion cascaded foreign evidence: %v", err)
-	}
-	wiki := purgePreview(t, f, storagepublic.PurgeRequest{Scope: storagepublic.PurgeScopeWiki})
-	if wiki.UniqueObjectCount != 1 || wiki.Objects[0].ObjectID != "wiki:revision:foreign-revision" {
-		t.Fatalf("wiki preview mixed categories: %+v", wiki)
-	}
-	if result := purgeExecute(t, f, storagepublic.PurgeRequest{Scope: storagepublic.PurgeScopeWiki}); result.UniqueObjectsRemoved != 1 || len(result.Errors) != 0 {
-		t.Fatalf("wiki execution = %+v", result)
 	}
 	evidence := purgePreview(t, f, storagepublic.PurgeRequest{Scope: storagepublic.PurgeScopeForeignSocialEvidence})
 	if evidence.UniqueObjectCount != 1 {
@@ -497,17 +487,13 @@ func TestPurgePreservesCuratedNetworkStateAndAllowsOrdinaryRefetch(t *testing.T)
 	}
 }
 
-func TestPurgeAllProtectsReadDiscoveryAliasOwnWikiSettingsAndCuratedEvidence(t *testing.T) {
+func TestPurgeAllProtectsReadDiscoveryAliasOwnSettingsAndCuratedEvidence(t *testing.T) {
 	f := newAccountingFixture(t, ":memory:", t.TempDir(), nil)
-	self := f.id.Signer.Pubkey()
 	f.saveNote("read-root", "alice", 1, []string{"cache"}, "")
 	if _, err := f.store.PostReads().MarkRead(context.Background(), []string{"read-root"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.store.Notes().SaveDiscoveryNote(context.Background(), network.Note{ID: "discovery-root", Author: social.Contact{Node: social.NewNode("alice", "")}, Kind: 1, Content: "explicitly retrieved navigation state", Timestamp: time.Unix(101, 0), Tags: []string{"cache"}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.store.Wiki().SaveRevision(context.Background(), repository.WikiRevision{ID: "own-revision", DTag: "owned", AuthorPubkey: self, Title: "protected", Content: "own authored history", CreatedAt: 101}); err != nil {
 		t.Fatal(err)
 	}
 	for _, choice := range []string{"accepted", "dismissed"} {
@@ -538,9 +524,6 @@ func TestPurgeAllProtectsReadDiscoveryAliasOwnWikiSettingsAndCuratedEvidence(t *
 		if _, err := f.store.Notes().Get(context.Background(), id); err != nil {
 			t.Fatalf("read/navigation dependency %s was purged: %v", id, err)
 		}
-	}
-	if _, err := f.store.Wiki().GetRevision(context.Background(), "own-revision"); err != nil {
-		t.Fatalf("own wiki history was purged: %v", err)
 	}
 	for _, choice := range []string{"accepted", "dismissed"} {
 		if _, err := f.store.Ratings().AliasDeclaration(context.Background(), "choice-"+choice); err != nil {

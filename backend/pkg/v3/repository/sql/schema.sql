@@ -33,8 +33,8 @@ CREATE TABLE IF NOT EXISTS notes (
     author_pubkey TEXT    NOT NULL,
     kind          INTEGER NOT NULL DEFAULT 0,
     -- Thread linkage (NIP-22 comments, ticket 11): root_id is the thing
-    -- ultimately being discussed (a post, a wiki article, another
-    -- comment); parent_id is the immediate reply target, equal to
+    -- ultimately being discussed (a post, another comment); parent_id
+    -- is the immediate reply target, equal to
     -- root_id for a top-level comment. NULL for a note that isn't a
     -- reply to anything.
     root_id       TEXT,
@@ -363,79 +363,6 @@ CREATE TABLE IF NOT EXISTS tag_alias_displays (
     updated_at  INTEGER NOT NULL
 );
 
--- One immutable wiki article revision (ADR 0016 - a non-replaceable kind,
--- not NIP-33, so publishing a new revision never destroys an old one).
--- d_tag plus author_pubkey together identify an article's lineage; id is
--- this specific revision, never reused. fork_of is NULL for a revision
--- that isn't a fork of anyone else's article.
-CREATE TABLE IF NOT EXISTS wiki_revisions (
-    id            TEXT    PRIMARY KEY,
-    d_tag         TEXT    NOT NULL,
-    title         TEXT    NOT NULL,
-    content       TEXT    NOT NULL,
-    author_pubkey TEXT    NOT NULL,
-    created_at    INTEGER NOT NULL,
-    fork_of       TEXT,
-    -- The original signed event, JSON-marshaled (ticket 13): what makes
-    -- this revision servable to a peer requesting it by id, verbatim and
-    -- self-verifying, rather than a reconstruction from the other columns
-    -- that could never carry a valid signature. NULL for a revision saved
-    -- before this column existed.
-    raw_event     BLOB
-);
-
-CREATE INDEX IF NOT EXISTS idx_wiki_revisions_article ON wiki_revisions(author_pubkey, d_tag);
-
-CREATE TABLE IF NOT EXISTS wiki_revision_tags (
-    revision_id TEXT NOT NULL REFERENCES wiki_revisions(id) ON DELETE CASCADE,
-    tag         TEXT NOT NULL,
-    PRIMARY KEY (revision_id, tag)
-);
-
-CREATE INDEX IF NOT EXISTS idx_wiki_revision_tags_tag ON wiki_revision_tags(tag);
-
--- A proposal that the article identified by (target_author_pubkey,
--- target_d_tag) adopt proposed_revision_id as a new revision of its own.
-CREATE TABLE IF NOT EXISTS wiki_merge_requests (
-    id                   TEXT    PRIMARY KEY,
-    target_author_pubkey TEXT    NOT NULL,
-    target_d_tag         TEXT    NOT NULL,
-    -- Proposals are signed/foreign annotations in the bounded orphan model;
-    -- deleting a locally held revision must not cascade-delete them.
-    base_revision_id     TEXT    NOT NULL,
-    proposed_revision_id TEXT    NOT NULL,
-    message              TEXT    NOT NULL,
-    proposer_pubkey      TEXT    NOT NULL,
-    created_at           INTEGER NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_wiki_merge_requests_target ON wiki_merge_requests(target_author_pubkey, target_d_tag);
-
-CREATE INDEX IF NOT EXISTS idx_wiki_merge_requests_proposer ON wiki_merge_requests(proposer_pubkey);
-
--- One target author's current accept/reject verdict on one merge request
--- (ticket 27). Latest-per-(merge request, responder): a newer response
--- replaces an older one, and a stale replay can't resurrect a retracted
--- verdict, the same guard pattern wiki_endorsements uses. Verdict is
--- 'accept' or 'reject'. Only the merge request's target author's response
--- counts as the verdict (enforced at the op level, not by SQL: the
--- subscription ingests any well-formed kind:8824 and the read side
--- ignores responders who are not the target author). Deliberately NOT
--- REFERENCES wiki_merge_requests(id): a response can arrive over the wire
--- before the merge request it responds to (relay ordering during
--- backfill, the same reasoning as post_reposts), and an orphaned row is
--- harmless since verdicts only ever render joined against a merge
--- request this node holds.
-CREATE TABLE IF NOT EXISTS wiki_merge_responses (
-    merge_request_id TEXT    NOT NULL,
-    responder_pubkey TEXT    NOT NULL,
-    verdict          TEXT    NOT NULL CHECK(verdict IN ('accept', 'reject')),
-    created_at       INTEGER NOT NULL,
-    PRIMARY KEY (merge_request_id, responder_pubkey)
-);
-
-CREATE INDEX IF NOT EXISTS idx_wiki_merge_responses_mr ON wiki_merge_responses(merge_request_id);
-
 -- One reposter's NIP-18 kind:6 repost of one post (ticket 18). The pair
 -- (post, reposter) is the identity - reposting twice does not create a
 -- second row, so "how many reposts" is a straight row count, and the
@@ -458,77 +385,6 @@ CREATE TABLE IF NOT EXISTS post_reposts (
 CREATE INDEX IF NOT EXISTS idx_post_reposts_reposter ON post_reposts(reposter_pubkey);
 
 
--- One labeler's current verdict on one wiki revision (ticket 19 group B).
--- Latest-per-(revision, labeler): an UpsertWikiEndorsement with a newer
--- created_at replaces the labeler's previous verdict, so endorse→debunk
--- flips rather than double-counts, and a stale replay can't resurrect a
--- retracted verdict - the same one-row-per-judge guard pattern the
--- pre-v3 wiki_endorsement_head table used. Deliberately NOT REFERENCES
--- wiki_revisions(id): an endorsement can arrive over the wire before the
--- revision it targets (relay ordering during backfill, the same reasoning
--- as post_reposts and wiki_library), and an orphaned row is harmless -
--- counts are only ever queried for revisions a node already holds.
-CREATE TABLE IF NOT EXISTS wiki_endorsements (
-    revision_id  TEXT    NOT NULL,
-    labeler_pubkey TEXT  NOT NULL,
-    verdict      TEXT    NOT NULL CHECK(verdict IN ('endorse', 'debunk')),
-    reason       TEXT    NOT NULL DEFAULT '',
-    start_line   INTEGER NOT NULL DEFAULT 0,
-    end_line     INTEGER NOT NULL DEFAULT 0,
-    created_at   INTEGER NOT NULL,
-    PRIMARY KEY (revision_id, labeler_pubkey)
-);
-
-CREATE INDEX IF NOT EXISTS idx_wiki_endorsements_revision ON wiki_endorsements(revision_id);
-
--- One viewer's currently honored revision of one article (ADR 0034):
--- the kind 8822 resolution event's stored form. Latest per (resolver,
--- article) - a resolution naming a new revision replaces, a stale
--- replay (same revision, or older than what is stored) cannot flip it
--- back. Deliberately NOT REFERENCES wiki_revisions(id): a resolution
--- can arrive over the wire before the revision it honors (the same
--- backfill ordering as wiki_endorsements), and an orphaned row is
--- harmless - the DAG only renders resolutions against revisions this
--- node holds.
-CREATE TABLE IF NOT EXISTS wiki_resolutions (
-    resolver_pubkey TEXT    NOT NULL,
-    author_pubkey   TEXT    NOT NULL,
-    d_tag           TEXT    NOT NULL,
-    revision_id     TEXT    NOT NULL,
-    resolved_at     INTEGER NOT NULL,
-    PRIMARY KEY (resolver_pubkey, author_pubkey, d_tag)
-);
-
--- One viewer's last-read revision of one article (ADR 0034): the
--- post_reads precedent applied to articles (ADR 0031's shape -
--- viewer-local attention, never federated). Latest read wins, no
--- guard: a read is a read, and re-reading is what clears the
--- changed-since badge.
-CREATE TABLE IF NOT EXISTS wiki_reads (
-    viewer_pubkey TEXT    NOT NULL,
-    author_pubkey TEXT    NOT NULL,
-    d_tag         TEXT    NOT NULL,
-    revision_id   TEXT    NOT NULL,
-    read_at       INTEGER NOT NULL,
-    PRIMARY KEY (viewer_pubkey, author_pubkey, d_tag)
-);
-
--- Per-article mute, node-local only (ADR 0034): two INDEPENDENT
--- switches, because the two annoyances are different - mute_revisions
--- stops wiki.revised notifications for this article, hide_attachments
--- stops this node rendering the article's teaser in post context
--- lists. Like wiki_reads: attention state, never federated, never a
--- social signal. No viewer column - same single-user-node assumption
--- wiki_library makes (the saved set is also implicitly the local
--- user's).
-CREATE TABLE IF NOT EXISTS wiki_mutes (
-    author_pubkey     TEXT    NOT NULL,
-    d_tag             TEXT    NOT NULL,
-    mute_revisions    INTEGER NOT NULL DEFAULT 0,
-    hide_attachments  INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (author_pubkey, d_tag)
-);
-
 -- Moderation labels (ticket 14): one flagging mechanism on kind:1985
 -- (NIP-32), not a separate illegal-content track - a flag's namespace
 -- (ugc warning / annotation neutral / appreciation positive) is the
@@ -540,7 +396,7 @@ CREATE TABLE IF NOT EXISTS wiki_mutes (
 -- relabel replaces, never double-counts, and a stale replay cannot
 -- flip a newer label back. Deliberately NOT REFERENCES notes(id): a
 -- label can arrive over the wire before the post it targets (relay
--- ordering during backfill, the same reasoning as wiki_endorsements),
+-- ordering during backfill),
 -- and an orphaned row is harmless - it only surfaces joined against a
 -- post this node holds. The value is open-vocabulary: unknown values
 -- under a known namespace are valid (ADR 0010's accept-and-normalise
@@ -639,33 +495,6 @@ CREATE TABLE IF NOT EXISTS media_labels (
 
 CREATE INDEX IF NOT EXISTS idx_media_labels_labeler ON media_labels(labeler_pubkey);
 
--- A post's attached wiki context (ticket 27): one attacher's current
--- article-as-context reference on one post. The article is named by the
--- pair (author_pubkey, d_tag), ADR 0016's article identity, plus the
--- revision id at attach time so the reader sees which revision the
--- attacher endorsed as context (an article's later revisions do not
--- silently change what a post's context card shows). Latest-per-
--- (post, attacher): a re-attach replaces, and a stale replay can't
--- resurrect a retracted reference (the upsert's attached_at guard).
--- Rows arrive both from the local attachContext op and from ingesting
--- the kind:30007 event the op publishes (ADR 0035), so a node holds
--- every attachment anyone made to any post it holds. Deliberately NOT
--- REFERENCES wiki_revisions(id) or notes(id): backfill ordering (same
--- reasoning as post_labels), and an orphaned row is harmless since it
--- only surfaces joined against a post and a consistently-owned revision
--- this node holds.
-CREATE TABLE IF NOT EXISTS post_wiki_context (
-    post_id        TEXT    NOT NULL,
-    attacher_pubkey TEXT    NOT NULL,
-    author_pubkey  TEXT    NOT NULL,
-    d_tag          TEXT    NOT NULL,
-    revision_id    TEXT    NOT NULL,
-    attached_at    INTEGER NOT NULL,
-    PRIMARY KEY (post_id, attacher_pubkey)
-);
-
-CREATE INDEX IF NOT EXISTS idx_post_wiki_context_post ON post_wiki_context(post_id);
-
 -- Check votes (ADR 0034): one voter's current verdict on whether ONE
 -- fact-check article belongs to ONE post (target is always
 -- 'attachment' - community notes, kind 30005, were retired, ticket
@@ -704,21 +533,6 @@ CREATE TABLE IF NOT EXISTS flag_votes (
     agree          INTEGER NOT NULL,
     created_at     INTEGER NOT NULL,
     PRIMARY KEY (post_id, labeler_pubkey, namespace, value, voter_pubkey)
-);
-
--- A node's personal wiki library: articles the local user has saved for
--- later (ticket 19 group A). Article identity is the pair
--- (author_pubkey, d_tag), matching ADR 0016 - the article, not any single
--- revision of it. Deliberately NOT REFERENCES wiki_revisions: saving an
--- article before this node has fetched any of its revisions is legal
--- (backfill ordering, same reasoning as post_reposts), and an orphaned
--- row is harmless since a library entry only surfaces when its article is
--- also queryable.
-CREATE TABLE IF NOT EXISTS wiki_library (
-    author_pubkey TEXT    NOT NULL,
-    d_tag         TEXT    NOT NULL,
-    saved_at      INTEGER NOT NULL,
-    PRIMARY KEY (author_pubkey, d_tag)
 );
 
 -- Manually pinned relays (ticket 34). Every row is a pin: auto-managed
@@ -781,7 +595,7 @@ CREATE INDEX IF NOT EXISTS idx_media_chunk_references_chunk ON media_chunk_refer
 -- carries the follower's complete set. The graph table stores one row
 -- per edge with the owning list's updated_at so a stale kind-3 replay
 -- cannot resurrect an edge an unfollow removed: wholesale replacement
--- guarded by timestamp, the wiki_endorsements shape. The follow_lists
+-- guarded by timestamp. The follow_lists
 -- version row is the guard's anchor: the highest edition ever stored
 -- for the list, kept in its own row so it survives the edge deletion of
 -- an emptied list (MAX over the edges would fall back to 0 and let a

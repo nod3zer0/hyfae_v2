@@ -207,12 +207,11 @@ OR EXISTS (SELECT 1 FROM ratings p WHERE p.post_id = notes.id AND p.rater_pubkey
 OR EXISTS (SELECT 1 FROM post_reposts p WHERE p.post_id = notes.id AND p.reposter_pubkey = ?)
 OR EXISTS (SELECT 1 FROM notes own WHERE own.root_id = notes.id AND own.author_pubkey = ?)
 OR EXISTS (SELECT 1 FROM post_labels p WHERE p.post_id = notes.id AND p.labeler_pubkey = ?)
-OR EXISTS (SELECT 1 FROM post_wiki_context p WHERE p.post_id = notes.id AND p.attacher_pubkey = ?)
 OR EXISTS (SELECT 1 FROM tag_disputes p WHERE p.post_id = notes.id AND p.disputer_pubkey = ?)
 OR EXISTS (SELECT 1 FROM check_votes p WHERE p.post_id = notes.id AND p.voter_pubkey = ?)
 OR EXISTS (SELECT 1 FROM flag_votes p WHERE p.post_id = notes.id AND p.voter_pubkey = ?)
 OR EXISTS (SELECT 1 FROM post_reads p WHERE p.note_id = notes.id) THEN 1 ELSE 0 END
-FROM notes`, self, self, self, self, self, self, self, self, self)
+FROM notes`, self, self, self, self, self, self, self, self)
 	if err != nil {
 		return nil, err
 	}
@@ -293,56 +292,6 @@ FROM notes`, self, self, self, self, self, self, self, self, self)
 	return objects, hashes.Err()
 }
 
-func (r *sqlAccountingRepo) loadWiki(ctx context.Context, self string) ([]repository.LogicalObject, error) {
-	rows, err := r.pool.QueryContext(ctx, `SELECT rowid, id, author_pubkey, created_at,
-CASE WHEN raw_event IS NOT NULL THEN length(raw_event) ELSE length(title) + length(content) END,
-CASE WHEN author_pubkey = ?
-OR EXISTS (SELECT 1 FROM notes own WHERE own.root_id = wiki_revisions.id AND own.author_pubkey = ?)
-OR EXISTS (SELECT 1 FROM wiki_endorsements own WHERE own.revision_id = wiki_revisions.id AND own.labeler_pubkey = ?)
-OR EXISTS (SELECT 1 FROM post_wiki_context own WHERE own.revision_id = wiki_revisions.id AND own.attacher_pubkey = ?)
-OR EXISTS (SELECT 1 FROM wiki_merge_requests own WHERE (own.base_revision_id = wiki_revisions.id OR own.proposed_revision_id = wiki_revisions.id) AND own.proposer_pubkey = ?)
-OR EXISTS (SELECT 1 FROM wiki_reads own WHERE own.author_pubkey = wiki_revisions.author_pubkey AND own.d_tag = wiki_revisions.d_tag)
-OR EXISTS (SELECT 1 FROM wiki_library own WHERE own.author_pubkey = wiki_revisions.author_pubkey AND own.d_tag = wiki_revisions.d_tag) THEN 1 ELSE 0 END
-FROM wiki_revisions`, self, self, self, self, self)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	byID := make(map[string]int)
-	objects := make([]repository.LogicalObject, 0)
-	for rows.Next() {
-		var id string
-		var object repository.LogicalObject
-		var protected int
-		object.Kind = "wiki:revision"
-		object.SourceTable = "wiki_revisions"
-		if err := rows.Scan(&object.RowID, &id, &object.Author, &object.AuthoredAt, &object.ContentBytes, &protected); err != nil {
-			return nil, err
-		}
-		object.ObjectID = object.Kind + ":" + id
-		object.Protected = object.Author == self || protected != 0
-		objects = append(objects, object)
-		byID[id] = len(objects) - 1
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	tags, err := r.pool.QueryContext(ctx, `SELECT revision_id, tag FROM wiki_revision_tags`)
-	if err != nil {
-		return nil, err
-	}
-	defer tags.Close()
-	for tags.Next() {
-		var id, tag string
-		if err := tags.Scan(&id, &tag); err != nil {
-			return nil, err
-		}
-		if index, ok := byID[id]; ok {
-			objects[index].Tags = append(objects[index].Tags, tag)
-		}
-	}
-	return objects, tags.Err()
-}
 
 type logicalQuery struct {
 	kind  string
@@ -357,11 +306,6 @@ func (r *sqlAccountingRepo) loadLogicalRows(ctx context.Context, self string) ([
 		{kind: "label:person", table: "person_labels", sql: `SELECT rowid, labeler_pubkey, created_at, length(value) + length(reason) FROM person_labels`},
 		{kind: "label:media", table: "media_labels", sql: `SELECT rowid, labeler_pubkey, created_at, length(value) + length(reason) FROM media_labels`},
 		{kind: "repost", table: "post_reposts", sql: `SELECT rowid, reposter_pubkey, created_at, 0 FROM post_reposts`},
-		{kind: "wiki:merge-request", table: "wiki_merge_requests", sql: `SELECT rowid, proposer_pubkey, created_at, 0 FROM wiki_merge_requests`},
-		{kind: "wiki:merge-response", table: "wiki_merge_responses", sql: `SELECT rowid, responder_pubkey, created_at, 0 FROM wiki_merge_responses`},
-		{kind: "wiki:endorsement", table: "wiki_endorsements", sql: `SELECT rowid, labeler_pubkey, created_at, length(reason) FROM wiki_endorsements`},
-		{kind: "wiki:resolution", table: "wiki_resolutions", sql: `SELECT rowid, resolver_pubkey, resolved_at, 0 FROM wiki_resolutions`},
-		{kind: "wiki:context", table: "post_wiki_context", sql: `SELECT rowid, attacher_pubkey, attached_at, 0 FROM post_wiki_context`},
 		{kind: "check-vote", table: "check_votes", sql: `SELECT rowid, voter_pubkey, created_at, 0 FROM check_votes`},
 		{kind: "flag-vote", table: "flag_votes", sql: `SELECT rowid, voter_pubkey, created_at, 0 FROM flag_votes`},
 		{kind: "dm", table: "dm_messages", sql: `SELECT rowid, author, created_at, length(content) FROM dm_messages`},
@@ -494,9 +438,6 @@ func (r *sqlAccountingRepo) protectedState(ctx context.Context) ([]repository.Pr
 	}
 	descriptors := []descriptor{
 		{"read-state:posts", "post_reads", "0", "local post-read timestamps"},
-		{"read-state:wiki", "wiki_reads", "0", "local article-read timestamps"},
-		{"curated:wiki-library", "wiki_library", "0", "saved article coordinates"},
-		{"curated:wiki-mutes", "wiki_mutes", "0", "local wiki visibility choices"},
 		{"settings", "settings", "0", "local settings values are neither serialized nor disclosed"},
 		{"curated:blocked-tags", "blocked_tags", "0", "local tag verdicts"},
 		{"curated:blocked-people", "blocked_people", "0", "local person verdicts"},
@@ -536,11 +477,11 @@ func (r *sqlAccountingRepo) rebuildable(ctx context.Context) ([]repository.Rebui
 		return nil, err
 	}
 	rows = append(rows, repository.RebuildableArtifact{Kind: "co-ratings", ObjectCount: count, LogicalBytesKnown: true, PhysicalBytes: shared, RebuildSource: "ratings"})
-	for _, table := range []string{"notes_fts", "wiki_revisions_fts"} {
+	for _, table := range []string{"notes_fts"} {
 		if err := r.pool.QueryRowContext(ctx, `SELECT count(*) FROM `+table).Scan(&count); err != nil {
 			return nil, err
 		}
-		rows = append(rows, repository.RebuildableArtifact{Kind: table, ObjectCount: count, PhysicalBytes: shared, RebuildSource: "signed note/wiki content"})
+		rows = append(rows, repository.RebuildableArtifact{Kind: table, ObjectCount: count, PhysicalBytes: shared, RebuildSource: "signed note content"})
 	}
 	return rows, nil
 }
@@ -549,15 +490,11 @@ func (r *sqlAccountingRepo) orphans(ctx context.Context, self string) ([]reposit
 	queries := []struct {
 		kind, table, sql string
 	}{
-		{"orphan:comment", "notes", `SELECT n.rowid, id, author_pubkey, timestamp, CASE WHEN raw_event IS NOT NULL THEN length(raw_event) ELSE length(content) END FROM notes n WHERE kind = 1111 AND root_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM notes root WHERE root.id = n.root_id) AND NOT EXISTS (SELECT 1 FROM wiki_revisions root WHERE root.id = n.root_id)`},
+		{"orphan:comment", "notes", `SELECT n.rowid, id, author_pubkey, timestamp, CASE WHEN raw_event IS NOT NULL THEN length(raw_event) ELSE length(content) END FROM notes n WHERE kind = 1111 AND root_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM notes root WHERE root.id = n.root_id)`},
 		{"orphan:post-label", "post_labels", `SELECT l.rowid, post_id || ':' || labeler_pubkey || ':' || namespace || ':' || value, labeler_pubkey, l.created_at, length(value) + length(reason) FROM post_labels l WHERE NOT EXISTS (SELECT 1 FROM notes n WHERE n.id = l.post_id)`},
 		{"orphan:rating", "ratings", `SELECT a.rowid, a.post_id || ':' || a.rater_pubkey, a.rater_pubkey, a.created_at, 0 FROM ratings a WHERE NOT EXISTS (SELECT 1 FROM notes n WHERE n.id = a.post_id)`},
 		{"orphan:tag-repair", "tag_disputes", `SELECT d.rowid, d.post_id || ':' || d.tag || ':' || d.disputer_pubkey, d.disputer_pubkey, d.created_at, length(d.tag) FROM tag_disputes d WHERE NOT EXISTS (SELECT 1 FROM notes n WHERE n.id = d.post_id)`},
-		{"orphan:wiki-merge-request", "wiki_merge_requests", `SELECT m.rowid, m.id, m.proposer_pubkey, m.created_at, 0 FROM wiki_merge_requests m WHERE NOT EXISTS (SELECT 1 FROM wiki_revisions w WHERE w.id = m.base_revision_id) OR NOT EXISTS (SELECT 1 FROM wiki_revisions w WHERE w.id = m.proposed_revision_id)`},
-		{"orphan:wiki-merge-response", "wiki_merge_responses", `SELECT r.rowid, r.merge_request_id || ':' || r.responder_pubkey, r.responder_pubkey, r.created_at, 0 FROM wiki_merge_responses r WHERE NOT EXISTS (SELECT 1 FROM wiki_merge_requests m WHERE m.id = r.merge_request_id)`},
 		{"orphan:media-label", "media_labels", `SELECT l.rowid, sha256 || ':' || labeler_pubkey || ':' || namespace || ':' || value, labeler_pubkey, l.created_at, length(value) + length(reason) FROM media_labels l WHERE NOT EXISTS (SELECT 1 FROM media_blobs m WHERE m.sha256 = l.sha256)`},
-		{"orphan:wiki-endorsement", "wiki_endorsements", `SELECT e.rowid, revision_id || ':' || labeler_pubkey, labeler_pubkey, e.created_at, length(reason) FROM wiki_endorsements e WHERE NOT EXISTS (SELECT 1 FROM wiki_revisions w WHERE w.id = e.revision_id)`},
-		{"orphan:post-wiki-context", "post_wiki_context", `SELECT c.rowid, post_id || ':' || attacher_pubkey, attacher_pubkey, c.attached_at, 0 FROM post_wiki_context c WHERE NOT EXISTS (SELECT 1 FROM notes n WHERE n.id = c.post_id) OR NOT EXISTS (SELECT 1 FROM wiki_revisions w WHERE w.id = c.revision_id)`},
 	}
 	orphans := make([]repository.OrphanAnnotation, 0)
 	for _, query := range queries {
@@ -733,11 +670,6 @@ func (r *sqlAccountingRepo) Snapshot(ctx context.Context, scope repository.Accou
 	if snapshot.LogicalObjects, err = r.loadNotes(ctx, scope.SelfPubkey); err != nil {
 		return snapshot, fmt.Errorf("storage accounting: notes: %w", err)
 	}
-	wiki, err := r.loadWiki(ctx, scope.SelfPubkey)
-	if err != nil {
-		return snapshot, fmt.Errorf("storage accounting: wiki: %w", err)
-	}
-	snapshot.LogicalObjects = append(snapshot.LogicalObjects, wiki...)
 	other, err := r.loadLogicalRows(ctx, scope.SelfPubkey)
 	if err != nil {
 		return snapshot, err

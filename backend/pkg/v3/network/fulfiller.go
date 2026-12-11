@@ -77,7 +77,7 @@ type Fulfiller struct {
 	// name-search wants are not answered by this peer.
 	searchNames func(query string, limit int) []string
 
-	// searchContent resolves a kind-1 or kind-8818 query against this node's
+	// searchContent resolves a kind-1 query against this node's
 	// own FTS index. Like searchNames it is a host hook because persistent
 	// content storage lives across the module/repository boundary. Answers are
 	// inherently partial: they describe this node's interest-based cache, not
@@ -307,9 +307,9 @@ func (f *Fulfiller) SetNameSearcher(search func(query string, limit int) []strin
 	f.searchNames = search
 }
 
-// SetContentSearcher wires the local post/wiki FTS hook for a Query want.
-// kind is exactly KindTextNote or KindWikiRevision; mixed or unsupported
-// kinds are declined before the hook. Pass nil to answer no content queries.
+// SetContentSearcher wires the local post FTS hook for a Query want.
+// kind is exactly KindTextNote; mixed or unsupported kinds are declined
+// before the hook. Pass nil to answer no content queries.
 func (f *Fulfiller) SetContentSearcher(search func(query string, kind int, limit int) []string) {
 	f.searchContent = search
 }
@@ -556,7 +556,7 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	key := wantKey(w) + "\x00" + fieldJoin(request.SeenOn)
 
 	// A Query-carrying want never touches the note matcher: kind 0 selects
-	// the name index, while kind 1/8818 selects the local content FTS hook.
+	// the name index, while kind 1 selects the local content FTS hook.
 	// Content-search results are partial by design: one peer's cached corpus
 	// is not a DHT or a network-wide completeness claim (ADR 0048).
 	//

@@ -2613,10 +2613,6 @@
       }
     }
   },
-  "checkTierProminent": "well supported",
-  "@checkTierProminent": {
-    "description": "The chip on a community note or attached check whose tally this viewer's trust graph strongly supports (fact-checks ticket 09)."
-  },
   "checkTierPlain": "noted",
   "@checkTierPlain": {
     "description": "The chip on a check with a middling tally in this viewer's graph (fact-checks ticket 09)."
@@ -2650,24 +2646,6 @@
     "description": "Snackbar when the check vote was rejected by the engine (fact-checks ticket 09).",
     "placeholders": {
       "error": {
-        "type": "String"
-      }
-    }
-  },
-  "postAttachedCheckLabel": "checked by “{dTag}”",
-  "@postAttachedCheckLabel": {
-    "description": "The feed card's attached-check marker: the d-tag of the wiki article attached to the post as a fact check (fact-checks ticket 09).",
-    "placeholders": {
-      "dTag": {
-        "type": "String"
-      }
-    }
-  },
-  "postAttachedCheckUpdated": "updated {ago}",
-  "@postAttachedCheckUpdated": {
-    "description": "The attached-check marker's revision time note on the feed card (fact-checks ticket 09).",
-    "placeholders": {
-      "ago": {
         "type": "String"
       }
     }

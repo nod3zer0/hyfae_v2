@@ -86,11 +86,11 @@ type Filter struct {
 	//
 	// The two roles are kept apart on purpose. Authors both plans and
 	// filters, and the standing control-plane subscription needs the plan
-	// without the filter: labels, ratings, replies and attached checks
-	// (ADR 0035's kind:30007) about a post a reader can see are typically
-	// authored by someone the reader does not follow, so author-filtering
-	// that REQ would discard the stranger signal the fact-check tiering
-	// is built on — while a filter naming neither author nor tag plans
+	// without the filter: labels, ratings and replies about a post a
+	// reader can see are typically authored by someone the reader does
+	// not follow, so author-filtering that REQ would discard the stranger
+	// signal the tiering is built on — while a filter naming neither
+	// author nor tag plans
 	// nothing, and "nothing" degrades to the pinned fallback: home only,
 	// for the whole session. That is the hole ADR 0036 closes; relayrun
 	// measured it as 457 attachment rows published across three hubs with

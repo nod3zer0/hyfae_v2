@@ -63,18 +63,6 @@ func init() {
 // NIP by default).
 const Kind = 1111
 
-// wikiKindRevision mirrors wiki.KindRevision (8818). The comment module
-// deliberately does not import the wiki module for one integer — the
-// same cross-module kind mirroring moderation already does — so the
-// kinds can drift only as fast as two lines drift, and the drift is
-// visible in one diff rather than hidden behind an import.
-const wikiKindRevision = 8818
-
-// wikiKindMergeRequest mirrors wiki.KindMergeRequest (8819), the same
-// rule as wikiKindRevision: a merge request is discussable like any
-// other event, so it too can be a comment root.
-const wikiKindMergeRequest = 8819
-
 // Comment is the module. All state is captured once, at Provision, from
 // module.Context — nothing here is constructed or resolved on its own.
 type Comment struct {
@@ -96,9 +84,6 @@ type Comment struct {
 	// the list then carries bare pubkeys, the frontend's npub fallback.
 	nodes repository.NodeRepository
 	self  string
-	// wiki backs the revision-rooted half of the root lookup: a comment
-	// may discuss a wiki revision (ADR 0019's "any event" includes the
-	// 8818 revision kind), but revisions live in the wiki store, not the
 	// backfill is the on-demand two-phase want-list path (relays-as-
 	// trackers ticket 21), resolved from the relayhost pseudo-module the
 	// same way post.go resolves conn/view. Nil in an engine without that
@@ -692,43 +677,10 @@ func ingestComment(ctx module.Context, evt *nostr.Event) error {
 	}
 	root, err := ctx.Store.Notes().Get(ctx, rootID)
 	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			// The wiki bridge: the root may be a revision this node holds
-			// in its own store even though it's not a note. Without the
-			// revision, tags can't be resolved — the same drop rule as an
-			// unknown note root.
-			rev, revErr := ctx.Store.Wiki().GetRevision(ctx, rootID)
-			if revErr == nil {
-				root = network.Note{
-					ID:        rev.ID,
-					Kind:      wikiKindRevision,
-					Timestamp: time.Unix(rev.CreatedAt, 0).UTC(),
-					Author:    social.Contact{Node: social.NewNode(rev.AuthorPubkey, "")},
-					Tags:      rev.Tags,
-				}
-			} else {
-				// ...and the merge-request bridge, resolveRoot's own third
-				// leg: a kind-8819 root lives only in wiki_merge_requests,
-				// never in notes. Without this leg a peer's comment on a
-				// merge request was silently dropped — the OTHER
-				// participant of the discussion never saw it, and no
-				// post.commented fired (a merge request has no tags of its
-				// own, so the comment inherits none, the same as an
-				// untagged post root).
-				mr, mrErr := ctx.Store.Wiki().GetMergeRequest(ctx, rootID)
-				if mrErr != nil {
-					return nil // root not known locally; can't resolve tags for credit
-				}
-				root = network.Note{
-					ID:        mr.ID,
-					Kind:      wikiKindMergeRequest,
-					Timestamp: time.Unix(mr.CreatedAt, 0).UTC(),
-					Author:    social.Contact{Node: social.NewNode(mr.ProposerPubkey, "")},
-				}
-			}
-		} else {
-			return err
+		if !errors.Is(err, repository.ErrNotFound) {
+			return err // a genuine storage failure is not "not held"
 		}
+		return nil // root not held; nothing to resolve tags for
 	}
 
 	note := noteFromCommentEvent(*evt, root.Tags, &network.NoteRef{ID: parentID, Root: rootID, Author: parentAuthor})

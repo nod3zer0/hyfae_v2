@@ -171,7 +171,6 @@ const (
 	RequestKindProfile      = "profile"
 	RequestKindReplies      = "replies"
 	RequestKindWantedID     = "wantedId"
-	RequestKindSavedArticle = "savedArticle"
 )
 
 // CompletedRequest is one successfully satisfied standing request with its full
@@ -202,7 +201,7 @@ type SearchWantReadout struct {
 	// tags-only row.
 	Query string `json:"query,omitempty"`
 	// Kinds are the local FTS indexes the want selects (1 posts,
-	// 8818 wiki revisions).
+	// wiki revisions).
 	Kinds []int `json:"kinds,omitempty"`
 	// Tags are the topic tags of a tag-search row; empty for a
 	// query-only row.

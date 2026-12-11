@@ -50,7 +50,6 @@ type Retention struct {
 	follows        repository.FollowRepository
 	ratings        repository.RatingRepository
 	reposts        repository.RepostRepository
-	wiki           repository.WikiRepository
 	settings       repository.SettingsRepository
 	wotStore       repository.WoTRepository
 	store          repository.Store
@@ -148,10 +147,10 @@ var (
 )
 
 func (r *Retention) Provision(ctx module.Context) error {
-	r.notes, r.follows, r.ratings, r.reposts, r.wiki, r.settings, r.wotStore, r.store = nil, nil, nil, nil, nil, nil, nil, ctx.Store
+	r.notes, r.follows, r.ratings, r.reposts, r.settings, r.wotStore, r.store = nil, nil, nil, nil, nil, nil, ctx.Store
 	r.retentionStore = nil
 	if ctx.Store != nil {
-		r.notes, r.follows, r.ratings, r.reposts, r.wiki = ctx.Store.Notes(), ctx.Store.Follows(), ctx.Store.Ratings(), ctx.Store.Reposts(), ctx.Store.Wiki()
+		r.notes, r.follows, r.ratings, r.reposts = ctx.Store.Notes(), ctx.Store.Follows(), ctx.Store.Ratings(), ctx.Store.Reposts()
 		r.settings, r.wotStore = ctx.Store.Settings(), ctx.Store.WoT()
 		if holder, ok := any(ctx.Store).(interface {
 			Retention() repository.RetentionRepository

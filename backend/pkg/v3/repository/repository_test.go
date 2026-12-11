@@ -6,7 +6,7 @@ import (
 )
 
 // TestDomainStructs_MarshalCamelCaseJSON guards against a real regression:
-// Rating, TagDispute, WikiRevision and WikiMergeRequest used to have no
+// Rating and TagDispute used to have no
 // json tags at all, so they marshaled with Go's default PascalCase field
 // names instead of the camelCase convention every other type in this API
 // (including their own wrapper types) already follows.
@@ -25,16 +25,6 @@ func TestDomainStructs_MarshalCamelCaseJSON(t *testing.T) {
 			"TagDispute",
 			TagDispute{PostID: "post", Tag: "tag", DisputerPubkey: "disputer", Status: DisputePending, CreatedAt: 3},
 			`{"postId":"post","tag":"tag","disputerPubkey":"disputer","status":"pending","createdAt":3}`,
-		},
-		{
-			"WikiRevision",
-			WikiRevision{ID: "id", DTag: "dtag", Title: "title", Content: "content", Tags: []string{"t"}, AuthorPubkey: "author", CreatedAt: 4, ForkOf: "fork", RawEvent: []byte("{}")},
-			`{"id":"id","dTag":"dtag","title":"title","content":"content","tags":["t"],"authorPubkey":"author","createdAt":4,"forkOf":"fork","rawEvent":"e30="}`,
-		},
-		{
-			"WikiMergeRequest",
-			WikiMergeRequest{ID: "id", TargetAuthorPubkey: "target", TargetDTag: "dtag", BaseRevisionID: "base", ProposedRevisionID: "proposed", Message: "msg", ProposerPubkey: "proposer", CreatedAt: 5},
-			`{"id":"id","targetAuthorPubkey":"target","targetDTag":"dtag","baseRevisionId":"base","proposedRevisionId":"proposed","message":"msg","proposerPubkey":"proposer","createdAt":5}`,
 		},
 	}
 

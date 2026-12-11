@@ -428,15 +428,6 @@ type PostRepost struct {
 	CreatedAt      int64
 }
 
-type PostWikiContext struct {
-	PostID         string
-	AttacherPubkey string
-	AuthorPubkey   string
-	DTag           string
-	RevisionID     string
-	AttachedAt     int64
-}
-
 type Rating struct {
 	PostID        string
 	RaterPubkey   string
@@ -587,77 +578,9 @@ type VouchList struct {
 	UpdatedAt int64
 }
 
-type WikiEndorsement struct {
-	RevisionID    string
-	LabelerPubkey string
-	Verdict       string
-	Reason        string
-	StartLine     int64
-	EndLine       int64
-	CreatedAt     int64
-}
-
-type WikiLibrary struct {
-	AuthorPubkey string
-	DTag         string
-	SavedAt      int64
-}
-
-type WikiMergeRequest struct {
-	ID                 string
-	TargetAuthorPubkey string
-	TargetDTag         string
-	BaseRevisionID     string
-	ProposedRevisionID string
-	Message            string
-	ProposerPubkey     string
-	CreatedAt          int64
-}
-
-type WikiMergeResponse struct {
-	MergeRequestID  string
-	ResponderPubkey string
-	Verdict         string
-	CreatedAt       int64
-}
-
-type WikiMute struct {
-	AuthorPubkey    string
-	DTag            string
-	MuteRevisions   int64
-	HideAttachments int64
-}
-
-type WikiRead struct {
-	ViewerPubkey string
-	AuthorPubkey string
-	DTag         string
-	RevisionID   string
-	ReadAt       int64
-}
-
-type WikiResolution struct {
-	ResolverPubkey string
-	AuthorPubkey   string
-	DTag           string
-	RevisionID     string
-	ResolvedAt     int64
-}
-
-type WikiRevision struct {
-	ID           string
-	DTag         string
-	Title        string
-	Content      string
-	AuthorPubkey string
-	CreatedAt    int64
-	ForkOf       sql.NullString
-	RawEvent     []byte
-}
-
-type WikiRevisionTag struct {
-	RevisionID string
-	Tag        string
+type WotEpoch struct {
+	ID      int64
+	Counter int64
 }
 
 type WotPeer struct {

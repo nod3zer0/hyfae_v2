@@ -36,23 +36,10 @@ var annotationOrphanDDL = map[string]string{
 	INSERT INTO tag_disputes_orphan_new SELECT * FROM tag_disputes;
 	DROP TABLE tag_disputes;
 	ALTER TABLE tag_disputes_orphan_new RENAME TO tag_disputes;`,
-	"wiki_merge_requests": `CREATE TABLE wiki_merge_requests_orphan_new (
-		id TEXT PRIMARY KEY,
-		target_author_pubkey TEXT NOT NULL,
-		target_d_tag TEXT NOT NULL,
-		base_revision_id TEXT NOT NULL,
-		proposed_revision_id TEXT NOT NULL,
-		message TEXT NOT NULL,
-		proposer_pubkey TEXT NOT NULL,
-		created_at INTEGER NOT NULL
-	);
-	INSERT INTO wiki_merge_requests_orphan_new SELECT * FROM wiki_merge_requests;
-	DROP TABLE wiki_merge_requests;
-	ALTER TABLE wiki_merge_requests_orphan_new RENAME TO wiki_merge_requests;`,
 }
 
 func ensureAnnotationOrphanPolicy(ctx context.Context, pool *sql.DB) error {
-	for _, table := range []string{"ratings", "tag_disputes", "wiki_merge_requests"} {
+	for _, table := range []string{"ratings", "tag_disputes"} {
 		var definition string
 		err := pool.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&definition)
 		if err == sql.ErrNoRows {

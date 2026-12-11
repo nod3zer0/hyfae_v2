@@ -314,15 +314,6 @@ type Backfill struct {
 	// unconditional.
 	coord CoordRecorder
 
-	// savedArticles is the wiki library's optional sibling read (relays-
-	// as-trackers ticket 19): the saved/bookmarked articles whose missing
-	// revisions DetectGaps cannot see on its own (a saved-but-unheld
-	// article leaves no note in the store to scan refs from). Nil (the
-	// default, and what every composition root leaves until it wires one)
-	// skips this gap-detection leg entirely — the pre-ticket-19 behavior,
-	// unchanged. Set via SetSavedArticles.
-	savedArticles SavedArticleSource
-
 	// requestHistory is the optional durable completion ledger (ticket 23).
 	// Nil preserves all live behavior while making history unavailable, the same
 	// optional-dependency posture as savedArticles. The composition root wires
@@ -596,35 +587,7 @@ type RequestHistoryStore interface {
 	ListRequestHistory(ctx context.Context, limit int) ([]CompletedRequest, error)
 }
 
-// SavedArticleSource lists the local wiki library's saved entries so
-// Backfill can detect a missing-revision gap for one the same way it
-// detects any other (relays-as-trackers ticket 19). A narrow,
-// primitive-typed seam rather than a dependency on the wiki/repository
-// packages — network imports neither — resolved as an optional sibling
-// the composition root wires in, the same shape as SetRelayRanker.
-type SavedArticleSource interface {
-	// ListSavedArticles returns every article the local user has saved,
-	// whoever authored it, with HasRevision true when this node already
-	// holds at least one revision for it.
-	ListSavedArticles(ctx context.Context) ([]SavedArticle, error)
-	// HasRevision reports whether this node now holds a revision at
-	// dTag (author-scoped when set) — the live satisfaction check a
-	// closed d-tag want is retracted against. Wiki revisions live in
-	// the wiki module's own store, never in Backfill's ContentSource
-	// (which excludes them by design — see the Fulfiller's own d-tag
-	// searcher for the same exclusion on the answering side), so
-	// Backfill cannot answer this itself the way it checks a plain id
-	// against its own store.
-	HasRevision(ctx context.Context, authorPubkey, dTag string) (bool, error)
-}
 
-// SavedArticle is one entry Backfill needs from the wiki library to
-// decide whether to ask the network for a missing revision.
-type SavedArticle struct {
-	AuthorPubkey string
-	DTag         string
-	HasRevision  bool
-}
 
 // NewBackfill creates a backfiller that fills store's gaps over conn,
 // landing relay-fetched notes in sink, publishing requests through queue
@@ -810,7 +773,6 @@ func (b *Backfill) sweep() {
 	b.RefreshSubscriptionWants()
 	b.reconcileFollowBatchIfDue()
 	b.fillGaps()
-	b.fillSavedArticleGaps()
 	b.rotateAuthorFreshness()
 	b.rotateTagFreshness()
 	b.fetchWanted()
@@ -874,47 +836,6 @@ func (b *Backfill) reconcileFollowBatchIfDue() {
 		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
 			log.Printf("follow-batch: opened=%d plainWants=%d peers=%d", batch.Opened, batch.PlainWants, len(batch.Peers))
 		}
-	}
-}
-
-// fillSavedArticleGaps asks for a saved wiki article's missing revision
-// the same way any other gap is filled (relays-as-trackers ticket 19): a
-// saved-but-unheld article leaves no note in the store for DetectGaps to
-// scan refs from, so it needs its own source. A no-op when no
-// SavedArticleSource is wired (the pre-ticket-19 default) or when it
-// errors — best-effort, like every other gap-detection leg here. Gated on
-// HasRevision rather than re-asking every saved article every sweep,
-// mirroring widenThinArticle's own "zero local revisions" trigger; an
-// article already tracked as an outstanding closed want is not re-asked
-// either, so a slow-to-answer want does not get re-published every tick.
-func (b *Backfill) fillSavedArticleGaps() {
-	if b.savedArticles == nil {
-		return
-	}
-	saved, err := b.savedArticles.ListSavedArticles(context.Background())
-	if err != nil {
-		return
-	}
-	b.mu.Lock()
-	outstanding := make(map[[2]string]struct{}, len(b.closedWants))
-	for _, cw := range b.closedWants {
-		if cw.dTag != "" {
-			outstanding[[2]string{cw.author, cw.dTag}] = struct{}{}
-		}
-	}
-	b.mu.Unlock()
-	for _, a := range saved {
-		if a.HasRevision || a.DTag == "" {
-			continue
-		}
-		if _, already := outstanding[[2]string{a.AuthorPubkey, a.DTag}]; already {
-			continue
-		}
-		want := WantList{Handle: b.newHandle(), DTag: a.DTag}
-		if a.AuthorPubkey != "" {
-			want.Authors = []string{a.AuthorPubkey}
-		}
-		b.emitWant(want)
 	}
 }
 
@@ -1088,15 +1009,6 @@ func (b *Backfill) SetTagSource(src func() []string) {
 	b.mu.Unlock()
 }
 
-// SetSavedArticles wires the wiki library's saved-articles read (relays-
-// as-trackers ticket 19) so the sweep can also chase a missing revision
-// for something explicitly saved, not just a dangling thread reference.
-// Nil (the default) skips this gap-detection leg entirely.
-func (b *Backfill) SetSavedArticles(src SavedArticleSource) {
-	b.mu.Lock()
-	b.savedArticles = src
-	b.mu.Unlock()
-}
 
 // SetRequestHistory wires the persistent completion ledger. Nil keeps the
 // pre-ticket-23 behavior: pending requests work normally but no history exists.
@@ -1158,18 +1070,11 @@ func (b *Backfill) retractSatisfiedWants() {
 	for _, handle := range satisfied {
 		cw := snapshot[handle]
 		satisfiedAt := b.now()
-		if cw.dTag != "" {
+		for _, id := range cw.ids {
 			b.recordSatisfaction(CompletedRequest{
-				ID: cw.dTag, Kind: RequestKindSavedArticle,
+				ID: id, Kind: RequestKindWantedID,
 				RequestedAt: cw.requestedAt, SatisfiedAt: satisfiedAt,
 			})
-		} else {
-			for _, id := range cw.ids {
-				b.recordSatisfaction(CompletedRequest{
-					ID: id, Kind: RequestKindWantedID,
-					RequestedAt: cw.requestedAt, SatisfiedAt: satisfiedAt,
-				})
-			}
 		}
 	}
 	for _, handle := range satisfied {
@@ -1306,20 +1211,12 @@ func (b *Backfill) fetchWanted() {
 }
 
 // closedWantSatisfied reports whether a tracked closed want has nothing
-// left to usefully answer: every named id is held (the pre-ticket-19
-// shape), or a revision at the named d-tag is already held (ticket 19's
-// addition — the want named an address, not a specific id, because the
-// requester does not know the id in advance). The d-tag check is an I/O
-// call into the wiki module's own store (SavedArticleSource.HasRevision),
-// not b.store — callers must not hold b.mu across it.
+// left to usefully answer: every named id is held. D-tag-shaped wants
+// (an address, not a specific id — the requester does not know the id
+// in advance) are never satisfied here; their retract rides the wiki
+// era's own bookkeeping, which no longer exists, so they simply stay
+// open until the sweep's want cap retires them.
 func (b *Backfill) closedWantSatisfied(cw closedWant) bool {
-	if cw.dTag != "" {
-		if b.savedArticles == nil {
-			return false
-		}
-		has, err := b.savedArticles.HasRevision(context.Background(), cw.author, cw.dTag)
-		return err == nil && has
-	}
 	return len(b.unheld(cw.ids)) == 0
 }
 
@@ -1778,8 +1675,7 @@ func (b *Backfill) RequestNameSearch(query string, limit int) string {
 
 func (b *Backfill) RequestContentSearch(query string, kind int, limit int) {
 	query = strings.TrimSpace(query)
-	if b.queue == nil || query == "" ||
-		(kind != KindTextNote && kind != KindWikiRevision) {
+	if b.queue == nil || query == "" || kind != KindTextNote {
 		return
 	}
 	if limit < 0 {
@@ -2116,7 +2012,7 @@ func (b *Backfill) emitWantLiteral(w WantList) {
 // from the sweep's automatic tag wants (untracked, kindless).
 func searchWantKinds(kinds []int) bool {
 	for _, k := range kinds {
-		if k == KindTextNote || k == KindWikiRevision {
+		if k == KindTextNote {
 			return true
 		}
 	}

@@ -61,19 +61,14 @@ func (n *Notification) refreshImpact(ctx context.Context, _ struct{}) (ImpactDig
 func (n *Notification) runImpactDigest(ctx context.Context) (ImpactDigestResponse, error) {
 	n.digestMu.Lock()
 	defer n.digestMu.Unlock()
-	if n.notes == nil || n.wiki == nil || n.wotStore == nil || n.nots == nil || n.self == "" {
+	if n.notes == nil || n.wotStore == nil || n.nots == nil || n.self == "" {
 		return ImpactDigestResponse{}, fmt.Errorf("notification: impact digest is not fully configured")
 	}
 
-	labels, err := n.notes.ListContributionAdoptions(ctx, n.self)
+	rows, err := n.notes.ListContributionAdoptions(ctx, n.self)
 	if err != nil {
 		return ImpactDigestResponse{}, fmt.Errorf("notification: list label adoptions: %w", err)
 	}
-	endorsements, err := n.wiki.ListEndorsementAdoptions(ctx, n.self)
-	if err != nil {
-		return ImpactDigestResponse{}, fmt.Errorf("notification: list wiki adoptions: %w", err)
-	}
-	rows := append(labels, endorsements...)
 	counts := make(map[string]impactContribution)
 	adopters := make(map[string]map[string]struct{})
 	for _, row := range rows {

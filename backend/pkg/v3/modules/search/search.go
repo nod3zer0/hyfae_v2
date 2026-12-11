@@ -43,7 +43,6 @@ type acceptedAliasSearchResolver interface {
 type Search struct {
 	nodes    repository.NodeRepository
 	notes    repository.NoteRepository
-	wiki     repository.WikiRepository
 	backfill *network.Backfill
 	aliases  acceptedAliasSearchResolver
 	// searchWants is the standing-queries read's narrow source (the
@@ -102,7 +101,7 @@ func (*Search) HyfaeModule() module.ModuleInfo {
 }
 
 func (s *Search) Provision(ctx module.Context) error {
-	s.nodes, s.notes, s.wiki = nil, nil, nil
+	s.nodes, s.notes = nil, nil
 	s.backfill = nil
 	s.searchWants = nil
 	s.aliases = nil
@@ -120,7 +119,6 @@ func (s *Search) Provision(ctx module.Context) error {
 	if ctx.Store != nil {
 		s.nodes = ctx.Store.Nodes()
 		s.notes = ctx.Store.Notes()
-		s.wiki = ctx.Store.Wiki()
 		s.wot = ctx.Store.WoT()
 		s.wotCache = wot.NewCachedEngine()
 		s.vouches = ctx.Store.Vouches()
@@ -202,13 +200,6 @@ type TagHit struct {
 	DisplayTag string   `json:"displayTag,omitempty"`
 }
 
-// ArticleHit is one articles-section row: the newest revision per
-// matching article, the same dedup wiki's own search performs.
-type ArticleHit struct {
-	AuthorPubkey string `json:"authorPubkey"`
-	DTag         string `json:"dTag"`
-	Title        string `json:"title"`
-}
 
 // PostHit is one posts-section row. It carries enough local content to render
 // a result directly; opening the post still goes through its ordinary id.
@@ -312,7 +303,6 @@ func (s *Search) enrichPeople(ctx context.Context, hits []PersonHit) {
 type QueryResponse struct {
 	People   []PersonHit  `json:"people"`
 	Tags     []TagHit     `json:"tags"`
-	Articles []ArticleHit `json:"articles"`
 	Posts    []PostHit    `json:"posts"`
 }
 
@@ -326,7 +316,7 @@ func (s *Search) Operations() []module.Operation {
 func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryResponse, error) {
 	q := strings.TrimSpace(req.Query)
 	if q == "" {
-		return QueryResponse{People: []PersonHit{}, Tags: []TagHit{}, Articles: []ArticleHit{}, Posts: []PostHit{}}, nil
+		return QueryResponse{People: []PersonHit{}, Tags: []TagHit{}, Posts: []PostHit{}}, nil
 	}
 	limit := req.Limit
 	if limit <= 0 {
@@ -347,7 +337,7 @@ func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryRespon
 		return false
 	}
 
-	out := QueryResponse{People: []PersonHit{}, Tags: []TagHit{}, Articles: []ArticleHit{}, Posts: []PostHit{}}
+	out := QueryResponse{People: []PersonHit{}, Tags: []TagHit{}, Posts: []PostHit{}}
 
 	if want("people") {
 		nodes, err := s.nodes.Search(ctx, q, limit)
@@ -393,28 +383,6 @@ func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryRespon
 		out.Tags, err = s.mergedTagHits(ctx, counts, blocked)
 		if err != nil {
 			return QueryResponse{}, err
-		}
-	}
-
-	if want("articles") && s.wiki != nil {
-		revs, err := s.wiki.Search(ctx, q, int32(limit))
-		if err != nil {
-			return QueryResponse{}, err
-		}
-		// The repository ranks matches and returns one revision per article;
-		// keep this reduction as a defensive boundary for other repositories.
-		seen := map[string]bool{}
-		for _, rev := range revs {
-			key := rev.AuthorPubkey + "/" + rev.DTag
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-			out.Articles = append(out.Articles, ArticleHit{
-				AuthorPubkey: rev.AuthorPubkey,
-				DTag:         rev.DTag,
-				Title:        rev.Title,
-			})
 		}
 	}
 
@@ -464,9 +432,6 @@ func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryRespon
 		if want("posts") {
 			s.backfill.RequestContentSearch(q, network.KindTextNote, limit)
 		}
-		if want("articles") && s.wiki != nil {
-			s.backfill.RequestContentSearch(q, network.KindWikiRevision, limit)
-		}
 	}
 
 	return out, nil
@@ -513,14 +478,14 @@ type StandingQueriesResponse struct {
 const standingQueriesSampleCap = 5
 
 // isNameShapedWant reports whether a query-carrying want selects the
-// people index: any kind list WITHOUT a content-search kind (1, 8818)
-// is the profile-name meaning (WantList.contentSearchKind's legacy
-// rule — kindless or kind-0-pinned both land here). The standing row's
+// people index: any kind list WITHOUT a content-search kind (1) is the
+// profile-name meaning (WantList.contentSearchKind's legacy rule —
+// kindless or kind-0-pinned both land here). The standing row's
 // gather read branches on it: people wants count profiles, content
 // wants count posts.
 func isNameShapedWant(kinds []int) bool {
 	for _, k := range kinds {
-		if k == network.KindTextNote || k == network.KindWikiRevision {
+		if k == network.KindTextNote {
 			return false
 		}
 	}

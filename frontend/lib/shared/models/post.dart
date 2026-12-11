@@ -38,31 +38,6 @@ class MediaAttachment {
   };
 }
 
-/// The attached-check marker a feed card carries (fact-checks ticket
-/// 07): the strongest-supported wiki article attached to the post on
-/// this node — the article's coordinates, this viewer's verdict tier
-/// ("" when no tally was available), and the article's latest known
-/// revision time (unix seconds, 0 when this node holds no revision).
-class AttachedCheck {
-  const AttachedCheck({
-    required this.authorPubkey,
-    required this.dTag,
-    this.tier = '',
-    this.revisedAt = 0,
-  });
-
-  factory AttachedCheck.fromWire(Map<String, Object?> m) => AttachedCheck(
-    authorPubkey: m['authorPubkey']?.toString() ?? '',
-    dTag: m['dTag']?.toString() ?? '',
-    tier: m['tier']?.toString() ?? '',
-    revisedAt: (m['revisedAt'] as num?)?.toInt() ?? 0,
-  );
-
-  final String authorPubkey;
-  final String dTag;
-  final String tier;
-  final int revisedAt;
-}
 
 class CommunityTag {
   const CommunityTag({required this.tag, required this.addedBy});
@@ -97,7 +72,6 @@ class Post {
     this.quoteId,
     this.lang,
     this.editionRoot,
-    this.attachedCheck,
   });
 
   final String id;
@@ -161,7 +135,6 @@ class Post {
 
   /// The feed card's attached-check marker (fact-checks ticket 07):
   /// null when no wiki article is attached to this post on this node.
-  final AttachedCheck? attachedCheck;
 
   String? get imageUrl => media.isNotEmpty ? media.first.url : null;
 
@@ -185,7 +158,6 @@ class Post {
     String? quoteId,
     String? lang,
     String? editionRoot,
-    AttachedCheck? attachedCheck,
   }) {
     return Post(
       id: id ?? this.id,
@@ -207,7 +179,6 @@ class Post {
       quoteId: quoteId ?? this.quoteId,
       lang: lang ?? this.lang,
       editionRoot: editionRoot ?? this.editionRoot,
-      attachedCheck: attachedCheck ?? this.attachedCheck,
     );
   }
 }

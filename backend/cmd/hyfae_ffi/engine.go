@@ -3055,13 +3055,6 @@ func newNetworkPublisher(self string, store repository.Store) network.EnginePubl
 // the local pubkey), and the Backfill's requester-side hook attributes
 // markers on our fetch handles to the serving peer. Both append to the
 // store's contribution_ledger, the fn:contribution axis's raw material.
-// savedArticleSource adapts the wiki repository to network.SavedArticleSource
-// (relays-as-trackers ticket 19) — a narrow, primitive-typed seam, since
-// network imports neither the wiki nor repository packages.
-type savedArticleSource struct {
-	wiki repository.WikiRepository
-}
-
 // wotTrustEngineCache memoizes the rehydrated engine behind the trust
 // readers. The rehydrate-per-call assumption in the oracle's old doc
 // ("the read rides emission-gated signals, not a hot path") was wrong
@@ -3140,38 +3133,9 @@ func (w wotNoticeTrustReader) NoticeTrust(pubkey string) float64 {
 	return score
 }
 
-func (s savedArticleSource) ListSavedArticles(ctx context.Context) ([]network.SavedArticle, error) {
-	entries, err := s.wiki.ListLibrarySaved(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]network.SavedArticle, 0, len(entries))
-	for _, e := range entries {
-		out = append(out, network.SavedArticle{
-			AuthorPubkey: e.AuthorPubkey,
-			DTag:         e.DTag,
-			HasRevision:  e.Revision != nil,
-		})
-	}
-	return out, nil
-}
-
-func (s savedArticleSource) HasRevision(ctx context.Context, authorPubkey, dTag string) (bool, error) {
-	revs, err := s.wiki.ListByDTag(ctx, dTag)
-	if err != nil {
-		return false, err
-	}
-	for _, rev := range revs {
-		if authorPubkey == "" || rev.AuthorPubkey == authorPubkey {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
 // contentSearchIDs is one content-search pass, split out of the
 // SetContentSearcher closure in startBackfill so that closure's retry
-// loop stays readable. kind is exactly KindTextNote or KindWikiRevision.
+// loop stays readable. kind is exactly KindTextNote.
 func contentSearchIDs(store repository.Store, query string, kind int, limit int) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -3184,16 +3148,6 @@ func contentSearchIDs(store repository.Store, query string, kind int, limit int)
 		ids := make([]string, 0, len(posts))
 		for _, post := range posts {
 			ids = append(ids, post.ID)
-		}
-		return ids, nil
-	case network.KindWikiRevision:
-		revisions, err := store.Wiki().Search(ctx, query, int32(limit))
-		if err != nil {
-			return nil, err
-		}
-		ids := make([]string, 0, len(revisions))
-		for _, revision := range revisions {
-			ids = append(ids, revision.ID)
 		}
 		return ids, nil
 	default:
@@ -3236,11 +3190,6 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// Same device identity as every event this node signs — the From an
 	// answering peer stamps is the verified signer.
 	b.Signer = signer
-	// Saved wiki articles join the proactive gap-scanner (relays-as-
-	// trackers ticket 19): a missing revision for something explicitly
-	// saved is chased the same way a dangling thread reference is,
-	// instead of waiting for a cold on-read widen.
-	b.SetSavedArticles(savedArticleSource{wiki: store.Wiki()})
 	// Completed requests persist beside the content that satisfied them.
 	// optional capability assertion keeps repository.Store's test fakes narrow;
 	// production SQLStore exposes RequestHistoryStore explicitly.
@@ -3427,30 +3376,6 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 			}
 			time.Sleep(time.Second)
 		}
-	})
-	// The d-tag twin (the wiki ghost-node fetch): a DTag-carrying want is
-	// resolved against the wiki store, not Snapshot — revisions are
-	// excluded from the snapshot by design, so without this hook a d-tag
-	// want could never be answered even by a peer holding the revision.
-	// kind filters the domain (a wiki revision is 8818); rows here are
-	// wiki revisions only, so a want for any other kind under the same
-	// d-tag is not this hook's to answer.
-	ful.SetDTagSearcher(func(dTag string, kind int) []string {
-		if kind != 0 && kind != 8818 {
-			return nil
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		revs, err := store.Wiki().ListByDTag(ctx, dTag)
-		if err != nil {
-			log.Printf("D-tag answer: %v\n", err)
-			return nil
-		}
-		var ids []string
-		for _, rev := range revs {
-			ids = append(ids, rev.ID)
-		}
-		return ids
 	})
 	// The serving gate (relays-as-trackers ticket 05): who this node answers at
 	// all, and how much of each. The adapter is in wire_coordination.go with the

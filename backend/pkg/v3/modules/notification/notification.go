@@ -31,7 +31,6 @@ type Notification struct {
 	self     string
 	nots     repository.NotificationRepository
 	notes    repository.NoteRepository
-	wiki     repository.WikiRepository
 	wotStore repository.WoTRepository
 	// wotCache is the shared trust engine (ticket 16) behind the impact
 	// digest's read: one rehydrate per (trust-write epoch, UTC day).
@@ -65,13 +64,11 @@ func (n *Notification) Provision(ctx module.Context) error {
 	}
 	n.nots = nil
 	n.notes = nil
-	n.wiki = nil
 	n.wotStore = nil
 	n.contributions = nil
 	if ctx.Store != nil {
 		n.nots = ctx.Store.Notifications()
 		n.notes = ctx.Store.Notes()
-		n.wiki = ctx.Store.Wiki()
 		n.wotStore = ctx.Store.WoT()
 		n.wotCache = wot.NewCachedEngine()
 		n.contributions = ctx.Store.Contributions()

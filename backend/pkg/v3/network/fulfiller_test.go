@@ -427,7 +427,6 @@ func TestFulfiller_ContentSearchAnswersSelectedLocalIndex(t *testing.T) {
 		id   string
 	}{
 		{name: "post", kind: KindTextNote, id: "post-hit"},
-		{name: "wiki revision", kind: KindWikiRevision, id: "wiki-hit"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, dialer, _ := fulfillerSetup(t)

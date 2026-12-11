@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
 )
 
@@ -45,34 +44,6 @@ INSERT INTO notes_fts(rowid, content)
 SELECT rowid, content FROM notes WHERE kind = 1;
 `
 
-const wikiFTSSchema = `
-CREATE VIRTUAL TABLE wiki_revisions_fts USING fts5(
-    title,
-    content,
-    content='wiki_revisions',
-    content_rowid='rowid'
-);
-DROP TRIGGER IF EXISTS wiki_revisions_fts_ai;
-DROP TRIGGER IF EXISTS wiki_revisions_fts_ad;
-DROP TRIGGER IF EXISTS wiki_revisions_fts_au;
-CREATE TRIGGER wiki_revisions_fts_ai AFTER INSERT ON wiki_revisions BEGIN
-    INSERT INTO wiki_revisions_fts(rowid, title, content)
-    VALUES (new.rowid, new.title, new.content);
-END;
-CREATE TRIGGER wiki_revisions_fts_ad AFTER DELETE ON wiki_revisions BEGIN
-    INSERT INTO wiki_revisions_fts(wiki_revisions_fts, rowid, title, content)
-    VALUES ('delete', old.rowid, old.title, old.content);
-END;
-CREATE TRIGGER wiki_revisions_fts_au AFTER UPDATE OF title, content ON wiki_revisions BEGIN
-    INSERT INTO wiki_revisions_fts(wiki_revisions_fts, rowid, title, content)
-    VALUES ('delete', old.rowid, old.title, old.content);
-    INSERT INTO wiki_revisions_fts(rowid, title, content)
-    VALUES (new.rowid, new.title, new.content);
-END;
-INSERT INTO wiki_revisions_fts(rowid, title, content)
-SELECT rowid, title, content FROM wiki_revisions;
-`
-
 // ensureFullTextSearch makes a missing native build tag a boot failure. On an
 // existing database, querying the virtual table performs the same module
 // check; on a pre-FTS database, creating it does. Each table's one-time
@@ -84,7 +55,6 @@ func ensureFullTextSearch(pool *sql.DB) error {
 		schema string
 	}{
 		{name: "notes_fts", schema: notesFTSSchema},
-		{name: "wiki_revisions_fts", schema: wikiFTSSchema},
 	} {
 		var existing string
 		err := pool.QueryRow(
@@ -277,69 +247,6 @@ LIMIT ?`, pattern, limit)
 	}
 	if out == nil {
 		out = []network.Note{}
-	}
-	return out, nil
-}
-
-// Search returns the newest matching revision per article, then orders those
-// article hits by bm25. Keeping the per-article reduction after the MATCH
-// means an older matching revision stays discoverable when the newest drops
-// a term, without letting relevance make an older revision win over a newer
-// matching one.
-func (r *sqlWikiRepo) Search(ctx context.Context, query string, limit int32) ([]repository.WikiRevision, error) {
-	expression := ftsExpression(query)
-	if expression == "" || limit <= 0 {
-		return []repository.WikiRevision{}, nil
-	}
-	rows, err := r.pool.QueryContext(ctx, `
-WITH matches AS (
-    SELECT rowid, bm25(wiki_revisions_fts) AS relevance
-    FROM wiki_revisions_fts
-    WHERE wiki_revisions_fts MATCH ?
-), ranked AS (
-    SELECT m.rowid, m.relevance,
-           ROW_NUMBER() OVER (
-               PARTITION BY r.author_pubkey, r.d_tag
-               ORDER BY r.created_at DESC, r.id DESC
-           ) AS article_rank
-    FROM matches AS m
-    JOIN wiki_revisions AS r ON r.rowid = m.rowid
-)
-SELECT r.id, r.d_tag, r.title, r.content, r.author_pubkey,
-       r.created_at, r.fork_of, r.raw_event
-FROM ranked AS best
-JOIN wiki_revisions AS r ON r.rowid = best.rowid
-WHERE best.article_rank = 1
-ORDER BY best.relevance, r.created_at DESC, r.id DESC
-LIMIT ?`, expression, limit)
-	if err != nil {
-		return nil, fmt.Errorf("search wiki FTS index: %w", err)
-	}
-	var matched []db.WikiRevision
-	for rows.Next() {
-		var row db.WikiRevision
-		if err := rows.Scan(
-			&row.ID, &row.DTag, &row.Title, &row.Content, &row.AuthorPubkey,
-			&row.CreatedAt, &row.ForkOf, &row.RawEvent,
-		); err != nil {
-			rows.Close()
-			return nil, fmt.Errorf("scan wiki search result: %w", err)
-		}
-		matched = append(matched, row)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, fmt.Errorf("iterate wiki search results: %w", err)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, fmt.Errorf("close wiki search results: %w", err)
-	}
-	out, err := attachTagsToAllRevisions(ctx, r.q, matched)
-	if err != nil {
-		return nil, err
-	}
-	if out == nil {
-		out = []repository.WikiRevision{}
 	}
 	return out, nil
 }

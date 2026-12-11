@@ -580,29 +580,6 @@ type NoteRepository interface {
 	// exact contribution groups containing contributor. Trust is evaluated
 	// by the impact digest, never joined into this raw-label read.
 	ListContributionAdoptions(ctx context.Context, contributor string) ([]ContributionAdoption, error)
-	// --- Post wiki context (ticket 27) ---
-
-	// SavePostContext records attacher's current wiki-context reference
-	// on one post. Latest-per-(post, attacher): a re-attach replaces, and
-	// a stale replay of an older reference is ignored.
-	SavePostContext(ctx context.Context, c PostWikiContext) error
-	// DeletePostContext removes one attacher's attachment as of deletedAt,
-	// leaving other attendees and newer replacements untouched. Like the
-	// existing NIP-09 note deletion, an unheld target is a best-effort no-op.
-	DeletePostContext(ctx context.Context, postID, attacherPubkey string, deletedAt int64) (bool, error)
-	// ListPostContext returns every current wiki-context reference on
-	// one post, most recently attached first, each carrying the joined
-	// revision when this node has it (Revision nil otherwise).
-	ListPostContext(ctx context.Context, postID string) ([]PostWikiContext, error)
-	// PostContextsForPosts returns every current wiki-context reference
-	// on any of the posts, keyed by post id — the feed-card marker's
-	// one grouped read (ADR 0034). No joined revision: the marker wants
-	// the article's LATEST revision, not the attach-time pin, so it
-	// consults the wiki repo itself. Feed-path only like CommentCounts
-	// (raw json_each over the pool, not transaction-safe); a post with
-	// no attachments is absent from the map.
-	PostContextsForPosts(ctx context.Context, postIDs []string) (map[string][]PostWikiContext, error)
-
 	// --- Mentions (shelf-mentions) ---
 
 	// SaveMention records that the note mentioningID references the note
@@ -1035,8 +1012,7 @@ type MediaLabel struct {
 
 // ContributionAdoption is one current judgment in a group where the local
 // contributor has made the same judgment. Kind is post, person, or media.
-// The daily impact digest groups exact kind/target/namespace/value matches;
-// WikiRepository uses the same shape with Kind wiki and Value endorse.
+// The daily impact digest groups exact kind/target/namespace/value matches.
 type ContributionAdoption struct {
 	Kind          string
 	TargetID      string
@@ -1915,34 +1891,6 @@ type DisputeRepository interface {
 	ListForPost(ctx context.Context, postID string) ([]TagDispute, error)
 }
 
-// WikiRevision is one immutable revision of a wiki article (ADR 0016: a
-// non-replaceable kind, not NIP-33 — publishing a new revision never
-// destroys the previous one, so an old revision remains fully readable and
-// a fork can always resolve the specific revision it based itself on).
-// DTag is the article's stable identifier across its author's own
-// revisions; the pair (AuthorPubkey, DTag) is an article's identity, not
-// this revision's ID. "Current" is deliberately not a field here — it is
-// whatever ListRevisions' caller decides from the revisions it has.
-type WikiRevision struct {
-	ID           string   `json:"id"`
-	DTag         string   `json:"dTag"`
-	Title        string   `json:"title"`
-	Content      string   `json:"content"`
-	Tags         []string `json:"tags"`
-	AuthorPubkey string   `json:"authorPubkey"`
-	// CreatedAt is unix seconds.
-	CreatedAt int64 `json:"createdAt"`
-	// ForkOf is the revision ID this one was forked from, or "" if it
-	// isn't a fork of anything.
-	ForkOf string `json:"forkOf"`
-	// RawEvent is the original signed nostr.Event, JSON-marshaled, exactly
-	// as this node has it (self-authored right after signing, or as
-	// received from whoever published it). It is what lets this revision
-	// be served to a peer requesting it by id verbatim and
-	// self-verifying (ticket 13) — a reconstruction from the other,
-	// individually-persisted fields could never carry a valid signature.
-	RawEvent []byte `json:"rawEvent"`
-}
 
 // WikiMergeRequest proposes that the article identified by
 // (TargetAuthorPubkey, TargetDTag) adopt ProposedRevisionID — one of the
@@ -1963,196 +1911,6 @@ type WikiMergeRequest struct {
 	CreatedAt int64 `json:"createdAt"`
 }
 
-// WikiRepository persists wiki article revisions and the merge requests
-// proposed against them.
-type WikiRepository interface {
-	// SaveRevision inserts a revision. A revision's ID never changes once
-	// assigned, so this is an insert-or-ignore, not an upsert — re-saving
-	// an already-known revision (e.g. the author's own event echoed back
-	// by the network) is a harmless no-op, never a silent overwrite.
-	SaveRevision(ctx context.Context, r WikiRevision) error
-	// GetRevision returns one revision by ID. Returns ErrNotFound if
-	// absent — proves an old revision stays readable regardless of
-	// whether newer ones exist for the same article.
-	GetRevision(ctx context.Context, id string) (WikiRevision, error)
-	// ListRevisions returns one newest-first page of revisions of the article
-	// identified by (authorPubkey, dTag). Deriving "current" from these — by
-	// CreatedAt, or by whatever other rule a client chooses — is deliberately
-	// the caller's job, not this method's (ADR 0016).
-	ListRevisions(ctx context.Context, authorPubkey, dTag string, limit, offset int32) ([]WikiRevision, error)
-	// LatestRevision returns the article's newest revision this node
-	// holds, ErrNotFound when it holds none — the feed-card marker's
-	// revised-recency read (ADR 0034). Deliberately NOT a "current
-	// version" claim: newest is a store fact; honored is ADR 0034's
-	// resolveCurrent.
-	LatestRevision(ctx context.Context, authorPubkey, dTag string) (WikiRevision, error)
-	// ListByDTag returns one row per article published under dTag, any
-	// author — each article's newest revision, newest article first. The
-	// wikilink resolution read: a wikilink names only the target's d-tag
-	// (no author), so the reader needs every locally-held article under
-	// the tag, and a title LIKE cannot answer a link slug.
-	ListByDTag(ctx context.Context, dTag string) ([]WikiRevision, error)
-	// ListByTag returns every revision (of any article, any author)
-	// carrying tag, most recently published first — the tag feed. Like
-	// ListRevisions, this can return more than one revision of the same
-	// article; reducing that to one "current" entry per article is left
-	// to the caller.
-	ListByTag(ctx context.Context, tag string) ([]WikiRevision, error)
-
-	// SaveMergeRequest inserts a merge request (insert-or-ignore by ID,
-	// same reasoning as SaveRevision).
-	SaveMergeRequest(ctx context.Context, m WikiMergeRequest) error
-	// GetMergeRequest returns one merge request by its event id. Returns
-	// ErrNotFound if absent — respondMerge's keyed lookup (ticket 27).
-	GetMergeRequest(ctx context.Context, id string) (WikiMergeRequest, error)
-	// ListMergeRequests returns one page of merge requests targeting the
-	// article identified by (targetAuthorPubkey, targetDTag), most recently
-	// proposed first.
-	ListMergeRequests(ctx context.Context, targetAuthorPubkey, targetDTag string, limit, offset int32) ([]WikiMergeRequest, error)
-
-	// Search returns revisions whose title or body contains every
-	// whitespace-separated term in query, deduped to the newest matching
-	// revision per article and ordered by bm25 relevance, at most limit.
-	// An empty query returns an empty slice, never an error — search is a
-	// discovery convenience, not a lookup that can "miss".
-	Search(ctx context.Context, query string, limit int32) ([]WikiRevision, error)
-	// Trending returns one summary per article ever revised locally,
-	// ordered most-trended first (highest WoTScore, then most recent), at
-	// most limit. WoTScore is the summed quality of every rating this node
-	// has seen on any note by the article's author — a WoT-aware activity
-	// signal read straight off the raw ratings table, never trust-propagated
-	// (the same raw-table rule ticket 18's compass feed applies). An article
-	// nobody has rated scores 0 rather than dropping out.
-	Trending(ctx context.Context, limit int32) ([]WikiArticleSummary, error)
-
-	// SaveLibraryEntry marks the article (authorPubkey, dTag) as saved by the
-	// local user at savedAt (unix seconds). Insert-or-ignore by the pair —
-	// saving an already-saved article keeps its original savedAt, not a new
-	// one.
-	SaveLibraryEntry(ctx context.Context, authorPubkey, dTag string, savedAt int64) error
-	// DeleteLibraryEntry un-saves the article. No-ops if it was never saved.
-	DeleteLibraryEntry(ctx context.Context, authorPubkey, dTag string) error
-	// ListLibrarySaved returns every entry the local user has saved, most
-	// recently saved first, each carrying the article's latest revision when
-	// this node has one (Revision nil when it does not — a saved article the
-	// node hasn't fetched yet still lists).
-	ListLibrarySaved(ctx context.Context) ([]WikiLibraryEntry, error)
-	// ListLibraryAuthored returns every entry for an article the local user
-	// (selfPubkey) authored at least one revision of, most recently revised
-	// first, each carrying its latest revision.
-	ListLibraryAuthored(ctx context.Context, selfPubkey string) ([]WikiLibraryEntry, error)
-
-	// SaveMergeResponse records responder's current verdict on one merge
-	// request. Latest-per-(merge request, responder): a newer verdict
-	// replaces an older one, and a stale replay of an older one is
-	// ignored (ticket 27).
-	SaveMergeResponse(ctx context.Context, r WikiMergeResponse) error
-	// MergeResponse returns responder's current verdict on one merge
-	// request, or ErrNotFound when responder has not responded. Callers
-	// always know the responder they care about (the merge request's
-	// target author), so this is a keyed lookup rather than a list.
-	MergeResponse(ctx context.Context, mergeRequestID, responderPubkey string) (WikiMergeResponse, error)
-	// ListMergeRequestsTargetingAuthor returns one page of merge requests
-	// whose target author is authorPubkey (any of their articles), most
-	// recently proposed first — the inbox's incoming half (ticket 27).
-	ListMergeRequestsTargetingAuthor(ctx context.Context, authorPubkey string, limit, offset int32) ([]WikiMergeRequest, error)
-	// ListMergeRequestsByProposer returns one page of merge requests
-	// proposerPubkey sent (against anyone's articles), most recently
-	// proposed first — the inbox's outgoing half (ticket 27).
-	ListMergeRequestsByProposer(ctx context.Context, proposerPubkey string, limit, offset int32) ([]WikiMergeRequest, error)
-
-	// SaveEndorsement records labeler's current verdict on one revision.
-	// Latest-per-(revision, labeler): a newer verdict replaces an older
-	// one, and a stale replay of an older one is ignored (ticket 19
-	// group B).
-	SaveEndorsement(ctx context.Context, e WikiEndorsement) error
-	// Endorsement returns one labeler's current verdict and scope on a
-	// revision. ErrNotFound means that labeler has delivered no verdict.
-	Endorsement(ctx context.Context, revisionID, labelerPubkey string) (WikiEndorsement, error)
-	// EndorsementCounts returns how many distinct labelers currently endorse
-	// vs debunk a whole revision (zero scope only) — 0/0 when nobody has.
-	EndorsementCounts(ctx context.Context, revisionID string) (WikiEndorsementCounts, error)
-	// ListEndorsementsByArticle returns one page of current whole-revision
-	// verdicts (both scope values zero) on revisions of the article
-	// (authorPubkey, dTag), oldest first —
-	// the resolveCurrent read (ADR 0034). Unlike EndorsementCounts it carries
-	// the labeler, because the resolver weighs each endorser in the
-	// viewer's trust graph rather than counting heads. Latest-per-
-	// (revision, labeler) is enforced by the write path, so one row per
-	// verdict is already the current one.
-	ListEndorsementsByArticle(ctx context.Context, authorPubkey, dTag string, limit, offset int32) ([]WikiEndorsement, error)
-	// ListEndorsementAdoptions returns current endorsements on revisions the
-	// contributor also endorses. Debunks are a different verdict, not an
-	// adoption of the contributor's positive fix.
-	ListEndorsementAdoptions(ctx context.Context, contributor string) ([]ContributionAdoption, error)
-	// SaveResolution records resolver's currently honored revision of the
-	// article (authorPubkey, dTag) — the kind 8822 event's stored form
-	// (ADR 0034). Publish-on-change: the write only fires when the honored
-	// revision differs from the stored one and the event is newer, so a
-	// stale replay is a no-op and callers decide publication by comparing
-	// GetResolution first.
-	SaveResolution(ctx context.Context, r WikiResolution) error
-	// GetResolution returns resolver's current resolution of the article,
-	// ErrNotFound when they have never resolved one — resolveCurrent's
-	// "did my honored version change" check.
-	GetResolution(ctx context.Context, resolver, authorPubkey, dTag string) (WikiResolution, error)
-	// ListResolutionsByArticle returns one page of resolvers' current honored
-	// revisions for the article, most recently resolved first — the DAG's
-	// "graph of what others trust" read.
-	ListResolutionsByArticle(ctx context.Context, authorPubkey, dTag string, limit, offset int32) ([]WikiResolution, error)
-	// SaveRead records the viewer's last read of the article as this
-	// revision — the post_reads precedent applied to articles (ADR 0031's
-	// shape: viewer-local attention, never federated). Latest wins
-	// unconditionally: re-reading is what clears the changed-since
-	// badge, so there is nothing to guard (ADR 0034).
-	SaveRead(ctx context.Context, r WikiRead) error
-	// GetRead returns the viewer's last read of the article, ErrNotFound
-	// when they never read it — resolveCurrent's changed-since check.
-	GetRead(ctx context.Context, viewer, authorPubkey, dTag string) (WikiRead, error)
-	// HasArticleStake reports whether selfPubkey holds a stake in the
-	// article: saved it, is its author or proposed a merge into it,
-	// commented on one of its revisions, or attached it to a post —
-	// the wiki.revised notification trigger (ADR 0034). One query over
-	// the four stake tables; endorsement is deliberately not a stake
-	// (an upvote is not a subscription).
-	HasArticleStake(ctx context.Context, selfPubkey, authorPubkey, dTag string) (bool, error)
-	// SaveMute sets the article's two-node-local mute switches (ADR
-	// 0034): MuteRevisions suppresses wiki.revised notifications for
-	// it, HideAttachments stops this node rendering its teaser in
-	// post context lists. Latest write wins — a preference toggle —
-	// and it never federates.
-	SaveMute(ctx context.Context, m WikiMute) error
-	// DeleteMute removes the article's mute row entirely (both
-	// switches off); unmuting an article that was never muted is a
-	// no-op.
-	DeleteMute(ctx context.Context, authorPubkey, dTag string) error
-	// GetMute returns the article's current mute switches, ErrNotFound
-	// when the article was never muted — the wiki.revised emission's
-	// per-article check.
-	GetMute(ctx context.Context, authorPubkey, dTag string) (WikiMute, error)
-	// ListMutes returns every muted article, both switches — the
-	// wiki.mutes op's own read.
-	ListMutes(ctx context.Context) ([]WikiMute, error)
-	// ListHiddenAttachmentMutes returns the coordinates of every
-	// article whose hide-attachments switch is on — post.getContext
-	// loads these into a set and drops the matching teasers before
-	// any ordering or trust work runs.
-	ListHiddenAttachmentMutes(ctx context.Context) ([]WikiMute, error)
-	// Backlinks returns the articles referencing the article
-	// (authorPubkey, dTag): forks of any of its revisions by other
-	// authors, plus other articles whose content wikilinks [[dTag]]
-	// (ticket 19 group B). One entry per referencing article, deduped
-	// across both kinds.
-	Backlinks(ctx context.Context, authorPubkey, dTag string) ([]WikiBacklink, error)
-	// ForkDescendants returns one newest-first page of revisions of other
-	// articles forked from any revision of the article (authorPubkey, dTag) —
-	// the fork half of a DAG page. Unlike Backlinks, this
-	// returns revision rows (the article's own revisions carry no fork
-	// parent, a fork descendant always does), so a self-fork by the
-	// article's own author still counts here: it is part of the DAG's
-	// fork topology even though Backlinks hides it as a "reference".
-	ForkDescendants(ctx context.Context, authorPubkey, dTag string, limit, offset int32) ([]WikiRevision, error)
-}
 
 // WikiEndorsement is one labeler's current verdict on one wiki revision
 // (ticket 19 group B): endorse ("this revision is good") or debunk ("this
@@ -2172,23 +1930,7 @@ type WikiEndorsement struct {
 	CreatedAt int64 `json:"createdAt"`
 }
 
-// WikiEndorsementCounts is the per-revision tally of current verdicts.
-type WikiEndorsementCounts struct {
-	Endorse int `json:"endorse"`
-	Debunk  int `json:"debunk"`
-}
 
-// WikiResolution is one viewer's currently honored revision of one
-// article (ADR 0034): the stored form of a kind 8822 event. Latest per
-// (resolver, article) — a resolution naming a new revision replaces,
-// a stale replay cannot flip it back.
-type WikiResolution struct {
-	ResolverPubkey string `json:"resolverPubkey"`
-	AuthorPubkey   string `json:"authorPubkey"`
-	DTag           string `json:"dTag"`
-	RevisionID     string `json:"revisionId"`
-	ResolvedAt     int64  `json:"resolvedAt"`
-}
 
 // WikiRead is one viewer's last read of one article (ADR 0034): the
 // post_reads precedent applied to articles. The changed-since badge
@@ -2213,13 +1955,6 @@ type WikiMute struct {
 	HideAttachments bool   `json:"hideAttachments"`
 }
 
-// ArticleRef is the bare (author, dTag) coordinate of one article —
-// comparable, so it works as a set key for the read-side filters that
-// match articles by coordinate (the hide-attachments mute).
-type ArticleRef struct {
-	AuthorPubkey string `json:"authorPubkey"`
-	DTag         string `json:"dTag"`
-}
 
 // WikiMergeResponse is one responder's current accept/reject verdict on
 // one merge request (ticket 27). Latest-per-(merge request, responder):
@@ -2234,21 +1969,6 @@ type WikiMergeResponse struct {
 	CreatedAt int64  `json:"createdAt"`
 }
 
-// PostWikiContext is one post's attached wiki article (ticket 27): the
-// article (named by its ADR 0016 identity pair) plus the specific
-// revision the attacher referenced, so a later revision of the article
-// never silently changes what the post's context card shows. The wire
-// carries the joined revision when this node has it (Revision nil when
-// it only has the reference — backfill ordering).
-type PostWikiContext struct {
-	PostID         string        `json:"postId"`
-	AttacherPubkey string        `json:"attacherPubkey"`
-	AuthorPubkey   string        `json:"authorPubkey"`
-	DTag           string        `json:"dTag"`
-	RevisionID     string        `json:"revisionId"`
-	AttachedAt     int64         `json:"attachedAt"`
-	Revision       *WikiRevision `json:"revision,omitempty"`
-}
 
 // WikiBacklink is one article referencing another (ticket 19 group B):
 // either a fork of one of its revisions or a [[wikilink]] in its content.
@@ -2258,32 +1978,6 @@ type WikiBacklink struct {
 	Title        string `json:"title"`
 	// Kind is "fork" or "wikilink" — which reference mechanism produced it.
 	Kind string `json:"kind"`
-}
-
-// WikiArticleSummary is one article's trending row (ticket 19 group A):
-// the article identity (AuthorPubkey+DTag), the revision to render for it
-// (its latest), and the WoT-aware activity score it trended with.
-type WikiArticleSummary struct {
-	AuthorPubkey string `json:"authorPubkey"`
-	DTag         string `json:"dTag"`
-	// Revision is the article's latest revision; always set on summary
-	// rows (trending only surfaces articles that have at least one).
-	Revision WikiRevision `json:"revision"`
-	// WoTScore is the summed quality of every rating this node has seen on
-	// any note by this article's author; 0 for an article nobody has rated.
-	WoTScore float64 `json:"wotScore"`
-}
-
-// WikiLibraryEntry is one row of a node's personal wiki library (ticket 19
-// group A): an article the local user saved, or one they authored.
-// Article identity is (AuthorPubkey+DTag); Revision is the article's
-// latest when this node has one, nil when it has none (saved-author
-// entry whose revisions haven't been fetched yet).
-type WikiLibraryEntry struct {
-	AuthorPubkey string        `json:"authorPubkey"`
-	DTag         string        `json:"dTag"`
-	SavedAt      int64         `json:"savedAt"`
-	Revision     *WikiRevision `json:"revision,omitempty"`
 }
 
 // ContributionKindEvent and ContributionKindBlob discriminate the two
@@ -2657,7 +2351,6 @@ type Store interface {
 	Ratings() RatingRepository
 	Reposts() RepostRepository
 	Disputes() DisputeRepository
-	Wiki() WikiRepository
 	Relay() RelayRepository
 	Media() MediaRepository
 	Follows() FollowRepository

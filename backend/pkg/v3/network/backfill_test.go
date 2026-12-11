@@ -1,7 +1,6 @@
 package network
 
 import (
-	"context"
 	"sync"
 	"testing"
 	"time"
@@ -10,23 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeSavedArticles is a SavedArticleSource test double: saved is the
-// library snapshot ListSavedArticles returns; revisions is the live
-// held-revision state HasRevision checks, settable independently so a
-// test can simulate a revision arriving between sweeps without
-// re-saving the article.
-type fakeSavedArticles struct {
-	saved     []SavedArticle
-	revisions map[[2]string]bool
-}
-
-func (f *fakeSavedArticles) ListSavedArticles(context.Context) ([]SavedArticle, error) {
-	return f.saved, nil
-}
-
-func (f *fakeSavedArticles) HasRevision(_ context.Context, author, dTag string) (bool, error) {
-	return f.revisions[[2]string{author, dTag}], nil
-}
 
 func TestDetectGaps_DanglingRefsAndAuthorCursor(t *testing.T) {
 	store := NewNoteStore(8)
@@ -193,25 +175,19 @@ func TestBackfill_RequestContentSearchPublishesKindAwareWants(t *testing.T) {
 	b := NewBackfill(mgr, store, store, contact("self"), q)
 
 	b.RequestContentSearch("  lichen network  ", KindTextNote, 7)
-	b.RequestContentSearch("lichen network", KindWikiRevision, 9)
-	require.Len(t, published, 2)
-	for i, want := range []struct {
-		kind  int
-		limit int
-	}{{KindTextNote, 7}, {KindWikiRevision, 9}} {
-		w, ok := ParseWantList(published[i])
-		require.True(t, ok)
-		assert.Equal(t, "lichen network", w.Query)
-		assert.Equal(t, []int{want.kind}, w.Kinds)
-		assert.Equal(t, want.limit, w.Limit)
-		assert.NotEmpty(t, w.Handle)
-	}
+	require.Len(t, published, 1)
+	w, ok := ParseWantList(published[0])
+	require.True(t, ok)
+	assert.Equal(t, "lichen network", w.Query)
+	assert.Equal(t, []int{KindTextNote}, w.Kinds)
+	assert.Equal(t, 7, w.Limit)
+	assert.NotEmpty(t, w.Handle)
 
 	// Invalid or empty inputs cannot become a public want-list.
 	b.RequestContentSearch("   ", KindTextNote, 7)
 	b.RequestContentSearch("lichen", 0, 7)
 	b.RequestContentSearch("lichen", 1111, 7)
-	assert.Len(t, published, 2)
+	assert.Len(t, published, 1)
 }
 
 func TestBackfill_RequestRepliesPublishesDiscoveryWantList(t *testing.T) {
@@ -691,100 +667,6 @@ func TestBackfill_PaginateHoldsTheCursorSecond(t *testing.T) {
 	}
 }
 
-// TestBackfill_SavedArticleGapProducesClosedWant is relays-as-trackers
-// ticket 19: a saved wiki article with no local revision yet is chased
-// by the proactive sweep via a closed d-tag want, not left to a cold
-// on-read widen.
-func TestBackfill_SavedArticleGapProducesClosedWant(t *testing.T) {
-	view := NewNetworkView()
-	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
-	store := NewNoteStore(8)
-
-	var published []Note
-	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
-	b := NewBackfill(mgr, store, store, contact("self"), q)
-	b.SetSavedArticles(&fakeSavedArticles{
-		saved: []SavedArticle{{AuthorPubkey: "alice", DTag: "my-article", HasRevision: false}},
-	})
-
-	b.fillSavedArticleGaps()
-	require.Len(t, published, 1, "a saved article with no local revision produces exactly one want")
-
-	w, ok := ParseWantList(published[0])
-	require.True(t, ok)
-	assert.Equal(t, "my-article", w.DTag)
-	assert.Equal(t, []string{"alice"}, w.Authors)
-	assert.True(t, w.closed(), "a d-tag want is closed — it names one address, not a filter")
-
-	// A second sweep does not re-ask: the want is already tracked as
-	// outstanding, matching "gate on real need," not unconditional
-	// re-asking.
-	b.fillSavedArticleGaps()
-	assert.Len(t, published, 1, "an already-outstanding d-tag want is not re-published every sweep")
-}
-
-// TestBackfill_SavedArticleWithRevisionNotReasked is ticket 19's other
-// half: a saved article this node already holds a revision for is never
-// asked for, mirroring widenThinArticle's own "zero local revisions"
-// trigger condition.
-func TestBackfill_SavedArticleWithRevisionNotReasked(t *testing.T) {
-	view := NewNetworkView()
-	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
-	store := NewNoteStore(8)
-
-	var published []Note
-	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
-	b := NewBackfill(mgr, store, store, contact("self"), q)
-	b.SetSavedArticles(&fakeSavedArticles{
-		saved: []SavedArticle{{AuthorPubkey: "alice", DTag: "already-held", HasRevision: true}},
-	})
-
-	b.fillSavedArticleGaps()
-	assert.Empty(t, published, "a saved article already holding a revision is not asked for")
-}
-
-// TestBackfill_SavedArticleWantRetractsOnceRevisionArrives closes the
-// loop: once the wiki module's own store reports the revision held,
-// retractSatisfiedWants supersedes the d-tag want the same way it does a
-// closed IDs want — the satisfaction check routes through
-// SavedArticleSource.HasRevision, not Backfill's own ContentSource,
-// since revisions never land there.
-func TestBackfill_SavedArticleWantRetractsOnceRevisionArrives(t *testing.T) {
-	view := NewNetworkView()
-	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
-	store := NewNoteStore(8)
-
-	var published []Note
-	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
-	b := NewBackfill(mgr, store, store, contact("self"), q)
-	articles := &fakeSavedArticles{
-		saved:     []SavedArticle{{AuthorPubkey: "alice", DTag: "my-article", HasRevision: false}},
-		revisions: map[[2]string]bool{},
-	}
-	b.SetSavedArticles(articles)
-
-	b.fillSavedArticleGaps()
-	require.Len(t, published, 1)
-
-	// Not yet satisfied: the wiki store still reports no revision.
-	b.retractSatisfiedWants()
-	assert.Len(t, published, 1, "no retraction while the revision is still unheld")
-
-	// The revision lands in the wiki module's own store (not
-	// Backfill's ContentSource — that's the whole point of this seam).
-	articles.revisions[[2]string{"alice", "my-article"}] = true
-	b.retractSatisfiedWants()
-	require.Len(t, published, 2, "a retraction is published once the wiki store holds the revision")
-
-	w, ok := ParseWantList(published[1])
-	require.True(t, ok)
-	assert.True(t, w.Retracted)
-}
-
-// TestBackfill_RequestProfileFiresReadyNotifierOnlyWhenNewContentArrives
-// is relays-as-trackers ticket 21's completion signal: the notifier
-// fires once the goroutine actually turns up content this node did not
-// already hold, never merely because the goroutine finished.
 func TestBackfill_RequestProfileFiresReadyNotifierOnlyWhenNewContentArrives(t *testing.T) {
 	view := NewNetworkView()
 	view.SetTransportUsable(TransportWSS, true)

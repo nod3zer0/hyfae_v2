@@ -4170,9 +4170,6 @@ class AppLocalizationsCs extends AppLocalizations {
       'Žádné lokální články neodpovídají — pokračujte v psaní, nebo uzavřete závorky pro odkaz podle názvu.';
 
   @override
-  String get checkTierProminent => 'well supported';
-
-  @override
   String get checkTierPlain => 'noted';
 
   @override
@@ -4215,16 +4212,6 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String checkVoteFailed(String error) {
     return 'Could not record your verdict: $error';
-  }
-
-  @override
-  String postAttachedCheckLabel(String dTag) {
-    return 'checked by “$dTag”';
-  }
-
-  @override
-  String postAttachedCheckUpdated(String ago) {
-    return 'updated $ago';
   }
 
   @override

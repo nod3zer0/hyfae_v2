@@ -174,7 +174,6 @@ type Media struct {
 const (
 	kindPost         = 1
 	kindComment      = 1111
-	kindWikiRevision = 8818
 )
 
 func (*Media) HyfaeModule() module.ModuleInfo {
@@ -203,7 +202,7 @@ func (m *Media) Subscriptions() []module.Subscription {
 		{
 			Name: "precache",
 			Filter: func(module.Context) nostr.Filter {
-				return nostr.Filter{Kinds: []int{kindPost, kindComment, kindWikiRevision}}
+				return nostr.Filter{Kinds: []int{kindPost, kindComment}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
 				attachments := network.MediaFromEvent(evt)

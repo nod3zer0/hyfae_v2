@@ -18,7 +18,6 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/search"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
@@ -110,15 +109,6 @@ func seedPost(t *testing.T, store *sqlstore.SQLStore, id, author, content string
 	}
 }
 
-func seedRevision(t *testing.T, store *sqlstore.SQLStore, id, dTag, title, author string, createdAt int64) {
-	t.Helper()
-	if err := store.Wiki().SaveRevision(context.Background(), repository.WikiRevision{
-		ID: id, DTag: dTag, Title: title, Content: "body",
-		AuthorPubkey: author, CreatedAt: createdAt, RawEvent: []byte(`{}`),
-	}); err != nil {
-		t.Fatalf("seed revision %s: %v", id, err)
-	}
-}
 
 // TestQuery_PeopleScope pins the people half: name substring matching
 // (case-insensitive) over ingested nodes, ranked name-first, and the
@@ -164,32 +154,6 @@ func TestQuery_TagsScope(t *testing.T) {
 	}
 }
 
-// TestQuery_ArticlesScope pins the articles half: newest-revision-per-
-// article dedup, the same rule wiki's own search provider applies.
-func TestQuery_ArticlesScope(t *testing.T) {
-	e, store := newSetup(t)
-
-	author := strings.Repeat("aa", 32)
-	other := strings.Repeat("bb", 32)
-	seedRevision(t, store, "r1", "my-article", "Golang Basics", author, 100)
-	seedRevision(t, store, "r2", "my-article", "Golang Basics v2", author, 200) // newer revision, same article
-	seedRevision(t, store, "r3", "their-article", "Golang Forks", other, 300)   // different author's article
-
-	resp := query(t, e, search.QueryRequest{Query: "golang"})
-	if len(resp.Articles) != 2 {
-		t.Fatalf("articles = %+v, want two articles (one per author)", resp.Articles)
-	}
-	// The author's newest revision wins within their article.
-	for _, hit := range resp.Articles {
-		if hit.AuthorPubkey == author && hit.Title != "Golang Basics v2" {
-			t.Fatalf("author's hit = %+v, want the newer revision's title", hit)
-		}
-	}
-}
-
-// TestQuery_PostsScope pins full-content matching over kind:1 posts:
-// terms combine without requiring their original order, non-post notes are
-// excluded, and the response carries the local post rather than a bare id.
 func TestQuery_PostsScope(t *testing.T) {
 	e, store := newSetup(t)
 	author := strings.Repeat("aa", 32)
@@ -209,7 +173,7 @@ func TestQuery_PostsScope(t *testing.T) {
 	if len(resp.Posts[0].Tags) != 1 || resp.Posts[0].Tags[0] != "mycology" {
 		t.Fatalf("post tags = %+v, want mycology", resp.Posts[0].Tags)
 	}
-	if len(resp.People) != 0 || len(resp.Tags) != 0 || len(resp.Articles) != 0 {
+	if len(resp.People) != 0 || len(resp.Tags) != 0 {
 		t.Fatalf("posts scope leaked into other sections: %+v", resp)
 	}
 }
@@ -222,13 +186,12 @@ func TestQuery_ScopeFiltering(t *testing.T) {
 	alice := strings.Repeat("aa", 32)
 	seedNode(t, store, alice, "Alice")
 	seedPost(t, store, "p1", alice, "Alice wrote this", "alice-tag")
-	seedRevision(t, store, "r1", "alice-doc", "Alice Writes", alice, 100)
 
 	onlyPeople := query(t, e, search.QueryRequest{Query: "alice", Scopes: []string{"people"}})
 	if len(onlyPeople.People) != 1 {
 		t.Fatalf("people = %+v, want the one hit", onlyPeople.People)
 	}
-	if len(onlyPeople.Tags) != 0 || len(onlyPeople.Articles) != 0 || len(onlyPeople.Posts) != 0 {
+	if len(onlyPeople.Tags) != 0 || len(onlyPeople.Posts) != 0 {
 		t.Fatal("a scoped query must not fill the unrequested sections")
 	}
 
@@ -272,26 +235,24 @@ func TestQuery_AskNetworkEmitsOnlyRequestedContentWants(t *testing.T) {
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 
 	query(t, e, search.QueryRequest{
-		Query: "  lichen network  ", Scopes: []string{"posts", "articles"},
+		Query: "  lichen network  ", Scopes: []string{"posts"},
 		Limit: 5, AskNetwork: true,
 	})
-	if len(published) != 2 {
-		t.Fatalf("published wants = %d, want post and article only", len(published))
+	if len(published) != 1 {
+		t.Fatalf("published wants = %d, want the post ask only", len(published))
 	}
-	for i, kind := range []int{network.KindTextNote, network.KindWikiRevision} {
-		want, ok := network.ParseWantList(published[i])
-		if !ok {
-			t.Fatalf("published note %d is not a want-list", i)
-		}
-		if want.Query != "lichen network" || want.Limit != 5 || len(want.Kinds) != 1 || want.Kinds[0] != kind {
-			t.Fatalf("want %d = %+v, want trimmed query for kind %d", i, want, kind)
-		}
+	want, ok := network.ParseWantList(published[0])
+	if !ok {
+		t.Fatalf("published note 0 is not a want-list")
+	}
+	if want.Query != "lichen network" || want.Limit != 5 || len(want.Kinds) != 1 || want.Kinds[0] != network.KindTextNote {
+		t.Fatalf("want = %+v, want trimmed query for kind %d", want, network.KindTextNote)
 	}
 
-	query(t, e, search.QueryRequest{Query: "lichen", Scopes: []string{"posts", "articles"}})
+	query(t, e, search.QueryRequest{Query: "lichen", Scopes: []string{"posts"}})
 	query(t, e, search.QueryRequest{Query: "lichen", Scopes: []string{"people", "tags"}, AskNetwork: true})
-	if len(published) != 2 {
-		t.Fatalf("ordinary or non-content queries published %d extra wants", len(published)-2)
+	if len(published) != 1 {
+		t.Fatalf("ordinary or non-content queries published %d extra wants", len(published)-1)
 	}
 }
 
@@ -301,7 +262,7 @@ func TestQuery_EmptyQueryIsTheNullShape(t *testing.T) {
 	e, _ := newSetup(t)
 
 	resp := query(t, e, search.QueryRequest{Query: "   "})
-	if len(resp.People) != 0 || len(resp.Tags) != 0 || len(resp.Articles) != 0 || len(resp.Posts) != 0 {
+	if len(resp.People) != 0 || len(resp.Tags) != 0 || len(resp.Posts) != 0 {
 		t.Fatalf("empty query must answer empty sections, got %+v", resp)
 	}
 }

@@ -77,7 +77,7 @@ func (r *sqlCachePurgeRepo) DeleteLogicalObjects(ctx context.Context, self strin
 		}
 	}
 	if includeRebuildableArtifacts {
-		for _, table := range []string{"note_embeddings", "co_ratings", "notes_fts", "wiki_revisions_fts"} {
+		for _, table := range []string{"note_embeddings", "co_ratings", "notes_fts"} {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table); err != nil {
 				return result, fmt.Errorf("cache purge rebuildable artifact: %w", err)
 			}

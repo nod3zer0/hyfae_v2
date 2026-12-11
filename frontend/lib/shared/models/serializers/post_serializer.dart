@@ -88,15 +88,6 @@ final List<String> urls = TypeCasting.asStringList(note['urls']);
             .where((tag) => tag.tag.isNotEmpty)
             .toList(growable: false);
 
-    // The attached-check marker (fact-checks ticket 07): a flat
-    // engagement sibling naming the strongest-supported attached
-    // article. Absent on rows with no attachment — null, not an
-    // empty stub.
-    final Map? rawCheck = engagement['attachedCheck'] as Map?;
-    final AttachedCheck? attachedCheck = rawCheck == null
-        ? null
-        : AttachedCheck.fromWire(rawCheck.cast<String, Object?>());
-
     // The viewer's per-tag trust in the author (trust-surfacing ticket
     // 01): absent tags mean "never rated under this tag", an absent
     // map means the backend carried none at all.
@@ -164,7 +155,6 @@ final List<String> urls = TypeCasting.asStringList(note['urls']);
       editionRoot: (engagement['editionRoot']?.toString().isEmpty ?? true)
           ? null
           : engagement['editionRoot']?.toString(),
-      attachedCheck: attachedCheck,
       // Real kind-0 metadata when the backend ingested it
       // (kind-0-profiles ticket 03); the npub spelling of the pubkey
       // otherwise — never the old fabricated 8-hex stub, which made

@@ -640,15 +640,6 @@ func (r *Retention) AdmitNote(ctx context.Context, note network.Note, purpose re
 	return r.admitLogicalObject(ctx, object, exists, purpose)
 }
 
-func (r *Retention) AdmitWikiRevision(ctx context.Context, revision repository.WikiRevision, purpose repository.AdmissionPurpose) (repository.AdmissionDecision, error) {
-	exists := false
-	if _, err := r.wiki.GetRevision(ctx, revision.ID); err == nil {
-		exists = true
-	}
-	object := repository.LogicalObject{ObjectID: "wiki:revision:" + revision.ID, Kind: "wiki:revision", Author: revision.AuthorPubkey,
-		Tags: append([]string{}, revision.Tags...), AuthoredAt: revision.CreatedAt, ContentBytes: int64(len(revision.Title) + len(revision.Content))}
-	return r.admitLogicalObject(ctx, object, exists, purpose)
-}
 
 func (r *Retention) admitLogicalObject(ctx context.Context, object repository.LogicalObject, exists bool, purpose repository.AdmissionPurpose) (repository.AdmissionDecision, error) {
 	r.admissionMu.Lock()

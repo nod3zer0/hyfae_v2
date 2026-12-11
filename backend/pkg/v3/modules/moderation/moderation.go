@@ -306,14 +306,6 @@ type Moderation struct {
 	// vocabulary label values in particular let one pubkey concentrate
 	// unbounded rows on one post without this.
 	emission *network.EmissionLimiter
-	// wiki backs the revision-rooted half of the flag lookup (ui-rework
-	// ticket 09's whole-article labels): a wiki revision lives in the
-	// wiki store, never in notes, so a flag against it must be resolved
-	// there or the op fails "post not found" on a perfectly real target.
-	// Nil in an engine that provisions moderation without the wiki
-	// module; revision-rooted flags then fail the same way they did
-	// before the bridge existed.
-	wiki repository.WikiRepository
 	// follows backs the benefit-of-the-doubt term: unscored flaggers
 	// inside the follow graph still carry small weight, and graph
 	// distance needs the edges. Nil in an engine without the follow
@@ -610,9 +602,9 @@ type PostLabelsBatchRequest struct {
 // resolves the flagger it is voting on from the same read — without
 // the carriers a prompt-tier card would fire a second per-post read
 // the batch exists to prevent). An unknown post id is empty tiers, not
-// an error (the postAuthor two-leg rule: neither note nor wiki
-// revision); Err is reserved for a store-level read failure on that
-// one post — one bad post never fails the batch.
+// an error (an unknown post id is not held); Err is reserved for a
+// store-level read failure on that one post — one bad post never
+// fails the batch.
 type PostLabelsBatchItem struct {
 	PostID    string         `json:"postId"`
 	Trusted   []TrustedLabel `json:"trusted"`
@@ -820,9 +812,8 @@ func (m *Moderation) handleFlag(ctx context.Context, req FlagRequest) (FlagRespo
 func (m *Moderation) checkSelfLabel(ctx context.Context, req FlagRequest) error {
 	author, err := m.postAuthor(ctx, req.PostID)
 	if err != nil {
-		// A genuine store failure (postAuthor resolves notes AND wiki
-		// revisions; an id held nowhere comes back as "", nil, the
-		// no-author-rule case below). Failing closed here: swallowing
+		// A genuine store failure (an id held nowhere comes back as
+		// "", nil, the no-author-rule case below). Failing closed here: swallowing
 		// the error would silently skip the author exemption on a
 		// store outage and admit a flag the rule should have rejected.
 		return fmt.Errorf("moderation: self-label check: %w", err)
@@ -866,12 +857,7 @@ func OffTopicTag(value string) (tag string, ok bool) {
 }
 
 // postAuthor resolves the author of a note this node holds, empty (with
-// no error) when the id is neither a held note nor a held wiki
-// revision. The revision leg keeps the self-label rule honest for
-// whole-article labels (ui-rework ticket 09): without it, a revision's
-// author fell through to "no author rule applies" and could detach-
-// label their own revision with off-topic/community-verdict values —
-// the exact assertion the note-side guard exists to forbid.
+// no error) when the id is not a held note.
 func (m *Moderation) postAuthor(ctx context.Context, postID string) (string, error) {
 	n, err := m.notes.Get(ctx, postID)
 	if err != nil {
@@ -884,12 +870,7 @@ func (m *Moderation) postAuthor(ctx context.Context, postID string) (string, err
 }
 
 // rootExists proves the flagged target is real before anything is
-// signed: a note first (a post, a comment, anything the notes store
-// holds), then — the wiki bridge comment's own resolveRoot inspired — a
-// wiki revision by event id, since revisions live in their own store.
-// Whole-article labels (ticket 09) flag the revision id the reader is
-// viewing; without this half, that flag fails as "post not found" on a
-// perfectly real target.
+// signed: a note (a post, a comment, anything the notes store holds).
 func (m *Moderation) rootExists(ctx context.Context, postID string) error {
 	if _, err := m.notes.Get(ctx, postID); err == nil {
 		return nil

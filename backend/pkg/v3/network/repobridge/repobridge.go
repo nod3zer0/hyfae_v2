@@ -1,5 +1,5 @@
 // Package repobridge adapts pkg/v3/repository's persistent, module-backed
-// storage (posts, comments, and wiki revisions — everything a module
+// storage (posts and comments — everything a module
 // saves through repository.Store) into network.ContentSource, so
 // Fulfiller and Backfill can serve and detect gaps against a node's full
 // persistent history, not just whatever NoteStore's capacity-bounded
@@ -13,13 +13,11 @@ package repobridge
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 // snapshotCacheTTL bounds how often Snapshot actually re-queries the
@@ -56,52 +54,36 @@ func New(store repository.Store) *Source {
 
 var _ network.ContentSource = (*Source)(nil)
 
-// Has reports whether the store holds id, as a note or a wiki revision.
+// Has reports whether the store holds id as a note.
 func (s *Source) Has(id string) bool {
 	_, ok := s.Get(id)
 	return ok
 }
 
-// Get returns id as a network.Note, checking notes (posts, comments) then
-// wiki revisions. A wiki revision's Note carries Raw (the original signed
-// event) but not the fields ADR 0016 deliberately treats as
-// caller-computed (e.g. which revision of an article is "current") —
-// those live only in repository.WikiRevision itself, reachable through
-// repository.Store directly for anything that needs them.
+// Get returns id as a network.Note if the store holds it as a note
+// (post or comment).
 //
 // ContentSource has no error channel (it matches NoteStore's own
 // zero-cost map lookups, which can't fail), so a genuine storage failure
 // here is indistinguishable to the caller from "not held" — Fulfiller
 // answers "nothing we can offer" and Backfill may re-issue a redundant
 // but harmless (Save is idempotent) fetch for content this node actually
-// has. What Get does guard against is compounding that: a real error
-// from Notes().Get no longer falls through to also try Wiki() (which
-// would either mask which table actually failed or spuriously "succeed"
-// against an unrelated id), only a genuine repository.ErrNotFound does.
+// has.
 func (s *Source) Get(id string) (network.Note, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), storeOpTimeout)
 	defer cancel()
 	switch note, err := s.store.Notes().Get(ctx, id); {
 	case err == nil:
 		return note, true
-	case !errors.Is(err, repository.ErrNotFound):
+	default:
+		// ErrNotFound or a genuine storage failure: both are
+		// "nothing we can offer" to the caller.
 		return network.Note{}, false
 	}
-	rev, err := s.store.Wiki().GetRevision(ctx, id)
-	if err != nil {
-		return network.Note{}, false
-	}
-	return noteFromRevision(rev), true
 }
 
 // Snapshot returns every note (post, comment) the store holds, cached for
-// snapshotCacheTTL. Wiki revisions are deliberately excluded: unlike a
-// note, a wiki revision has no single enumerable "list everything" query
-// (ADR 0016 has no concept of one canonical list), and Snapshot only
-// needs to support gap detection and discovery-filter matching over
-// content actively being offered as a whole — not the fetch-by-known-id
-// path (Get, above), which is how a specific historical wiki revision is
-// actually requested and does not depend on Snapshot at all.
+// snapshotCacheTTL.
 //
 // The cache exists because Fulfiller.OnDiscovery calls Snapshot on every
 // inbound discovery request it doesn't reject outright on the trust
@@ -129,22 +111,6 @@ func (s *Source) Snapshot() []network.Note {
 	s.cache, s.cachedAt = notes, s.now()
 	s.mu.Unlock()
 	return notes
-}
-
-// noteFromRevision builds the network.Note representation of a wiki
-// revision for verbatim delivery. Raw carries the original signed event —
-// the only field that actually matters for serving a fetch-by-id request;
-// the rest are best-effort informational fields for a caller that doesn't
-// bother unmarshaling Raw itself.
-func noteFromRevision(rev repository.WikiRevision) network.Note {
-	return network.Note{
-		ID:      rev.ID,
-		Content: rev.Content,
-		Author:  social.Contact{Node: social.NewNode(rev.AuthorPubkey, "")},
-		Tags:    rev.Tags,
-		DTag:    rev.DTag,
-		Raw:     rev.RawEvent,
-	}
 }
 
 // ForEachNote streams the cached snapshot through fn (perf-hardening

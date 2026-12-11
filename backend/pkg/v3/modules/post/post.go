@@ -12,9 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -89,12 +87,6 @@ type Post struct {
 	// may attach to anyone's post, stored by every node) — an
 	// unknown-trust attacher is now capped per EmissionWindow.
 	emission *network.EmissionLimiter
-	// wiki backs attachContext's revision lookup (ticket 27): the
-	// reference must name a revision this node actually holds and that
-	// belongs to the named article. Optional — an engine with no wiki
-	// store skips the check and records the reference as given (the
-	// module-test setups that provision post without wiki).
-	wiki repository.WikiRepository
 	// conn/view are the network handles behind ticket 20's thin-feed
 	// routing, resolved from the relayhost pseudo-module like the relay
 	// and topic modules do it. Nil in an engine without that host —
@@ -169,14 +161,6 @@ type Post struct {
 	// the threshold.
 	embedBurstOpen  time.Time
 	embedBurstCount int
-	// checks is the community seam behind ADR 0034's check votes: the
-	// per-viewer tally and tier of each attached-article check on a
-	// post, so getContext can drop hidden-tier attachments and order
-	// the rest by support. All basic types in the interface — the
-	// labelDetacher rule: post never imports the community package.
-	// Nil in an engine without community; attachments then render
-	// exactly as before.
-	checks checkTallier
 	// effects is the moderation seam's full per-viewer verdict (hide,
 	// blur, detach in one weighted pass — ADR 0030's honored flags):
 	// resolved from the same moderation sibling as detacher, nil in an
@@ -255,24 +239,6 @@ type labelDetacher interface {
 	DetachedTags(ctx context.Context, postID string) map[string]bool
 }
 
-// checkTallier is the community module's per-viewer check-verdict
-// surface (ADR 0034): per-article tallies and tiers for one post's
-// attached-article checks, keyed by the article coordinates.
-// repository types, not community ones, so no feature-module import —
-// the labelDetacher rule.
-type checkTallier interface {
-	AttachmentVerdicts(ctx context.Context, postID string) (map[repository.ArticleRef]float64, map[repository.ArticleRef]string, error)
-	// AttachmentVerdictsForPosts is the batched form the feed-card
-	// marker reads — one trust-graph rehydrate for the whole page.
-	// Engine rides the request-scoped thread (the sweep's performance
-	// M4, ticket 12): the feed read rehydrates once and hands the
-	// engine down; nil rehydrates here, the pre-threading shape.
-	AttachmentVerdictsForPosts(ctx context.Context, postIDs []string, engine *wot.WoTEngine) (map[string]map[repository.ArticleRef]float64, map[string]map[repository.ArticleRef]string, error)
-	// AttachmentSelfVotes is post-improve-flow ticket 02: the viewer's
-	// own latest attachment verdicts for one post, keyed the same way,
-	// so a getContext row can render a cast vote as cast.
-	AttachmentSelfVotes(ctx context.Context, postID string) (map[repository.ArticleRef]bool, error)
-}
 
 // feedEffectsProvider is the widened moderation seam (ADR 0030): the
 // per-viewer effect verdict for one post — hidden from this viewer's
@@ -437,7 +403,6 @@ func (p *Post) Provision(ctx module.Context) error {
 		p.reposts = ctx.Store.Reposts()
 		p.ratings = ctx.Store.Ratings()
 		p.wotStore = ctx.Store.WoT()
-		p.wiki = ctx.Store.Wiki()
 		p.profiles = ctx.Store.Nodes()
 		p.mutes = ctx.Store.Mutes()
 		p.verdictStore = ctx.Store.Verdicts()
@@ -527,17 +492,6 @@ func (p *Post) Provision(ctx module.Context) error {
 		}
 		if a, ok := anyMod.(authorQuarantine); ok {
 			p.authors = a
-		}
-	}
-	// The check-vote seam (ADR 0034): community's per-viewer verdicts
-	// on attached-article checks, so getContext can drop hidden-tier
-	// attachments and order the rest by support. Nil in an engine
-	// without community — the attachments then render exactly as
-	// before, the same optional-by-design degrade.
-	p.checks = nil
-	if anyMod, err := ctx.Module("community"); err == nil {
-		if ck, ok := anyMod.(checkTallier); ok {
-			p.checks = ck
 		}
 	}
 	// The tag-suggestion embedding seam (tag-suggestion ticket 01),
@@ -988,16 +942,6 @@ type PostWithEngagement struct {
 	// re-run, one with something new to show.
 	Resurfaced  bool `json:"resurfaced"`
 	NewComments int  `json:"newComments"`
-	// AttachedCheck is the compact attached-check marker (ADR 0034):
-	// the top attachment's article coordinates, this viewer's verdict
-	// tier for it, and the article's latest known revision time — the
-	// shape behind a card line like "atlas - revised 2h ago", so the
-	// verdict reaches people who never open the post and the
-	// composition engine gains a ranking signal. Nil when the post
-	// carries no attachment. Tier is empty when no community tally is
-	// available: attachment presence is a store fact, the verdict is
-	// not, and the marker degrades rather than disappears.
-	AttachedCheck *AttachedCheckSummary `json:"attachedCheck,omitempty"`
 }
 
 // CommunityTag is an applied e-targeted annotation:tag/<name> label. Tag is
@@ -1006,19 +950,6 @@ type PostWithEngagement struct {
 type CommunityTag struct {
 	Tag     string `json:"tag"`
 	AddedBy string `json:"addedBy"`
-}
-
-// AttachedCheckSummary is one feed card's attached-check marker: the
-// top check (highest viewer tally) among the post's attachments.
-type AttachedCheckSummary struct {
-	AuthorPubkey string `json:"authorPubkey"`
-	DTag         string `json:"dTag"`
-	// Tier is one of "hidden", "plain", "prominent" — this viewer's
-	// verdict (ADR 0034), empty when no tally was available.
-	Tier string `json:"tier,omitempty"`
-	// RevisedAt is the article's latest known revision time, unix
-	// seconds; 0 when this node holds no revision of the article.
-	RevisedAt int64 `json:"revisedAt,omitempty"`
 }
 
 // MarkReadRequest reports full-view impressions (ADR 0031): the ids of
@@ -1051,83 +982,9 @@ type GetResponse struct {
 	Post PostWithEngagement `json:"post"`
 }
 
-// AttachContextRequest names a wiki article as context on one of the
-// caller's own posts (ticket 27): the article is identified by its ADR
-// 0016 identity pair (AuthorPubkey, DTag), and RevisionID pins which
-// revision the attacher is endorsing as context — a later revision of
-// the article never silently changes what the post's context card
-// shows. The op lives under post because it modifies a post, the
-// ticket's own call; the wire request names no key (the engine signs
-// as itself).
-type AttachContextRequest struct {
-	PostID       string `json:"postId"`
-	AuthorPubkey string `json:"authorPubkey"`
-	DTag         string `json:"dTag"`
-	RevisionID   string `json:"revisionId"`
-}
-
-type AttachContextResponse struct {
-	Attached bool `json:"attached"`
-	// Published is false when the row was saved locally but the event
-	// could not be published — the attachment exists here, and will
-	// reach other nodes on a later publish, exactly the kind:1 create
-	// shape.
-	Published bool `json:"published"`
-}
-
-// DetachContextRequest removes this signer's context on a post. The
-// address is derived from signer and post: the caller must not choose a
-// community member whose attachment should disappear.
-type DetachContextRequest struct {
-	PostID string `json:"postId"`
-}
-
-type DetachContextResponse struct {
-	Detached bool `json:"detached"`
-	// Published reports whether the NIP-09 request was sent. The local
-	// removal survives a failed send; other nodes may retain the row.
-	Published bool `json:"published"`
-}
-
-// GetContextRequest asks for a post's attached wiki articles (ticket
-// 27) — the cheap read behind post cards: one keyed list plus this
-// node's overall WoT score for each attacher, so a reader can weight
-// whose context recommendation they see. No tag walk, no DAG.
-type GetContextRequest struct {
-	PostID string `json:"postId"`
-}
-
-// ContextEntry is one attached article on a post: the reference itself
-// plus this node's trust in the attacher (0 when unrated), and the
-// joined revision when this node holds it (nil when it holds only the
-// reference — backfill ordering).
-type ContextEntry struct {
-	Context repository.PostWikiContext `json:"context"`
-	// WotScore is this node's overall (empty-tag) trust in the
-	// attacher, 0 when the attacher is unrated.
-	WotScore float64 `json:"wotScore"`
-	// The viewer's check-vote verdict on this article (ADR 0034), the
-	// facts of the row: Tally is 0 when nobody this viewer trusts voted
-	// either way, Tier is omitted when unvoted, and MyVote is omitted
-	// when the viewer never voted on this attachment — their latest
-	// verdict otherwise (8823 is latest-per-voter).
-	Tally  float64 `json:"tally"`
-	Tier   string  `json:"tier,omitempty"`
-	MyVote *bool   `json:"myVote,omitempty"`
-	// AttachedByViewer remains true even when one-card-per-article
-	// collapsing chooses another attendee as the visible recommender.
-	// Unlike AttacherPubkey, it authorizes the viewer's own removal UI.
-	AttachedByViewer bool `json:"attachedByViewer"`
-}
-
-type GetContextResponse struct {
-	Contexts []ContextEntry `json:"contexts"`
-}
-
 // RepostRequest asks to repost a post — NIP-18 kind:6, idempotent per
 // (post, self) pair: reposting a post you already reposted is a no-op
-// that still returns the previously-created state, never a second row
-// in the count.
+
 type RepostRequest struct {
 	PostID string `json:"postId"`
 }
@@ -1181,9 +1038,6 @@ func (p *Post) Operations() []module.Operation {
 		module.Op("get", p.handleGet),
 		module.Op("repost", p.handleRepost),
 		module.Op("boosts", p.handleBoosts),
-		module.Op("attachContext", p.handleAttachContext),
-		module.Op("detachContext", p.handleDetachContext),
-		module.Op("getContext", p.handleGetContext),
 		module.Op("shelf", p.handleShelf),
 		module.Op("related", p.handleRelated),
 		module.Op("mentions", p.handleMentions),
@@ -1625,297 +1479,6 @@ func (p *Post) handleDelete(ctx context.Context, req DeleteRequest) (DeleteRespo
 // now a first-class tag-credit target"), which would otherwise also
 // surface every comment on every tagged post here alongside the posts
 // themselves.
-// handleAttachContext signs and publishes a kind:30007 attachment of a
-// wiki article to a post (ADR 0035), then persists the
-// latest-per-(post, attacher) row — the wire event and the local row
-// carry the same created_at, so the attacher's own echo meets the
-// upsert's attached_at guard and changes nothing.
-//
-// The v2 op's reasoning survives federation intact: a context card is
-// the attacher's own view of what supports the post, weightable by each
-// reader's WoT, not a broadcast claim — anyone may attach context to
-// anyone's post, which is exactly what makes weighting necessary. What
-// the local-only era quietly broke is the "each reader" half: a row
-// that never left the attacher's node renders for no one else, so the
-// annotation now rides the wire like every other claim the protocol
-// makes about a post.
-//
-// Both endpoints of the reference must exist locally: the post (a note
-// this node holds) and the article's revision, so a bogus revision id
-// can't mint an orphan reference from local input — orphans on other
-// nodes only ever come from backfill ordering, never from a fresh attach.
-func (p *Post) handleAttachContext(ctx context.Context, req AttachContextRequest) (AttachContextResponse, error) {
-	if req.PostID == "" || req.AuthorPubkey == "" || req.DTag == "" || req.RevisionID == "" {
-		return AttachContextResponse{}, fmt.Errorf("post: postId, authorPubkey, dTag, and revisionId are all required")
-	}
-	if _, err := p.notes.Get(ctx, req.PostID); err != nil {
-		return AttachContextResponse{}, fmt.Errorf("post: look up post %q: %w", req.PostID, err)
-	}
-	if p.wiki != nil {
-		rev, err := p.wiki.GetRevision(ctx, req.RevisionID)
-		if err != nil {
-			return AttachContextResponse{}, fmt.Errorf("post: look up revision %q: %w", req.RevisionID, err)
-		}
-		// The referenced revision must actually belong to the named
-		// article — otherwise the (author, dTag) shown next to a card
-		// could name an article the pinned revision has nothing to do
-		// with.
-		if rev.AuthorPubkey != req.AuthorPubkey || rev.DTag != req.DTag {
-			return AttachContextResponse{}, fmt.Errorf("post: revision %q belongs to (%s, %s), not the named article (%s, %s)",
-				req.RevisionID, rev.AuthorPubkey, rev.DTag, req.AuthorPubkey, req.DTag)
-		}
-	}
-	evt := nostr.Event{
-		PubKey:    p.self,
-		Kind:      KindContextAttach,
-		CreatedAt: nostr.Now(),
-		Tags: nostr.Tags{
-			// The NIP-33 address: d = post id, so one attachment per
-			// person per post is the wire's own semantics — the store's
-			// PK, put on the wire.
-			{"d", req.PostID},
-			{"e", req.PostID},
-			// The pinned article reference as one triple: revision id,
-			// article author, d-tag. Revision id alone would be the
-			// NIP-10 shape, but the card renders the (author, dTag)
-			// identity even on a node that does not (yet) hold the
-			// revision, and the check-vote tier addresses the article
-			// by that pair — so the pair rides the wire, not just the
-			// local row.
-			{"context", req.RevisionID, req.AuthorPubkey, req.DTag},
-			{"p", req.AuthorPubkey},
-		},
-	}
-	if err := p.identity.Sign(&evt); err != nil {
-		return AttachContextResponse{}, fmt.Errorf("post: sign: %w", err)
-	}
-	if err := p.notes.SavePostContext(ctx, repository.PostWikiContext{
-		PostID:         req.PostID,
-		AttacherPubkey: p.self,
-		AuthorPubkey:   req.AuthorPubkey,
-		DTag:           req.DTag,
-		RevisionID:     req.RevisionID,
-		AttachedAt:     int64(evt.CreatedAt),
-	}); err != nil {
-		return AttachContextResponse{}, fmt.Errorf("post: save context: %w", err)
-	}
-	if err := p.publish.Publish(ctx, evt); err != nil {
-		return AttachContextResponse{Attached: true, Published: false}, nil
-	}
-	return AttachContextResponse{Attached: true, Published: true}, nil
-}
-
-// handleDetachContext removes this signer's attachment using its NIP-33
-// address. No event id needs to survive in SQL: NIP-09 supports deleting
-// a parameterized-replaceable event by its a address. Only the a and k
-// tags belong in this request: an e tag for the post would mean deleting
-// the post itself too, for a signer who authored both.
-func (p *Post) handleDetachContext(ctx context.Context, req DetachContextRequest) (DetachContextResponse, error) {
-	if req.PostID == "" {
-		return DetachContextResponse{}, fmt.Errorf("post: postId is required")
-	}
-	contexts, err := p.notes.ListPostContext(ctx, req.PostID)
-	if err != nil {
-		return DetachContextResponse{}, fmt.Errorf("post: list context: %w", err)
-	}
-	held := false
-	for _, c := range contexts {
-		if c.AttacherPubkey == p.self && p.self != "" {
-			held = true
-			break
-		}
-	}
-	if !held {
-		return DetachContextResponse{}, fmt.Errorf("post: no attachment by this signer on %q", req.PostID)
-	}
-	evt := nostr.Event{
-		PubKey:    p.self,
-		Kind:      nostr.KindDeletion,
-		CreatedAt: nostr.Now(),
-		Tags: nostr.Tags{
-			{"a", contextAttachmentAddress(p.self, req.PostID)},
-			{"k", strconv.Itoa(KindContextAttach)},
-		},
-	}
-	if err := p.identity.Sign(&evt); err != nil {
-		return DetachContextResponse{}, fmt.Errorf("post: sign: %w", err)
-	}
-	detached, err := p.notes.DeletePostContext(ctx, req.PostID, p.self, int64(evt.CreatedAt))
-	if err != nil {
-		return DetachContextResponse{}, fmt.Errorf("post: delete context: %w", err)
-	}
-	if err := p.publish.Publish(ctx, evt); err != nil {
-		return DetachContextResponse{Detached: detached, Published: false}, nil
-	}
-	return DetachContextResponse{Detached: detached, Published: true}, nil
-}
-
-func contextAttachmentAddress(attacherPubkey, postID string) string {
-	return fmt.Sprintf("%d:%s:%s", KindContextAttach, attacherPubkey, postID)
-}
-
-// contextDeletionTarget accepts only kind:30007 NIP-33 addresses. The
-// caller still checks the signed author against the addressed attacher;
-// parsing alone never authorizes somebody to remove another person's row.
-func contextDeletionTarget(address string) (postID, attacherPubkey string, ok bool) {
-	parts := strings.Split(address, ":")
-	if len(parts) != 3 || parts[0] != strconv.Itoa(KindContextAttach) || parts[1] == "" || parts[2] == "" {
-		return "", "", false
-	}
-	return parts[2], parts[1], true
-}
-
-// attachContextFromEvent is the one place a kind:30007 event becomes a
-// PostWikiContext row — the attacher is the event's author by
-// construction, so a stored attachment can never claim to be someone
-// else's recommendation. ok is false on a malformed event (missing
-// address or article triple), which both the subscription and any
-// future reader treat as "nothing to record".
-func attachContextFromEvent(evt nostr.Event) (repository.PostWikiContext, bool) {
-	c := repository.PostWikiContext{
-		AttacherPubkey: evt.PubKey,
-		AttachedAt:     int64(evt.CreatedAt),
-	}
-	for _, tag := range evt.Tags {
-		switch {
-		case len(tag) == 2 && tag[0] == "d":
-			c.PostID = tag[1]
-		case len(tag) >= 4 && tag[0] == "context":
-			c.RevisionID, c.AuthorPubkey, c.DTag = tag[1], tag[2], tag[3]
-		}
-	}
-	return c, c.PostID != "" && c.RevisionID != "" && c.AuthorPubkey != "" && c.DTag != ""
-}
-
-// handleGetContext is the cheap read behind post cards: the post's
-// attached articles plus this node's overall trust in each attacher.
-// wot.Rehydrate per call is the topic module's cold-path shape — a
-// bounded read buying live trust without invalidation state.
-func (p *Post) handleGetContext(ctx context.Context, req GetContextRequest) (GetContextResponse, error) {
-	if req.PostID == "" {
-		return GetContextResponse{}, fmt.Errorf("post: postId is required")
-	}
-	contexts, err := p.notes.ListPostContext(ctx, req.PostID)
-	if err != nil {
-		return GetContextResponse{}, err
-	}
-
-	// The hide-attachments half of the article mute (ADR 0034): drop
-	// the muted teasers BEFORE any ordering or trust work runs — the
-	// WotScore rescale below then sees only the surviving set, exactly
-	// as it did pre-mute. Fail-open on a store error (the isMuted
-	// precedent): a read must not break over a preference table.
-	if p.wiki != nil && len(contexts) > 0 {
-		hidden, err := p.wiki.ListHiddenAttachmentMutes(ctx)
-		if err == nil && len(hidden) > 0 {
-			hide := make(map[repository.ArticleRef]struct{}, len(hidden))
-			for _, m := range hidden {
-				hide[repository.ArticleRef{AuthorPubkey: m.AuthorPubkey, DTag: m.DTag}] = struct{}{}
-			}
-			kept := contexts[:0]
-			for _, c := range contexts {
-				if _, muted := hide[repository.ArticleRef{AuthorPubkey: c.AuthorPubkey, DTag: c.DTag}]; !muted {
-					kept = append(kept, c)
-				}
-			}
-			contexts = kept
-		}
-	}
-
-	// The check-vote half (ADR 0034): this viewer's verdict on each
-	// attached-article check. Hidden-tier attachments drop (FOR THIS
-	// VIEWER — the vote is never a global judgment), and the survivors
-	// order by the viewer's tally, most supported first; equal tallies
-	// keep the store's order. The maps outlive the filter: the entries
-	// below carry each surviving row's verdict state (post-improve-flow
-	// ticket 02). Fail-open on a seam error (the isMuted precedent): a
-	// read must not break over the verdict table.
-	var tallies map[repository.ArticleRef]float64
-	var tiers map[repository.ArticleRef]string
-	var selfVotes map[repository.ArticleRef]bool
-	if p.checks != nil && len(contexts) > 0 {
-		tallies, tiers, _ = p.checks.AttachmentVerdicts(ctx, req.PostID)
-		if len(tallies) > 0 {
-			kept := make([]repository.PostWikiContext, 0, len(contexts))
-			for _, c := range contexts {
-				if tiers[repository.ArticleRef{AuthorPubkey: c.AuthorPubkey, DTag: c.DTag}] != "hidden" {
-					kept = append(kept, c)
-				}
-			}
-			sort.SliceStable(kept, func(i, j int) bool {
-				return tallies[repository.ArticleRef{AuthorPubkey: kept[i].AuthorPubkey, DTag: kept[i].DTag}] >
-					tallies[repository.ArticleRef{AuthorPubkey: kept[j].AuthorPubkey, DTag: kept[j].DTag}]
-			})
-			contexts = kept
-		} else {
-			tallies, tiers = nil, nil
-		}
-		selfVotes, _ = p.checks.AttachmentSelfVotes(ctx, req.PostID)
-	}
-
-	var engine *wot.WoTEngine
-	if p.wotStore != nil {
-		engine = p.sharedWot(ctx)
-	}
-	attacherScores := map[string]float64{}
-	out := make([]ContextEntry, 0, len(contexts))
-	for _, c := range contexts {
-		score, seen := attacherScores[c.AttacherPubkey]
-		if !seen && engine != nil {
-			score, _ = engine.GetScore("", c.AttacherPubkey)
-		}
-		attacherScores[c.AttacherPubkey] = score
-		ref := repository.ArticleRef{AuthorPubkey: c.AuthorPubkey, DTag: c.DTag}
-		entry := ContextEntry{
-			Context: c, WotScore: score, Tally: tallies[ref], Tier: tiers[ref],
-			AttachedByViewer: p.self != "" && c.AttacherPubkey == p.self,
-		}
-		// The verdict is per-article; the attacher is provenance only,
-		// so the dedupe below picks freely among the row's copies.
-		if agree, voted := selfVotes[ref]; voted {
-			entry.MyVote = &agree
-		}
-		out = append(out, entry)
-	}
-
-	// One card per article (ADR 0035): federation means several people
-	// can attach the same article to the same post, and the viewer
-	// meets it once — recommended by whichever attacher they trust
-	// most, kept at that article's position in the tally-ordered page.
-	// The per-attacher rows all survive in the store; what collapses is
-	// the rendering, because the same teaser three times reads as a
-	// bug, not as three endorsements.
-	best := make(map[repository.ArticleRef]int, len(out))
-	for i, e := range out {
-		ref := repository.ArticleRef{AuthorPubkey: e.Context.AuthorPubkey, DTag: e.Context.DTag}
-		j, seen := best[ref]
-		if !seen || e.WotScore > out[j].WotScore {
-			best[ref] = i
-		}
-	}
-	// Resolve the representative first; overwriting the earlier winner's
-	// flag in the selection loop would lose ownership precisely when a
-	// lower-trusted own attachment precedes the more-trusted one. Aggregate
-	// the independent ownership fact only after all candidates are known.
-	for _, e := range out {
-		if !e.AttachedByViewer {
-			continue
-		}
-		ref := repository.ArticleRef{AuthorPubkey: e.Context.AuthorPubkey, DTag: e.Context.DTag}
-		out[best[ref]].AttachedByViewer = true
-	}
-	if len(best) < len(out) {
-		kept := make([]ContextEntry, 0, len(best))
-		for i, e := range out {
-			if best[repository.ArticleRef{AuthorPubkey: e.Context.AuthorPubkey, DTag: e.Context.DTag}] == i {
-				kept = append(kept, e)
-			}
-		}
-		out = kept
-	}
-	return GetContextResponse{Contexts: out}, nil
-}
-
 // handleTagCounts is the tag census (ui-rework ticket 10): one indexed
 // GROUP BY over the note_tags junction, kind-scoped to posts for the
 // same reason handleFeed is (comments carry their root's tags for
@@ -4635,9 +4198,6 @@ type engagementBatch struct {
 	comments      map[string]int
 	engine        *wot.WoTEngine
 	profiles      map[string]social.Node
-	attachments   map[string][]repository.PostWikiContext
-	talliesByPost map[string]map[repository.ArticleRef]float64
-	tiersByPost   map[string]map[repository.ArticleRef]string
 	communityTags map[string]map[string]string
 }
 
@@ -4746,49 +4306,21 @@ func (p *Post) loadEngagementBatch(ctx context.Context, notes []network.Note, id
 		}
 	}
 
-	// The attached-check marker (ADR 0034), the same fail-open
-	// contract the comment counts carry: one grouped attachment read
-	// for the page, tiers from the community seam when it is present,
-	// and a per-article revision memo. Every failure here renders as
-	// an absent marker or a degraded tier, never a failed feed.
-	b.attachments = map[string][]repository.PostWikiContext{}
-	if p.notes != nil {
-		if cs, err := p.notes.PostContextsForPosts(ctx, ids); err != nil {
-			if p.log != nil {
-				p.log.Warn("post: attachment contexts failed, markers omitted", "err", err)
-			}
-		} else {
-			b.attachments = cs
-		}
-	}
-	b.talliesByPost = map[string]map[repository.ArticleRef]float64{}
-	b.tiersByPost = map[string]map[repository.ArticleRef]string{}
-	if p.checks != nil && len(b.attachments) > 0 {
-		b.talliesByPost, b.tiersByPost, err = p.checks.AttachmentVerdictsForPosts(ctx, ids, engine)
-		if err != nil {
-			if p.log != nil {
-				p.log.Warn("post: attachment verdicts failed, markers degrade to tierless", "err", err)
-			}
-			b.talliesByPost = map[string]map[repository.ArticleRef]float64{}
-			b.tiersByPost = map[string]map[repository.ArticleRef]string{}
-		}
-	}
 	return b, nil
 }
 
 // assembleEngagement builds one note's PostWithEngagement from the page's
 // batch plus the per-call memos that fill in as the page's notes are
-// walked (authorMemo, rootMemo, revisedMemo) — these three stay memos
-// rather than batch fields because they are keyed by things only known
-// while walking (distinct author, distinct edition group), not by a query
-// that can run ahead of the loop.
+// walked (authorMemo, rootMemo) — these stay memos rather than batch
+// fields because they are keyed by things only known while walking
+// (distinct author, distinct edition group), not by a query that can run
+// ahead of the loop.
 func (p *Post) assembleEngagement(
 	ctx context.Context,
 	n network.Note,
 	b engagementBatch,
 	authorMemo map[string]map[string]*float64,
 	rootMemo map[string]string,
-	revisedMemo map[repository.ArticleRef]int64,
 ) PostWithEngagement {
 	// The profile enrichment's per-post copy: the note's own author
 	// shape carries the name/avatar, so the wire (and the cached
@@ -4878,13 +4410,6 @@ func (p *Post) assembleEngagement(
 		}
 	}
 	eng.EditionRoot = rootMemo[n.ID]
-	if cs, ok := b.attachments[n.ID]; ok && len(cs) > 0 {
-		// The marker shows regardless of mute or tier: attachment
-		// presence is a store fact, only the verdict is a
-		// per-viewer judgement (ADR 0034).
-		eng.AttachedCheck = p.attachedCheckSummary(ctx, cs,
-			b.talliesByPost[n.ID], b.tiersByPost[n.ID], revisedMemo)
-	}
 	return eng
 }
 
@@ -4906,60 +4431,14 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 
 	authorMemo := map[string]map[string]*float64{}
 	rootMemo := map[string]string{}
-	revisedMemo := map[repository.ArticleRef]int64{}
 
 	out := make([]PostWithEngagement, len(notes))
 	for i, n := range notes {
-		out[i] = p.assembleEngagement(ctx, n, batch, authorMemo, rootMemo, revisedMemo)
+		out[i] = p.assembleEngagement(ctx, n, batch, authorMemo, rootMemo)
 	}
 	return out, nil
 }
 
-// attachedCheckSummary folds one post's attachment rows into the
-// feed-card marker: the top check is the highest-tally article (ties
-// fall to the first attached row, the read's own order), RevisedAt
-// comes from a memoized latest-revision lookup so a page with several
-// posts on one article walks it once, and a tier-less call renders
-// the marker degraded (presence without a verdict) rather than
-// dropping it.
-func (p *Post) attachedCheckSummary(ctx context.Context, contexts []repository.PostWikiContext,
-	tallies map[repository.ArticleRef]float64, tiers map[repository.ArticleRef]string,
-	revisedMemo map[repository.ArticleRef]int64) *AttachedCheckSummary {
-	var top repository.PostWikiContext
-	best := math.Inf(-1) // below any real tally, including a zero one
-	for _, c := range contexts {
-		ref := repository.ArticleRef{AuthorPubkey: c.AuthorPubkey, DTag: c.DTag}
-		tally, ok := tallies[ref]
-		if !ok {
-			tally = 0
-		}
-		// Strict >: an absent tally ties with a real zero tally and
-		// the earlier attached row wins both.
-		if tally > best {
-			best = tally
-			top = c
-		}
-	}
-	ref := repository.ArticleRef{AuthorPubkey: top.AuthorPubkey, DTag: top.DTag}
-	revised, memoed := revisedMemo[ref]
-	if !memoed {
-		if p.wiki != nil {
-			rev, err := p.wiki.LatestRevision(ctx, ref.AuthorPubkey, ref.DTag)
-			if err == nil {
-				revised = rev.CreatedAt
-			} else if err != repository.ErrNotFound && p.log != nil {
-				p.log.Warn("post: latest revision lookup failed, marker omits revisedAt", "err", err)
-			}
-		}
-		revisedMemo[ref] = revised
-	}
-	return &AttachedCheckSummary{
-		AuthorPubkey: top.AuthorPubkey,
-		DTag:         top.DTag,
-		Tier:         tiers[ref],
-		RevisedAt:    revised,
-	}
-}
 
 // Subscriptions ingests kind:1 posts this node's engine sees — its own
 // (echoed back by the network, redundantly with handleCreate's own save,
@@ -5231,22 +4710,6 @@ func (p *Post) Subscriptions() []module.Subscription {
 							break
 						}
 					}
-					if tag[0] == "a" {
-						// The kind:30007 address already identifies the
-						// attacher and post, so no attachment event id needs
-						// storing. The signed deletion author must be the
-						// addressed attacher, and no other attendee's row
-						// is in scope. Unheld targets stay best-effort
-						// no-ops, matching kind:1 deletion above.
-						postID, attacher, ok := contextDeletionTarget(tag[1])
-						if !ok || attacher != evt.PubKey {
-							continue
-						}
-						if _, err := ctx.Store.Notes().DeletePostContext(ctx, postID, attacher, int64(evt.CreatedAt)); err != nil {
-							return fmt.Errorf("post: apply context deletion %q: %w", evt.ID, err)
-						}
-						continue
-					}
 					if tag[0] != "e" {
 						continue
 					}
@@ -5297,54 +4760,6 @@ func (p *Post) Subscriptions() []module.Subscription {
 					}
 				}
 				return nil
-			},
-		},
-		{
-			// Attached wiki context (ADR 0035): every kind:30007 this
-			// node sees becomes a local attachment row, so a reader
-			// finally meets the checks other people attached — the read
-			// side is unchanged, it just now has rows to read, weighted
-			// by this node's WoT over the attacher exactly as before.
-			// The attacher's own echo meets the upsert's attached_at
-			// guard and changes nothing, the community-note shape. An
-			// attachment naming a revision this node holds but not the
-			// article that revision belongs to is a forged triple and
-			// drops; naming a revision not (yet) held is the usual
-			// backfill ordering and stores — the read's join renders no
-			// card without a consistent revision.
-			//
-			// Volume-gated on the emitter side (flood-control ticket
-			// 01): an unknown-trust attacher is capped per
-			// EmissionWindow before a row is ever stored — the fix for
-			// the open abuse surface ADR 0035's own Consequences
-			// section names (anyone may attach to anyone's post, and
-			// every node stores it).
-			Name: "attached-context",
-			Filter: func(module.Context) nostr.Filter {
-				return nostr.Filter{Kinds: []int{KindContextAttach}}
-			},
-			Handle: func(ctx module.Context, evt *nostr.Event) error {
-				if p.emission != nil && p.wotStore != nil {
-					engine := p.sharedWot(ctx)
-					if engine == nil {
-						return nil // trust unavailable: allow, the budget gates elsewhere
-					}
-					score, _, known := engine.GetOpinion("", evt.PubKey)
-					if !p.emission.Allow(evt.PubKey, evt.Kind, network.ClassifyTrust(score, known), network.EmissionBudgetStructural) {
-						return nil // over budget
-					}
-				}
-				c, ok := attachContextFromEvent(*evt)
-				if !ok {
-					return nil // malformed, nothing to record
-				}
-				if p.wiki != nil {
-					if rev, err := p.wiki.GetRevision(ctx, c.RevisionID); err == nil &&
-						(rev.AuthorPubkey != c.AuthorPubkey || rev.DTag != c.DTag) {
-						return nil // triple does not match the held revision
-					}
-				}
-				return ctx.Store.Notes().SavePostContext(ctx, c)
 			},
 		},
 	}
