@@ -151,7 +151,7 @@ func (p *Post) handleEditions(ctx context.Context, req EditionsRequest) (Edition
 	// engagement batch's own shape — a failed rehydrate degrades the
 	// weighted fields to absent, never the group listing itself.
 	var engine *wot.WoTEngine
-	if rehydrated, rerr := wot.Rehydrate(ctx, p.wotStore); rerr == nil {
+	if rehydrated := p.sharedWot(ctx); rehydrated != nil {
 		engine = rehydrated
 	}
 

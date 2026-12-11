@@ -83,6 +83,21 @@ class AuthorProfiles {
   final Set<String> _failed = <String>{};
   final StreamController<String> _changes =
       StreamController<String>.broadcast();
+  // The network ask's batch queue (the 12:5x live run: a feed page
+  // fired up to 12 concurrent profile.fetch ops, each with a
+  // one-pubkey list, each running its own relay QueryRecent on the
+  // single engine connection — 10s waits plus the read contention).
+  // One fetch serves the whole batch: the pubkeys coalesce into ONE
+  // fetch command, and every waiting fetch resolves its post-fetch
+  // profile.get off the same landing.
+  final Map<String, List<Completer<void>>> _batchQueue =
+      <String, List<Completer<void>>>{};
+  Timer? _batchTimer;
+
+  /// The coalesce window for profile.fetch asks: a scroll burst's card
+  /// mounts land in one batch. Short enough that the first ask waits
+  /// no longer than a frame plus this; long enough to catch the burst.
+  static const Duration profileFetchBatchWindow = Duration(milliseconds: 120);
 
   /// The live patch channel: emits a pubkey whenever its cached
   /// profile changes. Providers rebuild rows on it without reopening.
@@ -179,15 +194,11 @@ class AuthorProfiles {
 
         // profile.fetch is the network ask for a genuinely missing kind-0.
         // Its response is a count, not the kind-0 itself; profile.updated
-        // events patch the cache when ingestion completes.
-        await _ref.read(engineProvider).command(
-          module: BackendEndpoints.profileModule,
-          operation: BackendEndpoints.profileFetch,
-          payload: <String, Object?>{
-            'pubkeys': <String>[pubkey],
-          },
-          timeout: const Duration(seconds: 10),
-        );
+        // events patch the cache when ingestion completes. The ask rides
+        // the batch queue: the page's concurrent fetches coalesce into
+        // ONE fetch command (the handler takes a pubkey list), so a
+        // twelve-card scroll runs one relay round-trip, not twelve.
+        await _enqueueProfileFetch(pubkey);
 
         // The backend's fetch ingests synchronously before it answers.
         // Read the row again instead of assuming the notification event
@@ -262,6 +273,51 @@ class AuthorProfiles {
   /// never blocks past its own per-fetch timeout, and the caller's
   /// deadline wins by simply not awaiting the remainder: settled
   /// fetches patch live through [changes] anyway.
+  /// The fetch-command's batch queue: the window [profileFetchBatchWindow]
+  /// collects the page's concurrent fetches; the flush sends ONE
+  /// profile.fetch with every collected pubkey and completes each
+  /// waiter. A failed command completes the batch and the individual
+  /// fetches throw (their own catch stamps the failure) — the shape
+  /// the unbatched command had, shared by the whole page.
+  Future<void> _enqueueProfileFetch(String pubkey) {
+    final completer = Completer<void>();
+    _batchQueue.putIfAbsent(pubkey, () => <Completer<void>>[]).add(completer);
+    _batchTimer ??= Timer(profileFetchBatchWindow, _flushProfileFetchBatch);
+    return completer.future;
+  }
+
+  void _flushProfileFetchBatch() {
+    _batchTimer = null;
+    // Swap the live queue out under the flush: everything captured
+    // here is complete, and enqueues that land while the command is
+    // in flight re-arm their own timer.
+    final batch = Map<String, List<Completer<void>>>.of(_batchQueue);
+    _batchQueue.clear();
+    if (batch.isEmpty) return;
+    final waiters = <Completer<void>>[
+      for (final list in batch.values) ...list,
+    ];
+    unawaited(() async {
+      try {
+        await _ref.read(engineProvider).command(
+              module: BackendEndpoints.profileModule,
+              operation: BackendEndpoints.profileFetch,
+              payload: <String, Object?>{
+                'pubkeys': batch.keys.toList(growable: false),
+              },
+              timeout: const Duration(seconds: 10),
+            );
+        for (final completer in waiters) {
+          completer.complete();
+        }
+      } on Exception catch (e) {
+        for (final completer in waiters) {
+          completer.completeError(e);
+        }
+      }
+    }());
+  }
+
   /// Keeps the richer of two reads for each field. An emptier local
   /// row must never erase a name or avatar the cache already holds —
   /// the wire seed and profile events patch forward, not backward.
@@ -367,6 +423,10 @@ class AuthorProfiles {
     // feed gate), and invalidating a provider mid-build throws. The
     // microtask lands between frames — same rebuild, legal timing.
     scheduleMicrotask(() {
+      // A disposed cache may have queued patches (the batch flush's
+      // completers resolving during teardown) — the container is gone;
+      // nothing subscribes anymore.
+      if (_changes.isClosed) return;
       for (final String pk in pubkeys) {
         _changes.add(pk);
       }
@@ -426,7 +486,17 @@ final authorProfilesProvider = Provider<AuthorProfiles>((ref) {
 });
 
 extension _AuthorProfilesDispose on AuthorProfiles {
-  void dispose() => _changes.close();
+  void dispose() {
+    _batchTimer?.cancel();
+    _batchTimer = null;
+    for (final list in _batchQueue.values) {
+      for (final completer in list) {
+        if (!completer.isCompleted) completer.complete();
+      }
+    }
+    _batchQueue.clear();
+    _changes.close();
+  }
 }
 
 /// One author's profile as a watchable family over the shared cache.

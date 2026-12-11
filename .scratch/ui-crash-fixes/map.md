@@ -178,3 +178,13 @@ profiles.
   while smaller tables survive (the haunted-account live run). Live
   caveat: the headless test browser has no DNS — its burn counts
   measure the environment, not the app.
+
+- [13-trust-epoch-cache-fetch-batch](issues/13-trust-epoch-cache-fetch-batch.md)
+  — DONE 2026-12-11 ~13:40: the 12:59 log's three storms — post.feed
+  5.7s (per-read wot.Rehydrate), getContext 500ms x20 per scroll,
+  profile.fetch 7-10s x12 in flight. One rehydrated WoT engine per
+  trust-write epoch (TrustEpoch scalar probe) shared by every read;
+  a scroll burst's per-card profile.fetch coalesced (120ms) into ONE
+  command. 18 tests pinned the batch timer's teardown shape; fixed
+  at the root (dispose cancels + completes, _notify guards close),
+  no assertions changed. Full suite +896 green.

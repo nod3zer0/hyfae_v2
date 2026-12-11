@@ -1089,6 +1089,12 @@ type WoTRepository interface {
 	// newest stamp each sender ever reported. Roster-sized, never a
 	// whole-matrix read per sweep.
 	LoadPeerRoster(ctx context.Context) (map[string]time.Time, error)
+	// TrustEpoch is the shared-trust-cache's staleness probe: the
+	// newest materialization stamp across wot_self and wot_peers. One
+	// scalar read; a value different from the cache's epoch means a
+	// trust write landed since the engine was rehydrated, and the next
+	// read must rebuild it.
+	TrustEpoch(ctx context.Context) (int64, error)
 }
 
 // RelayConfig is one stored relay row. Ticket 34 made every row a pin;

@@ -130,6 +130,19 @@ func (r *sqlWoTRepo) LoadPeerRoster(ctx context.Context) (map[string]time.Time, 
 	return out, nil
 }
 
+func (r *sqlWoTRepo) TrustEpoch(ctx context.Context) (int64, error) {
+	var self, peers sql.NullInt64
+	if err := r.pool.QueryRowContext(ctx,
+		`SELECT (SELECT COALESCE(MAX(materialized_at),0) FROM wot_self),
+		        (SELECT COALESCE(MAX(stamp),0) FROM wot_peers)`).Scan(&self, &peers); err != nil {
+		return 0, err
+	}
+	if self.Int64 >= peers.Int64 {
+		return self.Int64, nil
+	}
+	return peers.Int64, nil
+}
+
 func (r *sqlWoTRepo) LoadPeerCells(ctx context.Context) ([]wot.PeerCell, error) {
 	rows, err := r.q.LoadPeerCells(ctx)
 	if err != nil {

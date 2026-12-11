@@ -8,7 +8,6 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // ShelfRequest asks for one author's posts — their public activity page
@@ -285,10 +284,7 @@ func (p *Post) handleRelated(ctx context.Context, req RelatedRequest) (RelatedRe
 		followed[f] = struct{}{}
 	}
 
-	engine, err := wot.Rehydrate(ctx, p.wotStore)
-	if err != nil {
-		return RelatedResponse{}, fmt.Errorf("post: rehydrate trust graph: %w", err)
-	}
+	engine := p.sharedWot(ctx)
 
 	// Expand every input tag with its trusted alias group. searchTag is
 	// the literal tag to query note_tags against; scoreTag is that

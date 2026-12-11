@@ -226,6 +226,24 @@ type Post struct {
 	// hand-built module graphs — the contract tests — run the same
 	// background shape instead of silently networking inline.
 	QueuedWiden *QueuedWidenState
+
+	// wotCache is the shared rehydrated trust engine for every read
+	// that needs one (engagement batches, getContext, related, the
+	// structural emission gate). The per-call wot.Rehydrate was two
+	// full graph scans plus two score recomputes — on the wasm tier
+	// that is seconds of the single connection per read, and the feed
+	// page ran several per screen (the 12:5x live run: post.feed
+	// 5.7s, twenty getContext at 500ms each, every scroll a timeout
+	// storm). Validated by TrustEpoch — the store's newest
+	// materialization stamp — so a trust write between reads rebuilds
+	// before the next read serves it (the write-after-read shape the
+	// tests pin); wotCacheMinTTL only bounds the probe's frequency.
+	// Nil-answer (a failed load or probe) falls back to the
+	// neutral-trust paths without a per-read retry.
+	wotCacheMu sync.Mutex
+	wotCache   *wot.WoTEngine
+	wotCacheAt time.Time
+	wotCacheEp int64
 }
 
 // labelDetacher is the moderation module's read-time detach surface,
@@ -1835,10 +1853,7 @@ func (p *Post) handleGetContext(ctx context.Context, req GetContextRequest) (Get
 
 	var engine *wot.WoTEngine
 	if p.wotStore != nil {
-		engine, err = wot.Rehydrate(ctx, p.wotStore)
-		if err != nil {
-			return GetContextResponse{}, fmt.Errorf("post: rehydrate trust graph: %w", err)
-		}
+		engine = p.sharedWot(ctx)
 	}
 	attacherScores := map[string]float64{}
 	out := make([]ContextEntry, 0, len(contexts))
@@ -3878,6 +3893,58 @@ func (p *Post) handleDiscoveryFeed(ctx context.Context, req DiscoveryFeedRequest
 // users should have benefit of the doubt" — a freshly pinned tag with
 // no peer signals must still ask the network, not stay empty until
 // someone you know posts under it).
+// wotCacheMinTTL bounds the TrustEpoch probe's frequency, not the
+// cache's staleness: within the window the epoch probe is skipped and
+// the cached engine serves as-is (a feed page's burst of reads shares
+// one load). Past the window, one scalar read decides — an epoch
+// different from the load's rebuilds.
+const wotCacheMinTTL = 3 * time.Second
+
+// sharedWot answers the module's cached trust engine: one rehydrate
+// per trust-write epoch instead of one per read (the class comment on
+// wotCache). A failed load or probe answers nil WITHOUT caching the
+// failure — the next read retries, but reads no longer serialize
+// behind the load because the callers that got nil simply rank
+// neutral.
+func (p *Post) sharedWot(ctx context.Context) *wot.WoTEngine {
+	if p.wotStore == nil {
+		return nil
+	}
+	p.wotCacheMu.Lock()
+	defer p.wotCacheMu.Unlock()
+	fresh := p.wotCache != nil && time.Since(p.wotCacheAt) < wotCacheMinTTL
+	if fresh && p.wotCacheEp != 0 {
+		return p.wotCache
+	}
+	epoch, err := p.wotStore.(interface {
+		TrustEpoch(ctx context.Context) (int64, error)
+	}).TrustEpoch(ctx)
+	if err == nil && p.wotCache != nil && epoch == p.wotCacheEp {
+		p.wotCacheAt = time.Now()
+		return p.wotCache
+	}
+	engine, rerr := wot.Rehydrate(ctx, p.wotStore)
+	if rerr != nil {
+		return nil
+	}
+	p.wotCache = engine
+	p.wotCacheAt = time.Now()
+	p.wotCacheEp = epoch
+	return p.wotCache
+}
+
+// WidenForTest drives the widen entry point synchronously. Test-only:
+// the queue's contract tests pin the widen's behavior (the relays it
+// consults, the merge into the next read); production widen arrives
+// through the queue, and reads never call this.
+func (p *Post) ResetWotCacheForTest() {
+	p.wotCacheMu.Lock()
+	p.wotCache = nil
+	p.wotCacheAt = time.Time{}
+	p.wotCacheEp = 0
+	p.wotCacheMu.Unlock()
+}
+
 // WidenForTest drives the widen entry point synchronously. Test-only:
 // the queue's contract tests pin the widen's behavior (the relays it
 // consults, the merge into the next read); production widen arrives
@@ -4569,9 +4636,9 @@ func (p *Post) loadEngagementBatch(ctx context.Context, notes []network.Note, id
 	// walk. The pre-threading shape rehydrated three times per page.
 	var engine *wot.WoTEngine
 	if p.wotStore != nil {
-		engine, err = wot.Rehydrate(ctx, p.wotStore)
-		if err != nil {
-			return engagementBatch{}, fmt.Errorf("post: rehydrate trust graph: %w", err)
+		engine = p.sharedWot(ctx)
+		if engine == nil {
+			return engagementBatch{}, fmt.Errorf("post: rehydrate trust graph")
 		}
 	}
 
@@ -5210,9 +5277,9 @@ func (p *Post) Subscriptions() []module.Subscription {
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
 				if p.emission != nil && p.wotStore != nil {
-					engine, err := wot.Rehydrate(ctx, p.wotStore)
-					if err != nil {
-						return err
+					engine := p.sharedWot(ctx)
+					if engine == nil {
+						return nil // trust unavailable: allow, the budget gates elsewhere
 					}
 					score, _, known := engine.GetOpinion("", evt.PubKey)
 					if !p.emission.Allow(evt.PubKey, evt.Kind, network.ClassifyTrust(score, known), network.EmissionBudgetStructural) {
