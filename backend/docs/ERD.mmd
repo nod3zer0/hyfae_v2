@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 83 tables, 7 enforced foreign keys, 22 soft references.
+    %% 84 tables, 7 enforced foreign keys, 22 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -345,6 +345,15 @@ erDiagram
         float w
         int stamp
         int last_seen
+    }
+    %% The trust cache's write counter (ticket 16): one row, bumped by every repo mutation to
+    %% either trust table — upserts, deletes, retractions — so the cached WoT engine's
+    %% staleness probe is a single scalar SELECT that no mutation can bypass. The earlier probe
+    %% (MAX over the two stamps) missed deletes whose row carried an old stamp.
+
+    WotEpoch {
+        int id PK
+        int counter
     }
     %% One rater's two-axis judgement of one post (ADR 0008). A rater has at most one rating per
     %% post; quality is what person-trust aggregates from, agreement never is (ADR 0009).

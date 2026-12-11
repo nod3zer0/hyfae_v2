@@ -80,7 +80,52 @@ func (p *Post) composedFeed(ctx context.Context, candidates []network.Note, rank
 		}
 		return asks[i].ID < asks[j].ID
 	})
-	return composeFeedPage(rows, asks, p.self, rank, before, limit), nil
+	page := composeFeedPage(rows, asks, p.self, rank, before, limit)
+	// The full-feed fallback (ADR 0032's own doctrine: a full page of
+	// mixed composition beats a thin one): the composed page fills
+	// from the POOL PROJECTION's rows — a candidate the projection
+	// has not materialized (the drain defers during foreground ops,
+	// or its classification dropped the row) never entered the pools
+	// at all, and a quota mix that under-serves the surviving
+	// classes thins the page further. Whatever the composition left
+	// unserved of the read's own candidate set backfills the page in
+	// recency order, deduped against what was served. The Read flag
+	// and the cursor's served-set ride unchanged — the gap's posts
+	// are first-class members of this read's answer, not a separate
+	// tier.
+	if len(page.notes) < limit && len(candidates) > len(page.notes) {
+		served := make(map[string]struct{}, len(page.notes))
+		for _, n := range page.notes {
+			served[n.ID] = struct{}{}
+		}
+		gap := make([]network.Note, 0, len(candidates)-len(page.notes))
+		for _, n := range candidates {
+			if _, done := served[n.ID]; done {
+				continue
+			}
+			served[n.ID] = struct{}{}
+			gap = append(gap, n)
+		}
+		if len(gap) > 0 {
+			sort.SliceStable(gap, func(i, j int) bool {
+				if !gap[i].Timestamp.Equal(gap[j].Timestamp) {
+					return gap[i].Timestamp.After(gap[j].Timestamp)
+				}
+				return gap[i].ID > gap[j].ID
+			})
+			room := limit - len(page.notes)
+			if room > 0 {
+				if room > len(gap) {
+					room = len(gap)
+				}
+				page.notes = append(page.notes, gap[:room]...)
+				if page.hasMore || len(gap) > room {
+					page.hasMore = true
+				}
+			}
+		}
+	}
+	return page, nil
 }
 
 // feedAskEligible keeps alias work on a relevant tag and person asks on

@@ -357,6 +357,12 @@ class HomeFeedController extends Notifier<FeedState> {
             'tags': tags,
             'matchAll': false,
             'limit': _pageSize,
+            // WoT composition on Home's tag branch too (the owner's
+            // standing direction: home is WoT-ordered). The rank was
+            // the authors branch's alone and the omission regressed
+            // twice already — neutral dials send the backend's default
+            // composition, they never mean "unranked".
+            'rank': ref.read(feedFilterProvider).filter.toRankParams(),
             // The cold-start fallback (network-pooling ticket 11,
             // bug 01): pulls the relays' tagged answer on the first
             // open, while the standing tags REQ is the continuous

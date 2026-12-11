@@ -36,6 +36,7 @@ Scope note: this lists the statically-registered modules. The composition root's
 | Field | Type |
 |---|---|
 | `rootId` | `string` |
+| `sort` | `string` |
 | `askNetwork` | `bool` |
 
 **Response**
@@ -48,6 +49,7 @@ Scope note: this lists the statically-registered modules. The composition root's
 | `pending` | `bool` |
 | `queryId` | `string` |
 | `askIssued` | `bool` |
+| `hidden` | `int` |
 
 ## dm
 
@@ -239,6 +241,59 @@ _None._
 | `transient` | `bool` |
 | `notKeptReason` | `string` |
 
+### media.outbox.cancel
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `cid` | `string` |
+
+**Response**
+
+_None._
+
+### media.outbox.get
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `cid` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `row` | `repository.MediaOutboxRow` |
+
+### media.outbox.list
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `rows` | `[]repository.MediaOutboxRow` |
+| `pendingCount` | `int` |
+
+### media.outbox.retry
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `cid` | `string` |
+
+**Response**
+
+_None._
+
 ### media.pin
 
 **Request**
@@ -302,7 +357,7 @@ _None._
 | Field | Type |
 |---|---|
 | `blossomServer` | `string` |
-| `turnUrls` | `[]string` |
+| `turnServers` | `[]rtc.ICEServer` |
 
 ### media.transport.set
 
@@ -311,7 +366,7 @@ _None._
 | Field | Type |
 |---|---|
 | `blossomServer` | `string` |
-| `turnUrls` | `[]string` |
+| `turnServers` | `[]rtc.ICEServer` |
 
 **Response**
 
@@ -405,6 +460,7 @@ _None._
 | Field | Type |
 |---|---|
 | `unblurred` | `[]string` |
+| `blur` | `[]string` |
 
 ### moderation.cwSettings.set
 
@@ -413,12 +469,14 @@ _None._
 | Field | Type |
 |---|---|
 | `unblurred` | `[]string` |
+| `blur` | `[]string` |
 
 **Response**
 
 | Field | Type |
 |---|---|
 | `unblurred` | `[]string` |
+| `blur` | `[]string` |
 
 ### moderation.declareCompromised
 
@@ -663,6 +721,7 @@ _None._
 |---|---|
 | `trusted` | `[]moderation.TrustedMediaLabel` |
 | `untrusted` | `[]moderation.TrustedMediaLabel` |
+| `cwBlur` | `[]string` |
 
 ### moderation.mediaTagSuggestions
 
@@ -765,6 +824,7 @@ _None._
 | `applied` | `[]moderation.AppliedLabel` |
 | `prompt` | `[]moderation.AppliedLabel` |
 | `effectsEnabled` | `bool` |
+| `cwBlur` | `[]string` |
 
 ### moderation.postLabelsBatch
 
@@ -780,6 +840,7 @@ _None._
 |---|---|
 | `posts` | `[]moderation.PostLabelsBatchItem` |
 | `effectsEnabled` | `bool` |
+| `cwBlur` | `[]string` |
 
 ### moderation.realPersonStanding
 

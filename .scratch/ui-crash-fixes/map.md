@@ -224,3 +224,15 @@ profiles.
   mutation, 12 seeds x 40); T4 invalidation coverage including the
   delete/retract shapes; T5 -race. 12 backend packages green,
   analyze 0, full flutter suite +896, wasm rebuilt. Spec 15 shelved.
+
+- [17-home-wot-ordered-composed-backfill](issues/17-home-wot-ordered-composed-backfill.md)
+  — DONE 2026-12-11 ~16:45: "Home fast now, but the gaming tag is
+  empty though Home shows gaming posts." Two roots, both owner-named
+  regressions: Home's tags branch omitted the rank block (recency
+  Home tag posts vs composed slices — the toRankParams doc's own
+  regression, second occurrence; pinned by a payload recorder test),
+  and the composed page never backfilled outside the pool projection
+  (the owner's pool-supplement contract holds within the table, not
+  at its boundary; the read's unserved candidates now backfill the
+  page in recency order — ADR 0032's full-feed doctrine; pinned by
+  stubPoolStore unit test).

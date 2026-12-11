@@ -57,6 +57,57 @@ void main() {
     },
   );
 
+  test(
+    "Home's tag branch sends the composition params (home is WoT-ordered)",
+    () async {
+      // The regression: the rank block was the authors branch's alone,
+      // so Home's tag contribution ordered recency while every tag
+      // slice composed — the same held posts, two different feeds.
+      // Neutral dials send the backend's default composition; the
+      // payload NEVER reads as "unranked" (toRankParams's own doc).
+      final engine = _HomeEngine(
+        followed: const <String>[],
+        tagPosts: <String>['tag-only'],
+        authorPosts: const <String>[],
+      );
+      final container = ProviderContainer(
+        overrides: <Override>[engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
+
+      final sub = container.listen(
+        homeFeedProvider(
+          HomeFeedKey(<String>['home-tag'], const <ObjectRef>[]),
+        ),
+        (_, _) {},
+      );
+      addTearDown(sub.close);
+      container.read(
+        homeFeedProvider(
+          HomeFeedKey(<String>['home-tag'], const <ObjectRef>[]),
+        ),
+      );
+      await _settled(
+        container,
+        HomeFeedKey(<String>['home-tag'], const <ObjectRef>[]),
+      );
+
+      final tagReads = engine.feedPayloads
+          .where((payload) => payload['tags'] != null)
+          .toList(growable: false);
+      expect(tagReads, isNotEmpty, reason: 'the tags branch must have fired');
+      for (final payload in tagReads) {
+        expect(
+          payload['rank'],
+          isA<Map<String, Object?>>(),
+          reason:
+              "Home's tag branch must send the composition params — "
+              'recency-ordered Home tag posts are the regression',
+        );
+      }
+    },
+  );
+
   test('a cold graph never fires the rejected unscoped all read', () async {
     // The unscoped All read is gone (materialized-pools spec, owner
     // decision 2026-12-02): the backend rejects a request naming no
@@ -206,6 +257,11 @@ class _HomeEngine implements HyfaeEngine {
   /// surfaces as an error event instead of silent success.
   final bool failFeed;
 
+  /// Every feed request's payload, in order — the regression pin reads
+  /// this to assert the tag branch carries the composition params.
+  final List<Map<String, Object?>> feedPayloads =
+      <Map<String, Object?>>[];
+
   final StreamController<EngineEvent> _controller =
       StreamController<EngineEvent>.broadcast();
 
@@ -229,6 +285,7 @@ class _HomeEngine implements HyfaeEngine {
       );
     } else if (request.module == BackendEndpoints.postModule &&
         request.operation == 'feed') {
+      feedPayloads.add(request.payload);
       if (failFeed) {
         event = EngineEvent(
           type: 'error',

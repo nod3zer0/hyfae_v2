@@ -58,6 +58,7 @@ comment copied through verbatim, for the reason a reference stays soft.
 @group Trust and ratings
 @table wot_self
 @table wot_peers
+@table wot_epoch
 @note wot_peers The peer matrix: testimony received from the network rather than from this node, one cell per (tag, sender, target). Stored as evidence counts for the same reason wot_self is, and kept separate because whose testimony a cell is changes what it can be weighed against (repository.WoTRepository).
 @table ratings
 @table co_ratings
