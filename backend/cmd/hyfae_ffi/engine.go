@@ -555,6 +555,9 @@ func InitEngine(configJSON string) error {
 		// incremented by handleRequest for every UI→engine call.
 		sqlstore.WithForegroundWaitGate(func() bool {
 			return foregroundOps.Load() > 0
+		}, func() time.Time {
+			end, _ := lastForegroundOpEnd.Load().(time.Time)
+			return end
 		}),
 	)
 	if err != nil {

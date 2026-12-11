@@ -38,6 +38,7 @@ type user struct {
 	conn     *network.ConnectionManager
 	notifier *module.MemoryNotifier
 	net      testNet
+	post     *post.Post
 }
 
 // testNet is everything newUser needs from a network: the publisher
@@ -996,9 +997,12 @@ func newRoutingUser(t *testing.T, net *enginetest.FakeNetwork, remoteNotes []net
 	conn := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
 	conn.RegisterDialer(dialer)
 
+	// The instance the engine provisions: widen-queue flushes must
+	// target the SAME object the handlers run on.
+	postMod := &post.Post{}
 	e, err := engine.New(map[string]module.ModuleInfo{
 		"relayhost": (&feedHost{view: view, conn: conn}).HyfaeModule(),
-		"post":      (&post.Post{}).HyfaeModule(),
+		"post":      postMod.HyfaeModule(),
 	},
 		engine.WithSigner(id.Signer),
 		engine.WithPublisher(net),
@@ -1010,7 +1014,7 @@ func newRoutingUser(t *testing.T, net *enginetest.FakeNetwork, remoteNotes []net
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 	net.Register(e)
 
-	return &user{id: id, store: store, engine: e, view: view, conn: conn, net: net}, dialer
+	return &user{id: id, store: store, engine: e, view: view, conn: conn, net: net, post: postMod}, dialer
 }
 
 // DiscoveredRelaysForTest installs a discovered-relay set into the view
@@ -1033,7 +1037,7 @@ func (u *user) DiscoveredRelaysForTest(tag string, relays []network.Relay) {
 // TestPost_ColdTagFallsBackToBootstrapRelays below.
 func TestPost_FeedWithNoDiscoveredCandidatesIsLocalOnly(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	remote := network.Note{ID: "remote-1", Content: "from the relay", Tags: []string{"golang"}, Kind: post.Kind}
+	remote := network.Note{ID: "remote-1", Content: "from the relay", Tags: []string{"golang"}, Kind: post.Kind, Timestamp: time.Now()}
 	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
 
 	// A tag-activity relay exists but no discovered candidate does: the
@@ -1046,6 +1050,12 @@ func TestPost_FeedWithNoDiscoveredCandidatesIsLocalOnly(t *testing.T) {
 	}})
 
 	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
+
+	// The widen is a background task now (reads never network): flush
+	// the queue, then re-read — the fetched post is in storage by the
+	// second read, and the consulted report rides it.
+	alice.post.TestFlushQueuedWiden()
 	alice.handle(t, "feed", post.FeedRequest{Tag: "golang"}, &feed)
 
 	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != "remote-1" {
@@ -1070,12 +1080,16 @@ func TestPost_FeedWithNoDiscoveredCandidatesIsLocalOnly(t *testing.T) {
 // comes back lands in the feed.
 func TestPost_ColdTagFallsBackToBootstrapRelays(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	remote := network.Note{ID: "remote-1", Content: "from a bootstrap relay", Tags: []string{"mycology"}, Kind: post.Kind}
+	remote := network.Note{ID: "remote-1", Content: "from a bootstrap relay", Tags: []string{"mycology"}, Kind: post.Kind, Timestamp: time.Now()}
 	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
 
 	// No tag activity, no discovered relay, no followed author: a truly
 	// cold tag, the exact shape of a freshly pinned one.
 	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "mycology"}, &feed)
+
+	// The widen runs as a background task now: flush, then re-read.
+	alice.post.TestFlushQueuedWiden()
 	alice.handle(t, "feed", post.FeedRequest{Tag: "mycology"}, &feed)
 
 	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != "remote-1" {
@@ -1110,7 +1124,7 @@ func TestPost_ColdTagFallsBackToBootstrapRelays(t *testing.T) {
 // the feed.
 func TestPost_ThinTagFeedConsultsDiscoveredRelays(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	remote := network.Note{ID: "remote-1", Content: "from a discovered relay", Tags: []string{"mycology"}, Kind: post.Kind}
+	remote := network.Note{ID: "remote-1", Content: "from a discovered relay", Tags: []string{"mycology"}, Kind: post.Kind, Timestamp: time.Now()}
 	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
 
 	// A trusted signal adopted wss://myco.example for the tag — the surface
@@ -1122,6 +1136,10 @@ func TestPost_ThinTagFeedConsultsDiscoveredRelays(t *testing.T) {
 	}})
 
 	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "mycology"}, &feed)
+
+	// The widen runs as a background task now: flush, then re-read.
+	alice.post.TestFlushQueuedWiden()
 	alice.handle(t, "feed", post.FeedRequest{Tag: "mycology"}, &feed)
 
 	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != "remote-1" {
@@ -1141,7 +1159,7 @@ func TestPost_ThinTagFeedConsultsDiscoveredRelays(t *testing.T) {
 // on every read.
 func TestPost_ThickLocalFeedSkipsTheNetwork(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	remote := network.Note{ID: "remote-1", Content: "from a discovered relay", Tags: []string{"mycology"}, Kind: post.Kind}
+	remote := network.Note{ID: "remote-1", Content: "from a discovered relay", Tags: []string{"mycology"}, Kind: post.Kind, Timestamp: time.Now()}
 	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
 
 	alice.handle(t, "create", post.CreateRequest{Content: "local post", Tags: []string{"mycology"}}, nil)
@@ -1174,7 +1192,7 @@ func TestPost_ThickLocalFeedSkipsTheNetwork(t *testing.T) {
 // detach rule guards against.
 func TestPost_EmptyTagSetWidensEveryMember(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	remote := network.Note{ID: "remote-1", Content: "from go relay", Tags: []string{"golang"}, Kind: post.Kind}
+	remote := network.Note{ID: "remote-1", Content: "from go relay", Tags: []string{"golang"}, Kind: post.Kind, Timestamp: time.Now()}
 	alice, _ := newRoutingUser(t, net, []network.Note{remote})
 
 	// Two cold members with DIFFERENT discovered relays: mycology
@@ -1195,6 +1213,10 @@ func TestPost_EmptyTagSetWidensEveryMember(t *testing.T) {
 	var feed post.FeedResponse
 	alice.handle(t, "feed", post.FeedRequest{Tags: []string{"mycology", "golang"}}, &feed)
 
+	// The widen runs as a background task now: flush, then re-read.
+	alice.post.TestFlushQueuedWiden()
+	alice.handle(t, "feed", post.FeedRequest{Tags: []string{"mycology", "golang"}}, &feed)
+
 	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != "remote-1" {
 		t.Fatalf("feed = %+v, want the second member's remote post merged in", feed.Posts)
 	}
@@ -1209,7 +1231,7 @@ func TestPost_EmptyTagSetWidensEveryMember(t *testing.T) {
 // per-member accumulation.
 func TestPost_EmptyTagSetWidenDeduplicatesSharedRelays(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	remote := network.Note{ID: "remote-1", Content: "from go relay", Tags: []string{"golang"}, Kind: post.Kind}
+	remote := network.Note{ID: "remote-1", Content: "from go relay", Tags: []string{"golang"}, Kind: post.Kind, Timestamp: time.Now()}
 	alice, _ := newRoutingUser(t, net, []network.Note{remote})
 
 	shared := []network.Relay{{
@@ -1221,6 +1243,10 @@ func TestPost_EmptyTagSetWidenDeduplicatesSharedRelays(t *testing.T) {
 	alice.DiscoveredRelaysForTest("rust", shared)
 
 	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tags: []string{"golang", "rust"}}, &feed)
+
+	// The widen runs as a background task now: flush, then re-read.
+	alice.post.TestFlushQueuedWiden()
 	alice.handle(t, "feed", post.FeedRequest{Tags: []string{"golang", "rust"}}, &feed)
 
 	if len(feed.ConsultedRelays) != 1 || feed.ConsultedRelays[0] != "wss://go.example" {
@@ -1236,7 +1262,7 @@ func TestPost_EmptyTagSetWidenDeduplicatesSharedRelays(t *testing.T) {
 // the next read asks the network again and ingests what came since.
 func TestPost_StaleTagFeedWidensAgain(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
-	remote := network.Note{ID: "remote-fresh", Content: "a new post", Tags: []string{"mycology"}, Kind: post.Kind}
+	remote := network.Note{ID: "remote-fresh", Content: "a new post", Tags: []string{"mycology"}, Kind: post.Kind, Timestamp: time.Now()}
 	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
 
 	// The local tag has content — but all of it older than the
@@ -1250,6 +1276,12 @@ func TestPost_StaleTagFeedWidensAgain(t *testing.T) {
 	}})
 
 	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "mycology"}, &feed)
+
+	// The widen runs as a background task now: flush, then re-read —
+	// the fetched posts land in storage, and the second read merges
+	// them and reports the re-consulted relay.
+	alice.post.TestFlushQueuedWiden()
 	alice.handle(t, "feed", post.FeedRequest{Tag: "mycology"}, &feed)
 
 	if !contains(dialer.dialed, "wss://myco.example") {
@@ -2213,10 +2245,11 @@ func TestPost_FeedCarriesAuthorNameAndAvatar(t *testing.T) {
 func TestPost_AuthorsFeedEmptyWidensToNetwork(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	remote := network.Note{
-		ID:      "remote-friend-post",
-		Content: "a followed friend's post",
-		Kind:    post.Kind,
-		Author:  social.Contact{Node: social.NewNode("bob", "")},
+		ID:        "remote-friend-post",
+		Content:   "a followed friend's post",
+		Kind:      post.Kind,
+		Author:    social.Contact{Node: social.NewNode("bob", "")},
+		Timestamp: time.Now(),
 	}
 	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
 
@@ -2229,6 +2262,13 @@ func TestPost_AuthorsFeedEmptyWidensToNetwork(t *testing.T) {
 	}})
 
 	var feed post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Authors: []string{"bob"}}, &feed)
+
+	// The widen runs as a background task now (reads never network):
+	// flush the queue, then re-read — the fetched post is in storage
+	// by the second read, the dialer recorded the consult, and the
+	// consulted report rides the re-read via LastConsulted.
+	alice.post.TestFlushQueuedWiden()
 	alice.handle(t, "feed", post.FeedRequest{Authors: []string{"bob"}}, &feed)
 
 	if !contains(dialer.dialed, "wss://bob-outbox.example") {
@@ -2962,5 +3002,41 @@ func TestPost_FetchByIdJoinsTheOutstandingLedger(t *testing.T) {
 	}
 	if !backfill.IsPending("dead-ref") {
 		t.Fatal("a fetchById ask must register in the outstanding ledger while its fetch is in flight")
+	}
+}
+
+
+// TestWidenFromPlainGoroutine drives the widen from a plain goroutine —
+// the queue worker's exact calling shape (background=true, no handle
+// wrapper) — and verifies the fetched note lands in storage. It
+// isolates the queue worker's Save from the handle path: if Save only
+// works under a request wrapper, this test says so directly.
+func TestWidenFromPlainGoroutine(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	remote := network.Note{ID: "remote-1", Content: "x", Tags: []string{"mycology"}, Kind: post.Kind, Timestamp: time.Now()}
+	alice, dialer := newRoutingUser(t, net, []network.Note{remote})
+
+	done := make(chan struct{})
+	var ids []string
+	var widenErr error
+	go func() {
+		defer close(done)
+		ids, widenErr = alice.post.WidenForTest("mycology")
+	}()
+	select {
+	case <-done:
+	case <-time.After(8 * time.Second):
+		t.Fatal("widen goroutine hung (8s)")
+	}
+	if widenErr != nil {
+		t.Fatalf("widen: %v", widenErr)
+	}
+	t.Logf("widen consulted=%v dialed=%v", ids, dialer.dialed)
+	got, err := alice.store.Notes().ListByTag(context.Background(), "mycology", post.Kind)
+	if err != nil {
+		t.Fatalf("ListByTag: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("store notes = %d, want 1 — the widen's Save never landed (consulted=%v dialed=%v)", len(got), ids, dialer.dialed)
 	}
 }

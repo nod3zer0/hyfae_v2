@@ -220,6 +220,12 @@ type Post struct {
 	// best-effort paths whose failures must be loud without
 	// aborting the operation they ride on.
 	log *slog.Logger
+	// QueuedWiden is the staleness widen's background task (the
+	// priority doctrine: reads never network). Wired by the
+	// composition root (engine.go); Provision defaults it so
+	// hand-built module graphs — the contract tests — run the same
+	// background shape instead of silently networking inline.
+	QueuedWiden *QueuedWidenState
 }
 
 // labelDetacher is the moderation module's read-time detach surface,
@@ -359,10 +365,20 @@ type noteForgetHost interface {
 	ForgetIngestDedup(eventID string)
 }
 
-func (*Post) HyfaeModule() module.ModuleInfo {
+func (p *Post) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{
-		ID:  "post",
-		New: func() module.Module { return &Post{} },
+		ID: "post",
+		// New returns the RECEIVER: the composition root (and the
+		// widen queue's tests) pre-build the instance to hold state
+		// (the QueuedWidenState, the engine-wired backgroundGate) — a
+		// fresh &Post{} here made the engine provision a DIFFERENT
+		// object than the one holding that state, so every pre-wired
+		// field was silently nil on the instance the handlers ran on
+		// (the 02:4x probe: p.conn nil in the queue's goroutine, the
+		// widen a silent no-op). The pre-made-instance pattern the
+		// retention and follow modules use requires this; modules
+		// without pre-built state are unaffected by the receiver.
+		New: func() module.Module { return p },
 	}
 }
 
@@ -378,6 +394,18 @@ func (p *Post) Provision(ctx module.Context) error {
 	p.publish = ctx.Publish
 	p.notify = ctx.Notify
 	p.ownerStore = ctx.Store
+	// The staleness widen's queue: every Provisioned module widens off
+	// the read path (the priority doctrine). A composition root may
+	// pre-set its own state (engine.go); the default here keeps
+	// hand-built module graphs (the tests) on the same background
+	// shape instead of silently running the fetch inline.
+	if p.QueuedWiden == nil {
+		p.QueuedWiden = &QueuedWidenState{
+			Pending:  make(map[string][]WidenJob),
+			Inflight: make(map[string]bool),
+			LastDone: make(map[string]time.Time),
+		}
+	}
 	p.notes = nil
 	p.reposts = nil
 	p.ratings = nil
@@ -2857,9 +2885,32 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// a failed query leaves the local feed as-is, never an error
 		// the UI must handle for a read that was always
 		// local-first.
+		// Same doctrine as the tag path: reads never network. A stale
+		// author feed enqueues its widen; an explicit Widen runs it
+		// inline. A completed background widen's relay report rides
+		// the re-read, keyed by the same shape the job was stored
+		// under (authors + tag).
 		var consulted []string
-		if p.tagFeedIsStale(notes) || req.Widen {
+		if p.QueuedWiden != nil {
+			p.QueuedWiden.mu.Lock()
+			authorList := make([]string, 0, len(authors))
+			for a := range authors {
+				authorList = append(authorList, a)
+			}
+			sort.Strings(authorList)
+			key := WidenKey(WidenJob{Tags: []string{tag}, Authors: authorList})
+			consulted = p.QueuedWiden.LastConsulted[key]
+			delete(p.QueuedWiden.LastConsulted, key)
+			p.QueuedWiden.mu.Unlock()
+		}
+		if req.Widen {
 			consulted = p.widenAuthorFeed(ctx, authors, tag)
+		} else if p.tagFeedIsStale(notes) {
+			authorList := make([]string, 0, len(authors))
+			for a := range authors {
+				authorList = append(authorList, a)
+			}
+			p.queueWidenAuthors(authorList, tag)
 		}
 
 		// Re-read after the fetch, exactly like the tag path: ingested
@@ -3055,20 +3106,30 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// read widens them (the staleness gate keeps re-firing per tag,
 	// the cooldown does not). The feed answers inside its ladder in
 	// every case; freshness converges over the following reads.
+	// Reads NEVER network (the priority doctrine, 2026-12-11): the read
+	// answers purely from local data — inside its ladder whatever the
+	// relays are doing. An empty-or-stale set ENQUEUES the widen; an
+	// explicit Widen (pull-to-refresh, a join's widening) runs inline
+	// because the caller asked for the network round trip. Whatever
+	// lands fires the throttled post.ingested signal; the feed's quiet
+	// re-read fills the screen while the user reads.
+	stale := p.tagFeedIsStale(notes)
 	var consulted []string
-	if len(notes) == 0 || req.Widen || p.tagFeedIsStale(notes) {
-		widened := 0
+	// A completed background widen's relay report: this read of the
+	// same set carries it (see LastConsulted's doc).
+	if p.QueuedWiden != nil {
+		p.QueuedWiden.mu.Lock()
+		key := WidenKey(WidenJob{Tags: tagSet})
+		consulted = p.QueuedWiden.LastConsulted[key]
+		delete(p.QueuedWiden.LastConsulted, key)
+		p.QueuedWiden.mu.Unlock()
+	}
+	if req.Widen {
 		seen := make(map[string]struct{})
 		for _, tag := range tagSet {
-			if widened >= widenPerRead {
-				break
-			}
 			memberConsulted, err := p.widenThinTagFeed(ctx, tag, notes)
 			if err != nil {
 				return FeedResponse{}, err
-			}
-			if len(memberConsulted) > 0 {
-				widened++
 			}
 			for _, id := range memberConsulted {
 				if _, dup := seen[id]; !dup {
@@ -3077,6 +3138,8 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 				}
 			}
 		}
+	} else if stale || len(notes) == 0 {
+		p.queueWiden(tagSet)
 	}
 	// Re-read after the fetch: ingested notes land in storage, so the
 	// feed below is one query over the merged local+ingested set, not a
@@ -3805,17 +3868,253 @@ func (p *Post) handleDiscoveryFeed(ctx context.Context, req DiscoveryFeedRequest
 // users should have benefit of the doubt" — a freshly pinned tag with
 // no peer signals must still ask the network, not stay empty until
 // someone you know posts under it).
+// WidenForTest drives the widen entry point synchronously. Test-only:
+// the queue's contract tests pin the widen's behavior (the relays it
+// consults, the merge into the next read); production widen arrives
+// through the queue, and reads never call this.
+func (p *Post) WidenForTest(tag string) ([]string, error) {
+	return p.widenThinLiteralTagFeed(context.Background(), tag, nil, true)
+}
+
 // tagStalenessWiden is how old the newest local note of a tag feed can
 // be before a read widens to the network again: the thin-feed gate is
 // staleness, not emptiness, so a cold tag's feed keeps moving past its
 // first capped fetch instead of freezing at it.
 const tagStalenessWiden = 15 * time.Minute
 
-// widenPerRead caps how many stale tags one feed read widens inline
-// (the 01:4x home-feed starvation's bound): the remaining stale tags
-// stay local until a later read, the ladder never pays more than this
-// many consults per read.
-const widenPerRead = 2
+// QueuedWidenState is the staleness widen's background task (the
+// priority doctrine: reads never network). One worker widens queued
+// sets on its own cadence — each fetch bounded, its save loop yielding
+// to foreground ops — and fires the throttled post.ingested signal on
+// completion so the feed's quiet re-read fills the screen.
+//
+//	LastDone — per-tag completion stamp, the re-enqueue cooldown: a
+//	           relay outage would otherwise requeue the same stale set
+//	           every read and burn the budget against dead relays in a
+//	           loop; after a completed widen the tag cools down before
+//	           it may widen again (the staleness gate still applies on
+//	           top of this).
+type QueuedWidenState struct {
+	mu       sync.Mutex
+	Pending  map[string][]WidenJob
+	Inflight map[string]bool
+	LastDone map[string]time.Time
+	worker   bool
+	// LastConsulted holds, per set key, the relays the completed widen
+	// consulted: the read that enqueued has already answered WITHOUT
+	// the report (its answer predates the fetch), so the NEXT read of
+	// the same set picks the report up and carries it to the UI — the
+	// routing observable stays faithful to what was asked, one read
+	// late. Cleared by the reading read.
+	LastConsulted map[string][]string
+}
+
+// WidenJob is one queued task: a tag set (the home feed's union) or an
+// author set (a stale shelf/profile), exactly as the read measured it.
+type WidenJob struct {
+	Tags    []string
+	Authors []string
+	// Consulted is the relay report the enqueueing read's planner
+	// computed for this widen (plannedRelayIDs / consultedRelayIDs at
+	// enqueue time). The completed widen stores it back under the
+	// job's key, and the re-reading read carries it — the routing
+	// observable stays faithful without a second Plan round.
+	Consulted []string
+}
+
+// queuedWidenCooldown is how long a completed widen keeps its tags
+// from re-enqueueing. Long enough that an outage cannot burn the
+// budget in a tight loop; short enough that a feed whose relays start
+// answering widens within a couple of reads.
+const queuedWidenCooldown = 5 * time.Minute
+
+// queuedWidenFetchBound caps one queued job's whole widen: the relay
+// set's AnswerBudget covers the fan-in, this bounds the job (a dead
+// plan must not hold the queue slot forever).
+const queuedWidenFetchBound = 10 * time.Second
+
+func (p *Post) queueWiden(tagSet []string) {
+	p.enqueueWiden(WidenJob{Tags: tagSet})
+}
+
+func (p *Post) queueWidenAuthors(authors []string, tag string) {
+	// Sorted: the re-reading lookup builds its key from the same list
+	// sorted, so the report's key matches the job's. The consulted
+	// report is the planner's own plan for the author widen (the same
+	// filter the worker will run).
+	sorted := append([]string(nil), authors...)
+	sort.Strings(sorted)
+	authorSet := make(map[string]struct{}, len(sorted))
+	for _, a := range sorted {
+		authorSet[a] = struct{}{}
+	}
+	plan := plannedRelayIDsFor(p, network.Filter{
+		Authors:             sorted,
+		Kinds:               []int{Kind},
+		Mode:                network.QueryRecent,
+		FallbackToBootstrap: true,
+	})
+	p.enqueueWiden(WidenJob{Authors: sorted, Tags: []string{tag}, Consulted: plan})
+}
+
+// plannedRelayIDsFor is plannedRelayIDs without the receiver's state
+// assumptions — the enqueueing read's report of what its planner would
+// have dialed.
+func plannedRelayIDsFor(p *Post, filter network.Filter) []string {
+	out := []string{}
+	if p.view == nil || p.conn == nil {
+		return out
+	}
+	for _, ep := range p.conn.Plan(filter) {
+		out = append(out, ep.Relay.ID)
+	}
+	return out
+}
+
+// enqueueWiden records the job and starts the worker. The cooldown
+// check is per-tag: any member still cooling blocks the whole job (the
+// union read re-fires for it in seconds — after the cooldown — and the
+// staleness gate is what keeps the cadence honest).
+func (p *Post) enqueueWiden(job WidenJob) {
+	if p.QueuedWiden == nil || p.conn == nil {
+		return
+	}
+	now := time.Now()
+	p.QueuedWiden.mu.Lock()
+	for _, tag := range job.Tags {
+		if d, ok := p.QueuedWiden.LastDone[tag]; ok && now.Sub(d) < queuedWidenCooldown {
+			p.QueuedWiden.mu.Unlock()
+			return
+		}
+	}
+	key := WidenKey(job)
+	if p.QueuedWiden.Inflight[key] {
+		p.QueuedWiden.mu.Unlock()
+		return
+	}
+	if p.QueuedWiden.Pending == nil {
+		p.QueuedWiden.Pending = make(map[string][]WidenJob)
+	}
+	p.QueuedWiden.Pending[key] = append(p.QueuedWiden.Pending[key], job)
+	p.QueuedWiden.mu.Unlock()
+	p.drainQueuedWiden()
+}
+
+func WidenKey(job WidenJob) string {
+	return strings.Join(job.Tags, "\x00") + "|" + strings.Join(job.Authors, "\x00")
+}
+
+// drainQueuedWiden starts the single worker if none is running. One
+// worker: the total concurrent network asks stays at one, the save
+// burst it drives never overlaps another widen's, and the pool's
+// connection sees the bursts serially.
+func (p *Post) drainQueuedWiden() {
+	p.QueuedWiden.mu.Lock()
+	if len(p.QueuedWiden.Pending) == 0 || p.QueuedWiden.worker {
+		p.QueuedWiden.mu.Unlock()
+		return
+	}
+	var key string
+	var job WidenJob
+	for k, jobs := range p.QueuedWiden.Pending {
+		key, job = k, jobs[len(jobs)-1]
+		break
+	}
+	delete(p.QueuedWiden.Pending, key)
+	p.QueuedWiden.Inflight[key] = true
+	p.QueuedWiden.worker = true
+	p.QueuedWiden.mu.Unlock()
+
+	go func() {
+		defer func() {
+			p.QueuedWiden.mu.Lock()
+			delete(p.QueuedWiden.Inflight, key)
+			p.QueuedWiden.worker = false
+			done := time.Now()
+			for _, tag := range job.Tags {
+				p.QueuedWiden.LastDone[tag] = done
+			}
+			p.QueuedWiden.mu.Unlock()
+			// The fetched material fires the throttled post.ingested
+			// signal (noteArrived — the same emit the subscription
+			// path uses), so the home feed's quiet re-read picks the
+			// posts up without the user touching anything. A zero
+			// module.Context is safe: noteArrived reads only p.notify
+			// and its own throttle window.
+			p.noteArrived(module.Context{})
+			p.drainQueuedWiden() // next queued set, if any
+		}()
+		// The worker's own deadline: a fetch whose relay set never
+		// answers must not hold the queue slot forever (the dialer's
+		// own AnswerBudget covers the fan-in, this covers everything).
+		ctx, cancel := context.WithTimeout(context.Background(), queuedWidenFetchBound)
+		defer cancel()
+		consulted := []string{}
+		for _, tag := range job.Tags {
+			// The background flag is the 21:31 storm fix's path: the
+			// save loop yields to foreground ops and breathes between
+			// saves.
+			ids, err := p.widenThinLiteralTagFeed(ctx, tag, nil, true)
+			if err != nil {
+				p.log.Warn("post: queued widen", "tag", tag, "err", err)
+			}
+			consulted = append(consulted, ids...)
+		}
+		// The relay report rides to the NEXT read of this set (the
+		// enqueuing read already answered without it). The job's own
+		// enqueue-time plan is the primary source (deterministic); the
+		// worker's widen outputs join it. Deduped: two members
+		// reaching the same relay report it once — the union is a
+		// set, the same rule the inline path's seen-map keeps.
+		all := append(append([]string{}, job.Consulted...), consulted...)
+		seenRelay := make(map[string]struct{}, len(all))
+		deduped := all[:0]
+		for _, id := range all {
+			if _, dup := seenRelay[id]; dup {
+				continue
+			}
+			seenRelay[id] = struct{}{}
+			deduped = append(deduped, id)
+		}
+		p.QueuedWiden.mu.Lock()
+		if p.QueuedWiden.LastConsulted == nil {
+			p.QueuedWiden.LastConsulted = make(map[string][]string)
+		}
+		p.QueuedWiden.LastConsulted[WidenKey(job)] = deduped
+		p.QueuedWiden.mu.Unlock()
+		if len(job.Authors) > 0 {
+			authorSet := make(map[string]struct{}, len(job.Authors))
+			for _, a := range job.Authors {
+				authorSet[a] = struct{}{}
+			}
+			// The author widen's consulted relays join the same report
+			// the tags' ride-along carries (the author path's own
+			// planner decision stays observable).
+			consulted = append(consulted, p.widenAuthorFeed(ctx, authorSet, job.Tags[0])...)
+		}
+	}()
+}
+
+// TestFlushQueuedWiden runs the queue to completion. Test-only:
+// contract tests assert on a widen's eventual effects (the fetch
+// landed, a second read finds it), so they flush between the read
+// that enqueued and the read that verifies.
+func (p *Post) TestFlushQueuedWiden() {
+	if p.QueuedWiden == nil {
+		return
+	}
+	for {
+		p.QueuedWiden.mu.Lock()
+		pending := len(p.QueuedWiden.Pending)
+		worker := p.QueuedWiden.worker
+		p.QueuedWiden.mu.Unlock()
+		if pending == 0 && !worker {
+			return
+		}
+		p.drainQueuedWiden()
+		time.Sleep(10 * time.Millisecond)
+	}
+}
 
 // tagFeedIsStale reports whether the newest note in the (newest-first)
 // feed is older than the staleness window. An empty feed is stale (the

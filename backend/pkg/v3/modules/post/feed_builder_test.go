@@ -754,7 +754,7 @@ func TestPost_FeedBuilderRepostsReorderWithinPools(t *testing.T) {
 	// W2 ordering — the saturating boost reorders inside the pool —
 	// not the drain's latency.
 	var feed post.FeedResponse
-	deadline := time.Now().Add(4 * time.Second)
+	deadline := time.Now().Add(12 * time.Second) // one 8s debounce window plus margin
 	for {
 		alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &feed)
 		if len(feed.Posts) == 2 && feed.Posts[0].Note.ID == a && feed.Posts[1].Note.ID == b {

@@ -1,5 +1,7 @@
 package sql
 
+import "time"
+
 // The foreground-wait gate option (the name-save freeze fix,
 // 2026-12-10): the composition root hands the store the engine's
 // front-of-queue predicate (cmd/hyfae_ffi's foregroundOps), and the
@@ -18,14 +20,23 @@ package sql
 // a set-then-read shape is exact enough.
 var waitGate func() bool
 
+// lastForegroundOpEnd carries the option's op-end stamp the same way:
+// the pool drain's stand-down requires the quiet window after the
+// last op finished, not just an empty counter at an instant (the
+// counter dips to zero between two queued UI ops).
+var lastForegroundOpEnd func() time.Time
+
 // WithForegroundWaitGate wires the foreground predicate the mirror
 // checkpoint stands down for. The predicate answers "a foreground
 // engine op is in flight" — the js mirror's copy holds the pool's
 // single connection for its whole duration, so starting one while a
 // UI op waits would sit on the connection across that op's entire
 // retry budget. See mirror_js.go's checkpoint for the consumer.
-func WithForegroundWaitGate(waiting func() bool) StoreOption {
+// opEnd stamps when the last foreground op finished; nil keeps the
+// counter-only predicate (older compositions, tests).
+func WithForegroundWaitGate(waiting func() bool, opEnd func() time.Time) StoreOption {
 	return func(s *SQLStore) {
 		waitGate = waiting
+		lastForegroundOpEnd = opEnd
 	}
 }

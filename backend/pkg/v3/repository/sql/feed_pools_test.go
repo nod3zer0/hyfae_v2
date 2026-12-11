@@ -33,7 +33,10 @@ func TestFeedPoolMaterializesPostsButNeverComments(t *testing.T) {
 	require.Eventually(t, func() bool {
 		rows, err := store.FeedPools().List(ctx)
 		return err == nil && len(rows) == 1
-	}, 3*time.Second, 50*time.Millisecond, "the kind-1 post materializes within a debounce window; the comment never does")
+	// 9s: one debounce window plus margin (the window is 8s — the
+	// reads bridge the lag through Provisional, the test asserts the
+	// table catches up).
+	}, 9*time.Second, 100*time.Millisecond, "the kind-1 post materializes within a debounce window; the comment never does")
 	rows, err := store.FeedPools().List(ctx)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
@@ -58,7 +61,7 @@ func TestResolvedFeedAskIsRemovedImmediately(t *testing.T) {
 
 func TestPoolDrainGateOptionHonorsForegroundPredicate(t *testing.T) {
 	var inflight atomic.Bool
-	store, err := NewStore(":memory:", WithForegroundWaitGate(func() bool { return inflight.Load() }))
+	store, err := NewStore(":memory:", WithForegroundWaitGate(func() bool { return inflight.Load() }, nil))
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
 	ctx := context.Background()
@@ -79,5 +82,7 @@ func TestPoolDrainGateOptionHonorsForegroundPredicate(t *testing.T) {
 	require.Eventually(t, func() bool {
 		rows, err := store.FeedPools().List(ctx)
 		return err == nil && len(rows) == 1
-	}, 4*time.Second, 50*time.Millisecond, "releasing the gate lets the pass run")
+	// 11s: the pass waits out the 8s debounce window after the gate
+	// releases (the Eventually's poll starts when the gate drops).
+	}, 11*time.Second, 100*time.Millisecond, "releasing the gate lets the pass run")
 }

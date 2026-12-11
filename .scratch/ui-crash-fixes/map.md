@@ -153,9 +153,15 @@ profiles.
   ladder with relays down.
 
 - [11-widen-off-op-path-sweep-queue](issues/11-widen-off-op-path-sweep-queue.md)
-  — OPEN, the owner's priority doctrine: reads never network, the
-  sweep widens on its own cadence, the feed fills as posts land.
-  Design + research notes in the ticket: the queue machinery is
-  drafted but the contract tests exposed an engine-repo indirection
-  under background goroutines that must be solved first (Save from
-  the widen goroutine never reached the sql repo in the test engine).
+  — DONE 2026-12-11 ~11:40, verified live in driven Chrome: reads
+  never network (tag + author paths); one sweep worker widens queued
+  stale sets off the op path and fires post.ingested so the feed
+  fills while reading; the enqueuing read's planner plan rides the
+  job and is reported to the next read. Debugging finds fixed en
+  route: HyfaeModule now returns the receiver (the engine was
+  discarding pre-built instances — pre-wired state silently nil),
+  json_each removed from the pool queries (its wasm temp-b-tree
+  failure left every read provisional forever), the drain got the
+  8s debounce + post-op quiet window + SQLITE_BUSY yield-retry.
+  post.feed timeouts: zero in the live settled windows. Residual:
+  profile/labels/notification burns — separate op family.

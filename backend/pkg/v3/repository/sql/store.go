@@ -788,8 +788,10 @@ func finishStore(pool *sql.DB, multiConn bool, opts ...StoreOption) (*SQLStore, 
 	}
 	// The drain stands down for foreground ops with the same predicate
 	// the mirror checkpoint uses (package-level because the option
-	// lands before newMirroredStore builds the plane).
+	// lands before newMirroredStore builds the plane), plus the same
+	// post-op quiet window the retention gate holds.
 	st.pools.waitGate = waitGate
+	st.pools.lastOpEnd = lastForegroundOpEnd
 	if err := st.pools.Rebuild(context.Background()); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("rebuild materialized feed pools: %w", err)

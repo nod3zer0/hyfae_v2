@@ -3,7 +3,6 @@ package sql
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"runtime"
@@ -42,7 +41,14 @@ const (
 	// ops); reads serve the last built rows and Provisional covers
 	// writes the table has not caught up with, so the debounce costs
 	// only table-lag freshness, never a foreground wait.
-	feedPoolRebuildDebounce = 2 * time.Second
+	// 8s, not the old 2s (the 03:2x live run): every read and every
+	// ingest kick arms the drain, and a pass's DELETE+INSERT of the
+	// whole table plus its WoT rehydrate held the single connection so
+	// often that ten unrelated ops burned their ladders in steady
+	// state. The reads bridge the lag through Provisional; 8s keeps
+	// the pass an occasional background chore instead of a competing
+	// neighbor.
+	feedPoolRebuildDebounce = 8 * time.Second
 
 	// poolDrainForegroundBound caps the drain's stand-down: a
 	// foreground op in flight delays the pass this long at most, then
@@ -106,6 +112,10 @@ type sqlFeedPoolRepo struct {
 	drainDone  chan struct{}
 	drainStart sync.Once
 	closeOnce  sync.Once
+	// lastOpEnd is the engine's foreground-op-end stamp (wired with
+	// the waitGate at composition); the stand-down's quiet window
+	// consults it. Nil keeps the counter-only predicate (tests).
+	lastOpEnd func() time.Time
 }
 
 // refresh runs the projection pass when the debounce window allows.
@@ -266,7 +276,13 @@ func (r *sqlFeedPoolRepo) standDownForForeground() bool {
 	deadline := time.Now().Add(poolDrainForegroundBound)
 	quietSince := time.Time{}
 	for {
-		if r.waitGate() {
+		// The post-op quiet window (the retention gate's rule): the
+		// counter dips to zero in the gap between two queued UI ops,
+		// and a pass slipping into that gap is what the next op then
+		// queues behind. The drain reads the engine's last-op stamp
+		// through the same predicate composition the mirror
+		// checkpoint uses.
+		if r.waitGate() || (r.lastOpEnd != nil && time.Since(r.lastOpEnd()) < poolForegroundQuiet) {
 			quietSince = time.Time{}
 		} else if quietSince.IsZero() {
 			quietSince = time.Now()
@@ -542,26 +558,52 @@ func (r *sqlFeedPoolRepo) rebuildLocked(ctx context.Context) error {
 		// pass's DELETE+INSERT.
 		return errPoolPassDeferred
 	}
-	tx, err := r.pool.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM feed_pool_posts`); err != nil {
-		return err
-	}
-	for _, row := range out {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO feed_pool_posts
-			(note_id, created_at, rated, crowd_quality, projected_quality, lean, own_rated,
-			 own_agreement, trust, in_graph, followed, unknown, posting_rate_day, campaign_key, reposts)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			row.Note.ID, row.created, boolInt(row.Rated), row.CrowdQuality, row.Quality, row.Lean,
-			boolInt(row.OwnRated), row.OwnAgreement, row.Trust, boolInt(row.InGraph),
-			boolInt(row.Followed), boolInt(row.Unknown), row.PostingRatePerDay, row.CampaignKey, row.Reposts); err != nil {
+	// The write phase yields-and-retries on SQLITE_BUSY: on the native
+	// multi-connection tiers the drain's transaction races real writers
+	// (the fake-bus boot race's "post.create: database is locked") —
+	// the drain is the derived side, it retries and the user's write
+	// wins, never the reverse.
+	for attempt := 0; ; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(attempt) * 50 * time.Millisecond):
+			}
+		}
+		err := func() error {
+			tx, err := r.pool.BeginTx(ctx, nil)
+			if err != nil {
+				return err
+			}
+			defer tx.Rollback()
+			if _, err := tx.ExecContext(ctx, `DELETE FROM feed_pool_posts`); err != nil {
+				return err
+			}
+			for _, row := range out {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO feed_pool_posts
+					(note_id, created_at, rated, crowd_quality, projected_quality, lean, own_rated,
+					 own_agreement, trust, in_graph, followed, unknown, posting_rate_day, campaign_key, reposts)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					row.Note.ID, row.created, boolInt(row.Rated), row.CrowdQuality, row.Quality, row.Lean,
+					boolInt(row.OwnRated), row.OwnAgreement, row.Trust, boolInt(row.InGraph),
+					boolInt(row.Followed), boolInt(row.Unknown), row.PostingRatePerDay, row.CampaignKey, row.Reposts); err != nil {
+					return err
+				}
+			}
+			return tx.Commit()
+		}()
+		if err == nil {
+			return nil
+		}
+		// A foreground waiting (the gate) or a busy database: retry,
+		// bounded by the caller's deadline. After eight attempts the
+		// failure is real — report it (the projection stays stale and
+		// the next kick retries, as always).
+		if attempt >= 8 || !strings.Contains(err.Error(), "locked") && !strings.Contains(err.Error(), "busy") {
 			return err
 		}
 	}
-	return tx.Commit()
 }
 
 func poolFor(row repository.FeedPoolRow, qualityFloor, distrustFloor float64) string {
@@ -673,9 +715,20 @@ func (r *sqlFeedPoolRepo) List(ctx context.Context) ([]repository.FeedPoolRow, e
 	for i := range out {
 		ids[i] = out[i].Note.ID
 	}
-	encoded, _ := json.Marshal(ids)
+	// The tags read is a plain parameter IN-list: json_each
+	// materializes a temp b-tree, and on the wasm tier that path was
+	// the "disk I/O error: open /tmp/….db" family (see Provisional's
+	// comment) — a rebuild that fails here leaves the table empty and
+	// every read provisional forever. The row set is bounded by
+	// feedPoolRowLimit, so the IN-list stays under SQLite's variable
+	// cap.
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
 	tagRows, err := r.pool.QueryContext(ctx, `SELECT note_id, tag FROM note_tags
-		WHERE note_id IN (SELECT value FROM json_each(?)) ORDER BY note_id, tag`, string(encoded))
+		WHERE note_id IN (`+placeholders+`) ORDER BY note_id, tag`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -709,7 +762,6 @@ func (r *sqlFeedPoolRepo) Provisional(ctx context.Context, noteIDs []string) ([]
 		return nil, nil
 	}
 	r.kickDrain()
-	encoded, _ := json.Marshal(noteIDs)
 
 	// The engine: the drain owns the rehydrate, but a repo whose boot
 	// rebuild has not reached the refresh yet (tests read immediately
@@ -736,8 +788,15 @@ func (r *sqlFeedPoolRepo) Provisional(ctx context.Context, noteIDs []string) ([]
 		r.mu.Unlock()
 	}
 
+	// The candidate scan is the rebuild's own recency window, filtered
+	// to the requested ids IN GO, not IN (SELECT ... json_each(...)):
+	// json_each materializes a temp b-tree, and on the wasm tier that
+	// path was the "disk I/O error: open /tmp/….db" family — a silent
+	// failure here made composedFeed return zero rows while the notes
+	// table held every post (the 03:0x live run: Home and every tag
+	// view empty, the subscriptions sheet's held counts intact).
 	rows, err := r.pool.QueryContext(ctx, `SELECT id, content, timestamp, author_pubkey, kind, raw_event
-		FROM notes WHERE kind = 1 AND id IN (SELECT value FROM json_each(?))`, string(encoded))
+		FROM notes WHERE kind = 1 AND timestamp >= ? ORDER BY timestamp DESC, id DESC`, time.Now().Add(-feedPoolMaxAge).Unix())
 	if err != nil {
 		return nil, fmt.Errorf("pool provisional candidates: %w", err)
 	}
@@ -772,6 +831,18 @@ func (r *sqlFeedPoolRepo) Provisional(ctx context.Context, noteIDs []string) ([]
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
+	// The Go-side id filter (replaces the json_each IN-list).
+	requested := make(map[string]struct{}, len(noteIDs))
+	for _, id := range noteIDs {
+		requested[id] = struct{}{}
+	}
+	filtered := candidates[:0]
+	for _, candidate := range candidates {
+		if _, want := requested[candidate.note.ID]; want {
+			filtered = append(filtered, candidate)
+		}
+	}
+	candidates = filtered
 	if len(candidates) == 0 {
 		return nil, nil
 	}
@@ -780,11 +851,13 @@ func (r *sqlFeedPoolRepo) Provisional(ctx context.Context, noteIDs []string) ([]
 	for _, candidate := range candidates {
 		ids = append(ids, candidate.note.ID)
 	}
-	encoded, _ = json.Marshal(ids)
-
 	tagsByID := make(map[string][]string, len(ids))
+	tagArgs := make([]any, len(ids))
+	for i, id := range ids {
+		tagArgs[i] = id
+	}
 	tagRows, err := r.pool.QueryContext(ctx, `SELECT note_id, tag FROM note_tags
-		WHERE note_id IN (SELECT value FROM json_each(?)) ORDER BY note_id, tag`, string(encoded))
+		WHERE note_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`) ORDER BY note_id, tag`, tagArgs...)
 	if err != nil {
 		return nil, err
 	}
@@ -799,8 +872,12 @@ func (r *sqlFeedPoolRepo) Provisional(ctx context.Context, noteIDs []string) ([]
 	tagRows.Close()
 
 	ratingsByPost := make(map[string][]repository.QualityRating)
+	ratingArgs := make([]any, len(ids))
+	for i, id := range ids {
+		ratingArgs[i] = id
+	}
 	ratingRows, err := r.pool.QueryContext(ctx, `SELECT post_id, rater_pubkey, author_pubkey, agreement, quality FROM ratings
-		WHERE post_id IN (SELECT value FROM json_each(?))`, string(encoded))
+		WHERE post_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, ratingArgs...)
 	if err != nil {
 		return nil, err
 	}

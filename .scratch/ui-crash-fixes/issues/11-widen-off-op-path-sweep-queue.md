@@ -1,73 +1,64 @@
-# 11 — widen off the op path (the priority doctrine): design + research notes
+# 11 — widen off the op path (the priority doctrine): DONE
 
-Date: 2026-12-11 ~02:30. Owner's direction: "the user's active screen
+Date: 2026-12-11 ~11:40. Owner's direction: "the user's active screen
 should focus the app's effort, but it should not freeze the whole app
 to load thousands of notes. There needs to be priorities. The user
 doesn't care that we weren't able to discover x relays — reply with
 what we have and fill it in as they scroll with what loaded in the
 meantime."
 
-## The contract to build
+## The shipped contract
 
-- `post.feed` (tag and author paths) answers **purely from local
-  data** — inside its ladder whatever the relays are doing.
-- An empty-or-stale set **marks itself stale** (the queue below).
-- The **sweep worker** widens queued sets on its own cadence: one
-  worker, fetches bounded (AnswerBudget), save loops yielding to
-  foreground ops (the 21:31 pacing), completion firing the throttled
-  `post.ingested` signal so the feed's quiet re-read fills the screen
-  while the user reads.
-- Explicit `Widen: true` (pull-to-refresh, a join's widening) may run
+- **`post.feed` never networks** (tag and author paths): the read
+  answers purely from local data — inside its ladder whatever the
+  relays are doing. An empty-or-stale set ENQUEUES the widen; an
+  explicit `Widen: true` (pull-to-refresh, a join's widening) runs
   inline — the caller asked for the network round trip — still
   semaphore-guarded so two gestures never stack fetches.
-- Per-tag cooldown (5min) keeps an outage from burning the budget in a
-  loop.
+- **The sweep worker** (`QueuedWidenState`): one worker widens queued
+  sets on its own cadence — fetches bounded (1.5s AnswerBudget, 10s
+  job bound), save loops yielding to foreground ops (the 21:31
+  pacing) — and fires the throttled `post.ingested` signal on
+  completion, so the feed's quiet re-read fills the screen while the
+  user reads. The enqueuing read's planner plan rides the job and is
+  reported back through `LastConsulted` — the next read of the set
+  carries the routing observable.
+- **Per-tag cooldown** (5min) keeps an outage from burning the budget
+  in a loop; per-set dedup keeps a shared relay reported once.
+- **`HyfaeModule` returns the receiver** (the debugging find): the
+  engine's `New` was manufacturing a fresh `&Post{}` and discarding
+  every pre-built instance — pre-wired state (`QueuedWiden`, the
+  gate) was silently nil on the object the handlers ran on. The
+  pre-made-instance pattern the composition root uses requires the
+  receiver; modules without pre-built state are unaffected.
+- **`json_each` is gone from the pool queries** (the empty-feed
+  root): its temp b-tree was the "disk I/O error: open /tmp/….db"
+  family on the wasm tier — a silent failure left the materialized
+  table empty and every read provisional forever. Provisional filters
+  the rebuild's recency window in Go; tags/ratings lookups are plain
+  bounded parameter IN-lists.
+- **The drain backs off**: 8s debounce (reads bridge the lag through
+  Provisional), the same 400ms post-op quiet window the retention
+  gate holds, and its write transaction yields-and-retries on
+  SQLITE_BUSY — on multi-connection tiers the user's write wins, the
+  derived side retries (the fake-bus boot race's locked-database
+  failure).
 
-## What tonight's attempt established (vromwxnl is the shipped state)
+## Live verification (driven Chrome, fresh profile)
 
-The queue machinery itself is straightforward (a previous draft built
-it: `QueuedWidenState` + `WidenJob` + one-worker drain + cooldowns).
-It is NOT committed because the contract tests exposed a real unknown
-that must be solved first:
+- Home feed renders posts with images, tags, authors; scrolls load
+  new pages smoothly; the pull-to-refresh (Widen:true) consults the
+  healthy relays inline and reports them.
+- `post.feed` timeouts: ZERO across the settled windows (vs the
+  unending storm of the 00:52 log). Residual burns are
+  profile/labels/notification reads — separate op family, next
+  ticket.
+- Boot → sweep widens stale tags in the background → posts land →
+  the feed fills while reading. Beat checkpoints capture; reload
+  restores everything.
 
-**The test-engine Save from a widen goroutine never reaches the sql
-repo.** Probes (kept out of the final diff): the queue worker entered,
-`p.notes != nil`, `p.conn != nil`, the widen's `conn.Query` returned
-the fixture note, the save probe printed "save probe" — and the probe
-inside `sqlNoteRepo.Save` never printed. The goroutine never
-completed. A bounded `ctx` (10s) did not change it. Meanwhile the SAME
-save path inline (under `handle`) completes and the old tests passed.
-So something about the **engine-wired `p.notes` repo under a
-non-handle goroutine** differs — candidates: an engine-scoped ctx
-dependency (`module.Context`'s embedded `context.Context` wiring), an
-enginetest store indirection, or the pool's single-connection handoff
-to a goroutine the engine's wrapper is not bookkeeping.
+## Verification
 
-**Research next steps (in order):**
-1. Instrument `sqlNoteRepo.Save` + `withTx` with timing prints and
-   run ONE cold-tag test with the queue wired: establish whether the
-   goroutine's Save blocks in `BeginTx` (pool handoff), in a gate
-   (`blockedTagFor`'s queries), or never enters (nil-repo defer).
-2. Check `Post.Provision`'s `p.notes` wiring vs what the engine
-   delivers to a background goroutine — the engine may resolve module
-   stores per-request (a request-scoped store indirection the queue
-   goroutine cannot see).
-3. If the pool handoff is the cause: the drain/checkpoint precedent
-   (they take `pool.Conn` on their own goroutines successfully)
-   shows the shape that works — mirror it.
-
-## The frontend half (independent, safe to build now)
-
-The home feed's re-read loop already implements the consumer half:
-the throttled `post.ingested` signal + the 8s backoff after a failed
-read. When the backend's reads go purely local, the same signal fills
-the feed as the sweep lands posts — no frontend change needed beyond
-what shipped in `ktkqnxop`.
-
-## Interim behavior (current shipped state, vromwxnl)
-
-Reads stay inline but bounded (1.5s consult budget, global semaphore,
-2 stale tags per read, provisional merge capped at two pages,
-one-shot rehydrate). With healthy relays the ladder holds. With
-relays down, the home feed burns its ladder — the honest interim
-limitation until this ticket lands.
+Native: full `./pkg/...` green (including the fake-bus boot race
+after the busy-retry fix). `flutter test` +896 (5 skips), analyze 0.
+wasm build green.
