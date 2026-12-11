@@ -3163,14 +3163,6 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// the reopen gesture's cadence honest (the staleness gate
 		// would skip it; the flag is what forces the ask).
 		time.AfterFunc(0, func() { p.queueWiden(tagSet) })
-		// The enqueue escapes the read's own op: the worker's first
-		// action is a network fetch, and starting it INSIDE the read's
-		// goroutine let the fetch's connection work queue against the
-		// read that was still composing its answer — the read then
-		// waited out both, past its ladder (the 11:5x live run's
-		// frozen reads with data held). AfterFunc(0) hands the job to
-		// a fresh goroutine the moment the handler returns.
-		time.AfterFunc(0, func() { p.queueWiden(tagSet) })
 	}
 	// Re-read after the fetch: ingested notes land in storage, so the
 	// feed below is one query over the merged local+ingested set, not a
@@ -3213,6 +3205,37 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// capFeed's.
 	if req.Before != nil && req.Before.EventID == "" {
 		return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
+	}
+	// The scroll's history fill (the session-budget's other half, the
+	// 16:0x live run: a thin tag loaded its widen batch, one scroll,
+	// then stopped — the widen cooldown is the STALENESS cadence and
+	// has no re-queue for the older page the reader just asked for).
+	// A load-more read re-enqueues the fetch past its own cursor, off
+	// the read path like every widen: the cooldown still serializes
+	// the worker, the breath still paces the saves, and the next page
+	// lands through the same throttled signal. Per (tag, cursor): a
+	// slow scroller gets each page, a fast one waits out one fetch.
+	if req.Before != nil && len(tagSet) > 0 {
+		key := tagSet[0] + "|" + req.Before.EventID
+		if p.QueuedWiden != nil {
+			p.QueuedWiden.mu.Lock()
+			fresh := time.Since(p.QueuedWiden.LastDone["hist:"+key]) > queuedWidenCooldown
+			p.QueuedWiden.mu.Unlock()
+			if fresh {
+				time.AfterFunc(0, func() {
+					if p.QueuedWiden == nil {
+						return
+					}
+					p.QueuedWiden.mu.Lock()
+					if p.QueuedWiden.LastDone == nil {
+						p.QueuedWiden.LastDone = make(map[string]time.Time)
+					}
+					p.QueuedWiden.LastDone["hist:"+key] = time.Now()
+					p.QueuedWiden.mu.Unlock()
+					p.queueWiden(tagSet)
+				})
+			}
+		}
 	}
 	notes = cutBeforeCursor(notes, req.Before)
 	// The off-topic detach (wayfinder ticket 02): an applied-tier

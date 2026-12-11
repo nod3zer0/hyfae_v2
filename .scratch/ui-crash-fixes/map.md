@@ -236,3 +236,16 @@ profiles.
   at its boundary; the read's unserved candidates now backfill the
   page in recency order — ADR 0032's full-feed doctrine; pinned by
   stubPoolStore unit test).
+
+- [18-scroll-history-fill](issues/18-scroll-history-fill.md)
+  — DONE 2026-12-11 ~17:10: "each tag I open has 0 or 1 post and
+  wont load more." The log pair settled the ambiguity: the slice's
+  local= 6 is honest (Home's 624 is the seven-tag union + authors
+  branch); the 99+ chips are the stale census of the pre-erase store;
+  the round-trip probe proves normalization sound. The stop: the
+  widen cooldown is the staleness cadence and had no re-queue for the
+  older page the scroll asked for — the session budget's "scroll
+  fills older history" had no wire to load-more. A load-more read
+  now re-enqueues its fetch past its own cursor, cooldown per
+  (tag, cursor); plus the duplicated AfterFunc from ticket 14
+  removed.
