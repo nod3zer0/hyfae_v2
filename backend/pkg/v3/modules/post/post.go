@@ -4015,6 +4015,34 @@ func (p *Post) queueWiden(tagSet []string) {
 	p.enqueueWiden(WidenJob{Tags: tagSet})
 }
 
+// queueWidenForce enqueues past the per-tag cooldown: the caller's
+// gate is the event that asked (a fresh subscription, an explicit
+// reopen), not the staleness clock. The worker's own serialization —
+// one job at a time, every fetch budgeted — is unchanged.
+func (p *Post) queueWidenForce(tagSet []string) {
+	p.enqueueWidenForce(WidenJob{Tags: tagSet})
+}
+
+// enqueueWidenForce is enqueueWiden without the cooldown gate; the
+// in-flight dedup stays (two forces for the same set collapse).
+func (p *Post) enqueueWidenForce(job WidenJob) {
+	if p.QueuedWiden == nil || p.conn == nil {
+		return
+	}
+	p.QueuedWiden.mu.Lock()
+	key := WidenKey(job)
+	if p.QueuedWiden.Inflight[key] {
+		p.QueuedWiden.mu.Unlock()
+		return
+	}
+	if p.QueuedWiden.Pending == nil {
+		p.QueuedWiden.Pending = make(map[string][]WidenJob)
+	}
+	p.QueuedWiden.Pending[key] = append(p.QueuedWiden.Pending[key], job)
+	p.QueuedWiden.mu.Unlock()
+	p.drainQueuedWiden()
+}
+
 func (p *Post) queueWidenAuthors(authors []string, tag string) {
 	// Sorted: the re-reading lookup builds its key from the same list
 	// sorted, so the report's key matches the job's. The consulted
@@ -4263,23 +4291,19 @@ func (p *Post) BackfillTagHistory(ctx context.Context, tag string) ([]string, er
 	if tag == "" {
 		return nil, nil
 	}
-	// One at a time, and releasable: the semaphore is the whole
-	// backfill's concurrency, so a slow hub delays the NEXT tag's
-	// backfill, never the UI.
-	select {
-	case backfillSem <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	defer func() { <-backfillSem }()
-	// The widen's own gate is staleness/emptiness; the backfill's gate
-	// is the subscription itself — the caller (the hook) fires only on
-	// newly added tags, so no re-derivation here.
-	consulted, err := p.widenThinLiteralTagFeed(ctx, tag, nil, true)
-	if err != nil {
-		return consulted, err
-	}
-	return consulted, nil
+	// The enqueue, not the wire (the 16:18 Linux log: the subscription
+	// hook fired all seven tags in one instant, each fetching ran raw
+	// against backfillSem's one slot, six took the non-blocking
+	// abandon and reported "fetched (consulted [])" — silently skipped
+	// for the whole session, and the hook never re-fires for them).
+	// The widen queue's Pending map IS the retry structure: jobs wait
+	// for the single worker, deduped by key, every fetch budgeted 5s,
+	// every save breathed. The subscription IS this backfill's gate —
+	// the hook fires only on newly added tags — so the widen cooldown
+	// must not swallow the first ask for a tag the user just pinned;
+	// the job carries a force marker past it.
+	p.queueWidenForce([]string{tag})
+	return nil, nil
 }
 
 func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network.Note) ([]string, error) {
