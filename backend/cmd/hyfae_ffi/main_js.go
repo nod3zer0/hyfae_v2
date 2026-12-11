@@ -1,7 +1,7 @@
 //go:build js
 
 // This file is the browser tier's transport twin of main.go (the cgo
-// build's C-ABI exports): the same seven hy_* operations exposed as JS
+// build's C-ABI exports): the same hy_* operations exposed as JS
 // globals via syscall/js, over the same package's InitEngine/
 // EnqueueRequest/ShutdownEngine composition root. The wire contract is
 // byte-identical — same EngineRequest/EngineEvent JSON envelopes — so
@@ -9,16 +9,14 @@
 // WasmHyfaeEngine browser) differs only in how a request reaches
 // these functions, never in what crosses them.
 //
-// Event delivery: the cgo build pushes through a NativeCallable
-// callback; the browser has no such bridge from this Worker into the
-// Flutter main thread, so events queue here and the host polls
-// (hy_poll_event_json), which is exactly what that long-deprecated cgo
-// symbol was kept around for. The Dart side's event stream is fed by
-// polling from the worker bootstrap, and the queue is bounded — a
-// stuck or absent consumer must not grow the Worker heap forever.
+// Notification events queue here and the host polls
+// (hy_poll_event_json); RPC answers post directly to the worker's main-thread
+// listener so queue overflow cannot lose them. The notification queue is
+// bounded — a stuck or absent consumer must not grow the Worker heap forever.
 package main
 
 import (
+	"encoding/json"
 	"log"
 	"sync"
 
@@ -33,20 +31,46 @@ import (
 // EnqueueRequest's own queue-full drop (which hy_send_json additionally
 // surfaces as a non-zero status to the caller).
 var (
-	eventQueueMu sync.Mutex
-	eventQueue   []string
+	eventQueueMu       sync.Mutex
+	eventQueue         []string
+	ingestEventPending bool
 )
 
 const eventQueueMax = 1024
 
+func postEventDirect(jsonStr string) {
+	msg := js.Global().Get("Object").New()
+	msg.Set("t", "event")
+	msg.Set("json", jsonStr)
+	js.Global().Call("postMessage", msg)
+}
+
 func enqueueEventJSON(jsonStr string) {
+	var evt EngineEvent
+	if json.Unmarshal([]byte(jsonStr), &evt) == nil {
+		// RPC answers are not notifications: they must never be dropped by the
+		// bounded, lossy push queue. The worker already understands this exact
+		// postMessage envelope, so no execution-completion handshake is needed.
+		if evt.RequestID != 0 && (evt.Type == "result" || evt.Type == "error" || evt.Type == "ack") {
+			postEventDirect(jsonStr)
+			return
+		}
+	}
+
 	eventQueueMu.Lock()
 	defer eventQueueMu.Unlock()
+	isIngestSignal := evt.Type == "notification" && evt.Module == "post" && evt.Operation == "post.ingested"
+	if isIngestSignal && ingestEventPending {
+		return
+	}
 	if len(eventQueue) >= eventQueueMax {
 		log.Println("Event queue full, dropping event")
 		return
 	}
 	eventQueue = append(eventQueue, jsonStr)
+	if isIngestSignal {
+		ingestEventPending = true
+	}
 	// The wake primitive (perf-hardening ticket 06, deadlock fix from
 	// the sweep): notify the worker's JS that events are ready. The
 	// wake is DEFERRED to the event loop via setTimeout(0) — a
@@ -69,13 +93,13 @@ func drainEvents() []string {
 	defer eventQueueMu.Unlock()
 	events := eventQueue
 	eventQueue = nil
+	ingestEventPending = false
 	return events
 }
 
 func init() {
-	// The eventSink assignment main.go's cgo export does on callback
-	// registration: on js, the sink is wired at startup because there
-	// is no callback to wait for — polling IS the delivery mechanism.
+	// On js the sink is wired at startup: notifications use polling and RPC
+	// answers post directly to the main thread.
 	eventSink = func(jsonBytes []byte) {
 		enqueueEventJSON(string(jsonBytes))
 	}
@@ -131,6 +155,12 @@ func init() {
 			return 1
 		}
 		return 0
+	}))
+	global.Set("hy_cancel_request", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if len(args) > 0 {
+			CancelRequest(args[0].Int())
+		}
+		return nil
 	}))
 	global.Set("hy_set_event_callback", js.FuncOf(func(_ js.Value, _ []js.Value) any {
 		// Kept for ABI symmetry with the cgo build. The browser tier

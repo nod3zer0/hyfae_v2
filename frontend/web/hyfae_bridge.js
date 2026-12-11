@@ -1026,6 +1026,12 @@ function stringifyNip07(result) {
       });
     },
 
+    cancelRequest(requestId) {
+      return ensureWorker().then((w) => {
+        w.postMessage({ t: "cancel", requestId: requestId });
+      });
+    },
+
     // The browser render path's byte door (ADR 0038): hy_read_blob's
     // bytes for a resolved media path, correlated by id exactly like
     // send() — the feed resolves N attachments concurrently, and an

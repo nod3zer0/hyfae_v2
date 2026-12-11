@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../../src/core/ffi/hyfae_engine.dart';
 import '../engine/engine_helper.dart';
 import '../../modules/feed/home_feed_provider.dart';
 import '../engine_provider.dart';
@@ -57,25 +58,67 @@ class TagCountView {
 /// census; the autoDispose family keeps it off surfaces that aren't
 /// rendering counts.
 final tagCountsProvider = FutureProvider.autoDispose
-    .family<List<TagCountView>, String>((ref, prefix) async {
+    .family<List<TagCountView>, String>((ref, prefix) {
       ref.watch(postIngestedSignalProvider);
-      final Map<String, Object?> payload = await ref.watch(engineProvider).query(
-        module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.postTagCounts,
-        payload: <String, Object?>{'prefix': prefix},
-        // A tag census over the FTS index is a real await on the
-        // browser tier (the OPFS congestion family, ticket 09): the
-        // 4s default died here on every boot; idempotent read, retry.
-        timeout: const Duration(seconds: 20),
-        retries: 2,
-      );
-      final Object? raw = payload['tags'];
-      if (raw is! List) return const <TagCountView>[];
-      return raw
-          .whereType<Map>()
-          .map((row) => TagCountView.fromJson(row.cast<String, Object?>()))
-          .toList(growable: false);
+      return _readTagCounts(ref, ref.watch(engineProvider), prefix);
     });
+
+final Map<
+  ({HyfaeEngine engine, String prefix}),
+  ({int startedTick, Future<List<TagCountView>> future})
+>
+_tagCountsInFlight =
+    <
+      ({HyfaeEngine engine, String prefix}),
+      ({int startedTick, Future<List<TagCountView>> future})
+    >{};
+
+/// Shares each prefix's active census and catches up sequentially when ingest
+/// arrived during it. Riverpod invalidation may replace the provider future;
+/// it must not multiply the engine query underneath it.
+Future<List<TagCountView>> _readTagCounts(
+  Ref ref,
+  HyfaeEngine engine,
+  String prefix,
+) async {
+  final key = (engine: engine, prefix: prefix);
+  while (true) {
+    final read = _tagCountsInFlight.putIfAbsent(key, () {
+      final int startedTick = ref.read(postIngestedSignalProvider);
+      late final Future<List<TagCountView>> future;
+      future = _fetchTagCounts(engine, prefix).whenComplete(() {
+        if (identical(_tagCountsInFlight[key]?.future, future)) {
+          _tagCountsInFlight.remove(key);
+        }
+      });
+      return (startedTick: startedTick, future: future);
+    });
+    final List<TagCountView> rows = await read.future;
+    if (!ref.mounted) return rows;
+    if (read.startedTick == ref.read(postIngestedSignalProvider)) return rows;
+  }
+}
+
+Future<List<TagCountView>> _fetchTagCounts(
+  HyfaeEngine engine,
+  String prefix,
+) async {
+  final Map<String, Object?> payload = await engine.query(
+    module: BackendEndpoints.postModule,
+    operation: BackendEndpoints.postTagCounts,
+    payload: <String, Object?>{'prefix': prefix},
+    // A tag census over the FTS index is a real await on the browser tier;
+    // idempotent reads may retry after cancelling the timed-out attempt.
+    timeout: const Duration(seconds: 20),
+    retries: 2,
+  );
+  final Object? raw = payload['tags'];
+  if (raw is! List) return const <TagCountView>[];
+  return raw
+      .whereType<Map>()
+      .map((row) => TagCountView.fromJson(row.cast<String, Object?>()))
+      .toList(growable: false);
+}
 
 /// The subscription home's new-state input (the sweep's grilling,
 /// Q3/Q9): the newest held post's timestamp per tag. The Tags screen
@@ -84,12 +127,14 @@ final tagCountsProvider = FutureProvider.autoDispose
 final tagNewestProvider = FutureProvider.autoDispose<Map<String, int>>((
   ref,
 ) async {
-  final payload = await ref.watch(engineProvider).query(
-    module: BackendEndpoints.postModule,
-    operation: BackendEndpoints.postTagNewest,
-    // Same OPFS congestion family: idempotent read, retry.
-    retries: 2,
-  );
+  final payload = await ref
+      .watch(engineProvider)
+      .query(
+        module: BackendEndpoints.postModule,
+        operation: BackendEndpoints.postTagNewest,
+        // Same OPFS congestion family: idempotent read, retry.
+        retries: 2,
+      );
   final raw = payload['newest'];
   if (raw is! Map) return const <String, int>{};
   return <String, int>{

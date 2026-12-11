@@ -9,11 +9,11 @@ import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../../src/core/ffi/hyfae_engine.dart';
 import 'feed_page_size.dart';
 import 'feed_profile_backfill.dart';
 import 'feed_provider.dart';
 import 'hidden_feed_summary.dart';
-
 
 /// The shared machinery behind the feed controllers: subscription
 /// lifecycle, request-id staleness guard, page-size management, the
@@ -78,15 +78,23 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
 
   @override
   FeedState build() {
-    _subscription = ref.read(engineProvider).events.listen(_onEvent);
+    final HyfaeEngine engine = ref.read(engineProvider);
+    _subscription = engine.events.listen(_onEvent);
     if (keepAlive) ref.keepAlive();
     ref.onDispose(() {
+      final int? requestId = _latestRequestId;
+      if (requestId != null) {
+        unawaited(
+          cancelHyfaeRequest(engine, requestId).catchError((Object error) {
+            debugPrint('$runtimeType cancel failed: $error');
+          }),
+        );
+      }
       _subscription?.cancel();
       onControllerDispose();
     });
     onBuild();
-    final FeedState held =
-        (feedPageCache[cacheKey] ??= const FeedState());
+    final FeedState held = (feedPageCache[cacheKey] ??= const FeedState());
     unawaited(_requestFeed(isInitial: true));
     return held.copyWith(loading: held.posts.isEmpty);
   }
@@ -123,26 +131,37 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
     bool isInitial = false,
   }) async {
     final int requestId = EngineHelper.nextRequestId();
+    final int? previousRequestId = _latestRequestId;
     _latestRequestId = requestId;
+    final HyfaeEngine engine = ref.read(engineProvider);
+    if (previousRequestId != null) {
+      try {
+        await cancelHyfaeRequest(engine, previousRequestId);
+      } on Object catch (error) {
+        debugPrint('$runtimeType superseded cancel failed: $error');
+      }
+    }
+    if (!ref.mounted) return;
     try {
-      await ref.read(engineProvider).send(
-            EngineRequest(
-              requestId: requestId,
-              module: BackendEndpoints.postModule,
-              operation: BackendEndpoints.postFeedGet,
-              type: EngineOperationType.query,
-              payload: buildPayload(
-                before: before,
-                limit: _pageSize,
-                isInitial: isInitial,
-              ),
-            ),
-          );
+      await engine.send(
+        EngineRequest(
+          requestId: requestId,
+          module: BackendEndpoints.postModule,
+          operation: BackendEndpoints.postFeedGet,
+          type: EngineOperationType.query,
+          payload: buildPayload(
+            before: before,
+            limit: _pageSize,
+            isInitial: isInitial,
+          ),
+        ),
+      );
     } catch (e) {
       // Named rather than silent. The held page stays: a failed read
       // never blanks the feed. _appending clears too — a load-more whose
       // send threw would poison the next head refresh into a merge.
       debugPrint('$runtimeType fetch failed: $e');
+      if (_latestRequestId == requestId) _latestRequestId = null;
       _appending = false;
       state = state.copyWith(loading: false);
     }
@@ -164,6 +183,7 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
         return;
       }
       _appending = false;
+      _latestRequestId = null;
       state = state.copyWith(loading: false);
       return;
     }
@@ -171,14 +191,17 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
     if (event.requestId == null || event.requestId != _latestRequestId) {
       return;
     }
+    _latestRequestId = null;
     // An in-flight event can be delivered in the same window the
     // autoDispose family disposes this instance — guard the state write
     // the same way the fetch paths do.
     if (!ref.mounted) return;
     final List<dynamic> rawPosts = event.payload['posts'] as List? ?? [];
     final List<Post> parsed = rawPosts
-        .map((raw) =>
-            PostSerializer.fromJson((raw as Map).cast<String, Object?>()))
+        .map(
+          (raw) =>
+              PostSerializer.fromJson((raw as Map).cast<String, Object?>()),
+        )
         .toList(growable: false);
     final bool appending = _appending;
     _appending = false;

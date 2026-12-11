@@ -110,6 +110,8 @@ const Duration _refreshDebounceDelay = Duration(milliseconds: 500);
 class NotificationCenterController extends Notifier<NotificationCenterState> {
   StreamSubscription<EngineEvent>? _subscription;
   int _refreshGeneration = 0;
+  Future<void>? _refreshInFlight;
+  bool _refreshPending = false;
   // The event-storm debounce (the wasm-tier freeze fix): a backfill's
   // every ingested note emits a notification event, and _refresh per
   // event queued one notification.list per ingest — dozens of
@@ -167,15 +169,39 @@ class NotificationCenterController extends Notifier<NotificationCenterState> {
     observeAppResume(ref, () => unawaited(_refresh()));
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh() {
+    final Future<void>? current = _refreshInFlight;
+    if (current != null) {
+      _refreshPending = true;
+      return current;
+    }
+    final Future<void> run = _drainRefreshes();
+    _refreshInFlight = run;
+    return run;
+  }
+
+  Future<void> _drainRefreshes() async {
+    try {
+      do {
+        _refreshPending = false;
+        await _refreshOnce();
+      } while (ref.mounted && _refreshPending);
+    } finally {
+      _refreshInFlight = null;
+    }
+  }
+
+  Future<void> _refreshOnce() async {
     final generation = ++_refreshGeneration;
     try {
-      final payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.notificationModule,
-        operation: BackendEndpoints.notificationList,
-        // OPFS congestion family (ticket 09): idempotent read, retry.
-        retries: 2,
-      );
+      final payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.notificationModule,
+            operation: BackendEndpoints.notificationList,
+            // OPFS congestion family (ticket 09): idempotent read, retry.
+            retries: 2,
+          );
       if (!ref.mounted || generation != _refreshGeneration) return;
       final raw = payload['items'] as List? ?? [];
       final items = raw
@@ -202,14 +228,16 @@ class NotificationCenterController extends Notifier<NotificationCenterState> {
   /// refreshes the unread count.
   Future<void> markRead({List<String>? ids}) async {
     try {
-      final payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.notificationModule,
-        operation: BackendEndpoints.notificationMarkRead,
-        payload: {'ids': ids ?? const <String>[]},
-        // OPFS congestion family (ticket 09): the read-back rides the
-        // same budget; mark-read on the same ids is idempotent.
-        retries: 2,
-      );
+      final payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.notificationModule,
+            operation: BackendEndpoints.notificationMarkRead,
+            payload: {'ids': ids ?? const <String>[]},
+            // OPFS congestion family (ticket 09): the read-back rides the
+            // same budget; mark-read on the same ids is idempotent.
+            retries: 2,
+          );
       if (!ref.mounted) return;
       final unread = (payload['unreadCount'] as num?)?.toInt() ?? 0;
       // Refresh the list too so the read/unread styling updates in one

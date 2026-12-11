@@ -10,6 +10,10 @@ typedef _HyInitDart = int Function(Pointer<Utf8>);
 typedef _HySendJsonNative = Int32 Function(Pointer<Utf8>);
 typedef _HySendJsonDart = int Function(Pointer<Utf8>);
 
+// ── request cancellation ──────────────────────────────────────────────────────
+typedef _HyCancelRequestNative = Void Function(Int32);
+typedef _HyCancelRequestDart = void Function(int);
+
 // ── callback registration ─────────────────────────────────────────────────────
 // C signature: int hy_set_event_callback(void (*callback)(const char* json))
 typedef _HyEventCallbackNative = Void Function(Pointer<Utf8>);
@@ -51,6 +55,7 @@ typedef _HyShutdownDart = void Function();
 abstract interface class EngineBindingSurface {
   int init(String appName);
   int sendJson(String jsonPayload);
+  void cancelRequest(int requestId);
   String? lastErrorJson();
   void shutdown();
   int setEventCallback(Pointer<NativeFunction<HyEventCallbackNative>> callback);
@@ -63,6 +68,10 @@ class HyfaeBindings implements EngineBindingSurface {
       _hySendJson = library.lookupFunction<_HySendJsonNative, _HySendJsonDart>(
         'hy_send_json',
       ),
+      _hyCancelRequest = library
+          .lookupFunction<_HyCancelRequestNative, _HyCancelRequestDart>(
+            'hy_cancel_request',
+          ),
       _hySetEventCallback = library
           .lookupFunction<_HySetEventCallbackNative, _HySetEventCallbackDart>(
             'hy_set_event_callback',
@@ -80,6 +89,7 @@ class HyfaeBindings implements EngineBindingSurface {
 
   final _HyInitDart _hyInit;
   final _HySendJsonDart _hySendJson;
+  final _HyCancelRequestDart _hyCancelRequest;
   final _HySetEventCallbackDart _hySetEventCallback;
   final _HyFreeStringDart _hyFreeString;
   final _HyShutdownDart _hyShutdown;
@@ -158,6 +168,11 @@ class HyfaeBindings implements EngineBindingSurface {
     } finally {
       malloc.free(ptr);
     }
+  }
+
+  @override
+  void cancelRequest(int requestId) {
+    _hyCancelRequest(requestId);
   }
 
   /// Register the Dart callback that the Go engine will invoke on every event.
@@ -239,7 +254,6 @@ class HyfaeBindings implements EngineBindingSurface {
       malloc.free(arg);
     }
   }
-
 
   // ── Resource Management ─────────────────────────────────────────────────────
 

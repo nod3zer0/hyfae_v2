@@ -115,6 +115,8 @@ class HomeFeedController extends Notifier<FeedState> {
 
   int _pageSize = defaultFeedPageSize;
   int _refreshGeneration = 0;
+  Future<void>? _quietRead;
+  bool _quietReadPending = false;
 
   // The ingest-driven re-read's backoff (the 00:52 live run's storm
   // driver): a backfill burst delivers a post.ingested per window and
@@ -153,7 +155,7 @@ class HomeFeedController extends Notifier<FeedState> {
     // slice was open, without a pull-to-refresh and without waiting
     // for a navigation. The provider reads; the signal only says when.
     ref.listen(postIngestedSignalProvider, (_, _) {
-      if (ref.mounted) unawaited(_refreshHeadQuietly());
+      if (ref.mounted) unawaited(_refreshHeadQuietlySingleFlight());
     });
     // Cache-first (the live report): the held union page renders while
     // the two reads fly.
@@ -237,6 +239,31 @@ class HomeFeedController extends Notifier<FeedState> {
     _appending = false;
     state = state.copyWith(loading: true);
     await _requestFeed();
+  }
+
+  /// Runs at most one quiet read, retaining one trailing rerun for ingest
+  /// that arrived while it was active. Generation guards still decide which
+  /// result may paint; this gate decides which backend work may exist.
+  Future<void> _refreshHeadQuietlySingleFlight() {
+    final Future<void>? current = _quietRead;
+    if (current != null) {
+      _quietReadPending = true;
+      return current;
+    }
+    final Future<void> run = _drainQuietReads();
+    _quietRead = run;
+    return run;
+  }
+
+  Future<void> _drainQuietReads() async {
+    try {
+      do {
+        _quietReadPending = false;
+        await _refreshHeadQuietly();
+      } while (ref.mounted && _quietReadPending);
+    } finally {
+      _quietRead = null;
+    }
   }
 
   /// The ingest signal's re-read: quieter than a refresh — no spinner

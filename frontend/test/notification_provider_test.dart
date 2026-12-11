@@ -14,11 +14,14 @@ class _NotificationEngine implements HyfaeEngine {
   _NotificationEngine({
     Map<String, Object?> Function(String op)? onQuery,
     void Function(EngineRequest request)? onSend,
+    Future<void> Function(EngineRequest request)? beforeResponse,
   }) : _onQuery = onQuery,
-       _onSend = onSend;
+       _onSend = onSend,
+       _beforeResponse = beforeResponse;
 
   final Map<String, Object?> Function(String op)? _onQuery;
   final void Function(EngineRequest request)? _onSend;
+  final Future<void> Function(EngineRequest request)? _beforeResponse;
   final _controller = StreamController<EngineEvent>.broadcast();
 
   void emitEvent(EngineEvent event) => _controller.add(event);
@@ -35,6 +38,8 @@ class _NotificationEngine implements HyfaeEngine {
   @override
   Future<int> send(EngineRequest request) async {
     _onSend?.call(request);
+    final gate = _beforeResponse;
+    if (gate != null) await gate(request);
     if (request.module == BackendEndpoints.notificationModule) {
       final payload =
           _onQuery?.call(request.operation) ??
@@ -330,14 +335,20 @@ void main() {
     // The burst's first event refreshes immediately (leading leg):
     // the badge answers at once, the pile behind it does not.
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(listCalls, initialCalls + 1,
-        reason: 'the first event of a burst refreshes at once');
+    expect(
+      listCalls,
+      initialCalls + 1,
+      reason: 'the first event of a burst refreshes at once',
+    );
 
     // After the window, exactly one trailing refresh for the rest of
     // the burst.
     await Future<void>.delayed(const Duration(milliseconds: 600));
-    expect(listCalls, initialCalls + 2,
-        reason: 'the rest of a burst coalesces into exactly one refresh');
+    expect(
+      listCalls,
+      initialCalls + 2,
+      reason: 'the rest of a burst coalesces into exactly one refresh',
+    );
 
     // A second burst inside the 2s floor: no leading refresh (the
     // floor holds), one trailing after the window.
@@ -352,11 +363,17 @@ void main() {
       );
     }
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(listCalls, initialCalls + 2,
-        reason: 'a burst inside the 2s floor gets no leading refresh');
+    expect(
+      listCalls,
+      initialCalls + 2,
+      reason: 'a burst inside the 2s floor gets no leading refresh',
+    );
     await Future<void>.delayed(const Duration(milliseconds: 600));
-    expect(listCalls, initialCalls + 3,
-        reason: 'its trailing refresh still lands, once');
+    expect(
+      listCalls,
+      initialCalls + 3,
+      reason: 'its trailing refresh still lands, once',
+    );
 
     // After the floor passes (the last refresh was the second burst's
     // trailing one), a fresh burst leads again — and its remainder
@@ -373,48 +390,136 @@ void main() {
       );
     }
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(listCalls, initialCalls + 4,
-        reason: 'a burst after the 2s floor leads again at once');
+    expect(
+      listCalls,
+      initialCalls + 4,
+      reason: 'a burst after the 2s floor leads again at once',
+    );
     await Future<void>.delayed(const Duration(milliseconds: 600));
-    expect(listCalls, initialCalls + 5,
-        reason: 'the fresh burst still coalesces its remainder');
+    expect(
+      listCalls,
+      initialCalls + 5,
+      reason: 'the fresh burst still coalesces its remainder',
+    );
   });
 
-  test('events landing inside the window still produce the latest state',
-      () async {
-    final engine = _NotificationEngine(
-      onQuery: (op) {
-        if (op == BackendEndpoints.notificationList) {
-          return {'items': <Object>[], 'unreadCount': 7};
-        }
-        return {'unreadCount': 0};
-      },
-    );
+  test(
+    'slow refreshes do not overlap and retain one trailing refresh',
+    () async {
+      final gates = <Completer<void>>[Completer<void>(), Completer<void>()];
+      var listCalls = 0;
+      final engine = _NotificationEngine(
+        beforeResponse: (request) {
+          if (request.operation != BackendEndpoints.notificationList) {
+            return Future<void>.value();
+          }
+          listCalls++;
+          final int gate = listCalls - 2;
+          if (gate >= 0 && gate < gates.length) return gates[gate].future;
+          return Future<void>.value();
+        },
+        onQuery: (op) {
+          if (op == BackendEndpoints.notificationList) {
+            return <String, Object?>{
+              'items': <Object>[],
+              'unreadCount': listCalls,
+            };
+          }
+          return <String, Object?>{'unreadCount': 0};
+        },
+      );
+      final container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
+      await _waitUntilLoaded(container);
+      expect(listCalls, 1);
 
-    final container = ProviderContainer(
-      overrides: [engineProvider.overrideWithValue(engine)],
-    );
-    addTearDown(container.dispose);
+      engine.emitEvent(
+        const EngineEvent(
+          type: 'notification',
+          module: 'post',
+          operation: 'post.commented',
+          payload: <String, Object?>{},
+        ),
+      );
+      await _untilNotification(() => listCalls == 2);
+      for (var i = 0; i < 3; i++) {
+        engine.emitEvent(
+          const EngineEvent(
+            type: 'notification',
+            module: 'post',
+            operation: 'post.commented',
+            payload: <String, Object?>{},
+          ),
+        );
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(
+        listCalls,
+        2,
+        reason: 'events and the trailing timer join the active refresh',
+      );
 
-    await _waitUntilLoaded(container);
-    engine.emitEvent(
-      const EngineEvent(
-        type: 'notification',
-        module: 'post',
-        operation: 'post.commented',
-        payload: <String, Object?>{},
-      ),
-    );
-    // The debounce must actually fire and refresh — the badge reaches
-    // the list's answer, not a stuck zero.
-    final completer = Completer<void>();
-    container.listen<NotificationCenterState>(notificationCenterProvider, (
-      prev,
-      next,
-    ) {
-      if (next.unreadCount == 7 && !completer.isCompleted) completer.complete();
-    });
-    await completer.future.timeout(const Duration(seconds: 2));
-    expect(container.read(notificationCenterProvider).unreadCount, 7);
-  });
+      gates[0].complete();
+      await _untilNotification(() => listCalls == 3);
+      expect(listCalls, 3);
+      gates[1].complete();
+      await _untilNotification(
+        () => container.read(notificationCenterProvider).unreadCount == 3,
+      );
+      expect(listCalls, 3);
+    },
+  );
+
+  test(
+    'events landing inside the window still produce the latest state',
+    () async {
+      final engine = _NotificationEngine(
+        onQuery: (op) {
+          if (op == BackendEndpoints.notificationList) {
+            return {'items': <Object>[], 'unreadCount': 7};
+          }
+          return {'unreadCount': 0};
+        },
+      );
+
+      final container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
+
+      await _waitUntilLoaded(container);
+      engine.emitEvent(
+        const EngineEvent(
+          type: 'notification',
+          module: 'post',
+          operation: 'post.commented',
+          payload: <String, Object?>{},
+        ),
+      );
+      // The debounce must actually fire and refresh — the badge reaches
+      // the list's answer, not a stuck zero.
+      final completer = Completer<void>();
+      container.listen<NotificationCenterState>(notificationCenterProvider, (
+        prev,
+        next,
+      ) {
+        if (next.unreadCount == 7 && !completer.isCompleted)
+          completer.complete();
+      });
+      await completer.future.timeout(const Duration(seconds: 2));
+      expect(container.read(notificationCenterProvider).unreadCount, 7);
+    },
+  );
+}
+
+Future<void> _untilNotification(bool Function() condition) async {
+  for (var i = 0; i < 100; i++) {
+    if (condition()) {
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  fail('condition was not met within 1s');
 }

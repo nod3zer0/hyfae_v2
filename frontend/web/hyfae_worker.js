@@ -20,7 +20,7 @@
 //                    ncryptsecPassword, sealedKey, slots, accountPubkey,
 //                    identityMode, pubkey, base} |
 //                   {t:"demoSeed", force, slots, base} |
-//                   {t:"send", json, id} |
+//                   {t:"send", json, id} | {t:"cancel", requestId} |
 //                   {t:"readBlob", path, id} | {t:"writeModel", bytes} |
 //                   {t:"modelStatus"} | {t:"shutdown"}
 //   worker -> main: {t:"ready", status, newSealedKey, error} | {t:"sent", id, status} |
@@ -723,6 +723,10 @@ self.onmessage = async (e) => {
         if (status !== 0 || threw !== null) {
           postMessage({ t: "error", message: "hy_send_json failed: " + (threw !== null ? threw : status) });
         }
+        break;
+      }
+      case "cancel": {
+        self.hy_cancel_request(msg.requestId);
         break;
       }
       case "readBlob": {

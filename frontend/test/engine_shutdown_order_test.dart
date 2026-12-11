@@ -25,6 +25,9 @@ class _RecordingBindings implements EngineBindingSurface {
   int sendJson(String jsonPayload) => 0;
 
   @override
+  void cancelRequest(int requestId) {}
+
+  @override
   String? lastErrorJson() => null;
 
   @override
@@ -55,21 +58,24 @@ class _RecordingBridge implements EventBridgeLifecycle {
 }
 
 void main() {
-  test('shutdown() calls the native teardown before closing the bridge', () async {
-    final List<String> log = <String>[];
-    final FfiHyfaeEngine engine = FfiHyfaeEngine(
-      bindings: _RecordingBindings(log),
-      bridge: _RecordingBridge(log),
-    );
+  test(
+    'shutdown() calls the native teardown before closing the bridge',
+    () async {
+      final List<String> log = <String>[];
+      final FfiHyfaeEngine engine = FfiHyfaeEngine(
+        bindings: _RecordingBindings(log),
+        bridge: _RecordingBridge(log),
+      );
 
-    await engine.shutdown();
+      await engine.shutdown();
 
-    expect(
-      log,
-      <String>['bindings.shutdown', 'bridge.close'],
-      reason:
-          'the native teardown must drain the event goroutines while the '
-          'callback is still live; a bridge-first order is the segfault',
-    );
-  });
+      expect(
+        log,
+        <String>['bindings.shutdown', 'bridge.close'],
+        reason:
+            'the native teardown must drain the event goroutines while the '
+            'callback is still live; a bridge-first order is the segfault',
+      );
+    },
+  );
 }

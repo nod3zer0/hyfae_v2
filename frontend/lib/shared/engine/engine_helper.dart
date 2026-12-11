@@ -217,12 +217,23 @@ class EngineHelper {
       );
       return event;
     } on TimeoutException {
+      // A timeout retires the WAIT and the backend work. Without this the
+      // retry ladder keeps the single engine connection busy with answers
+      // nobody is waiting for. Cancellation is best-effort during teardown;
+      // preserve the original timeout if the transport is already gone.
+      try {
+        await cancelHyfaeRequest(engine, reqId);
+      } on Object catch (error) {
+        debugPrint('engine op cancel failed: $module.$operation ($error)');
+      }
       // Name the burned op on the console (the 01:4x live run's probe:
       // the user-facing TimeoutException stack dies at the helper and
       // never says which module.operation starved — the backfill
       // storms' leftovers were unattributable). One line per burn.
-      debugPrint('engine op timeout: $module.$operation '
-          '(${stopwatch.elapsedMilliseconds}ms, attempt ${timeout.inSeconds}s)');
+      debugPrint(
+        'engine op timeout: $module.$operation '
+        '(${stopwatch.elapsedMilliseconds}ms, attempt ${timeout.inSeconds}s)',
+      );
       DiagnosticsStore.instance.recordOpTimeout(
         module: module,
         operation: operation,
@@ -445,15 +456,14 @@ extension HyfaeEngineOps on HyfaeEngine {
     Map<String, Object?>? payload,
     Duration timeout = const Duration(seconds: 4),
     int retries = 0,
-  }) =>
-      EngineHelper.sendQuery(
-        engine: this,
-        module: module,
-        operation: operation,
-        payload: payload,
-        timeout: timeout,
-        retries: retries,
-      );
+  }) => EngineHelper.sendQuery(
+    engine: this,
+    module: module,
+    operation: operation,
+    payload: payload,
+    timeout: timeout,
+    retries: retries,
+  );
 
   Future<void> command({
     required String module,
@@ -461,15 +471,14 @@ extension HyfaeEngineOps on HyfaeEngine {
     Map<String, Object?>? payload,
     Duration timeout = const Duration(seconds: 4),
     int retries = 0,
-  }) =>
-      EngineHelper.sendCommand(
-        engine: this,
-        module: module,
-        operation: operation,
-        payload: payload,
-        timeout: timeout,
-        retries: retries,
-      );
+  }) => EngineHelper.sendCommand(
+    engine: this,
+    module: module,
+    operation: operation,
+    payload: payload,
+    timeout: timeout,
+    retries: retries,
+  );
 
   Future<EngineEvent> request({
     required String module,
@@ -478,16 +487,15 @@ extension HyfaeEngineOps on HyfaeEngine {
     Map<String, Object?>? payload,
     Duration timeout = const Duration(seconds: 4),
     int retries = 0,
-  }) =>
-      EngineHelper.sendRequest(
-        engine: this,
-        module: module,
-        operation: operation,
-        type: type,
-        payload: payload,
-        timeout: timeout,
-        retries: retries,
-      );
+  }) => EngineHelper.sendRequest(
+    engine: this,
+    module: module,
+    operation: operation,
+    type: type,
+    payload: payload,
+    timeout: timeout,
+    retries: retries,
+  );
 }
 
 /// The engine's admission gate answered "queue full": the request was

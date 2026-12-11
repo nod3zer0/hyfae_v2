@@ -16,7 +16,7 @@ import 'package:frontend/src/core/ffi/hyfae_worker_bridge.dart';
 /// Worker, the OPFS pre-open, and the wasm bootstrap.
 ///
 /// See hyfae_worker_bridge.dart for the glue's method contract.
-class WasmHyfaeEngine implements HyfaeEngine {
+class WasmHyfaeEngine implements HyfaeEngine, HyfaeRequestCancellation {
   WasmHyfaeEngine({this.account = BootRequest.unlockExisting});
 
   /// What this boot does with the browser's sealed key. The envelope itself is
@@ -127,6 +127,12 @@ class WasmHyfaeEngine implements HyfaeEngine {
     }
     final String payload = jsonEncode(request.toJson());
     return (await hyfaeWorkerBridge!.send(payload.toJS).toDart).toDartInt;
+  }
+
+  @override
+  Future<void> cancelRequest(int requestId) async {
+    if (!_initialized) return;
+    await hyfaeWorkerBridge!.cancelRequest(requestId).toDart;
   }
 
   @override

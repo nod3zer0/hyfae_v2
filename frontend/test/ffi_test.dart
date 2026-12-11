@@ -97,6 +97,23 @@ void main() {
     expect(event.operation, equals('whoami'));
   });
 
+  test('unknown cancellation leaves the next request unaffected', () async {
+    _bridge = HyfaeEventBridge(_bindings);
+    _initEngine(tmpDir.path);
+
+    _bindings.cancelRequest(41);
+    final event = await _request(
+      id: 41,
+      module: BackendEndpoints.identityModule,
+      operation: BackendEndpoints.identityWhoami,
+      type: EngineOperationType.query,
+      payload: const <String, Object?>{},
+    );
+
+    expect(event.type, 'result');
+    expect(event.requestId, 41);
+  });
+
   test(
     'comment.create requires a compass and returns agreement means',
     () async {

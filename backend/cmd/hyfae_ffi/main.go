@@ -65,6 +65,11 @@ func hy_send_json(json *C.char) C.int {
 	return 0
 }
 
+//export hy_cancel_request
+func hy_cancel_request(requestId C.int) {
+	CancelRequest(int(requestId))
+}
+
 //export hy_set_event_callback
 func hy_set_event_callback(cb C.EventCallback) C.int {
 	globalCb = cb

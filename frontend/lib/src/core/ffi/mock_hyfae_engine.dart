@@ -4,7 +4,7 @@ import '../contracts/backend_endpoints.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 
-class MockHyfaeEngine implements HyfaeEngine {
+class MockHyfaeEngine implements HyfaeEngine, HyfaeRequestCancellation {
   MockHyfaeEngine({
     Map<String, Map<String, Object?>>? responses,
     Map<String, Map<String, Object?>>? failures,
@@ -245,6 +245,12 @@ class MockHyfaeEngine implements HyfaeEngine {
       );
     }
     return 0;
+  }
+
+  @override
+  Future<void> cancelRequest(int requestId) async {
+    // Mock responses are emitted synchronously from send(), so no executing
+    // backend work remains for a timeout to cancel.
   }
 
   @override

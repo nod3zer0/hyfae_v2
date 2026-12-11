@@ -141,7 +141,7 @@ var (
 	// before the network publisher is built and after shutdown, which the
 	// op answers as an empty snapshot rather than an error.
 	netState    *network.NetState
-	reqQueue    chan string
+	reqQueue    chan *requestState
 	done        chan struct{}
 	netPumpDone chan struct{}
 	// selfPubkey is this init cycle's identity pubkey, for callers that
@@ -1010,7 +1010,10 @@ func InitEngine(configJSON string) error {
 
 	purgeFirehose(id.Signer.Pubkey())
 
-	reqQueue = make(chan string, 100)
+	reqQueue = make(chan *requestState, 100)
+	requestRegistryMu.Lock()
+	requestRegistry = make(map[int]*requestState)
+	requestRegistryMu.Unlock()
 	done = make(chan struct{})
 
 	// Inbound ingestion (ticket 32's other leg, without which the notifier
@@ -3666,32 +3669,121 @@ func startRelayRobustness(self string, store repository.Store,
 	netHealer = healer
 }
 
-// EnqueueRequest hands a request envelope to the event loop. It
-// returns false when the request was NOT enqueued — either the engine
-// is shut down (queue torn down) or the 100-slot buffer is full. The
-// FFI/wasm exports translate that into a non-zero hy_send_json status;
-// callers that cannot see a return (statement-style call sites) still
-// get the loud log line below.
-func EnqueueRequest(reqJSON string) bool {
-	// Snapshot reqQueue under lifecycleMu rather than reading the
-	// package-level var directly: shutdownLocked can reassign it to nil
-	// (and a later InitEngine to a fresh channel) concurrently, and the
-	// channel op itself never needs the lock held (it's a non-blocking
-	// select on a buffered channel).
-	lifecycleMu.Lock()
-	q := reqQueue
-	lifecycleMu.Unlock()
+// requestState is registered before its request enters reqQueue, so a cancel
+// can never pass an ID the event loop has not made cancellable yet. The
+// delivery lock also orders cancellation against the final event: once
+// CancelRequest returns, that request cannot emit a late answer.
+type requestState struct {
+	request EngineRequest
+	ctx     context.Context
+	cancel  context.CancelFunc
 
-	if q == nil {
+	deliveryMu sync.Mutex
+	cancelled  bool
+	finished   bool
+}
+
+var (
+	requestRegistryMu sync.Mutex
+	requestRegistry   = make(map[int]*requestState)
+)
+
+func newRequestState(req EngineRequest) *requestState {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &requestState{request: req, ctx: ctx, cancel: cancel}
+}
+
+// EnqueueRequest parses and registers a request before handing it to the event
+// loop. It returns false for malformed JSON, a duplicate outstanding ID, a
+// torn-down engine, or a full 100-slot buffer.
+func EnqueueRequest(reqJSON string) bool {
+	var req EngineRequest
+	if err := json.Unmarshal([]byte(reqJSON), &req); err != nil {
+		log.Printf("Failed to parse request: %v\n", err)
 		return false
 	}
+	state := newRequestState(req)
+
+	// Keep the lifecycle lock through the non-blocking send. Shutdown therefore
+	// cannot retire the queue between its snapshot and acceptance.
+	lifecycleMu.Lock()
+	defer lifecycleMu.Unlock()
+	q := reqQueue
+	if q == nil {
+		state.cancel()
+		return false
+	}
+	requestRegistryMu.Lock()
+	defer requestRegistryMu.Unlock()
+	if _, exists := requestRegistry[req.RequestID]; exists {
+		state.cancel()
+		log.Printf("Request ID %d is already outstanding, refusing duplicate", req.RequestID)
+		return false
+	}
+	requestRegistry[req.RequestID] = state
 	select {
-	case q <- reqJSON:
+	case q <- state:
 		return true
 	default:
+		delete(requestRegistry, req.RequestID)
+		state.cancel()
 		log.Println("Request queue full, dropping request")
 		return false
 	}
+}
+
+// CancelRequest is idempotent. Unknown and already-completed IDs are no-ops.
+func CancelRequest(requestID int) {
+	requestRegistryMu.Lock()
+	state := requestRegistry[requestID]
+	requestRegistryMu.Unlock()
+	if state != nil {
+		state.stop()
+	}
+}
+
+func (r *requestState) stop() {
+	r.deliveryMu.Lock()
+	if !r.finished {
+		r.cancelled = true
+	}
+	r.deliveryMu.Unlock()
+	r.cancel()
+}
+
+func (r *requestState) finish() {
+	r.deliveryMu.Lock()
+	r.finished = true
+	r.deliveryMu.Unlock()
+	r.cancel()
+
+	requestRegistryMu.Lock()
+	if requestRegistry[r.request.RequestID] == r {
+		delete(requestRegistry, r.request.RequestID)
+	}
+	requestRegistryMu.Unlock()
+}
+
+func cancelOutstandingRequests() {
+	requestRegistryMu.Lock()
+	states := make([]*requestState, 0, len(requestRegistry))
+	for _, state := range requestRegistry {
+		states = append(states, state)
+	}
+	requestRegistry = make(map[int]*requestState)
+	requestRegistryMu.Unlock()
+	for _, state := range states {
+		state.stop()
+	}
+}
+
+func (r *requestState) sinkEvent(jsonBytes []byte) {
+	r.deliveryMu.Lock()
+	defer r.deliveryMu.Unlock()
+	if r.cancelled || r.finished {
+		return
+	}
+	sinkEvent(jsonBytes)
 }
 
 func ShutdownEngine() {
@@ -3705,6 +3797,7 @@ func ShutdownEngine() {
 // InitEngine re-entering before a prior shutdown) is a safe no-op rather
 // than a double-close panic. Callers must hold lifecycleMu.
 func shutdownLocked() {
+	cancelOutstandingRequests()
 	if done != nil {
 		close(done)
 		done = nil
@@ -3859,26 +3952,25 @@ func shutdownLocked() {
 // reqQueue — filling it to capacity to pin the refusal boundary — can
 // swap in a no-op and keep the live loop from draining the filler out
 // from under them.
-var startEventLoop = func(reqQueue chan string, done chan struct{}) {
+var startEventLoop = func(reqQueue chan *requestState, done chan struct{}) {
 	go eventLoop(reqQueue, done)
 }
 
-func eventLoop(reqQueue chan string, done chan struct{}) {
+func eventLoop(reqQueue chan *requestState, done chan struct{}) {
 	for {
 		select {
 		case <-done:
 			return
-		case reqRaw := <-reqQueue:
-			var req EngineRequest
-			if err := json.Unmarshal([]byte(reqRaw), &req); err != nil {
-				log.Printf("Failed to parse request: %v\n", err)
+		case req := <-reqQueue:
+			if req.ctx.Err() != nil {
+				req.finish()
 				continue
 			}
-
 			go handleRequest(req)
 		}
 	}
 }
+
 // foregroundConcurrentCap is the admission bound on concurrent
 // foreground ops (the 16:31 log's fg=47: every visible card fires
 // getContext + postLabels + profile.fetch at once, and each queued
@@ -3906,15 +3998,15 @@ var (
 	foregroundStarts sync.Map // serial -> time.Time (per-op admission age)
 )
 
-// admitForeground takes one foreground slot, waiting up to maxWait for
-// the executing count to drop under the cap. True = admitted (the
-// caller runs the op and the defer releases); false = the wait aged
-// out, answer the caller's request with the busy error. The poll
-// step is ingestYieldPause's own scale — the gate is not on the
-// connection's hot path, it is the burst's shock absorber.
-func admitForeground(maxWait time.Duration) bool {
+// admitForeground takes one foreground slot, waiting up to maxWait for the
+// executing count to drop under the cap. Cancellation abandons the wait without
+// taking a slot; false means either cancellation or the reap deadline.
+func admitForeground(ctx context.Context, maxWait time.Duration) bool {
 	deadline := time.Now().Add(maxWait)
 	for {
+		if ctx.Err() != nil {
+			return false
+		}
 		for {
 			cur := foregroundOps.Load()
 			if cur >= foregroundConcurrentCap {
@@ -3924,81 +4016,74 @@ func admitForeground(maxWait time.Duration) bool {
 				return true
 			}
 		}
-		if time.Now().After(deadline) {
+		wait := time.Until(deadline)
+		if wait <= 0 {
 			return false
 		}
-		time.Sleep(ingestYieldPause)
+		if wait > ingestYieldPause {
+			wait = ingestYieldPause
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return false
+		case <-timer.C:
+		}
 	}
 }
 
-func handleRequest(req EngineRequest) {
-	// Snapshot eng under lifecycleMu, the EnqueueRequest pattern: this
-	// goroutine's lifetime is not bounded by the engine's — shutdownLocked
-	// nils eng (and a later InitEngine replaces it) while requests
-	// dispatched moments before still run, and a bare package-var read
-	// would race that reassignment into a nil-pointer panic on a raw
-	// goroutine, killing the cgo process. A request that loses the race
-	// answers with an error event rather than crashing.
+var callEngineHandle = func(ctx context.Context, e *v3engine.Engine, moduleID, operation string, payload []byte) ([]byte, error) {
+	return e.Handle(ctx, moduleID, operation, payload)
+}
+
+func handleRequest(state *requestState) {
+	defer state.finish()
+	req := state.request
+	if state.ctx.Err() != nil {
+		return
+	}
+
+	// Snapshot eng under lifecycleMu: a dispatched request can outlive the
+	// engine cycle that accepted it.
 	lifecycleMu.Lock()
 	e := eng
 	lifecycleMu.Unlock()
 	if e == nil {
-		emitError(req, "engine is shut down")
+		emitError(state, "engine is shut down")
 		return
 	}
 
-	// The admission gate: an op the queue cannot serve within its own
-	// ladder is rejected at the door, not left to burn its ladder in
-	// the queue (the owner's direction: kill blocking requests, keep
-	// the newest user's ask at the front). The executing count — not
-	// the queued count — is what the gate reads: queued waiters hold
-	// nothing but a goroutine stack, and rejecting on their behalf
-	// would turn a burst into a rejection storm. The wait for a slot
-	// is bounded by the reap age: a waiter older than that answers
-	// "queue full" itself — the client has already burned most of its
-	// ladder, the read's answer would be dead on arrival, and freeing
-	// the goroutine is exactly the "kill blocking requests" half.
-	if !admitForeground(foregroundWaitReapAge) {
-		emitError(req, "engine busy: queue full")
+	if !admitForeground(state.ctx, foregroundWaitReapAge) {
+		if state.ctx.Err() == nil {
+			emitError(state, "engine busy: queue full")
+		}
 		return
 	}
 
 	respPayload, err := func() ([]byte, error) {
-		// The foreground bookkeeping (the firehose-priority fix): this
-		// call IS the user's ask — UI requests are the only producers of
-		// this path — so the whole Handle runs counted, and the ingest
-		// loops' yield helper pauses itself between notes while the
-		// counter is up. The counter never gates the op itself: a
-		// foreground op always runs, it only demotes the background
-		// traffic racing it for the store's single connection.
+		// Cancellation can arrive between admission and execution. The slot is
+		// still released, but Engine.Handle is never entered for cancelled work.
+		if state.ctx.Err() != nil {
+			return nil, state.ctx.Err()
+		}
 		serial := foregroundSerial.Add(1)
 		foregroundStarts.Store(serial, time.Now())
-		// The executing count was taken by admitForeground above —
-		// foregroundOps IS the executing count now (burst-aware: queued
-		// waiters hold no connection and must not pause ingest), so the
-		// wrapper adds nothing; its defer is the release.
 		start := time.Now()
 		defer func() {
 			foregroundOps.Add(-1)
 			foregroundStarts.Delete(serial)
 			lastForegroundOpEnd.Store(time.Now())
-			// The slow-op probe (the 01:3x live run): the home feed's
-			// timeouts never named their op — the Dart stack dies at
-			// the helper. Every op over a quarter of the 4s ladder
-			// logs module.operation + duration, so the next log names
-			// the monopolist directly. Strip before shipping a
-			// release cut if the noise bothers; a 250ms floor keeps
-			// the common reads silent.
 			if d := time.Since(start); d > 250*time.Millisecond {
 				log.Printf("engine: slow op %s.%s took %v (fg=%d)",
 					req.Module, req.Operation, d.Round(time.Millisecond), foregroundOps.Load())
 			}
 		}()
-		return e.Handle(context.Background(), req.Module, req.Operation, req.Payload)
+		return callEngineHandle(state.ctx, e, req.Module, req.Operation, req.Payload)
 	}()
 
 	if err != nil {
-		emitError(req, err.Error())
+		emitError(state, err.Error())
 		return
 	}
 
@@ -4010,11 +4095,10 @@ func handleRequest(req EngineRequest) {
 			RequestID: req.RequestID,
 			Payload:   respPayload,
 		}
-
 		if evtBytes, err := json.Marshal(evt); err == nil {
-			sinkEvent(evtBytes)
+			state.sinkEvent(evtBytes)
 		} else {
-			emitError(req, "Failed to encode response JSON")
+			emitError(state, "Failed to encode response JSON")
 		}
 	} else if req.Type == "command" {
 		evt := EngineEvent{
@@ -4024,7 +4108,7 @@ func handleRequest(req EngineRequest) {
 			RequestID: req.RequestID,
 		}
 		evtBytes, _ := json.Marshal(evt)
-		sinkEvent(evtBytes)
+		state.sinkEvent(evtBytes)
 	}
 }
 
@@ -4034,7 +4118,8 @@ func sinkEvent(jsonBytes []byte) {
 	}
 }
 
-func emitError(req EngineRequest, msg string) {
+func emitError(state *requestState, msg string) {
+	req := state.request
 	errPayload, _ := json.Marshal(map[string]string{"message": msg})
 	evt := EngineEvent{
 		Type:      "error",
@@ -4044,5 +4129,5 @@ func emitError(req EngineRequest, msg string) {
 		Payload:   errPayload,
 	}
 	evtBytes, _ := json.Marshal(evt)
-	sinkEvent(evtBytes)
+	state.sinkEvent(evtBytes)
 }

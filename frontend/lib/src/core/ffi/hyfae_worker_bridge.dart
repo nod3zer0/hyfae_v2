@@ -135,6 +135,10 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// One hy_send_json round trip into the worker.
   external JSPromise<JSNumber> send(JSString json);
 
+  /// Cancels a queued or executing engine request. Resolves once the cancel
+  /// message has been posted; it does not wait for the operation to unwind.
+  external JSPromise<JSAny?> cancelRequest(int requestId);
+
   /// hy_read_blob inside the worker: the bytes behind a resolved media
   /// path, which on this tier names a key in the Go runtime's blobfile
   /// twin and nothing on any disk (ADR 0038). Resolves to a JS

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -28,7 +29,7 @@ func TestAdmissionCapBoundsConcurrency(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if !admitForeground(foregroundWaitReapAge) {
+			if !admitForeground(context.Background(), foregroundWaitReapAge) {
 				refused.Add(1)
 				return // refused at the door; no counter was touched
 			}
@@ -72,7 +73,7 @@ func TestAdmissionOverflowFailsFast(t *testing.T) {
 	// Test-short reap age: the failure must be prompt, not the 3s
 	// production window.
 	start := time.Now()
-	if admitForeground(50 * time.Millisecond) {
+	if admitForeground(context.Background(), 50*time.Millisecond) {
 		t.Fatal("admitted while the cap was saturated")
 	}
 	if d := time.Since(start); d > 200*time.Millisecond {
@@ -97,7 +98,7 @@ func TestAdmissionWaitsForSlotThenAdmits(t *testing.T) {
 	}()
 	admitted := make(chan bool, 1)
 	go func() {
-		admitted <- admitForeground(2 * time.Second)
+		admitted <- admitForeground(context.Background(), 2*time.Second)
 	}()
 	select {
 	case ok := <-admitted:
@@ -130,7 +131,7 @@ func TestQueuedWaitersDoNotStarveYield(t *testing.T) {
 	// the same leak the slot test had).
 	for range 40 {
 		go func() {
-			if admitForeground(80 * time.Millisecond) {
+			if admitForeground(context.Background(), 80*time.Millisecond) {
 				foregroundOps.Add(-1)
 			}
 		}()
@@ -153,7 +154,7 @@ func TestAdmissionWaitBoundedByReapAge(t *testing.T) {
 	foregroundOps.Add(foregroundConcurrentCap)
 	defer foregroundOps.Add(-foregroundConcurrentCap)
 	start := time.Now()
-	if admitForeground(60 * time.Millisecond) {
+	if admitForeground(context.Background(), 60*time.Millisecond) {
 		t.Fatal("admitted with the cap saturated for the whole window")
 	}
 	if d := time.Since(start); d > 100*time.Millisecond {

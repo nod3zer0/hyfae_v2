@@ -33,7 +33,26 @@ abstract class HyfaeEngine {
   Future<int> send(EngineRequest request);
 }
 
-/// What the next boot should do with this device's key (user-testing
+/// Request-lifetime control implemented by every production transport.
+///
+/// Kept separate from the base engine type so lightweight test engines that
+/// only script responses do not need to emulate execution cancellation.
+abstract interface class HyfaeRequestCancellation {
+  /// Stops [requestId] if it is still queued or executing. Cancellation is
+  /// idempotent; an unknown or already-completed request is a no-op.
+  Future<void> cancelRequest(int requestId);
+}
+
+/// Cancels backend work when the transport supports it. Scripted test engines
+/// without executing backend work do not advertise the capability.
+Future<void> cancelHyfaeRequest(HyfaeEngine engine, int requestId) {
+  if (engine case final HyfaeRequestCancellation cancellation) {
+    return cancellation.cancelRequest(requestId);
+  }
+  return Future<void>.value();
+}
+
+/// What the next boot should do with this device's key (user-testing ticket 05).
 /// ticket 05).
 ///
 /// A value handed to `createEngine`, not an operation on an engine: the node
@@ -168,9 +187,8 @@ class BootRequest {
   /// was selected (a create, a restore, or the single-account boot) - the
   /// engine then learns the key from the account itself and no host can
   /// prename it.
-  String get accountPubkey8 => accountPubkey.length >= 8
-      ? accountPubkey.substring(0, 8)
-      : accountPubkey;
+  String get accountPubkey8 =>
+      accountPubkey.length >= 8 ? accountPubkey.substring(0, 8) : accountPubkey;
 
   /// The `hy_init` config fields this contributes. Keys are omitted when they
   /// carry nothing, so a plain unlock sends an empty map and the tier's own

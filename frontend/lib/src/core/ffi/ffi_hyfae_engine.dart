@@ -23,7 +23,7 @@ const bool _verboseLoggingRequested = bool.fromEnvironment('HYF_VERBOSE');
 /// and driven with the seven hy_* symbols. Web builds never see this
 /// file — engine_factory_stub.dart's conditional import keeps
 /// dart:ffi out of the web compile entirely.
-class FfiHyfaeEngine implements HyfaeEngine {
+class FfiHyfaeEngine implements HyfaeEngine, HyfaeRequestCancellation {
   FfiHyfaeEngine({
     required EngineBindingSurface bindings,
     EventBridgeLifecycle? bridge,
@@ -92,6 +92,11 @@ class FfiHyfaeEngine implements HyfaeEngine {
   Future<int> send(EngineRequest request) async {
     final String payload = jsonEncode(request.toJson());
     return _bindings.sendJson(payload);
+  }
+
+  @override
+  Future<void> cancelRequest(int requestId) async {
+    _bindings.cancelRequest(requestId);
   }
 
   @override

@@ -4,6 +4,8 @@
 // removed — the feed scrolls into the held store instead of ending at
 // its first wire page.
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +16,7 @@ import 'package:frontend/modules/feed/tag_feed_provider.dart';
 import 'package:frontend/shared/engine_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/contracts/backend_endpoints.dart';
+import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
 void main() {
@@ -44,10 +47,7 @@ void main() {
     Map<String, Map<String, Object?>> responses,
     List<EngineRequest> requests,
   ) async {
-    final engine = MockHyfaeEngine(
-      responses: responses,
-      onSend: requests.add,
-    );
+    final engine = MockHyfaeEngine(responses: responses, onSend: requests.add);
     final ProviderContainer container = ProviderContainer(
       overrides: [engineProvider.overrideWithValue(engine)],
     );
@@ -69,25 +69,26 @@ void main() {
     final List<EngineRequest> requests = <EngineRequest>[];
     final Map<String, Map<String, Object?>> responses =
         <String, Map<String, Object?>>{
-      'post.feed': <String, Object?>{
-        'posts': <Object?>[
-          postJson('post-a', '2026-01-01T00:00:00Z'),
-          postJson('post-b', '2025-12-31T23:59:50Z'),
-        ],
-        'hasMore': true,
-        'nextCursor': <String, Object?>{'createdAt': 90, 'eventId': 'post-b'},
-        'hidden': <String, Object?>{},
-      },
-    };
+          'post.feed': <String, Object?>{
+            'posts': <Object?>[
+              postJson('post-a', '2026-01-01T00:00:00Z'),
+              postJson('post-b', '2025-12-31T23:59:50Z'),
+            ],
+            'hasMore': true,
+            'nextCursor': <String, Object?>{
+              'createdAt': 90,
+              'eventId': 'post-b',
+            },
+            'hidden': <String, Object?>{},
+          },
+        };
     final ProviderContainer container = await pumpFeed(
       tester,
       responses,
       requests,
     );
 
-    final FeedState state = container.read(
-      tagFeedProvider('golang'),
-    );
+    final FeedState state = container.read(tagFeedProvider('golang'));
     expect(state.pageHasMore, isTrue);
     expect(state.pageCursor, <String, Object?>{
       'createdAt': 90,
@@ -102,16 +103,19 @@ void main() {
     final List<EngineRequest> requests = <EngineRequest>[];
     final Map<String, Map<String, Object?>> responses =
         <String, Map<String, Object?>>{
-      'post.feed': <String, Object?>{
-        'posts': <Object?>[
-          postJson('post-a', '2026-01-01T00:00:00Z'),
-          postJson('post-b', '2025-12-31T23:59:50Z'),
-        ],
-        'hasMore': true,
-        'nextCursor': <String, Object?>{'createdAt': 90, 'eventId': 'post-b'},
-        'hidden': <String, Object?>{},
-      },
-    };
+          'post.feed': <String, Object?>{
+            'posts': <Object?>[
+              postJson('post-a', '2026-01-01T00:00:00Z'),
+              postJson('post-b', '2025-12-31T23:59:50Z'),
+            ],
+            'hasMore': true,
+            'nextCursor': <String, Object?>{
+              'createdAt': 90,
+              'eventId': 'post-b',
+            },
+            'hidden': <String, Object?>{},
+          },
+        };
     final ProviderContainer container = await pumpFeed(
       tester,
       responses,
@@ -160,14 +164,86 @@ void main() {
       'eventId': 'post-b',
     });
 
-    final FeedState state = container.read(
-      tagFeedProvider('golang'),
-    );
-    expect(
-      state.posts.map((Post p) => p.id),
-      <String>['post-a', 'post-b', 'post-c'],
-      reason: 'the returned page appends and the duplicate drops',
-    );
+    final FeedState state = container.read(tagFeedProvider('golang'));
+    expect(state.posts.map((Post p) => p.id), <String>[
+      'post-a',
+      'post-b',
+      'post-c',
+    ], reason: 'the returned page appends and the duplicate drops');
     expect(state.pageHasMore, isFalse);
   });
+
+  test('refresh cancels the request it supersedes', () async {
+    final engine = _SupersededFeedEngine();
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+    final sub = container.listen(tagFeedProvider('golang'), (_, _) {});
+    addTearDown(sub.close);
+
+    container.read(tagFeedProvider('golang'));
+    expect(engine.feeds, hasLength(1));
+    await container.read(tagFeedProvider('golang').notifier).refresh();
+
+    expect(engine.feeds, hasLength(2));
+    expect(
+      engine.cancelled,
+      <int>[engine.feeds.first.requestId],
+      reason:
+          'the old feed execution must not continue beneath its replacement',
+    );
+    expect(engine.feeds.first.requestId, isNot(engine.feeds.last.requestId));
+  });
+}
+
+class _SupersededFeedEngine implements HyfaeEngine, HyfaeRequestCancellation {
+  final List<EngineRequest> requests = <EngineRequest>[];
+  final List<int> cancelled = <int>[];
+
+  List<EngineRequest> get feeds => requests
+      .where(
+        (request) =>
+            request.module == BackendEndpoints.postModule &&
+            request.operation == BackendEndpoints.postFeedGet,
+      )
+      .toList(growable: false);
+
+  final StreamController<EngineEvent> _controller =
+      StreamController<EngineEvent>.broadcast();
+
+  @override
+  Stream<EngineEvent> get events => _controller.stream;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<int> send(EngineRequest request) async {
+    requests.add(request);
+    if (requests.length > 1) {
+      _controller.add(
+        EngineEvent(
+          type: 'result',
+          module: request.module,
+          operation: request.operation,
+          requestId: request.requestId,
+          payload: const <String, Object?>{
+            'posts': <Object?>[],
+            'hasMore': false,
+            'hidden': <String, Object?>{},
+          },
+        ),
+      );
+    }
+    return 0;
+  }
+
+  @override
+  Future<void> cancelRequest(int requestId) async {
+    cancelled.add(requestId);
+  }
+
+  @override
+  Future<void> shutdown() async => _controller.close();
 }

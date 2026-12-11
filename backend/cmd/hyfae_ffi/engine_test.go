@@ -1421,19 +1421,20 @@ func TestEnqueueRequestReportsRefusal(t *testing.T) {
 	// event loop first — with the live loop running (InitEngine starts
 	// one unconditionally) the fill and the drain raced each other, so
 	// the buffer might never actually be full at the probe moment.
-	// Malformed JSON is the filler of choice: a restored loop that did
-	// drain some would log and continue without spawning handlers or
-	// emitting events, so the filler is inert either way.
+	// Valid unique IDs fill both the queue and its outstanding-request registry.
 	loopSuppressed := startEventLoop
-	startEventLoop = func(chan string, chan struct{}) {}
+	startEventLoop = func(chan *requestState, chan struct{}) {}
 	defer func() { startEventLoop = loopSuppressed }()
 	_, _ = setupTestEngine(t)
 	defer ShutdownEngine()
 	lifecycleMu.Lock()
 	q := reqQueue
 	lifecycleMu.Unlock()
-	for i := 0; i < cap(q); i++ {
-		q <- "not json"
+	for i := range cap(q) {
+		req := fmt.Sprintf(`{"requestId":%d,"module":"identity","operation":"whoami","type":"query"}`, i+1)
+		if !EnqueueRequest(req) {
+			t.Fatalf("filling queue stopped at %d", i)
+		}
 	}
 	if EnqueueRequest(`{}`) {
 		t.Fatal("enqueue onto a full buffer must report refusal")
@@ -1441,7 +1442,7 @@ func TestEnqueueRequestReportsRefusal(t *testing.T) {
 
 	// And the healthy path stays true (drain the filler first so the
 	// request is actually enqueued, not just reported as such).
-	for i := 0; i < cap(q); i++ {
+	for range cap(q) {
 		<-q
 	}
 	if !EnqueueRequest(`{}`) {

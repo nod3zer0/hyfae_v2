@@ -172,11 +172,11 @@ void main() {
 
     final state = await _settled(container, key);
     expect(state.loading, isFalse);
-    expect(
-      state.posts.map((post) => post.id).toSet(),
-      <String>{'follow-only', 'tag-only', 'object-only'},
-      reason: 'the object branch merges into the union and dedupes',
-    );
+    expect(state.posts.map((post) => post.id).toSet(), <String>{
+      'follow-only',
+      'tag-only',
+      'object-only',
+    }, reason: 'the object branch merges into the union and dedupes');
   });
 
   // The Join-clears-the-page report: subscribing to a tag widens the
@@ -224,6 +224,63 @@ void main() {
       expect(settled.loading, isFalse);
     },
   );
+
+  test(
+    'ingest retains one trailing quiet read without overlapping reads',
+    () async {
+      final engine = _ControlledHomeEngine(<Completer<void>>[
+        Completer<void>(),
+        Completer<void>(),
+      ]);
+      final container = ProviderContainer(
+        overrides: <Override>[engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
+      final key = HomeFeedKey(const <String>['home-tag'], const <ObjectRef>[]);
+      final sub = container.listen(homeFeedProvider(key), (_, _) {});
+      addTearDown(sub.close);
+      container.read(homeFeedProvider(key));
+      await _settled(container, key);
+
+      final int initialFeeds = engine.feedAttempts;
+      final int initialFollows = engine.followAttempts;
+      engine.pause = true;
+      engine.emitIngested();
+      await _until(() => engine.feedAttempts == initialFeeds + 1);
+      engine.emitIngested();
+      await pumpEventQueue();
+
+      expect(engine.followAttempts, initialFollows + 1);
+      expect(
+        engine.feedAttempts,
+        initialFeeds + 1,
+        reason: 'a second ingest signal must not start a concurrent quiet read',
+      );
+
+      engine.gates[0].complete();
+      await _until(() => engine.feedAttempts == initialFeeds + 2);
+      expect(
+        engine.followAttempts,
+        initialFollows + 2,
+        reason:
+            'the signal held during the first read produces one trailing read',
+      );
+      expect(engine.feedAttempts, initialFeeds + 2);
+
+      engine.gates[1].complete();
+      await pumpEventQueue();
+      await pumpEventQueue();
+      expect(engine.feedAttempts, initialFeeds + 2);
+    },
+  );
+}
+
+Future<void> _until(bool Function() condition) async {
+  for (var i = 0; i < 100; i++) {
+    if (condition()) return;
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  fail('condition was not met within 1s');
 }
 
 Future<FeedState> _settled(ProviderContainer container, HomeFeedKey key) async {
@@ -259,14 +316,22 @@ class _HomeEngine implements HyfaeEngine {
 
   /// Every feed request's payload, in order — the regression pin reads
   /// this to assert the tag branch carries the composition params.
-  final List<Map<String, Object?>> feedPayloads =
-      <Map<String, Object?>>[];
+  final List<Map<String, Object?>> feedPayloads = <Map<String, Object?>>[];
 
   final StreamController<EngineEvent> _controller =
       StreamController<EngineEvent>.broadcast();
 
   @override
   Stream<EngineEvent> get events => _controller.stream;
+
+  void emitIngested() => _controller.add(
+    const EngineEvent(
+      type: 'notification',
+      module: BackendEndpoints.postModule,
+      operation: 'post.ingested',
+      payload: <String, Object?>{},
+    ),
+  );
 
   @override
   Future<void> initialize() async {}
@@ -333,6 +398,38 @@ class _HomeEngine implements HyfaeEngine {
 
   @override
   Future<void> shutdown() async => _controller.close();
+}
+
+class _ControlledHomeEngine extends _HomeEngine {
+  _ControlledHomeEngine(this.gates)
+    : super(
+        followed: const <String>[],
+        tagPosts: const <String>['tag-only'],
+        authorPosts: const <String>[],
+      );
+
+  final List<Completer<void>> gates;
+  bool pause = false;
+  int feedAttempts = 0;
+  int followAttempts = 0;
+  int _gatedFeeds = 0;
+
+  @override
+  Future<int> send(EngineRequest request) async {
+    if (request.module == BackendEndpoints.followModule &&
+        request.operation == 'list') {
+      followAttempts++;
+    }
+    if (request.module == BackendEndpoints.postModule &&
+        request.operation == 'feed') {
+      feedAttempts++;
+      if (pause) {
+        final int gate = _gatedFeeds++;
+        if (gate < gates.length) await gates[gate].future;
+      }
+    }
+    return super.send(request);
+  }
 }
 
 Map<String, Object?> _post(String id) {

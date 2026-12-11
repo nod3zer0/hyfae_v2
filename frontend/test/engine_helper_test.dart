@@ -21,10 +21,12 @@ void main() {
         },
       );
 
-      final payload = await engine.query(
-        module: BackendEndpoints.identityModule,
-        operation: BackendEndpoints.identityWhoami,
-      ).timeout(const Duration(seconds: 1));
+      final payload = await engine
+          .query(
+            module: BackendEndpoints.identityModule,
+            operation: BackendEndpoints.identityWhoami,
+          )
+          .timeout(const Duration(seconds: 1));
 
       expect(payload, {'pubkey': 'abc', 'npub': 'npub1abc'});
     },
@@ -41,10 +43,9 @@ void main() {
       // crashes far from the real cause ("Null is not a subtype of type
       // String").
       await expectLater(
-        engine.query(
-          module: 'unknown',
-          operation: 'op',
-        ).timeout(const Duration(seconds: 1)),
+        engine
+            .query(module: 'unknown', operation: 'op')
+            .timeout(const Duration(seconds: 1)),
         throwsA(isA<Exception>()),
       );
     },
@@ -61,14 +62,8 @@ void main() {
         'post.feed': {'posts': <Object?>[]},
       },
     );
-    final f1 = engine.query(
-      module: 'post',
-      operation: 'feed',
-    );
-    final f2 = engine.query(
-      module: 'post',
-      operation: 'feed',
-    );
+    final f1 = engine.query(module: 'post', operation: 'feed');
+    final f2 = engine.query(module: 'post', operation: 'feed');
     // Both resolve (no timeout), and neither gets the other's payload
     // shape - with distinct ids both responses find their waiters.
     final results = await Future.wait(<Future<Map<String, Object?>>>[f1, f2]);
@@ -156,6 +151,47 @@ void main() {
       await controller.close();
     },
   );
+
+  test(
+    'a timeout cancels its backend request before the retry starts',
+    () async {
+      final controller = StreamController<EngineEvent>.broadcast();
+      final engine = _CancellingSilentEngine(controller);
+
+      final payload = await engine.query(
+        module: 'post',
+        operation: 'feed',
+        timeout: const Duration(milliseconds: 20),
+        retries: 1,
+      );
+
+      expect(payload, <String, Object?>{'attempt': 2});
+      expect(engine.sentIds, hasLength(2));
+      expect(engine.cancelledIds, <int>[engine.sentIds.first]);
+      expect(engine.actions, <String>[
+        'send ${engine.sentIds[0]}',
+        'cancel ${engine.sentIds[0]}',
+        'send ${engine.sentIds[1]}',
+      ]);
+      await controller.close();
+    },
+  );
+
+  test('a refused send is not cancelled as though it were executing', () async {
+    final controller = StreamController<EngineEvent>.broadcast();
+    final engine = _CancellingSilentEngine(controller, sendStatus: 1);
+
+    await expectLater(
+      engine.query(
+        module: 'post',
+        operation: 'feed',
+        timeout: const Duration(milliseconds: 20),
+      ),
+      throwsA(isA<Exception>()),
+    );
+    expect(engine.cancelledIds, isEmpty);
+    await controller.close();
+  });
 }
 
 void main2() {}
@@ -185,5 +221,39 @@ class _SilentEngine implements HyfaeEngine {
   @override
   Future<void> shutdown() async {
     await _controller.close();
+  }
+}
+
+class _CancellingSilentEngine extends _SilentEngine
+    implements HyfaeRequestCancellation {
+  _CancellingSilentEngine(super._controller, {super.sendStatus});
+
+  final List<int> sentIds = <int>[];
+  final List<int> cancelledIds = <int>[];
+  final List<String> actions = <String>[];
+
+  @override
+  Future<int> send(EngineRequest request) async {
+    sentIds.add(request.requestId);
+    actions.add('send ${request.requestId}');
+    final int status = await super.send(request);
+    if (status == 0 && sentIds.length == 2) {
+      _controller.add(
+        EngineEvent(
+          type: 'result',
+          module: request.module,
+          operation: request.operation,
+          requestId: request.requestId,
+          payload: const <String, Object?>{'attempt': 2},
+        ),
+      );
+    }
+    return status;
+  }
+
+  @override
+  Future<void> cancelRequest(int requestId) async {
+    cancelledIds.add(requestId);
+    actions.add('cancel $requestId');
   }
 }
