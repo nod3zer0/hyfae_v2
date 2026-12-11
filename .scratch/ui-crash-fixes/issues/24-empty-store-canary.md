@@ -87,3 +87,31 @@ the spinner-forever shape by omission.
   parallel test load) — timing-sensitive, needs its own look.
 - The remaining ~15 screens adopt AsyncScreenView incrementally as
   they are touched.
+
+## 24d - the whole-tree sweep (2026-12-11 ~22:15)
+
+"Adopt the rest incrementally" audited across every read-backed
+screen. The inventory found the codebase in better shape than the
+"~15 screens" framing suggested — the settings family already rides
+StorageErrorPanel/_LoadErrorRow/_BreakdownError (all with retry),
+and diagnostics, WoT history, hidden-content-log and
+network-view meet the contract with complete bespoke branches. The
+contract's rule is "no screen may lack error+retry", not "all
+screens look identical", so those keep their shapes.
+
+The real gaps, all closed:
+
+- objects_screen — adopted AsyncScreenView (bare error sentence, no
+  retry).
+- data_saver_screen — adopted (error sentence in RED — the words
+  carry the failure, not the hue; the icon keeps the color — and no
+  retry).
+- standing_requests_screen — adopted (bare `_Message`, no retry).
+- relay_detail_screen — partial: red error words re-tiered to
+  textPrimary (the map's measurement comment is the precedent) and
+  the Retry button added beside pull-to-retry.
+
+Verification: full flutter suite +898 all passed; analyze 0 errors
+(the two unused-import warnings in the touched tests' files
+predate this change and were not introduced by it); e2e bundle
+rebuilt, engine wasm byte-identical.

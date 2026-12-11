@@ -34,7 +34,24 @@ class RelayDetailScreen extends ConsumerWidget {
             children: <Widget>[
               Text(
                 l10n.relayDetailLoadError(err.toString()),
-                style: HyfaeText.body.copyWith(color: HyfaeTokens.red),
+                // The sentence, not the hue: red clears the 3:1 a
+                // graphic owes, never the 4.5 a word does (the map's
+                // measurement note). The failure's icon carries the
+                // color; the words stay readable.
+                style: HyfaeText.body.copyWith(color: HyfaeTokens.textPrimary),
+              ),
+              const SizedBox(height: HyfaeTokens.space3),
+              TextButton.icon(
+                onPressed: () => ref.invalidate(relayDetailProvider(relayId)),
+                icon: const Icon(
+                  Icons.refresh,
+                  size: 18,
+                  color: HyfaeTokens.accent,
+                ),
+                label: Text(
+                  l10n.commonRetry,
+                  style: const TextStyle(color: HyfaeTokens.accent),
+                ),
               ),
             ],
           ),
@@ -71,7 +88,10 @@ class RelayDetailScreen extends ConsumerWidget {
                 if (model.lastSeen != null)
                   _LabeledRow(
                     label: l10n.relayDetailLastSeen(
-                      formatRelative(model.lastSeen!, languageCode: l10n.localeName),
+                      formatRelative(
+                        model.lastSeen!,
+                        languageCode: l10n.localeName,
+                      ),
                     ),
                     value: '',
                     l10n: l10n,
@@ -79,7 +99,10 @@ class RelayDetailScreen extends ConsumerWidget {
                 if (model.lastAlive != null)
                   _LabeledRow(
                     label: l10n.relayDetailLastAlive(
-                      formatRelative(model.lastAlive!, languageCode: l10n.localeName),
+                      formatRelative(
+                        model.lastAlive!,
+                        languageCode: l10n.localeName,
+                      ),
                     ),
                     value: '',
                     l10n: l10n,
@@ -211,12 +234,7 @@ class _PressureSection extends StatelessWidget {
           );
     return _Section(
       title: l10n.relayDetailPressure,
-      child: _LabeledRow(
-        label: text,
-        value: '',
-        icon: Icons.speed,
-        l10n: l10n,
-      ),
+      child: _LabeledRow(label: text, value: '', icon: Icons.speed, l10n: l10n),
     );
   }
 }
@@ -281,9 +299,7 @@ class _FactsSection extends StatelessWidget {
                   ),
                 if (model.supportedNIPs.isNotEmpty)
                   _LabeledRow(
-                    label: l10n.relayDetailNips(
-                      model.supportedNIPs.join(', '),
-                    ),
+                    label: l10n.relayDetailNips(model.supportedNIPs.join(', ')),
                     value: '',
                     l10n: l10n,
                   ),
@@ -321,11 +337,7 @@ class _TagsSection extends StatelessWidget {
     return _Section(
       title: l10n.relayDetailTags,
       child: model.tags.isEmpty
-          ? _LabeledRow(
-              label: l10n.relayDetailTagsEmpty,
-              value: '',
-              l10n: l10n,
-            )
+          ? _LabeledRow(label: l10n.relayDetailTagsEmpty, value: '', l10n: l10n)
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -351,8 +363,8 @@ class _VerdictsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<MapEntry<String, String>> entries =
-        model.peerVerdicts.entries.toList();
+    final List<MapEntry<String, String>> entries = model.peerVerdicts.entries
+        .toList();
     return _Section(
       title: l10n.relayDetailVerdicts,
       child: entries.isEmpty
@@ -365,11 +377,7 @@ class _VerdictsSection extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 for (final MapEntry<String, String> e in entries)
-                  _LabeledRow(
-                    label: e.key,
-                    value: e.value,
-                    l10n: l10n,
-                  ),
+                  _LabeledRow(label: e.key, value: e.value, l10n: l10n),
               ],
             ),
     );

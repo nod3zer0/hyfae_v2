@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/providers/object_subscriptions_provider.dart';
+import '../../shared/widgets/async_screen_view.dart';
 import '../../shared/theme/app_theme.dart';
 import 'trending_objects_provider.dart';
 import 'feed_screen.dart';
@@ -26,38 +27,25 @@ class ObjectsScreen extends ConsumerWidget {
         backgroundColor: HyfaeTokens.surface,
         title: Text(l10n.drawerObjects, style: HyfaeText.title),
       ),
-      body: rows.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(HyfaeTokens.space4),
-            child: Text(
-              l10n.evidencePickerLoadFailed('$error'),
-              style: HyfaeText.bodySmall.copyWith(
-                color: HyfaeColors.textMuted,
-              ),
-            ),
-          ),
-        ),
-        data: (census) {
+      body: AsyncScreenView(
+        value: rows.toViewValue(),
+        onRetry: () => ref.invalidate(trendingObjectsProvider),
+        data: (context, census) {
           // Blocked rows are struck from the census sections (grilling
           // Q10) - but they stay reachable through the blocked section
           // below, whose rows offer the undo. A strike hides the row,
           // it never erases the verdict.
-          final visible =
-              census.where((TrendingObjectView row) => !row.blocked).toList(
-                    growable: false,
-                  );
-          final blocked = ref.watch(blockedObjectsProvider).value ??
-              const <ObjectRef>[];
+          final visible = census
+              .where((TrendingObjectView row) => !row.blocked)
+              .toList(growable: false);
+          final blocked =
+              ref.watch(blockedObjectsProvider).value ?? const <ObjectRef>[];
           final subscribed = ref.watch(objectSubscriptionsProvider);
           final subscribedRows = visible
-              .where((TrendingObjectView row) =>
-                  subscribed.contains(row.ref))
+              .where((TrendingObjectView row) => subscribed.contains(row.ref))
               .toList(growable: false);
           final rest = visible
-              .where((TrendingObjectView row) =>
-                  !subscribed.contains(row.ref))
+              .where((TrendingObjectView row) => !subscribed.contains(row.ref))
               .toList(growable: false);
           return RefreshIndicator(
             onRefresh: () async {
@@ -69,10 +57,7 @@ class ObjectsScreen extends ConsumerWidget {
                 if (subscribedRows.isNotEmpty) ...<Widget>[
                   _SectionHeader(label: l10n.objectsSubscribedSection),
                   for (final TrendingObjectView row in subscribedRows)
-                    _ObjectRow(
-                      view: row,
-                      subscribed: true,
-                    ),
+                    _ObjectRow(view: row, subscribed: true),
                   const Divider(height: 1),
                 ],
                 _SectionHeader(label: l10n.objectsAllSection),
@@ -120,9 +105,7 @@ class _SectionHeader extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: HyfaeText.caption.copyWith(
-          color: HyfaeTokens.textSecondary,
-        ),
+        style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
       ),
     );
   }
@@ -150,10 +133,7 @@ String objectDisplayName(ObjectRef target) {
 }
 
 class _ObjectRow extends ConsumerWidget {
-  const _ObjectRow({
-    required this.view,
-    required this.subscribed,
-  });
+  const _ObjectRow({required this.view, required this.subscribed});
 
   final TrendingObjectView view;
   final bool subscribed;
@@ -181,9 +161,7 @@ class _ObjectRow extends ConsumerWidget {
           // score.
           Text(
             l10n.objectHeldPosts(view.count),
-            style: HyfaeText.caption.copyWith(
-              color: HyfaeTokens.textSecondary,
-            ),
+            style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
           ),
           IconButton(
             tooltip: subscribed
@@ -246,7 +224,9 @@ class _BlockedObjectRow extends ConsumerWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     return ListTile(
       leading: Icon(
-        target.kind == 'url' ? Icons.link_off : Icons.image_not_supported_outlined,
+        target.kind == 'url'
+            ? Icons.link_off
+            : Icons.image_not_supported_outlined,
         color: HyfaeColors.textMuted,
       ),
       title: Text(
@@ -263,8 +243,9 @@ class _BlockedObjectRow extends ConsumerWidget {
         icon: const Icon(Icons.block, color: HyfaeColors.textMuted),
         onPressed: () async {
           final AppLocalizations l10n = AppLocalizations.of(context);
-          final ScaffoldMessengerState messenger =
-              ScaffoldMessenger.of(context);
+          final ScaffoldMessengerState messenger = ScaffoldMessenger.of(
+            context,
+          );
           await unblockObject(ref, target);
           messenger.showSnackBar(
             SnackBar(content: Text(l10n.objectUnblockedEffects)),

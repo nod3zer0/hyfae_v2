@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/standing_requests_provider.dart';
+import '../../shared/widgets/async_screen_view.dart';
 import '../../shared/widgets/standing_search_query_row.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/relative_timestamp.dart';
@@ -47,12 +48,10 @@ class StandingRequestsScreen extends ConsumerWidget {
             ],
           ),
         ),
-        body: snapshotAsync.when(
-          loading: () => const Center(
-            child: CircularProgressIndicator(color: HyfaeColors.accent),
-          ),
-          error: (Object error, StackTrace _) => _Message(text: '$error'),
-          data: (StandingRequestsSnapshot snapshot) => TabBarView(
+        body: AsyncScreenView(
+          value: snapshotAsync.toViewValue(),
+          onRetry: () => ref.invalidate(standingRequestsProvider),
+          data: (context, StandingRequestsSnapshot snapshot) => TabBarView(
             children: <Widget>[
               _OutstandingRequests(snapshot: snapshot),
               _RequestHistory(entries: snapshot.history),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/data_saver_provider.dart';
+import '../../shared/widgets/async_screen_view.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../l10n/generated/app_localizations.dart';
 
@@ -49,18 +50,11 @@ class _DataSaverScreenState extends ConsumerState<DataSaverScreen> {
     final reading = ref.watch(dataSaverProvider);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.dataSaverTitle)),
-      body: reading.when(
-        loading: () => const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-        error: (e, _) => ListView(
-          padding: const EdgeInsets.all(HyfaeTokens.space4),
-          children: <Widget>[
-            Text(
-              l10n.dataSaverUnavailable,
-              style: HyfaeText.bodySmall.copyWith(color: HyfaeColors.red),
-            ),
-          ],
-        ),
-        data: (r) => _PolicyForm(
+      body: AsyncScreenView(
+        value: reading.toViewValue(),
+        onRetry: () => ref.invalidate(dataSaverProvider),
+        errorBuilder: (context, error) => l10n.dataSaverUnavailable,
+        data: (context, r) => _PolicyForm(
           reading: r,
           writing: _writing,
           error: _error,
@@ -94,7 +88,10 @@ class _PolicyForm extends StatelessWidget {
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.fromLTRB(
-            HyfaeTokens.space4, HyfaeTokens.space4, HyfaeTokens.space4, 0,
+            HyfaeTokens.space4,
+            HyfaeTokens.space4,
+            HyfaeTokens.space4,
+            0,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -122,12 +119,18 @@ class _PolicyForm extends StatelessWidget {
           ),
         ),
         _BatterySection(policy: policy, writing: writing, onApply: onApply),
-        _CapSection(policy: policy, writing: writing, reading: reading, onApply: onApply),
+        _CapSection(
+          policy: policy,
+          writing: writing,
+          reading: reading,
+          onApply: onApply,
+        ),
         _ServeSwitch(policy: policy, writing: writing, onApply: onApply),
         if (error != null)
           Padding(
             padding: const EdgeInsets.symmetric(
-              horizontal: HyfaeTokens.space4, vertical: HyfaeTokens.space2,
+              horizontal: HyfaeTokens.space4,
+              vertical: HyfaeTokens.space2,
             ),
             child: Text(
               error!,
@@ -184,7 +187,10 @@ class _PostureSection extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        HyfaeTokens.space4, HyfaeTokens.space4, HyfaeTokens.space4, 0,
+        HyfaeTokens.space4,
+        HyfaeTokens.space4,
+        HyfaeTokens.space4,
+        0,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -195,9 +201,27 @@ class _PostureSection extends StatelessWidget {
           const SizedBox(height: HyfaeTokens.space2),
           SegmentedButton<int>(
             segments: <ButtonSegment<int>>[
-              ButtonSegment<int>(value: postureFull, label: Text(l10n.dataSaverPostureFull, style: HyfaeText.caption)),
-              ButtonSegment<int>(value: postureMaintenanceOff, label: Text(l10n.dataSaverPostureServeOnly, style: HyfaeText.caption)),
-              ButtonSegment<int>(value: postureQuiet, label: Text(l10n.dataSaverPostureQuiet, style: HyfaeText.caption)),
+              ButtonSegment<int>(
+                value: postureFull,
+                label: Text(
+                  l10n.dataSaverPostureFull,
+                  style: HyfaeText.caption,
+                ),
+              ),
+              ButtonSegment<int>(
+                value: postureMaintenanceOff,
+                label: Text(
+                  l10n.dataSaverPostureServeOnly,
+                  style: HyfaeText.caption,
+                ),
+              ),
+              ButtonSegment<int>(
+                value: postureQuiet,
+                label: Text(
+                  l10n.dataSaverPostureQuiet,
+                  style: HyfaeText.caption,
+                ),
+              ),
             ],
             selected: <int>{value},
             onSelectionChanged: enabled
@@ -211,20 +235,24 @@ class _PostureSection extends StatelessWidget {
 }
 
 class _BatterySection extends StatelessWidget {
-  const _BatterySection({required this.policy, required this.writing, required this.onApply});
+  const _BatterySection({
+    required this.policy,
+    required this.writing,
+    required this.onApply,
+  });
 
   final ResourcePolicy policy;
   final bool writing;
   final ValueChanged<ResourcePolicy> onApply;
 
   ResourcePolicy _with({int? posture, int? threshold}) => ResourcePolicy(
-        meteredPosture: policy.meteredPosture,
-        unmeteredPosture: policy.unmeteredPosture,
-        batteryPosture: posture ?? policy.batteryPosture,
-        batteryThresholdPct: threshold ?? policy.batteryThresholdPct,
-        dailyCapBytes: policy.dailyCapBytes,
-        serveParticipation: policy.serveParticipation,
-      );
+    meteredPosture: policy.meteredPosture,
+    unmeteredPosture: policy.unmeteredPosture,
+    batteryPosture: posture ?? policy.batteryPosture,
+    batteryThresholdPct: threshold ?? policy.batteryThresholdPct,
+    dailyCapBytes: policy.dailyCapBytes,
+    serveParticipation: policy.serveParticipation,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -232,7 +260,10 @@ class _BatterySection extends StatelessWidget {
     final armed = policy.batteryThresholdPct > 0;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        HyfaeTokens.space4, HyfaeTokens.space4, HyfaeTokens.space4, 0,
+        HyfaeTokens.space4,
+        HyfaeTokens.space4,
+        HyfaeTokens.space4,
+        0,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -247,7 +278,11 @@ class _BatterySection extends StatelessWidget {
             value: armed,
             onChanged: writing
                 ? null
-                : (bool on) => onApply(on ? _with(posture: postureMaintenanceOff, threshold: 30) : _with(threshold: 0)),
+                : (bool on) => onApply(
+                    on
+                        ? _with(posture: postureMaintenanceOff, threshold: 30)
+                        : _with(threshold: 0),
+                  ),
           ),
           if (armed) ...<Widget>[
             Text(
@@ -266,13 +301,30 @@ class _BatterySection extends StatelessWidget {
             ),
             SegmentedButton<int>(
               segments: <ButtonSegment<int>>[
-                ButtonSegment<int>(value: postureMaintenanceOff, label: Text(l10n.dataSaverPostureServeOnly, style: HyfaeText.caption)),
-                ButtonSegment<int>(value: postureQuiet, label: Text(l10n.dataSaverPostureQuiet, style: HyfaeText.caption)),
+                ButtonSegment<int>(
+                  value: postureMaintenanceOff,
+                  label: Text(
+                    l10n.dataSaverPostureServeOnly,
+                    style: HyfaeText.caption,
+                  ),
+                ),
+                ButtonSegment<int>(
+                  value: postureQuiet,
+                  label: Text(
+                    l10n.dataSaverPostureQuiet,
+                    style: HyfaeText.caption,
+                  ),
+                ),
               ],
-              selected: <int>{policy.batteryPosture == postureQuiet ? postureQuiet : postureMaintenanceOff},
+              selected: <int>{
+                policy.batteryPosture == postureQuiet
+                    ? postureQuiet
+                    : postureMaintenanceOff,
+              },
               onSelectionChanged: writing
                   ? null
-                  : (Set<int> selection) => onApply(_with(posture: selection.single)),
+                  : (Set<int> selection) =>
+                        onApply(_with(posture: selection.single)),
             ),
           ],
         ],
@@ -299,8 +351,11 @@ class _CapSection extends StatefulWidget {
 }
 
 class _CapSectionState extends State<_CapSection> {
-  late final TextEditingController _controller =
-      TextEditingController(text: capToMb(widget.policy.dailyCapBytes) == 0 ? '' : '${capToMb(widget.policy.dailyCapBytes)}');
+  late final TextEditingController _controller = TextEditingController(
+    text: capToMb(widget.policy.dailyCapBytes) == 0
+        ? ''
+        : '${capToMb(widget.policy.dailyCapBytes)}',
+  );
 
   @override
   void dispose() {
@@ -310,14 +365,16 @@ class _CapSectionState extends State<_CapSection> {
 
   void _commit(String text) {
     final mb = int.tryParse(text.trim()) ?? 0;
-    widget.onApply(ResourcePolicy(
-      meteredPosture: widget.policy.meteredPosture,
-      unmeteredPosture: widget.policy.unmeteredPosture,
-      batteryPosture: widget.policy.batteryPosture,
-      batteryThresholdPct: widget.policy.batteryThresholdPct,
-      dailyCapBytes: mbToCap(mb),
-      serveParticipation: widget.policy.serveParticipation,
-    ));
+    widget.onApply(
+      ResourcePolicy(
+        meteredPosture: widget.policy.meteredPosture,
+        unmeteredPosture: widget.policy.unmeteredPosture,
+        batteryPosture: widget.policy.batteryPosture,
+        batteryThresholdPct: widget.policy.batteryThresholdPct,
+        dailyCapBytes: mbToCap(mb),
+        serveParticipation: widget.policy.serveParticipation,
+      ),
+    );
   }
 
   @override
@@ -325,7 +382,10 @@ class _CapSectionState extends State<_CapSection> {
     final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        HyfaeTokens.space4, HyfaeTokens.space4, HyfaeTokens.space4, 0,
+        HyfaeTokens.space4,
+        HyfaeTokens.space4,
+        HyfaeTokens.space4,
+        0,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -352,7 +412,11 @@ class _CapSectionState extends State<_CapSection> {
 }
 
 class _ServeSwitch extends StatelessWidget {
-  const _ServeSwitch({required this.policy, required this.writing, required this.onApply});
+  const _ServeSwitch({
+    required this.policy,
+    required this.writing,
+    required this.onApply,
+  });
 
   final ResourcePolicy policy;
   final bool writing;
@@ -363,7 +427,10 @@ class _ServeSwitch extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        HyfaeTokens.space4, HyfaeTokens.space2, HyfaeTokens.space4, 0,
+        HyfaeTokens.space4,
+        HyfaeTokens.space2,
+        HyfaeTokens.space4,
+        0,
       ),
       child: SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -372,14 +439,16 @@ class _ServeSwitch extends StatelessWidget {
         value: policy.serveParticipation,
         onChanged: writing
             ? null
-            : (bool on) => onApply(ResourcePolicy(
+            : (bool on) => onApply(
+                ResourcePolicy(
                   meteredPosture: policy.meteredPosture,
                   unmeteredPosture: policy.unmeteredPosture,
                   batteryPosture: policy.batteryPosture,
                   batteryThresholdPct: policy.batteryThresholdPct,
                   dailyCapBytes: policy.dailyCapBytes,
                   serveParticipation: on,
-                )),
+                ),
+              ),
       ),
     );
   }
