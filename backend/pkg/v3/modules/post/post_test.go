@@ -1330,21 +1330,29 @@ func TestPost_ForcedWidenOnReopen(t *testing.T) {
 		t.Fatalf("dialer was asked to dial %v, want no dials on a fresh feed without the widen flag", dialer.dialed)
 	}
 
-	// With the flag: the relay is re-consulted and the newest remote
-	// post merges in.
+	// With the flag: the widen enqueues (reads never network, ticket
+	// 13 — the flag forces the ask past the staleness gate, it does
+	// not bring the network into the read). The test's synchronous
+	// handle drains the AfterFunc(0) task before returning, so the
+	// dialer records the consult by the time the read answers — the
+	// shape to pin is the MERGE: the flag's consult lands, the next
+	// read carries the newest remote post.
 	var reopened post.FeedResponse
 	alice.handle(t, "feed", post.FeedRequest{Tag: "mycology", Widen: true}, &reopened)
+	alice.post.TestFlushQueuedWiden()
 	if !contains(dialer.dialed, "wss://myco.example") {
-		t.Fatalf("dialer was asked to dial %v, want the discovered relay consulted on a forced widen", dialer.dialed)
+		t.Fatalf("dialer was asked to dial %v, want the discovered relay consulted by the enqueued widen", dialer.dialed)
 	}
+	var merged post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "mycology"}, &merged)
 	found := false
-	for _, p := range reopened.Posts {
+	for _, p := range merged.Posts {
 		if p.Note.ID == "remote-newest" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("feed = %+v, want the newest remote post merged in on reopen", reopened.Posts)
+		t.Fatalf("feed = %+v, want the newest remote post merged in on reopen", merged.Posts)
 	}
 }
 

@@ -2918,22 +2918,22 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			delete(p.QueuedWiden.LastConsulted, key)
 			p.QueuedWiden.mu.Unlock()
 		}
-		if req.Widen {
-			consulted = p.widenAuthorFeed(ctx, authors, tag)
-		} else if p.tagFeedIsStale(notes) {
+		if req.Widen || p.tagFeedIsStale(notes) {
 			authorList := make([]string, 0, len(authors))
 			for a := range authors {
 				authorList = append(authorList, a)
 			}
-			// Same escape as the tag path: the widen's network work
-			// must not queue against the read still answering.
+			// Same escape as the tag path — and the reopen flag rides
+			// it too (ticket 13): the flag only forces the ask past
+			// the staleness gate; the widen's network work never runs
+			// inside the read's own goroutine.
 			time.AfterFunc(0, func() { p.queueWidenAuthors(authorList, tag) })
 		}
 
 		// Re-read after the fetch, exactly like the tag path: ingested
 		// notes land in storage, so the feed below is one query over
 		// the merged local+ingested set, not a splice of two lists.
-		if len(consulted) > 0 || req.Widen {
+		if len(consulted) > 0 {
 			if observed, err = p.listAuthorFeedNotes(ctx, authors, tag, req.Limit, req.Before); err != nil {
 				return FeedResponse{}, err
 			}
@@ -3124,12 +3124,13 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// read widens them (the staleness gate keeps re-firing per tag,
 	// the cooldown does not). The feed answers inside its ladder in
 	// every case; freshness converges over the following reads.
-	// Reads NEVER network (the priority doctrine, 2026-12-11): the read
-	// answers purely from local data — inside its ladder whatever the
-	// relays are doing. An empty-or-stale set ENQUEUES the widen; an
-	// explicit Widen (pull-to-refresh, a join's widening) runs inline
-	// because the caller asked for the network round trip. Whatever
-	// lands fires the throttled post.ingested signal; the feed's quiet
+	// Reads NEVER network (the priority doctrine, 2026-12-11, and
+	// ticket 13's completion of it): the read answers purely from
+	// local data. An empty-or-stale set enqueues the widen; the
+	// explicit reopen flag enqueues it too — it only forces the ask
+	// past the staleness gate, never brings the network into the
+	// read's own goroutine. Whatever the fetched batch lands, the
+	// throttled post.ingested signal fires and the feed's quiet
 	// re-read fills the screen while the user reads.
 	stale := p.tagFeedIsStale(notes)
 	var consulted []string
@@ -3142,21 +3143,24 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		delete(p.QueuedWiden.LastConsulted, key)
 		p.QueuedWiden.mu.Unlock()
 	}
-	if req.Widen {
-		seen := make(map[string]struct{})
-		for _, tag := range tagSet {
-			memberConsulted, err := p.widenThinTagFeed(ctx, tag, notes)
-			if err != nil {
-				return FeedResponse{}, err
-			}
-			for _, id := range memberConsulted {
-				if _, dup := seen[id]; !dup {
-					consulted = append(consulted, id)
-					seen[id] = struct{}{}
-				}
-			}
-		}
-	} else if stale || len(notes) == 0 {
+	if req.Widen || stale || len(notes) == 0 {
+		// The widen NEVER runs inside the read — not the staleness
+		// one (already escaped), and not the explicit reopen flag
+		// either. The flag's inline path was the last violation of
+		// the reads-never-network doctrine (the 13:4x live run: the
+		// tag slice's every fresh-controller open sent widen:true,
+		// the read then waited out its own relay fetch — dials
+		// bounded only by the AnswerBudget — plus the ingest of the
+		// fetch's whole batch, ON the single connection; the gaming
+		// slice's posts were held and the slice still showed
+		// nothing, the read burned its ladder behind its own
+		// widen). AfterFunc(0) hands the job to the queue worker:
+		// the read answers from local data inside its ladder, the
+		// fetched posts land through the throttled signal, and the
+		// feed's quiet re-read fills the screen. The cooldown keeps
+		// the reopen gesture's cadence honest (the staleness gate
+		// would skip it; the flag is what forces the ask).
+		time.AfterFunc(0, func() { p.queueWiden(tagSet) })
 		// The enqueue escapes the read's own op: the worker's first
 		// action is a network fetch, and starting it INSIDE the read's
 		// goroutine let the fetch's connection work queue against the

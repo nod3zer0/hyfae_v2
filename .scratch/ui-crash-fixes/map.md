@@ -188,3 +188,14 @@ profiles.
   command. 18 tests pinned the batch timer's teardown shape; fixed
   at the root (dispose cancels + completes, _notify guards close),
   no assertions changed. Full suite +896 green.
+
+- [14-explicit-widen-rides-queue](issues/14-explicit-widen-rides-queue.md)
+  — DONE 2026-12-11 ~14:10: "Home works but the gaming tag view
+  loads nothing though Home shows gaming posts." The tag slice's
+  build-time open sends widen:true and the backend ran that explicit
+  widen INLINE in the read (relay dials + ingest inside the read's
+  ladder) — the last reads-never-network violation; the held posts
+  timed out behind their own fetch. Both feed paths merge the flag
+  into the queue escape; the read answers local-only, the flush
+  lands the batch, the quiet re-read fills the screen. Tests updated
+  to the flush/merge shape; post suite green x2, full suite +896.
