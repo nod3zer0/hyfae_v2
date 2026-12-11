@@ -23,6 +23,7 @@ import 'flows/transport_defaults.dart';
 import 'flows/cors_image.dart';
 import 'flows/p2p_two_tabs.dart';
 import 'flows/widen_saves.dart';
+import 'flows/interactions.dart';
 import 'flows/pin_bench.dart';
 import 'src/blossom_server.dart';
 
@@ -492,12 +493,17 @@ class Driver {
 
 final _flows = <String, Future<void> Function(Driver, FlowContext, {required bool create})>{
   'unlock_twice': runUnlockTwice,
+  // transport_defaults' step 1 ("a fresh account answers the defaults")
+  // is only true while no earlier flow has stored a transport override
+  // on this account — avatar_reload's mirror pointing is exactly that.
+  // It runs before any flow that touches settings.
+  'transport_defaults': runTransportDefaults,
   'compose_image': runComposeImage,
   'avatar_reload': runAvatarReload,
-  'transport_defaults': runTransportDefaults,
   'cors_image': runCorsImage,
   'p2p_two_tabs': runP2PTwoTabs,
   'widen_saves': runWidenSaves,
+  'interactions': runInteractions,
   'pin_bench': runPinBench,
 };
 

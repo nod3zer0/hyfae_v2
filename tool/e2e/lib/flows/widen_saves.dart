@@ -120,8 +120,17 @@ Future<void> runWidenSaves(Driver d, FlowContext ctx, {required bool create}) as
   // THE REGRESSION PROBE: widen with results. A deadlocked save loop
   // (the ticket-04 fix's self-yield) never answers; the d.op deadline
   // throws and the flow fails.
+  //
+  // Reads NEVER network (the priority doctrine, 2026-12-11): the
+  // widen:true flag ENQUEUES the widen, the read answers from local
+  // data, the background worker fetches and saves, and the throttled
+  // post.ingested signal re-fills the store. The reader-visible
+  // contract is the quiet re-read: the tags' feed fills while the
+  // reader is on it. So the probe polls — each poll re-enqueues only
+  // while the set is still missing hub content, and the poll stops
+  // once the seeds are held.
   final wsw = Stopwatch()..start();
-  final widened = await d.op(pageB, 'post', 'feed', payload: {
+  Map<String, Object?> widened = await d.op(pageB, 'post', 'feed', payload: {
     'tags': [seedTag],
     'widen': true,
     'limit': 50,
@@ -134,19 +143,30 @@ Future<void> runWidenSaves(Driver d, FlowContext ctx, {required bool create}) as
     return ((note as Map?)?['Content'] ?? '').toString();
   }
 
-  final contents = <String>[for (final p in widenedPosts) contentOf(p)];
-  final markerHits = contents.where((c) => c.contains(seedMarker)).length;
+  var contents = <String>[for (final p in widenedPosts) contentOf(p)];
+  var markerHits = contents.where((c) => c.contains(seedMarker)).length;
+  for (var attempt = 0; markerHits < 3 && attempt < 20; attempt++) {
+    await Future<void>.delayed(const Duration(seconds: 1));
+    widened = await d.op(pageB, 'post', 'feed', payload: {
+      'tags': [seedTag],
+      'widen': true,
+      'limit': 50,
+    });
+    final posts = (widened['posts'] as List?) ?? const [];
+    contents = <String>[for (final p in posts) contentOf(p)];
+    markerHits = contents.where((c) => c.contains(seedMarker)).length;
+  }
   final hubCount = await probeHub(hubWs, seedTag);
   stdout.writeln('  [diag] hub answers $hubCount $seedTag events on the wire');
   final consulted = (widened['consultedRelays'] as List?) ?? const [];
   final widenMs = wsw.elapsedMilliseconds;
-  stdout.writeln('  widen answered in ${widenMs}ms with '
-      '${widenedPosts.length} posts ($markerHits seeded) consulted=$consulted');
+  stdout.writeln('  widen landed in ${widenMs}ms with '
+      '${contents.length} posts ($markerHits seeded) consulted=$consulted');
   // The hub holds 3 seeded notes + A's 2 (both marker-tagged); the
   // widen fetch must have brought at least the seeds in.
   if (markerHits < 3) {
     throw StateError(
-        'widen returned $markerHits seed-marker posts (of ${widenedPosts.length}), '
+        'widen returned $markerHits seed-marker posts (of ${contents.length}), '
         'want >= 3 — the fetch or its save half dropped the hub content. '
         'Posts seen: $contents');
   }
@@ -154,9 +174,9 @@ Future<void> runWidenSaves(Driver d, FlowContext ctx, {required bool create}) as
     throw StateError('widen response lacks A\'s published notes');
   }
 
-  if (widenMs > 15000) {
-    throw StateError('widen took ${widenMs}ms — the in-handler fetch or '
-        'save loop is unbounded again');
+  if (widenMs > 30000) {
+    throw StateError('widen took ${widenMs}ms — the background save loop '
+        'or its fetch is unbounded again');
   }
 
   // The re-widen: the save loop runs over already-held notes (upsert

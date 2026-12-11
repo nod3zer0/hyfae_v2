@@ -30,8 +30,10 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	v3relay "nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
@@ -68,10 +70,11 @@ func (p *persona) pubkey() string { return p.id.Signer.Pubkey() }
 // and the ConnectionManager exists only to satisfy the host interfaces
 // whose nil would abort Validate.
 type host struct {
-	view    *network.NetworkView
-	conn    *network.ConnectionManager
-	follows *social.FollowGraph
-	queue   *network.DeliveryQueue
+	view     *network.NetworkView
+	conn     *network.ConnectionManager
+	follows  *social.FollowGraph
+	queue    *network.DeliveryQueue
+	backfill *network.Backfill
 }
 
 func (h host) HyfaeModule() module.ModuleInfo {
@@ -82,6 +85,22 @@ func (h host) View() *network.NetworkView       { return h.view }
 func (h host) Conn() *network.ConnectionManager { return h.conn }
 func (h host) Follows() *social.FollowGraph     { return h.follows }
 func (h host) Queue() *network.DeliveryQueue    { return h.queue }
+
+// Backfill satisfies rendezvous.Host (the user-search ledger fix made
+// the method part of the interface; the FFI root's relayHost already
+// carried it). The seeded world never runs a fetch — the persona's
+// connection is pinned to a deliberately unreachable relay and every
+// scenario act rides the FakeNetwork publisher — so the backfill is
+// built with the persona's own store and queue and stays inert unless
+// an op triggers it.
+func (h host) Backfill() *network.Backfill { return h.backfill }
+
+// noopNoteSink is the demo backfill's inert sink: a fetched note would
+// have nowhere honest to land (the fake wire has no ingest leg), and
+// nothing in the seeded scenarios fetches.
+type noopNoteSink struct{}
+
+func (noopNoteSink) Put(network.Note) {}
 
 // storeNotifier persists module notifications into the persona's own
 // store — copied from pkg/hyfsim/world.go:432-475, which is itself the
@@ -104,8 +123,15 @@ func (s storeNotifier) Notify(ctx context.Context, n module.Notification) error 
 	// Presentation events never persist (the FFI root's
 	// liveOnlyNotifications rule, the identity gate's profile.updated
 	// patch the founding member): a kind-0 landing is a cache patch,
-	// not a bell ring.
-	if n.Module+"."+n.Type == "profile.profile.updated" {
+	// not a bell ring. The same rule covers the follow set's refresh,
+	// the own-create refresh and the throttled ingest signal — the
+	// multi-engine world emits them per persona now that identities
+	// are correct, and persisting them would fill the seeded center
+	// with row-refresh noise instead of the seven alerts the scenario
+	// scripts.
+	switch n.Module + "." + n.Type {
+	case "profile.profile.updated", "follow.follows.changed",
+		"post.post.created", "post.post.ingested":
 		return nil
 	}
 	inner, err := json.Marshal(n.Payload)
@@ -229,7 +255,27 @@ func bootPersona(name, mnemonic, dir string, net *enginetest.FakeNetwork) (*pers
 	})
 
 	modules := module.Registered()
-	modules[v3relay.HostID] = host{view: view, conn: conn, follows: follows, queue: queue}.HyfaeModule()
+	modules[v3relay.HostID] = host{
+		view:     view,
+		conn:     conn,
+		follows:  follows,
+		queue:    queue,
+		backfill: network.NewBackfill(conn, network.NewMultiSource(repobridge.New(store)), noopNoteSink{}, social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")}, queue),
+	}.HyfaeModule()
+
+	// The post module's catalogue entry returns the RECEIVER — the
+	// composition root's pre-built instance holds the widen queue's
+	// pre-wired state, and the FFI root boots one engine, so the
+	// shared pointer is fine there. A multi-engine world is not:
+	// every persona's engine would provision THE SAME instance, the
+	// last boot's Provision would win, and every persona's posts
+	// would sign with the last persona's identity (the seed's
+	// everything-is-ren failure). A fresh instance per engine is what
+	// every other module's New does; the demo pre-wires no post state,
+	// so the fresh instance loses nothing.
+	postInfo := (&post.Post{}).HyfaeModule()
+	postInfo.New = func() module.Module { return &post.Post{} }
+	modules["post"] = postInfo
 
 	mediaMod := &media.Media{}
 	mediaMod.AddSource(media.HTTPSource{})
@@ -255,9 +301,16 @@ func bootPersona(name, mnemonic, dir string, net *enginetest.FakeNetwork) (*pers
 }
 
 // close tears the persona down: engine first (Shutdown drains workers
-// and in-flight calls), then the store.
+// and in-flight calls), then the store. Before the store closes, the
+// mirror plane checkpoints: on the js tier the demo persona's store is
+// the OPFS-backed mirrored pair, and the seed worker dies right after
+// Seed returns — no pagehide, no idle beat, no shutdown hook would
+// ever run — so a close without a checkpoint loses the whole seed (the
+// demo account booted empty). A native or in-memory store's mirror is
+// nil and the call is a no-op.
 func (p *persona) close(ctx context.Context) {
 	_ = p.eng.Shutdown(ctx)
+	_ = p.store.CheckpointMirror(ctx)
 	p.store.Close()
 }
 
