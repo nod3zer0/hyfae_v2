@@ -293,9 +293,11 @@ void main() {
   test('an event burst coalesces into one refresh', () async {
     // The wasm-tier freeze fix: an ingest burst emits one notification
     // event per ingested note, and a refresh per event queued one
-    // notification.list per ingest. The debounce collapses the burst;
-    // only the latest state matters, so one trailing refresh is the
-    // contract.
+    // notification.list per ingest. The contract is leading+trailing
+    // with a 2s floor (23c): the burst's first event refreshes at
+    // once, the rest of the burst coalesces into one trailing refresh
+    // after the window, and bursts arriving inside the 2s floor get
+    // no second leading refresh.
     var listCalls = 0;
     final engine = _NotificationEngine(
       onQuery: (op) {
@@ -325,15 +327,57 @@ void main() {
         ),
       );
     }
-    // Inside the debounce window nothing has fired yet.
+    // The burst's first event refreshes immediately (leading leg):
+    // the badge answers at once, the pile behind it does not.
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(listCalls, initialCalls,
-        reason: 'events inside the debounce window must not refresh yet');
-
-    // After the window, exactly one trailing refresh.
-    await Future<void>.delayed(const Duration(milliseconds: 600));
     expect(listCalls, initialCalls + 1,
-        reason: 'a burst must coalesce into exactly one refresh');
+        reason: 'the first event of a burst refreshes at once');
+
+    // After the window, exactly one trailing refresh for the rest of
+    // the burst.
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    expect(listCalls, initialCalls + 2,
+        reason: 'the rest of a burst coalesces into exactly one refresh');
+
+    // A second burst inside the 2s floor: no leading refresh (the
+    // floor holds), one trailing after the window.
+    for (var i = 0; i < 10; i++) {
+      engine.emitEvent(
+        const EngineEvent(
+          type: 'notification',
+          module: 'post',
+          operation: 'post.commented',
+          payload: <String, Object?>{},
+        ),
+      );
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(listCalls, initialCalls + 2,
+        reason: 'a burst inside the 2s floor gets no leading refresh');
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    expect(listCalls, initialCalls + 3,
+        reason: 'its trailing refresh still lands, once');
+
+    // After the floor passes (the last refresh was the second burst's
+    // trailing one), a fresh burst leads again — and its remainder
+    // still coalesces into one trailing refresh.
+    await Future<void>.delayed(const Duration(milliseconds: 2200));
+    for (var i = 0; i < 10; i++) {
+      engine.emitEvent(
+        const EngineEvent(
+          type: 'notification',
+          module: 'post',
+          operation: 'post.commented',
+          payload: <String, Object?>{},
+        ),
+      );
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(listCalls, initialCalls + 4,
+        reason: 'a burst after the 2s floor leads again at once');
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    expect(listCalls, initialCalls + 5,
+        reason: 'the fresh burst still coalesces its remainder');
   });
 
   test('events landing inside the window still produce the latest state',

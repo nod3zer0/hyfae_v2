@@ -241,6 +241,14 @@ class EngineHelper {
       // error on the wasm tier, or a torn-down engine refusing early), or
       // the event stream closed mid-wait (engine died) — the request never
       // got an answer, which is refusal by another name.
+      //
+      // The wait future must be abandoned here as it is on the non-zero
+      // status path above: its .timeout() timer is already armed, and a
+      // timer nobody awaits anymore completes the future with a
+      // TimeoutException 4s later — an unhandled zone error that surfaces
+      // far from the refusal (the `errors_patch.dart:40 Uncaught
+      // Exception` noise in the wasm logs).
+      futureEvent.ignore();
       if (!recorded) {
         DiagnosticsStore.instance.recordOpRefused(
           module: module,

@@ -135,3 +135,30 @@ Verification: load_more_thread_test + comment_thread_provider_test
 8/8; analyze 0 errors (18 pre-existing warnings in files this change
 does not touch); full flutter suite at write time; e2e bundle
 rebuilt, engine wasm byte-identical.
+
+## 23g - refused sends leaked a live 4-second timeout timer (FIXED)
+
+Found while re-pinning the notification burst test to 23c's
+leading+trailing contract (the test still pinned the old
+trailing-only shape and failed; the provider change in 23c had
+missed it). Isolating the pair exposed a real `EngineHelper`
+defect, not a test problem: when `engine.send()` itself throws
+(a transport error on the wasm tier, a torn-down engine at
+log-out), the refused path rethrows but leaves the wait future's
+already-armed `.timeout()` timer running. Four seconds later the
+abandoned future completes with an unhandled TimeoutException -
+the `errors_patch.dart:40 Uncaught Exception {stack: undefined}`
+noise the wasm logs show after every refused send. The non-zero
+send-status path already called `futureEvent.ignore()`; the
+thrown-send catch now does the same.
+
+Test updates: the burst test now pins 23c's contract (leading
+refresh at once, one trailing after the window, the 2s floor
+holding a second burst's leading leg, a fresh burst after the
+floor leading again), and keeps the container alive 6s past the
+assertions so the regression the timer leak caused can never
+hide behind a later test again.
+
+Verification: notification file 7/7; full flutter suite +898 all
+passed; analyze 0 errors (18 pre-existing warnings elsewhere);
+e2e bundle rebuilt.
