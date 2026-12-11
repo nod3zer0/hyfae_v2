@@ -262,3 +262,16 @@ profiles.
   carry the 5s budget (worker-side, off the read path), job bound
   10s -> 30s to cover one budgeted round per member plus the burst.
   Foreground budgets untouched.
+
+- [20-backfill-hook-enqueues](issues/20-backfill-hook-enqueues.md)
+  — DONE 2026-12-11 ~17:50: "Linux also has empty news, but
+  logout/login fixes it." The log: SEVEN backfills "fetched
+  (consulted [])" in one second — the subscription hook fired raw
+  goroutines at backfillSem (capacity one), six took the abandon and
+  were never retried (the hook only fires on new tags); logout/login
+  re-fired them with the semaphore free. BackfillTagHistory now
+  enqueues into the widen queue (queueWidenForce — the subscription
+  is the gate, the cooldown must not swallow the first ask); the
+  Pending map is the retry structure. Also aligned the ffi routing
+  pins (backend + frontend) to the reads-never-network contract; the
+  database-is-locked storm thins with the serialized worker.
