@@ -759,6 +759,16 @@ func InitEngine(configJSON string) error {
 	postInfo := postMod.HyfaeModule()
 	postInfo.New = func() module.Module { return postMod }
 	modules["post"] = postInfo
+	// The staleness widen's background task (the priority doctrine):
+	// reads never network — they enqueue stale sets, one worker widens
+	// them on its own cadence (bounded fetches, save bursts yielding to
+	// foreground ops) and fires the throttled post.ingested signal on
+	// completion so the feed's quiet re-read fills the screen.
+	postMod.QueuedWiden = &v3post.QueuedWidenState{
+		Pending:  make(map[string][]v3post.WidenJob),
+		Inflight: make(map[string]bool),
+		LastDone: make(map[string]time.Time),
+	}
 	// The backfill's pacing hook (the 21:31 storm fix): the tag-history
 	// backfill runs on its own goroutine — never inside a foreground op
 	// — so its save loop can safely yield while a foreground op runs

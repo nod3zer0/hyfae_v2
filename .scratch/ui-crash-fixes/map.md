@@ -144,5 +144,18 @@ profiles.
   interest.set/subscription ops' replans off the op path (the silent
   non-persisting joins' root); temp_store(2) for the js tier (wasm
   has no filesystem); mirror recovery gate (hot-journal rollback +
-  quick_check, torn snapshot boots empty). Residual burns are the
-  ladder's own, not freezes. Pre-existing erddoc failures noted.
+  quick_check, torn snapshot boots empty). Second round (01:1x) added
+  the mirror stand-down bound (the checkpoint was starving behind the
+  feed loop — session writes lost on reload), the 8s ingest re-read
+  backoff, and the retention backgroundGate. Third round (vromwxnl,
+  02:00) bounded the widen inline (1.5s budget, semaphore, 2 tags per
+  read, one-shot rehydrate). Residual: home feed still burns its
+  ladder with relays down.
+
+- [11-widen-off-op-path-sweep-queue](issues/11-widen-off-op-path-sweep-queue.md)
+  — OPEN, the owner's priority doctrine: reads never network, the
+  sweep widens on its own cadence, the feed fills as posts land.
+  Design + research notes in the ticket: the queue machinery is
+  drafted but the contract tests exposed an engine-repo indirection
+  under background goroutines that must be solved first (Save from
+  the widen goroutine never reached the sql repo in the test engine).
