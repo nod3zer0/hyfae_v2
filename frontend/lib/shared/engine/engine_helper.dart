@@ -312,7 +312,16 @@ class EngineHelper {
     }
 
     if (event.type == 'error') {
-      throw Exception(event.payload['message'] ?? 'Query failed');
+      final message = event.payload['message']?.toString() ?? 'Query failed';
+      // The admission gate's own error is final — no retry anywhere
+      // downstream: the server already held the request through its
+      // whole reap age before answering, and a re-issue would just
+      // start another wait the newer asks win anyway. Callers see the
+      // failure shape they already have (the nameless/labelless row).
+      if (message.contains('queue full')) {
+        throw QueueFullException(message);
+      }
+      throw Exception(message);
     }
 
     // A query answered by an 'ack' (nil payload) carries no data — e.g.
@@ -471,4 +480,15 @@ extension HyfaeEngineOps on HyfaeEngine {
         timeout: timeout,
         retries: retries,
       );
+}
+
+/// The engine's admission gate answered "queue full": the request was
+/// held through its whole server-side reap age and rejected, and a
+/// client retry would only start another wait the newer asks win.
+/// Every retry ladder checks for this type before re-issuing.
+class QueueFullException implements Exception {
+  QueueFullException(this.message);
+  final String message;
+  @override
+  String toString() => 'QueueFullException: $message';
 }

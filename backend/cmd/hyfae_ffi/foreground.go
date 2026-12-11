@@ -59,13 +59,19 @@ const poolForegroundQuietWindow = 400 * time.Millisecond
 const ingestYieldPause = 10 * time.Millisecond
 
 // maybeYieldForForeground pauses the calling ingest loop while any
-// foreground engine op is in flight. Called between notes by the
+// foreground engine op is EXECUTING. Called between notes by the
 // ingest-side delivery loops (the pump's per-note body and the boot
 // backfill's deliver loop); never by module handlers themselves.
 //
+// Burst-aware (the owner's direction, the 16:31 log): the counter
+// counts ops actually running e.Handle — an op waiting at the
+// admission gate holds no connection and must not pause ingest.
+// Pausing on waiters was the shape that let 47 queued reads starve
+// the widen's yield loop while serving nobody.
+//
 // The check-then-sleep race is benign by design: the counter can rise
-// after the check (the op is queued, not yet running) or fall before
-// the sleep ends (the op is done) — either way the next note boundary
+// after the check (the op just passed the gate) or fall before the
+// sleep ends (the op is done) — either way the next note boundary
 // re-checks, and a foreground op that started mid-sleep still gets
 // every subsequent boundary.
 func maybeYieldForForeground() {

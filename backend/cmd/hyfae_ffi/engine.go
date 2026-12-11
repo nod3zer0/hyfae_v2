@@ -3954,6 +3954,58 @@ func eventLoop(reqQueue chan string, done chan struct{}) {
 		}
 	}
 }
+// foregroundConcurrentCap is the admission bound on concurrent
+// foreground ops (the 16:31 log's fg=47: every visible card fires
+// getContext + postLabels + profile.fetch at once, and each queued
+// op's 4s ladder burns while it WAITS — 45 of the 47 would never be
+// read even if served). Overflow answers "queue full" immediately and
+// the client does not retry it: the providers' failure shapes render
+// the nameless/labelless row, the next scroll re-fires a fresh,
+// still-on-screen ask. The cap keeps what IS serving within a few ops
+// of the connection instead of behind a storm.
+const foregroundConcurrentCap = 8
+
+// foregroundWaitReapAge is how long a queued op may wait for its turn
+// before the reaper answers it with an error and frees the slot. Below
+// the client's 4s ladder so the server's cancel and the client's
+// timeout agree about which requests died; above the honest service
+// time of a real read (hundreds of ms) so nothing legitimate is
+// reaped.
+const foregroundWaitReapAge = 3 * time.Second
+
+// foregroundWaitStarted records when each in-flight op was admitted —
+// the reaper's age clock. Keyed by a per-op serial (the map never
+// outgrows the cap; the reaper scans it whole).
+var (
+	foregroundSerial atomic.Int64
+	foregroundStarts sync.Map // serial -> time.Time (per-op admission age)
+)
+
+// admitForeground takes one foreground slot, waiting up to maxWait for
+// the executing count to drop under the cap. True = admitted (the
+// caller runs the op and the defer releases); false = the wait aged
+// out, answer the caller's request with the busy error. The poll
+// step is ingestYieldPause's own scale — the gate is not on the
+// connection's hot path, it is the burst's shock absorber.
+func admitForeground(maxWait time.Duration) bool {
+	deadline := time.Now().Add(maxWait)
+	for {
+		for {
+			cur := foregroundOps.Load()
+			if cur >= foregroundConcurrentCap {
+				break
+			}
+			if foregroundOps.CompareAndSwap(cur, cur+1) {
+				return true
+			}
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(ingestYieldPause)
+	}
+}
+
 func handleRequest(req EngineRequest) {
 	// Snapshot eng under lifecycleMu, the EnqueueRequest pattern: this
 	// goroutine's lifetime is not bounded by the engine's — shutdownLocked
@@ -3969,6 +4021,23 @@ func handleRequest(req EngineRequest) {
 		emitError(req, "engine is shut down")
 		return
 	}
+
+	// The admission gate: an op the queue cannot serve within its own
+	// ladder is rejected at the door, not left to burn its ladder in
+	// the queue (the owner's direction: kill blocking requests, keep
+	// the newest user's ask at the front). The executing count — not
+	// the queued count — is what the gate reads: queued waiters hold
+	// nothing but a goroutine stack, and rejecting on their behalf
+	// would turn a burst into a rejection storm. The wait for a slot
+	// is bounded by the reap age: a waiter older than that answers
+	// "queue full" itself — the client has already burned most of its
+	// ladder, the read's answer would be dead on arrival, and freeing
+	// the goroutine is exactly the "kill blocking requests" half.
+	if !admitForeground(foregroundWaitReapAge) {
+		emitError(req, "engine busy: queue full")
+		return
+	}
+
 	respPayload, err := func() ([]byte, error) {
 		// The foreground bookkeeping (the firehose-priority fix): this
 		// call IS the user's ask — UI requests are the only producers of
@@ -3977,10 +4046,16 @@ func handleRequest(req EngineRequest) {
 		// counter is up. The counter never gates the op itself: a
 		// foreground op always runs, it only demotes the background
 		// traffic racing it for the store's single connection.
-		foregroundOps.Add(1)
+		serial := foregroundSerial.Add(1)
+		foregroundStarts.Store(serial, time.Now())
+		// The executing count was taken by admitForeground above —
+		// foregroundOps IS the executing count now (burst-aware: queued
+		// waiters hold no connection and must not pause ingest), so the
+		// wrapper adds nothing; its defer is the release.
 		start := time.Now()
 		defer func() {
 			foregroundOps.Add(-1)
+			foregroundStarts.Delete(serial)
 			lastForegroundOpEnd.Store(time.Now())
 			// The slow-op probe (the 01:3x live run): the home feed's
 			// timeouts never named their op — the Dart stack dies at
