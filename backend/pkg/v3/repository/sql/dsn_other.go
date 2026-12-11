@@ -22,5 +22,11 @@ func sqliteDSN(dsn string) string {
 	// backstop the js DSN carries) instead of failing a writer
 	// instantly with SQLITE_BUSY when another conn's write txn is mid-
 	// commit. Reads never block on writers under WAL.
-	return dsn + sep + "_foreign_keys=on"
+	// The 16:3x Linux live run: "database is locked" from the
+	// subscription handlers, the discovery ring's ingests, AND the
+	// widen queue's own save bursts — every one an instant SQLITE_BUSY
+	// that a busy-timeout wait would have absorbed. go-sqlite3's
+	// _busy_timeout DSN parameter applies per connection the pool
+	// opens, like _foreign_keys above.
+	return dsn + sep + "_foreign_keys=on&_busy_timeout=10000"
 }

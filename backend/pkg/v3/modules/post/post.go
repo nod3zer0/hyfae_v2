@@ -4132,13 +4132,19 @@ func (p *Post) drainQueuedWiden() {
 	p.QueuedWiden.mu.Unlock()
 
 	go func() {
+		failed := false
 		defer func() {
 			p.QueuedWiden.mu.Lock()
 			delete(p.QueuedWiden.Inflight, key)
 			p.QueuedWiden.worker = false
-			done := time.Now()
-			for _, tag := range job.Tags {
-				p.QueuedWiden.LastDone[tag] = done
+			// The cooldown stamp only for COMPLETED jobs: a failed
+			// widen's tags stay eligible for the next enqueue
+			// immediately (see the failure mark in the loop below).
+			if !failed {
+				done := time.Now()
+				for _, tag := range job.Tags {
+					p.QueuedWiden.LastDone[tag] = done
+				}
 			}
 			p.QueuedWiden.mu.Unlock()
 			// The fetched material fires the throttled post.ingested
@@ -4162,6 +4168,15 @@ func (p *Post) drainQueuedWiden() {
 			// saves.
 			ids, err := p.widenThinLiteralTagFeed(ctx, tag, nil, true)
 			if err != nil {
+				// A failed member marks the JOB failed: the defer
+				// below skips its cooldown stamp, so the next
+				// enqueue for the tag runs immediately instead of
+				// the stamp blocking it for five minutes (the 16:3x
+				// Linux run: news's widen died on the storage lock
+				// mid-burst and the tag stayed empty through the
+				// cooldown with the queue reporting "queued" each
+				// time).
+				failed = true
 				p.log.Warn("post: queued widen", "tag", tag, "err", err)
 			}
 			consulted = append(consulted, ids...)

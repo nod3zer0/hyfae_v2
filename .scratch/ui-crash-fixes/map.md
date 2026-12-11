@@ -275,3 +275,14 @@ profiles.
   Pending map is the retry structure. Also aligned the ffi routing
   pins (backend + frontend) to the reads-never-network contract; the
   database-is-locked storm thins with the serialized worker.
+
+- [21-busy-timeout-and-failed-widen-retry](issues/21-busy-timeout-and-failed-widen-retry.md)
+  — DONE 2026-12-11 ~18:00: two fixes from the 16:3x Linux log.
+  (1) The native DSN never carried _busy_timeout (the doc comment
+  claimed it; the parameter was absent) — every writer collision
+  surfaced as instant "database is locked" (subscription handlers,
+  discovery ring, widen save bursts). Now 10s per connection, the js
+  DSN's own backstop. (2) A FAILED widen still stamped LastDone, so
+  news's lock-died widen blocked its tag for the 5-minute cooldown —
+  the empty-news-after-relogin shape. The worker now marks the job
+  failed and skips the stamp; the next enqueue runs immediately.
