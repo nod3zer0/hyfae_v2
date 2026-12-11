@@ -249,3 +249,16 @@ profiles.
   now re-enqueues its fetch past its own cursor, cooldown per
   (tag, cursor); plus the duplicated AfterFunc from ticket 14
   removed.
+
+- [19-widen-answer-budget-starved-dial](issues/19-widen-answer-budget-starved-dial.md)
+  — DONE 2026-12-11 ~17:30: "news tag still does not load anything."
+  The decisive line: `tag history backfill: tag news fetched
+  (consulted [])` — the widen ran against a degraded relay set
+  (damus 503, nos.lol/nostr.net dial timeouts) and abandoned every
+  round before the first event: its filter carried the foreground
+  1.5s AnswerBudget while a cold tag's round trip pays a 3s
+  handshake + stored page + EOSE. The network layer's own default for
+  seeds is 5s and the filter overrode it. Both widen filters now
+  carry the 5s budget (worker-side, off the read path), job bound
+  10s -> 30s to cover one budgeted round per member plus the burst.
+  Foreground budgets untouched.

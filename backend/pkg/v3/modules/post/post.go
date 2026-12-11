@@ -4009,7 +4009,7 @@ const queuedWidenCooldown = 5 * time.Minute
 // queuedWidenFetchBound caps one queued job's whole widen: the relay
 // set's AnswerBudget covers the fan-in, this bounds the job (a dead
 // plan must not hold the queue slot forever).
-const queuedWidenFetchBound = 10 * time.Second
+const queuedWidenFetchBound = 30 * time.Second
 
 func (p *Post) queueWiden(tagSet []string) {
 	p.enqueueWiden(WidenJob{Tags: tagSet})
@@ -4374,7 +4374,15 @@ func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, local []
 		// batch per tag and fills older history through the scroll's
 		// wantlist backfill.
 		Limit: ingestSessionBudget,
-		AnswerBudget: 1500 * time.Millisecond,
+		// The seeds' own 5s patience, not the foreground-handler's
+		// 1.5s: the widen runs on the queue worker OFF the read path
+		// (the job's own 10s bound is the ceiling), and a cold tag's
+		// query pays a fresh handshake plus a stored-history page
+		// before EOSE — the 16:1x live run's `consulted []` was five
+		// dials each given a window shorter than the handshake on a
+		// degraded relay set, every round abandoned before the first
+		// event landed.
+		AnswerBudget: 5 * time.Second,
 	})
 	if err != nil {
 		// A failed fan-in still dialed: report the attempted relays so
@@ -4479,7 +4487,7 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 		// The tag widen's in-handler bound: same reasoning, same shape,
 		// and the same 1.5s cap so one author set's consult stays
 		// inside the read's own ladder.
-		AnswerBudget: 1500 * time.Millisecond,
+		AnswerBudget: 5 * time.Second,
 	}
 	if tag != "" {
 		group, err := p.acceptedAliases(ctx, tag)
