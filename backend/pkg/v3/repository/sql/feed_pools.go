@@ -74,6 +74,11 @@ type sqlFeedPoolRepo struct {
 
 	mu     sync.Mutex
 	engine *wot.WoTEngine
+	// wotCache is the shared trust engine (ticket 16): the drain's
+	// load rides the (trust-write epoch, UTC day) validation instead
+	// of the boot-only/nil-only shape; invalidateTrust above stays as
+	// the explicit belt (the repo hooks know their own writes).
+	wotCache *wot.CachedEngine
 	// Mutation-coalescing state: a write marks the projection dirty and
 	// refreshes at most once per feedPoolRebuildDebounce, instead of
 	// running the full rebuild (notes + note_tags + ratings +
@@ -133,7 +138,7 @@ func (r *sqlFeedPoolRepo) refresh(ctx context.Context) error {
 	// drain runs at most once per debounce window, off the read path,
 	// so the two scans + two recomputes never ride a UI op.
 	if r.engine == nil {
-		if engine, err := wot.Rehydrate(ctx, &sqlWoTRepo{pool: r.pool, q: r.q}); err == nil {
+		if engine, err := r.wotCache.Get(ctx, &sqlWoTRepo{pool: r.pool, q: r.q}); err == nil {
 			r.engine = engine
 		}
 	}
@@ -776,7 +781,7 @@ func (r *sqlFeedPoolRepo) Provisional(ctx context.Context, noteIDs []string) ([]
 	if engine == nil && !r.rehydrateTried {
 		r.rehydrateTried = true
 		r.mu.Unlock()
-		if loaded, err := wot.Rehydrate(ctx, &sqlWoTRepo{pool: r.pool, q: r.q}); err == nil {
+		if loaded, err := r.wotCache.Get(ctx, &sqlWoTRepo{pool: r.pool, q: r.q}); err == nil {
 			r.mu.Lock()
 			if r.engine == nil {
 				r.engine = loaded

@@ -290,7 +290,7 @@ func (m *Moderation) handleIdentityStatus(ctx context.Context, req IdentityStatu
 		return IdentityStatusResponse{}, err
 	}
 
-	trustEngine, err := wot.Rehydrate(ctx, m.wotStore)
+	trustEngine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return IdentityStatusResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}

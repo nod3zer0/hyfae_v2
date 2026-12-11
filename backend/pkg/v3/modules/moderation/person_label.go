@@ -9,7 +9,6 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // The person-label half of block-and-report ticket 02:
@@ -127,7 +126,7 @@ func (m *Moderation) handlePersonFlags(ctx context.Context, req PersonFlagsReque
 		return PersonFlagsResponse{}, err
 	}
 
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return PersonFlagsResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}

@@ -9,7 +9,6 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // FlagMediaRequest reports one content-addressed attachment. Unlike a pubkey,
@@ -92,7 +91,7 @@ func (m *Moderation) handleMediaFlags(ctx context.Context, req MediaFlagsRequest
 	if err != nil {
 		return MediaFlagsResponse{}, err
 	}
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return MediaFlagsResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}

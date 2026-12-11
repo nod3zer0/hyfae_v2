@@ -726,8 +726,11 @@ func (e *WoTEngine) GetScore(tag, nodeID string) (float64, bool) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
-	so, found := e.tagScoresLocked(tag, e.now())[nodeID]
-	return so.P, found
+	ev, found := e.fusedEvidenceLocked(tag, nodeID, e.now())
+	if !found {
+		return 0, false
+	}
+	return ev.P(), true
 }
 
 // GetOpinion is the full-triple read the confidence displays and
@@ -743,8 +746,20 @@ func (e *WoTEngine) GetOpinion(tag, nodeID string) (p, u float64, found bool) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
-	so, found := e.tagScoresLocked(tag, e.now())[nodeID]
-	return so.P, so.U, found
+	// The point read: this node's fused evidence only. The old shape
+	// built the WHOLE tag's score map (a full tagScoresLocked walk)
+	// to answer one node — O(N_tag) of decay folds and map inserts
+	// per read, on the wasm tier seconds of the single connection
+	// per screen. The per-node fold below is byte-for-byte the same
+	// arithmetic tagScoresLocked runs for this entry (its loop body
+	// IS fusedEvidenceLocked), so the answers are identical; only the
+	// neighbors' wasted work is gone.
+	ev, found := e.fusedEvidenceLocked(tag, nodeID, e.now())
+	if !found {
+		return 0, 0, false
+	}
+	_, _, u = ev.Opinion()
+	return ev.P(), u, true
 }
 
 // ─── Explain read (the trust-breakdown sheet's backend) ──────────────────────
@@ -1233,7 +1248,13 @@ func Rehydrate(ctx context.Context, store WoTStore) (*WoTEngine, error) {
 		e.setSelfStamped(cell.Tag, cell.Target, cell.Ev, cell.MaterializedAt)
 	}
 	e.mu.Unlock()
-	e.RecalculateScores()
+	// No recalculation here: MergePeerCells below unconditionally
+	// runs the (only) full RecalculateScores, and computeTag walks
+	// every tag in allTagsLocked — self-only tags included — so this
+	// intermediate pass's output is dead the moment the second runs.
+	// On the wasm tier each recalc is a full-graph discount walk on
+	// the single thread; paying two at every boot was half the cold
+	// path's cost for nothing.
 
 	cells, err := store.LoadPeerCells(ctx)
 	if err != nil {

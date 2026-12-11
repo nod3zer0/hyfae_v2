@@ -60,6 +60,9 @@ type Search struct {
 	self    string
 	follows *social.FollowGraph
 	wot     repository.WoTRepository
+	// wotCache is the shared trust engine (ticket 16) behind the hits
+	// trust-context read: one rehydrate per (trust-write epoch, UTC day).
+	wotCache *wot.CachedEngine
 	vouches repository.VouchListRepository
 }
 
@@ -119,6 +122,7 @@ func (s *Search) Provision(ctx module.Context) error {
 		s.notes = ctx.Store.Notes()
 		s.wiki = ctx.Store.Wiki()
 		s.wot = ctx.Store.WoT()
+		s.wotCache = wot.NewCachedEngine()
 		s.vouches = ctx.Store.Vouches()
 	}
 	if host, err := ctx.Module(relay.HostID); err == nil {
@@ -291,7 +295,7 @@ func (s *Search) enrichPeople(ctx context.Context, hits []PersonHit) {
 	// The viewer's overall-axis standing, from the same rehydrated
 	// engine the rating surfaces use. Unevidenced stays nil.
 	if s.wot != nil {
-		if engine, err := wot.Rehydrate(ctx, s.wot); err == nil {
+		if engine, err := s.wotCache.Get(ctx, s.wot); err == nil {
 			for i := range hits {
 				if p, _, found := engine.GetOpinion("", hits[i].Pubkey); found && p > 0 {
 					value := p

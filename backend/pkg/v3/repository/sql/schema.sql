@@ -164,6 +164,17 @@ CREATE TABLE IF NOT EXISTS wot_self (
     PRIMARY KEY (tag, target_id)
 );
 
+-- The trust cache's write counter (ticket 16): one row, bumped by every
+-- repo mutation to either trust table — upserts, deletes, retractions —
+-- so the cached WoT engine's staleness probe is a single scalar SELECT
+-- that no mutation can bypass. The earlier probe (MAX over the two
+-- stamps) missed deletes whose row carried an old stamp.
+CREATE TABLE IF NOT EXISTS wot_epoch (
+    id      INTEGER PRIMARY KEY CHECK (id = 1),
+    counter INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO wot_epoch (id, counter) VALUES (1, 0);
+
 CREATE TABLE IF NOT EXISTS wot_peers (
  tag TEXT NOT NULL,
  sender_id TEXT NOT NULL,

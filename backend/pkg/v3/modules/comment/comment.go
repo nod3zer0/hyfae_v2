@@ -117,6 +117,9 @@ type Comment struct {
 	// allow, the same nil-gate posture every other gated module keeps.
 	emission *network.EmissionLimiter
 	wotStore repository.WoTRepository
+	// wotCache is the shared trust engine (ticket 16) behind the
+	// comment ranking reads: one rehydrate per (trust-write epoch, UTC day).
+	wotCache *wot.CachedEngine
 }
 
 func (*Comment) HyfaeModule() module.ModuleInfo {
@@ -145,6 +148,7 @@ func (c *Comment) Provision(ctx module.Context) error {
 		c.ratings = ctx.Store.Ratings()
 		// The ingest gate's inputs (the sweep's security M2, ticket 03).
 		c.wotStore = ctx.Store.WoT()
+		c.wotCache = wot.NewCachedEngine()
 	}
 	c.identity = ctx.Identity
 	c.self = ""
@@ -510,7 +514,7 @@ func (c *Comment) sortByTrust(ctx context.Context, comments []network.Note) {
 	if c.wotStore == nil {
 		return
 	}
-	engine, err := wot.Rehydrate(ctx, c.wotStore)
+	engine, err := c.wotCacheOrInit().Get(ctx, c.wotStore)
 	if err != nil {
 		return
 	}
@@ -630,7 +634,7 @@ func (c *Comment) gateIngest(ctx module.Context, sender string) bool {
 	if c.emission == nil || c.wotStore == nil {
 		return true
 	}
-	engine, err := wot.Rehydrate(ctx, c.wotStore)
+	engine, err := c.wotCacheOrInit().Get(ctx, c.wotStore)
 	if err != nil {
 		// A failed trust read must not become a comment black hole:
 		// degrade to allow rather than refusing threads on an infra
@@ -803,4 +807,14 @@ func noteFromCommentEvent(evt nostr.Event, tags []string, replyTo *network.NoteR
 		Raw:       raw,
 		Anchor:    network.AnchorFromEvent(&evt),
 	}
+}
+
+// cWotCache lazy-inits the shared trust engine for hand-built
+// module graphs (the contract tests) that skip Provision: first use
+// constructs it, so the (epoch, day) validation applies everywhere.
+func (c *Comment) wotCacheOrInit() *wot.CachedEngine {
+	if c.wotCache == nil {
+		c.wotCache = wot.NewCachedEngine()
+	}
+	return c.wotCache
 }

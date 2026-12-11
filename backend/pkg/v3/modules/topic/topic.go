@@ -123,6 +123,12 @@ type state struct {
 	view     *network.NetworkView
 	conn     *network.ConnectionManager
 	wotStore repository.WoTRepository
+	// wotCache backs signalerWeight's read (ticket 16): the per-call
+	// Rehydrate behind every candidate scoring is now one rehydrate
+	// per (trust-write epoch, UTC day). The doc's "revoking trust
+	// takes effect on the very next read" claim holds through the
+	// write-counter epoch — a revoke bumps it, the next read rebuilds.
+	wotCache *wot.CachedEngine
 	signer   identity.Signer
 	publish  messaging.Publisher
 }
@@ -173,6 +179,7 @@ func (t *Topic) Provision(ctx module.Context) error {
 	if ctx.Store != nil {
 		st.wotStore = ctx.Store.WoT()
 	}
+	st.wotCache = wot.NewCachedEngine()
 	if ctx.Identity != nil {
 		st.self = ctx.Identity.Pubkey()
 		st.signer = ctx.Identity
@@ -566,11 +573,13 @@ func (t *Topic) computeCandidates(st state, tag string, max int) []Candidate {
 
 // signalerWeight returns the reader's own current trust in signaler
 // under tag — per-tag where the trust graph has tag granularity, falling
-// back to overall trust otherwise. Recomputed from the persisted trust
-// graph on every call, never cached, so revoking trust takes effect on
-// the very next read.
+// back to overall trust otherwise. Served from the shared cached engine
+// (ticket 16): recomputed when the store's trust-write epoch moves (so
+// revoking trust takes effect on the very next read — a revoke bumps the
+// counter) or the UTC day rolls (so decay is served at current-time
+// exactness), never per call.
 func (t *Topic) signalerWeight(st state, tag, signaler string) float64 {
-	engine, err := wot.Rehydrate(context.Background(), st.wotStore)
+	engine, err := st.wotCache.Get(context.Background(), st.wotStore)
 	if err != nil {
 		return 0
 	}

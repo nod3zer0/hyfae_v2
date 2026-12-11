@@ -209,6 +209,12 @@ type state struct {
 	follows       repository.FollowRepository
 	self          string
 	engine        *wot.WoTEngine
+	// wotCache backs the COLD reads (ticket 16): the read handlers that
+	// rehydrated per call now answer from one engine per (trust-write
+	// epoch, UTC day). The live engine above stays the write-side
+	// authority — its own recalcs run on the rating module's explicit
+	// write paths, which also bump the store counter through the repo.
+	wotCache *wot.CachedEngine
 	// quarantine is moderation's frozen-vouching predicate, resolved as a
 	// sibling seam (see quarantine.go). Nil in an engine without moderation,
 	// where the freeze is inert.
@@ -339,6 +345,7 @@ var (
 func (r *Rating) Provision(ctx module.Context) error {
 	var st state
 	st.publish = ctx.Publish
+	st.wotCache = wot.NewCachedEngine()
 	if ctx.Store != nil {
 		st.notes = ctx.Store.Notes()
 		st.ratings = ctx.Store.Ratings()
@@ -1446,18 +1453,19 @@ func (r *Rating) handleTrustBreakdown(ctx context.Context, req TrustBreakdownReq
 // relationship is required for admission. The tag set comes from the data
 // itself — every tag any ingested peer reported self under — so the
 // radar's axes are what peers actually talk about, never an assumed list.
-// Reads through a fresh Rehydrate, not the live engine: the persisted peer
-// matrix is the full record of what was ingested, and the cold-path shape
-// means direct-trust changes (or a test seeding rows after Provision)
-// reflect on the very next read.
+// Reads through the shared cached engine (ticket 16), not the live one:
+// the persisted peer matrix is the full record of what was ingested, and
+// the write-counter epoch means direct-trust changes (or a test seeding
+// rows after Provision) reflect on the very next read — a mutation bumps
+// the counter, the cache rebuilds.
 func (r *Rating) handleFollowedTrustOf(ctx context.Context, req struct{}) (FollowedTrustOfResponse, error) {
 	st := r.snapshot()
 	if st.wotStore == nil {
 		return FollowedTrustOfResponse{}, nil
 	}
-	engine, err := wot.Rehydrate(ctx, st.wotStore)
+	engine, err := st.wotCache.Get(ctx, st.wotStore)
 	if err != nil {
-		return FollowedTrustOfResponse{}, fmt.Errorf("rating: rehydrate trust graph: %w", err)
+		return FollowedTrustOfResponse{}, fmt.Errorf("rating: load trust graph: %w", err)
 	}
 	tags := engine.PeerTagsFor(st.self)
 	out := make([]FriendTrustTag, 0, len(tags))

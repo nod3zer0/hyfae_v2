@@ -13,6 +13,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // schema is applied once on NewStore via PRAGMA + CREATE TABLE IF NOT EXISTS.
@@ -537,7 +538,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.tagActivity = &sqlTagActivityRepo{q: q}
 	s.firstSeen = &sqlFirstSeenRepo{q: q}
 	s.vouches = &sqlVouchListRepo{q: q}
-	s.pools = &sqlFeedPoolRepo{pool: pool, q: q, kick: make(chan struct{}, 1)}
+	s.pools = &sqlFeedPoolRepo{pool: pool, q: q, kick: make(chan struct{}, 1), wotCache: wot.NewCachedEngine()}
 	s.asks = &sqlFeedAskRepo{pool: pool}
 	s.notes.pools = s.pools
 	s.notes.asks = s.asks

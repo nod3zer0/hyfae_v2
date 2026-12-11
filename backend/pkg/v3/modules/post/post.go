@@ -240,10 +240,11 @@ type Post struct {
 	// tests pin); wotCacheMinTTL only bounds the probe's frequency.
 	// Nil-answer (a failed load or probe) falls back to the
 	// neutral-trust paths without a per-read retry.
-	wotCacheMu sync.Mutex
-	wotCache   *wot.WoTEngine
-	wotCacheAt time.Time
-	wotCacheEp int64
+	// wotShared is the package-level shared cache (ticket 16): the
+	// (trust-write epoch, UTC day) validation lives in wot.CachedEngine,
+	// shared by every module; Post's hand-rolled fields are gone with
+	// this swap.
+	wotShared *wot.CachedEngine
 }
 
 // labelDetacher is the moderation module's read-time detach surface,
@@ -424,6 +425,7 @@ func (p *Post) Provision(ctx module.Context) error {
 			LastDone: make(map[string]time.Time),
 		}
 	}
+	p.wotShared = wot.NewCachedEngine()
 	p.notes = nil
 	p.reposts = nil
 	p.ratings = nil
@@ -3897,44 +3899,20 @@ func (p *Post) handleDiscoveryFeed(ctx context.Context, req DiscoveryFeedRequest
 // users should have benefit of the doubt" — a freshly pinned tag with
 // no peer signals must still ask the network, not stay empty until
 // someone you know posts under it).
-// wotCacheMinTTL bounds the TrustEpoch probe's frequency, not the
-// cache's staleness: within the window the epoch probe is skipped and
-// the cached engine serves as-is (a feed page's burst of reads shares
-// one load). Past the window, one scalar read decides — an epoch
-// different from the load's rebuilds.
-const wotCacheMinTTL = 3 * time.Second
-
-// sharedWot answers the module's cached trust engine: one rehydrate
-// per trust-write epoch instead of one per read (the class comment on
-// wotCache). A failed load or probe answers nil WITHOUT caching the
-// failure — the next read retries, but reads no longer serialize
-// behind the load because the callers that got nil simply rank
-// neutral.
+// sharedWot answers the module's cached trust engine through the
+// package-level shared cache (ticket 16): one rehydrate per
+// (trust-write epoch, UTC day), the same mechanism every other module
+// runs. A failed load answers nil — the neutral-trust fallback —
+// without caching the failure.
 func (p *Post) sharedWot(ctx context.Context) *wot.WoTEngine {
 	if p.wotStore == nil {
 		return nil
 	}
-	p.wotCacheMu.Lock()
-	defer p.wotCacheMu.Unlock()
-	fresh := p.wotCache != nil && time.Since(p.wotCacheAt) < wotCacheMinTTL
-	if fresh && p.wotCacheEp != 0 {
-		return p.wotCache
-	}
-	epoch, err := p.wotStore.(interface {
-		TrustEpoch(ctx context.Context) (int64, error)
-	}).TrustEpoch(ctx)
-	if err == nil && p.wotCache != nil && epoch == p.wotCacheEp {
-		p.wotCacheAt = time.Now()
-		return p.wotCache
-	}
-	engine, rerr := wot.Rehydrate(ctx, p.wotStore)
-	if rerr != nil {
+	engine, err := p.wotShared.Get(ctx, p.wotStore)
+	if err != nil {
 		return nil
 	}
-	p.wotCache = engine
-	p.wotCacheAt = time.Now()
-	p.wotCacheEp = epoch
-	return p.wotCache
+	return engine
 }
 
 // WidenForTest drives the widen entry point synchronously. Test-only:
@@ -3942,11 +3920,7 @@ func (p *Post) sharedWot(ctx context.Context) *wot.WoTEngine {
 // consults, the merge into the next read); production widen arrives
 // through the queue, and reads never call this.
 func (p *Post) ResetWotCacheForTest() {
-	p.wotCacheMu.Lock()
-	p.wotCache = nil
-	p.wotCacheAt = time.Time{}
-	p.wotCacheEp = 0
-	p.wotCacheMu.Unlock()
+	p.wotShared.Invalidate()
 }
 
 // WidenForTest drives the widen entry point synchronously. Test-only:

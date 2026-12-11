@@ -8,7 +8,6 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // URL labels (the objects feature, grilling Q10): the media-label
@@ -94,7 +93,7 @@ func (m *Moderation) handleObjectFlags(ctx context.Context, req ObjectFlagsReque
 	if err != nil {
 		return ObjectFlagsResponse{}, err
 	}
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return ObjectFlagsResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}

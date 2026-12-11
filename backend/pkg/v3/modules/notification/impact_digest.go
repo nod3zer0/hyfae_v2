@@ -97,7 +97,7 @@ func (n *Notification) runImpactDigest(ctx context.Context) (ImpactDigestRespons
 		}
 	}
 
-	engine, err := wot.Rehydrate(ctx, n.wotStore)
+	engine, err := n.wotCache.Get(ctx, n.wotStore)
 	if err != nil {
 		return ImpactDigestResponse{}, fmt.Errorf("notification: rehydrate impact trust graph: %w", err)
 	}

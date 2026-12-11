@@ -292,6 +292,14 @@ type Moderation struct {
 	publish  messaging.Publisher
 	notes    repository.NoteRepository
 	wotStore repository.WoTRepository
+	// wotCache is the shared trust engine (ticket 16): one rehydrate
+	// per (trust-write epoch, UTC day) instead of one per read. The
+	// module's eleven per-call Rehydrate sites — every read-side
+	// scorer, tally and roster walk — now answer from the cache; the
+	// write-counter epoch guarantees a trust mutation (including the
+	// deletions and retractions this module itself drives) rebuilds
+	// before the next read serves.
+	wotCache *wot.CachedEngine
 	// emission is flood-control ticket 01's ingestion-side budget: an
 	// unknown-trust sender flooding labels/votes now costs itself
 	// headroom rather than every subscriber unbounded storage — open-
@@ -390,6 +398,17 @@ func (*Moderation) HyfaeModule() module.ModuleInfo {
 	}
 }
 
+
+// wotCacheOrInit lazy-inits the shared trust engine for hand-built
+// module graphs (the contract tests) that skip Provision: first use
+// constructs it, so the (epoch, day) validation applies everywhere.
+func (m *Moderation) wotCacheOrInit() *wot.CachedEngine {
+	if m.wotCache == nil {
+		m.wotCache = wot.NewCachedEngine()
+	}
+	return m.wotCache
+}
+
 var (
 	_ module.Provisioner = (*Moderation)(nil)
 	_ module.Validator   = (*Moderation)(nil)
@@ -399,6 +418,7 @@ var (
 
 func (m *Moderation) Provision(ctx module.Context) error {
 	m.publish = ctx.Publish
+	m.wotCache = wot.NewCachedEngine()
 	m.notes, m.wotStore, m.follows, m.settings = nil, nil, nil, nil
 	m.mutes = nil
 	if ctx.Store != nil {
@@ -974,7 +994,7 @@ func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBa
 	if len(req.PostIDs) == 0 {
 		return out, nil
 	}
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return PostLabelsBatchResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
@@ -1113,7 +1133,7 @@ func appliesTally(row *tallyRow) bool {
 // same tallies, never two passes that could drift. Returns one row per
 // (namespace, value) plus the legacy trusted/untrusted label split.
 func (m *Moderation) tallyLabels(ctx context.Context, postID string) (map[[2]string]*tallyRow, []TrustedLabel, []TrustedLabel, error) {
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
@@ -1885,7 +1905,7 @@ func (m *Moderation) handleFriendFlags(ctx context.Context, req FriendFlagsReque
 		return FriendFlagsResponse{Flags: []FriendFlag{}}, nil
 	}
 
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return FriendFlagsResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
@@ -2240,7 +2260,7 @@ func (m *Moderation) scoreVoterAlignment(ctx context.Context, postID, labeler, n
 // voters contribute nothing in either role: the exclusion gate stops
 // their moderation voice, votes included (ticket 09).
 func (m *Moderation) scoreImplicitAlignment(ctx context.Context, votes []repository.FlagVote, value string, postTags []string, castVoter string) error {
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
@@ -2323,7 +2343,7 @@ func (m *Moderation) adjustFlagTrust(ctx context.Context, flagger, tag string, d
 	if m.wotStore == nil || delta.Mass() == 0 {
 		return nil
 	}
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
@@ -2340,7 +2360,7 @@ func (m *Moderation) currentFlagTrust(ctx context.Context, flagger string) float
 	if m.wotStore == nil {
 		return 0
 	}
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return 0
 	}
@@ -2531,7 +2551,7 @@ func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string) (ma
 	if !m.effectsEnabled(ctx) {
 		return hidden, blurred, detached
 	}
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return hidden, blurred, detached
 	}
@@ -2584,7 +2604,7 @@ func (m *Moderation) CommentEffects(ctx context.Context, commentIDs []string) (m
 	if !m.effectsEnabled(ctx) {
 		return hidden, blurred, markers
 	}
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return hidden, blurred, markers
 	}
@@ -2761,7 +2781,7 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
 				m.recordSenderFirstSeen(ctx, evt)
 				if m.emission != nil && m.wotStore != nil {
-					engine, err := wot.Rehydrate(ctx, m.wotStore)
+					engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 					if err != nil {
 						return err
 					}
@@ -2875,7 +2895,7 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				}
 				m.recordSenderFirstSeen(ctx, evt)
 				if m.emission != nil && m.wotStore != nil {
-					voteEngine, err := wot.Rehydrate(ctx, m.wotStore)
+					voteEngine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 					if err != nil {
 						return err
 					}
@@ -2906,7 +2926,7 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 				// nothing and a barely-trusted voter's record lands
 				// proportionally thin, and the engine's own mass prune
 				// drops whatever stays below real mass.
-				engine, err := wot.Rehydrate(ctx, m.wotStore)
+				engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 				if err != nil {
 					return err
 				}

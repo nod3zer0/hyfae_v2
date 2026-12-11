@@ -88,7 +88,7 @@ func (m *Moderation) handleRealPersonStanding(ctx context.Context, req RealPerso
 		return RealPersonStandingResponse{}, fmt.Errorf("moderation: a viewer does not attest to themselves")
 	}
 
-	trustEngine, err := wot.Rehydrate(ctx, m.wotStore)
+	trustEngine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return RealPersonStandingResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}

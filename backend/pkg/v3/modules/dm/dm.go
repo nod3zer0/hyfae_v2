@@ -46,6 +46,9 @@ type DM struct {
 	// nil-gate posture.
 	emission *network.EmissionLimiter
 	wotStore repository.WoTRepository
+	// wotCache is the shared trust engine (ticket 16): one rehydrate per
+	// (trust-write epoch, UTC day) for the ingest gate's point reads.
+	wotCache *wot.CachedEngine
 }
 
 func (*DM) HyfaeModule() module.ModuleInfo {
@@ -71,6 +74,7 @@ func (m *DM) Provision(ctx module.Context) error {
 		// the gate itself, so a degraded shape degrades to the old
 		// ungated behavior rather than refusing every DM.
 		m.wotStore = ctx.Store.WoT()
+		m.wotCache = wot.NewCachedEngine()
 	}
 	m.seal = ctx.Seal
 	m.self = ""
@@ -216,7 +220,7 @@ func (m *DM) gateIngest(ctx module.Context, sender string) bool {
 	if m.emission == nil || m.wotStore == nil {
 		return true
 	}
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		// A failed trust read must not become a DM black hole: degrade
 		// to allow rather than refusing mail on an infra hiccup.
@@ -315,4 +319,14 @@ func handleIncoming(ctx module.Context, rumor nostr.Event) error {
 			Content string `json:"content"`
 		}{From: rumor.PubKey, Content: rumor.Content},
 	})
+}
+
+// mWotCache lazy-inits the shared trust engine for hand-built
+// module graphs (the contract tests) that skip Provision: first use
+// constructs it, so the (epoch, day) validation applies everywhere.
+func (m *DM) wotCacheOrInit() *wot.CachedEngine {
+	if m.wotCache == nil {
+		m.wotCache = wot.NewCachedEngine()
+	}
+	return m.wotCache
 }

@@ -6,7 +6,6 @@ import (
 	"sort"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // HiddenLogRequest reads the local user's standing, reversible exclusions.
@@ -124,7 +123,7 @@ func (m *Moderation) handleHiddenLog(ctx context.Context, _ HiddenLogRequest) (H
 		return out, nil
 	}
 	excl := m.loadFlaggerPolicy(ctx).Excluded
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return HiddenLogResponse{}, fmt.Errorf("moderation: hidden log rehydrate: %w", err)
 	}

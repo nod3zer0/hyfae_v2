@@ -34,7 +34,7 @@ func (m *Moderation) MediaTagEffects(ctx context.Context, notes []network.Note) 
 	if err != nil {
 		return spam, detached
 	}
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return spam, detached
 	}
@@ -105,7 +105,7 @@ func (m *Moderation) handleMediaTagSuggestions(ctx context.Context, req MediaTag
 	if err != nil {
 		return out, fmt.Errorf("moderation: list media labels: %w", err)
 	}
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return out, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}

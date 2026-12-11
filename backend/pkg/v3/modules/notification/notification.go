@@ -19,6 +19,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 func init() {
@@ -32,6 +33,9 @@ type Notification struct {
 	notes    repository.NoteRepository
 	wiki     repository.WikiRepository
 	wotStore repository.WoTRepository
+	// wotCache is the shared trust engine (ticket 16) behind the impact
+	// digest's read: one rehydrate per (trust-write epoch, UTC day).
+	wotCache *wot.CachedEngine
 	// contributions feeds the resource-serving digest (media-webrtc
 	// ticket 10): the same ledger the contribution summary folds, read
 	// — never written — by the digest.
@@ -69,6 +73,7 @@ func (n *Notification) Provision(ctx module.Context) error {
 		n.notes = ctx.Store.Notes()
 		n.wiki = ctx.Store.Wiki()
 		n.wotStore = ctx.Store.WoT()
+		n.wotCache = wot.NewCachedEngine()
 		n.contributions = ctx.Store.Contributions()
 	}
 	n.now = ctx.Now

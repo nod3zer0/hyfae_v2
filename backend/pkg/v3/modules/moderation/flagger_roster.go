@@ -6,7 +6,6 @@ import (
 	"sort"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/wot"
 )
 
 // The flagger management reads (moderation-ux ticket 06): the roster
@@ -80,7 +79,7 @@ type FlaggerRosterRequest struct{}
 // trusted outright before any gate runs (the split's own rule), so
 // there is no switch to manage and a row would lie about having one.
 func (m *Moderation) handleFlaggerRoster(ctx context.Context, _ FlaggerRosterRequest) (FlaggerRosterResponse, error) {
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return FlaggerRosterResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
@@ -296,7 +295,7 @@ func (m *Moderation) handleFlaggerDetail(ctx context.Context, req FlaggerDetailR
 	if labeler == m.self {
 		return FlaggerDetailResponse{}, fmt.Errorf("moderation: your own flags are not a management surface")
 	}
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return FlaggerDetailResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}

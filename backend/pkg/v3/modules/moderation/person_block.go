@@ -62,7 +62,7 @@ func (m *Moderation) FeedAuthorsFlagBlocked(ctx context.Context, pubkeys []strin
 	if !m.effectsEnabled(ctx) || m.notes == nil || m.wotStore == nil || len(pubkeys) == 0 {
 		return hidden
 	}
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		m.log.Warn("moderation: could not rehydrate trust for person flags, showing flagged authors", "err", err)
 		return hidden

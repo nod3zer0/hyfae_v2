@@ -30,6 +30,9 @@ func (r *sqlWoTRepo) SaveSelfRating(ctx context.Context, tag, targetID string, e
 			Tag: tag, TargetID: targetID, R: ev.R, W: ev.W, MaterializedAt: at.Unix(),
 		})
 	}
+	if err == nil {
+		r.bumpTrustEpoch(ctx)
+	}
 	if err == nil && r.pools != nil {
 		r.pools.invalidateTrust()
 		r.pools.refreshAfterMutation(ctx)
@@ -39,6 +42,9 @@ func (r *sqlWoTRepo) SaveSelfRating(ctx context.Context, tag, targetID string, e
 
 func (r *sqlWoTRepo) DeleteSelfRating(ctx context.Context, tag, targetID string) error {
 	err := r.q.DeleteSelfRating(ctx, db.DeleteSelfRatingParams{Tag: tag, TargetID: targetID})
+	if err == nil {
+		r.bumpTrustEpoch(ctx)
+	}
 	if err == nil && r.pools != nil {
 		r.pools.invalidateTrust()
 		r.pools.refreshAfterMutation(ctx)
@@ -102,6 +108,9 @@ func (r *sqlWoTRepo) SavePeerCells(ctx context.Context, senderID string, cells [
 		}
 		return nil
 	})
+	if err == nil {
+		r.bumpTrustEpoch(ctx)
+	}
 	if err == nil && r.pools != nil {
 		r.pools.invalidateTrust()
 		r.pools.refreshAfterMutation(ctx)
@@ -111,6 +120,9 @@ func (r *sqlWoTRepo) SavePeerCells(ctx context.Context, senderID string, cells [
 
 func (r *sqlWoTRepo) DeletePeerRating(ctx context.Context, senderID, tag, targetID string) error {
 	err := r.q.DeletePeerRating(ctx, db.DeletePeerRatingParams{Tag: tag, SenderID: senderID, TargetID: targetID})
+	if err == nil {
+		r.bumpTrustEpoch(ctx)
+	}
 	if err == nil && r.pools != nil {
 		r.pools.invalidateTrust()
 		r.pools.refreshAfterMutation(ctx)
@@ -130,17 +142,31 @@ func (r *sqlWoTRepo) LoadPeerRoster(ctx context.Context) (map[string]time.Time, 
 	return out, nil
 }
 
+// TrustEpoch is the shared-trust-cache's staleness probe. The write
+// COUNTER, not a derived timestamp: upserts AND deletes AND retractions
+// bump wot_epoch.counter inside the repo's mutation methods — the only
+// write paths to either trust table — so no mutation can leave the
+// epoch unchanged while the graph changed. The earlier MAX(stamp) probe
+// missed deletes whose row carried an old stamp (revoke trust → cached
+// engine keeps trusting the revoked peer until some unrelated write
+// bumped the stamp max).
 func (r *sqlWoTRepo) TrustEpoch(ctx context.Context) (int64, error) {
-	var self, peers sql.NullInt64
+	var counter int64
 	if err := r.pool.QueryRowContext(ctx,
-		`SELECT (SELECT COALESCE(MAX(materialized_at),0) FROM wot_self),
-		        (SELECT COALESCE(MAX(stamp),0) FROM wot_peers)`).Scan(&self, &peers); err != nil {
+		`SELECT COALESCE((SELECT counter FROM wot_epoch WHERE id = 1), 0)`).Scan(&counter); err != nil {
 		return 0, err
 	}
-	if self.Int64 >= peers.Int64 {
-		return self.Int64, nil
-	}
-	return peers.Int64, nil
+	return counter, nil
+}
+
+// bumpTrustEpoch advances the write counter. Best-effort: a failed bump
+// must not fail the underlying mutation (the epoch probe's failure mode
+// is a redundant rebuild, never lost trust data). Called after the
+// mutation's own transaction committed.
+func (r *sqlWoTRepo) bumpTrustEpoch(ctx context.Context) {
+	_, _ = r.pool.ExecContext(ctx,
+		`INSERT INTO wot_epoch (id, counter) VALUES (1, 1)
+		 ON CONFLICT(id) DO UPDATE SET counter = counter + 1`)
 }
 
 func (r *sqlWoTRepo) LoadPeerCells(ctx context.Context) ([]wot.PeerCell, error) {

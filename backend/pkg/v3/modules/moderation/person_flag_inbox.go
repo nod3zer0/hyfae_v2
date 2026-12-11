@@ -69,7 +69,7 @@ func (m *Moderation) handlePersonFlagInbox(ctx context.Context, req PersonFlagIn
 	if err != nil {
 		return PersonFlagInboxResponse{}, fmt.Errorf("moderation: list person-flag inbox: %w", err)
 	}
-	engine, err := wot.Rehydrate(ctx, m.wotStore)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
 		return PersonFlagInboxResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}

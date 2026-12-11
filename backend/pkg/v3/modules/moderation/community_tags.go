@@ -115,7 +115,7 @@ func (m *Moderation) deriveAppliedTags(ctx context.Context, notes []network.Note
 	// rehydrates here, the pre-threading shape.
 	if engine == nil && m.wotStore != nil {
 		var err error
-		engine, err = wot.Rehydrate(ctx, m.wotStore)
+		engine, err = m.wotCacheOrInit().Get(ctx, m.wotStore)
 		if err != nil {
 			return out, nil, fmt.Errorf("moderation: applied tag engine: %w", err)
 		}

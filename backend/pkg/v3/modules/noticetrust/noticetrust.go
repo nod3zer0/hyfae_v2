@@ -98,6 +98,9 @@ var auditRand = rand.Float64
 type NoticeTrust struct {
 	self     string
 	wotStore repository.WoTRepository
+	// wotCache is the shared trust engine (ticket 16): one rehydrate per
+	// (trust-write epoch, UTC day) behind the notice-trust reads.
+	wotCache *wot.CachedEngine
 	trust    trustSharer
 	resolve  resolverHost
 	// interests is the notifier surfacing's match source (ticket 07):
@@ -195,6 +198,7 @@ func (n *NoticeTrust) Provision(ctx module.Context) error {
 	n.wotStore = nil
 	if ctx.Store != nil {
 		n.wotStore = ctx.Store.WoT()
+		n.wotCache = wot.NewCachedEngine()
 	}
 	// Sibling seams resolve best-effort, the community module's way: a
 	// host without rating keeps the accrual working locally through the
@@ -257,7 +261,7 @@ func (n *NoticeTrust) accrue(ctx context.Context, forwarder string, delta wot.Ev
 	if n.wotStore == nil || delta.Mass() == 0 {
 		return nil
 	}
-	engine, err := wot.Rehydrate(ctx, n.wotStore)
+	engine, err := n.wotCacheOrInit().Get(ctx, n.wotStore)
 	if err != nil {
 		return fmt.Errorf("noticestrust: rehydrate trust graph: %w", err)
 	}
@@ -316,7 +320,7 @@ func (n *NoticeTrust) Score(ctx context.Context, pubkey string) (float64, bool) 
 	if n.wotStore == nil {
 		return 0, false
 	}
-	engine, err := wot.Rehydrate(ctx, n.wotStore)
+	engine, err := n.wotCacheOrInit().Get(ctx, n.wotStore)
 	if err != nil {
 		return 0, false
 	}
@@ -699,4 +703,14 @@ func (n *NoticeTrust) checkHeld(ctx context.Context, held heldNotice) {
 	// edition pending; the sweep has nothing better to do with it.
 	_, _, _ = n.applyAudit(ctx, held.notice, found, signer, held.noticedAt)
 	n.offerNoticeResolution(ctx, held.notice.PostID, note, found)
+}
+
+// nWotCache lazy-inits the shared trust engine for hand-built
+// module graphs (the contract tests) that skip Provision: first use
+// constructs it, so the (epoch, day) validation applies everywhere.
+func (n *NoticeTrust) wotCacheOrInit() *wot.CachedEngine {
+	if n.wotCache == nil {
+		n.wotCache = wot.NewCachedEngine()
+	}
+	return n.wotCache
 }
