@@ -199,3 +199,13 @@ profiles.
   into the queue escape; the read answers local-only, the flush
   lands the batch, the quiet re-read fills the screen. Tests updated
   to the flush/merge shape; post suite green x2, full suite +896.
+
+- [15-split-tier-js-mirror](issues/15-split-tier-js-mirror.md)
+  — SPEC (awaiting owner greenlight): the only design that removes
+  the one-thread ceiling itself. Engine stays authority; a JS-native
+  IndexedDB mirror holds the hot read set (profiles, labels,
+  engagement, then composed feed rows), read on browser threads —
+  genuinely parallel with the worker — patched by the existing event
+  stream. Phased P1 (profile/labels/engagement storms) / P2 (feed
+  rows) / P3 (delete the obsoleted engine projections). Costs: two
+  stores, event-driven consistency, precomposed join payloads.
