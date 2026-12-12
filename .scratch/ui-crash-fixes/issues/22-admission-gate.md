@@ -84,3 +84,12 @@ preservation, games→news ownership, durable-job retention, and context
 reuse. Real WASM with intent enabled: **100/100 history in 21s**, pin ops
 **1–6ms**. Backend post + cancellation suites, frontend feed suites, and
 E2E analysis all green.
+
+The request pump now drains its arrival buffer before lane selection:
+commands first, intent-scoped visible reads next, ordinary queries after
+that, FIFO within each lane. Ordinary queries older than 250ms promote
+ahead of visible reads, so continuous feed work cannot starve them.
+`requestScheduler` is the only new type; it owns three slices and has no
+wire, storage, or synchronization-protocol semantics. Deterministic tests
+pin command → visible → normal and aged-normal → visible ordering; the
+intent-enabled 100-note WASM run stays at 21s with 1–8ms pin ops.

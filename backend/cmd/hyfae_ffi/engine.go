@@ -3983,17 +3983,40 @@ var startEventLoop = func(reqQueue chan *requestState, done chan struct{}) {
 }
 
 func eventLoop(reqQueue chan *requestState, done chan struct{}) {
+	var scheduler requestScheduler
 	for {
 		select {
 		case <-done:
 			return
-		case req := <-reqQueue:
-			if req.ctx.Err() != nil {
-				req.finish()
-				continue
-			}
-			go handleRequest(req)
+		default:
 		}
+		// Drain the arrival buffer before choosing: the newest visible
+		// intent must be visible to lane selection, not stranded behind
+		// an ordinary request that arrived one slot earlier.
+		for {
+			select {
+			case req := <-reqQueue:
+				scheduler.add(req)
+			default:
+				goto dispatch
+			}
+		}
+	dispatch:
+		req := scheduler.next(time.Now())
+		if req == nil {
+			select {
+			case <-done:
+				return
+			case req := <-reqQueue:
+				scheduler.add(req)
+			}
+			continue
+		}
+		if req.ctx.Err() != nil {
+			req.finish()
+			continue
+		}
+		go handleRequest(req)
 	}
 }
 
