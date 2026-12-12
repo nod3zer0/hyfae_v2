@@ -185,11 +185,11 @@ void main() {
 }
 
 Future<void> _untilTagCounts(bool Function() condition) async {
-  for (var i = 0; i < 300; i++) {
+  for (var i = 0; i < 1200; i++) {
     if (condition()) return;
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
-  fail('condition was not met within 3s');
+  fail('condition was not met within 12s');
 }
 
 class _TagCountsEngine implements HyfaeEngine {

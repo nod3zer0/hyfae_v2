@@ -420,33 +420,28 @@ func (r *sqlFeedPoolRepo) rebuildLocked(ctx context.Context) error {
 	}
 
 	tagsByID := make(map[string][]string, len(ids))
-	tagRows, err := r.pool.QueryContext(ctx, `SELECT note_id, tag FROM note_tags ORDER BY note_id, tag`)
-	if err != nil {
-		return err
-	}
-	for tagRows.Next() {
+	if err := queryNoteIDBatch(ctx, r.pool, ids, `SELECT note_id, tag FROM note_tags
+		WHERE note_id IN (%s) ORDER BY note_id, tag`, func(rows *sql.Rows) error {
 		var id, tag string
-		if err := tagRows.Scan(&id, &tag); err != nil {
-			tagRows.Close()
+		if err := rows.Scan(&id, &tag); err != nil {
 			return err
 		}
 		tagsByID[id] = append(tagsByID[id], tag)
-	}
-	if err := tagRows.Close(); err != nil {
+		return nil
+	}); err != nil {
 		return err
+	}
+	if deferred() {
+		return errPoolPassDeferred
 	}
 
 	ratingsByPost := make(map[string][]repository.QualityRating)
 	authorsRated := make(map[string]bool)
-	ratingRows, err := r.pool.QueryContext(ctx, `SELECT post_id, rater_pubkey, author_pubkey, agreement, quality FROM ratings`)
-	if err != nil {
-		return err
-	}
-	for ratingRows.Next() {
+	if err := queryNoteIDBatch(ctx, r.pool, ids, `SELECT post_id, rater_pubkey, author_pubkey, agreement, quality
+		FROM ratings WHERE post_id IN (%s)`, func(rows *sql.Rows) error {
 		var postID, rater, author string
 		var agreement, quality float64
-		if err := ratingRows.Scan(&postID, &rater, &author, &agreement, &quality); err != nil {
-			ratingRows.Close()
+		if err := rows.Scan(&postID, &rater, &author, &agreement, &quality); err != nil {
 			return err
 		}
 		ratingsByPost[postID] = append(ratingsByPost[postID], repository.QualityRating{
@@ -454,9 +449,12 @@ func (r *sqlFeedPoolRepo) rebuildLocked(ctx context.Context) error {
 			Agreement: agreement, Quality: quality,
 		})
 		authorsRated[author] = true
-	}
-	if err := ratingRows.Close(); err != nil {
+		return nil
+	}); err != nil {
 		return err
+	}
+	if deferred() {
+		return errPoolPassDeferred
 	}
 
 	followed := map[string]bool{}
@@ -475,45 +473,53 @@ func (r *sqlFeedPoolRepo) rebuildLocked(ctx context.Context) error {
 	if err := followRows.Close(); err != nil {
 		return err
 	}
-
-	rates := map[string]float64{}
-	rateRows, err := r.pool.QueryContext(ctx, `SELECT author_pubkey, COUNT(*) FROM notes
-		WHERE kind = 1 AND timestamp >= ? GROUP BY author_pubkey`, now.Add(-feedPoolRateWindow).Unix())
-	if err != nil {
-		return err
+	if deferred() {
+		return errPoolPassDeferred
 	}
-	for rateRows.Next() {
+
+	authorSet := make(map[string]bool, len(candidates))
+	for _, candidate := range candidates {
+		authorSet[candidate.note.Author.Node.Pubkey] = true
+	}
+	authorIDs := make([]string, 0, len(authorSet))
+	for author := range authorSet {
+		authorIDs = append(authorIDs, author)
+	}
+	rates := map[string]float64{}
+	if err := queryNoteIDBatch(ctx, r.pool, authorIDs, `SELECT author_pubkey, COUNT(*) FROM notes
+		WHERE author_pubkey IN (%s) AND kind = 1 AND timestamp >= ? GROUP BY author_pubkey`, func(rows *sql.Rows) error {
 		var author string
 		var count int64
-		if err := rateRows.Scan(&author, &count); err != nil {
-			rateRows.Close()
+		if err := rows.Scan(&author, &count); err != nil {
 			return err
 		}
 		rates[author] = float64(count) / feedPoolRateWindow.Hours() * 24
-	}
-	if err := rateRows.Close(); err != nil {
+		return nil
+	}, now.Add(-feedPoolRateWindow).Unix()); err != nil {
 		return err
+	}
+	if deferred() {
+		return errPoolPassDeferred
 	}
 
 	// The repost spread signal (W2): distinct reposters per post, the
 	// materialized field the composed feeds weigh. One grouped read,
 	// never per-post.
 	reposts := map[string]int{}
-	repostRows, err := r.pool.QueryContext(ctx, `SELECT post_id, COUNT(*) FROM post_reposts GROUP BY post_id`)
-	if err != nil {
-		return err
-	}
-	for repostRows.Next() {
+	if err := queryNoteIDBatch(ctx, r.pool, ids, `SELECT post_id, COUNT(*) FROM post_reposts
+		WHERE post_id IN (%s) GROUP BY post_id`, func(rows *sql.Rows) error {
 		var postID string
 		var count int64
-		if err := repostRows.Scan(&postID, &count); err != nil {
-			repostRows.Close()
+		if err := rows.Scan(&postID, &count); err != nil {
 			return err
 		}
 		reposts[postID] = int(count)
-	}
-	if err := repostRows.Close(); err != nil {
+		return nil
+	}); err != nil {
 		return err
+	}
+	if deferred() {
+		return errPoolPassDeferred
 	}
 
 	out := make([]poolWriteRow, 0, len(candidates))

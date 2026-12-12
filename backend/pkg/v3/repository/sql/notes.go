@@ -2795,32 +2795,15 @@ func noteFromRow(row db.Note) network.Note {
 		Author:    social.Contact{Node: social.NewNode(row.AuthorPubkey, "")},
 		Kind:      int(row.Kind),
 		Raw:       row.RawEvent,
-		// Media lives only in the note's wire form (NIP-92 imeta tags have
-		// no column of their own) — reading a media-carrying post through
-		// the repository must re-derive it from Raw, or Media would be
-		// lost on every round-trip. A note saved before ticket 13 gave
-		// RawEvents to the store (or one authored locally before signing
-		// ever ran) simply returns no attachments.
-		Media: network.MediaFromNoteRaw(row.RawEvent),
-		// URL objects (the objects feature) ride the same rule: the r
-		// tags live only in the wire form, so reads re-derive them from
-		// Raw. The note_urls junction serves the SQL side (census, object
-		// feed slices); this re-derivation is the Go side, and the two
-		// cannot drift because both consume the same r tags.
-		URLs: network.URLsFromNoteRaw(row.RawEvent),
-		// The comment anchor rides the same rule: quote/prefix/suffix tags
-		// have no columns, so the repository re-derives them from Raw. A
-		// note saved before anchors existed simply returns none.
-		Anchor: network.AnchorFromNoteRaw(row.RawEvent),
-		// And so does the declared language (i18n ticket 03): the NIP-32
-		// l tags have no column, so a note fetched from a peer and read
-		// back through the repository re-derives Lang from Raw, or the
-		// label would be lost on every round-trip.
-		Lang: network.LangFromNoteRaw(row.RawEvent),
-		// NIP-18 q carries the embedded-source identity in the same
-		// signed event; repository reads re-derive it too, so a quote
-		// cannot become a plain post or thread comment on reload.
-		QuoteID: network.QuoteIDFromNoteRaw(row.RawEvent),
+	}
+	// Raw carries the derived wire fields, but they must not each trigger
+	// another JSON unmarshal. One NoteFromRaw pass shares the media, URL,
+	// anchor, language, and quote extraction across every feed candidate;
+	// the columns above remain canonical for identity/content/reply state.
+	if parsed, ok := network.NoteFromRaw(row.RawEvent); ok {
+		n.Media, n.URLs = parsed.Media, parsed.URLs
+		n.Anchor, n.Lang = parsed.Anchor, parsed.Lang
+		n.QuoteID = parsed.QuoteID
 	}
 	if row.RootID.Valid {
 		n.ReplyTo = &network.NoteRef{

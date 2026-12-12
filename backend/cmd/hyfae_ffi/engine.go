@@ -4081,7 +4081,6 @@ func handleRequest(state *requestState) {
 		}()
 		return callEngineHandle(state.ctx, e, req.Module, req.Operation, req.Payload)
 	}()
-
 	if err != nil {
 		emitError(state, err.Error())
 		return

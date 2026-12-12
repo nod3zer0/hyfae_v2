@@ -368,6 +368,11 @@ func (p *Post) backfillEmbeddings(ctx context.Context, batch int) {
 			if !ok {
 				continue // nothing known in the text; not an error
 			}
+			// Embedding writes are background saves too: leave the same
+			// foreground/event-loop window the widen worker uses instead of
+			// immediately reacquiring the sole WASM connection for every row.
+			yieldBackfill()
+			time.Sleep(backfillSaveBreath)
 			if err := p.notes.SaveEmbedding(ctx, row.NoteID, vec); err != nil {
 				if p.log != nil {
 					p.log.Error("post: suggest: backfill save", "noteID", row.NoteID, "err", err)

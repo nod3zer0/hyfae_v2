@@ -63,7 +63,7 @@ final tagCountsProvider = FutureProvider.autoDispose
       return _readTagCounts(ref, ref.watch(engineProvider), prefix);
     });
 
-const Duration _tagCountsCatchUpDelay = Duration(seconds: 2);
+const Duration _tagCountsCatchUpDelay = Duration(seconds: 10);
 
 final Map<
   ({HyfaeEngine engine, String prefix}),

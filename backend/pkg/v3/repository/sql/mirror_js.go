@@ -239,7 +239,7 @@ func (m *mirrorPlane) checkpoint(ctx context.Context, pool *sql.DB, interruptibl
 	cancel := func() {}
 	if interruptible && m.foregroundWait != nil {
 		copyCtx, cancel = context.WithCancel(ctx)
-		go m.cancelCheckpointOnForeground(copyCtx, cancel, mirrorForegroundBound)
+		go m.cancelCheckpointOnForeground(copyCtx, cancel, mirrorCheckpointCopyGrace)
 	}
 	defer cancel()
 
@@ -281,6 +281,11 @@ const mirrorBackupBreath = 15 * time.Millisecond
 const mirrorForegroundBound = 2 * time.Second
 
 const mirrorForegroundPoll = 25 * time.Millisecond
+
+// mirrorCheckpointCopyGrace bounds how long an idle copy may keep the sole
+// connection after a foreground request arrives. The pre-acquisition durability
+// gate remains mirrorForegroundBound; this is only the in-flight UI stall cap.
+const mirrorCheckpointCopyGrace = 250 * time.Millisecond
 
 // cancelCheckpointOnForeground aborts an idle copy that has already held the
 // connection for grace when foreground work arrives. driveBackupSteps observes
