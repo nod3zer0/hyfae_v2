@@ -103,6 +103,7 @@ type FeedPoolPost struct {
 	PostingRateDay   float64
 	CampaignKey      string
 	Reposts          int64
+	RaterPubkeys     string
 }
 
 type FirstSeenNode struct {

@@ -28,6 +28,12 @@ const (
 	// quality boost obeys). W2's composed-path half: a repost now
 	// changes what the ranked feeds show, not only the hot weave.
 	repostBoostScale = 0.45
+	// bridgeAgreementBoost caps what the 6c disagreement-zone term can
+	// add to a pool score: gentle by design — a full zone intersection
+	// reorders within a pool but cannot displace a trusted-pool post
+	// into a rated-pool slot (pool quotas are untouched, the echo-
+	// chamber guardrail stands).
+	bridgeAgreementBoost = 0.2
 )
 
 var composedPoolOrder = []string{
@@ -82,7 +88,7 @@ func composeFeedPage(rows []repository.FeedPoolRow, asks []repository.FeedAsk, s
 		}
 		candidate := poolCandidate{
 			row: row, pool: pool, leanAgree: leanAgree,
-			score: poolScore(row, pool, req.TagWeights),
+			score: poolScore(row, pool, req.TagWeights, req.DisagreementZone),
 		}
 		pools[pool] = append(pools[pool], candidate)
 	}
@@ -206,7 +212,7 @@ func normalizedUnit(value, fallback float64) float64 {
 	return value
 }
 
-func poolScore(row repository.FeedPoolRow, pool string, interests map[string]float64) float64 {
+func poolScore(row repository.FeedPoolRow, pool string, interests map[string]float64, disagreementZone map[string]float64) float64 {
 	interest := 0.0
 	for _, tag := range row.Note.Tags {
 		if weight := interests[tag]; weight > interest {
@@ -225,15 +231,32 @@ func poolScore(row repository.FeedPoolRow, pool string, interests map[string]flo
 			repostBoost = repostBoostScale
 		}
 	}
+	// The 6c bridge-agreement visibility term: a post whose endorsement
+	// set (raters) intersects the reader's disagreement zone earns a
+	// small bounded rank bonus FOR THIS READER — cross-camp endorsement
+	// of a post is exactly the signal that should carry it across the
+	// camp line. Gentle (capped below the repost boost), per-reader
+	// only, zero when the zone is empty (fail-open). The zone weight is
+	// the reader's disagreement with that rater; the bonus sums it over
+	// the post's raters and saturates at bridgeAgreementBoost.
+	bridgeBoost := 0.0
+	if len(disagreementZone) > 0 {
+		for _, rater := range row.RaterPubkeys {
+			bridgeBoost += disagreementZone[rater]
+		}
+		if bridgeBoost > bridgeAgreementBoost {
+			bridgeBoost = bridgeAgreementBoost
+		}
+	}
 	switch pool {
 	case repository.PoolTrusted:
-		return row.Trust + interestBoostScale*interest + repostBoost
+		return row.Trust + interestBoostScale*interest + repostBoost + bridgeBoost
 	case repository.PoolRated:
-		return row.Quality*(1-lightTrustWeight*row.Trust) + lightTrustWeight*row.Trust + interestBoostScale*interest + repostBoost
+		return row.Quality*(1-lightTrustWeight*row.Trust) + lightTrustWeight*row.Trust + interestBoostScale*interest + repostBoost + bridgeBoost
 	case repository.PoolBoD:
-		return 0.5 + interestBoostScale*interest + repostBoost
+		return 0.5 + interestBoostScale*interest + repostBoost + bridgeBoost
 	default:
-		score := row.Quality + interestBoostScale*interest + repostBoost
+		score := row.Quality + interestBoostScale*interest + repostBoost + bridgeBoost
 		if row.Trust < defaultDistrustFloor {
 			score -= 2
 		}

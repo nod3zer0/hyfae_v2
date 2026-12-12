@@ -161,3 +161,69 @@ func (q *Queries) ListRatersOfPost(ctx context.Context, arg ListRatersOfPostPara
 	}
 	return items, nil
 }
+
+const readerAlignmentZones = `-- name: ReaderAlignmentZones :many
+SELECT
+    e.rater_pubkey AS endorser_pubkey,
+    e.agreement    AS endorser_agreement,
+    s.quality      AS self_quality,
+    e.source       AS endorser_source,
+    e.created_at   AS endorser_created_at,
+    s.created_at   AS self_created_at
+FROM notes n
+JOIN note_tags nt ON nt.note_id = n.id
+JOIN ratings e ON e.post_id = n.id AND e.rater_pubkey != ?
+JOIN ratings s ON s.post_id = n.id AND s.rater_pubkey = ?
+WHERE nt.tag = ?
+ORDER BY e.rater_pubkey
+`
+
+type ReaderAlignmentZonesParams struct {
+	RaterPubkey   string
+	RaterPubkey_2 string
+	Tag           string
+}
+
+type ReaderAlignmentZonesRow struct {
+	EndorserPubkey    string
+	EndorserAgreement float64
+	SelfQuality       float64
+	EndorserSource    string
+	EndorserCreatedAt int64
+	SelfCreatedAt     int64
+}
+
+// The 6c bridge-agreement visibility term's per-reader material: every
+// endorser the reader has co-judged posts with under a tag, with the
+// raw (prediction, truth) pairs the alignment evidence decays. The
+// caller computes the decayed matched-fraction per endorser and derives
+// the disagreement zone (endorsers below neutral with two-plus pairs).
+func (q *Queries) ReaderAlignmentZones(ctx context.Context, arg ReaderAlignmentZonesParams) ([]ReaderAlignmentZonesRow, error) {
+	rows, err := q.db.QueryContext(ctx, readerAlignmentZones, arg.RaterPubkey, arg.RaterPubkey_2, arg.Tag)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReaderAlignmentZonesRow{}
+	for rows.Next() {
+		var i ReaderAlignmentZonesRow
+		if err := rows.Scan(
+			&i.EndorserPubkey,
+			&i.EndorserAgreement,
+			&i.SelfQuality,
+			&i.EndorserSource,
+			&i.EndorserCreatedAt,
+			&i.SelfCreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

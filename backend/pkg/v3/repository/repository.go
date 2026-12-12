@@ -1623,6 +1623,13 @@ type RatingRepository interface {
 	// one (prediction, truth) pair each, the source deciding the pair's
 	// evidence mass.
 	EndorserAlignmentForTag(ctx context.Context, endorser, self, tag string) ([]EndorserAlignment, error)
+
+	// ReaderAlignmentZones is the 6c bridge-agreement visibility term's
+	// per-reader material: every (endorser, pair) alignment row the
+	// reader holds under one tag, across all endorsers at once. The
+	// post module's composed read derives the disagreement zone from
+	// it (endorsers below neutral, two-plus pairs).
+	ReaderAlignmentZones(ctx context.Context, self, tag string) ([]EndorserAlignment, error)
 	// ListRatersOfPost returns every rater of a post except exclude —
 	// mechanism A maintenance: when self's own rating of a post changes,
 	// every co-rater who also judged it needs their derived trust
@@ -1747,6 +1754,10 @@ type TagAlias struct {
 // 06: compass = stated judgement, full unit; repost/reaction = cheap
 // click, scrap mass).
 type EndorserAlignment struct {
+	// EndorserPubkey is set by the multi-endorser reads
+	// (ReaderAlignmentZones); the per-endorser read leaves it empty,
+	// the caller already knows the endorser.
+	EndorserPubkey    string  `json:"endorserPubkey,omitempty"`
 	EndorserAgreement float64 `json:"endorserAgreement"`
 	SelfQuality       float64 `json:"selfQuality"`
 	EndorserSource    string  `json:"endorserSource"`

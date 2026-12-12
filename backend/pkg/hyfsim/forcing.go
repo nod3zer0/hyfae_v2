@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-
 )
 
 // forcing.go holds the harness-side reshaping the 2026-10-19 overnight
@@ -315,8 +314,11 @@ var personRefFields = map[string]bool{
 	"pubkey": true, "person": true, "authorPubkey": true, "labeler": true, "peerPubkey": true,
 	// A scripted post.feed's authors array (the author-composed
 	// viewport). Only the scalar string fields above resolve per-op;
-	// this one names every member of the array's pubkey list.
+	// these name every member of the array's pubkey list.
 	"authors": true,
+	// A scripted moderation.setVouches's whole-set replace: the vouch
+	// list carries @pk: placeholders exactly like authors does.
+	"pubkeys": true,
 }
 
 // Placeholder prefixes for scenario scripts. A real post id or pubkey
@@ -470,7 +472,7 @@ func (d *Driver) resolveVoteLabeler(module, op string, req json.RawMessage) json
 		return req
 	}
 	return out
-}// voteArticleDTag looks up the article an attachment vote names, on
+} // voteArticleDTag looks up the article an attachment vote names, on
 // the voter's own node: post.getContext rows are node-local, so the
 // persona's own node is the only honest source of the dTag the model
 // left out — the engine's existence check matches (checkAuthor, dTag)

@@ -145,7 +145,28 @@ func (r *sqlNoteRepo) saveAndMaterialize(ctx context.Context, note network.Note)
 
 // saveUngated is Save's storage body, shared by both entry points so
 // the gated and ungated paths can never drift on mechanics.
+// saveUngated retries only SQLite's transient write-lock error. Every failed
+// attempt is rolled back by withTx; the upsert and all following replacements
+// are idempotent, so a later attempt cannot duplicate note state.
 func (r *sqlNoteRepo) saveUngated(ctx context.Context, note network.Note) error {
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(25 * time.Millisecond):
+			}
+		}
+		err = r.saveUngatedOnce(ctx, note)
+		if err == nil || err.Error() != "database is locked" {
+			return err
+		}
+	}
+	return err
+}
+
+func (r *sqlNoteRepo) saveUngatedOnce(ctx context.Context, note network.Note) error {
 	var rootID, parentID, parentAuthor sql.NullString
 	if note.ReplyTo != nil {
 		rootID = sql.NullString{String: note.ReplyTo.Root, Valid: true}

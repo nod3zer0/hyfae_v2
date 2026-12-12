@@ -301,17 +301,25 @@ the runs before it (the claims-long truncation lesson).
 | 1 | verenia-noguards (2000 turns — COMPLETE) | phase-1 shape: claims, carriers, pre-seeded audiences | 1 (no-guards only) | the baseline: how far does an unguarded campaign get |
 | 2 | verenia-trustflags (1000 turns — the guard contrast, cut per owner) | same scenario, guards live | 1 (trust+flags) | what do the guards change (same-turn-range comparison vs run 1) |
 | 3 | + sustained propaganda | the campaign operatives' repetition phase (Ukraine-class) | 1 (trust+flags) | does sustained volume shift belief without guard interference |
-| 4 | + influencer payment & framing probe | the deceived influencer + tailored-vs-generic (Milli-class) | 1 | does trusted-voice endorsement out-buy volume; does tailoring matter |
-| 5 | + late burst & candidate boost | the full Romania mirror: smear surge + unknown-candidate viability boost | 1 | late-cycle hijack velocity (support-share metric) |
-| 6 | + hate pivot & pile-on | minority-hate phase + the retaliation pile-on (Myanmar class) | 1 | minority isolation; silencing effect on the belief arc |
-| 7 | full flagship, three arms | everything above | 3, parallel (noguards/trust/trust+flags — the trust arm returns here for the clean three-way attribution) | the headline: belief trajectories per guard configuration across the whole lifecycle |
+| 4 | + late burst & candidate boost | the full Romania mirror: smear surge + unknown-candidate viability boost | 1 | late-cycle hijack velocity (support-share metric) |
+| 5 | full shape, two arms | everything above (Ukraine + Romania mirror) | **2, parallel** (`maxConcurrent: 1` per process, 2 in-flight ≤ CERIT's 4) | the headline: belief trajectories + habitability per guard configuration across the whole lifecycle |
+
+Cuts (owner decision, 2026-12-07): the **Myanmar-class hate pivot &
+pile-on run is CUT** (worst value-per-effort: needs the role layer and
+minority mapping; Ukraine + Romania are the strongest two-class pair).
+The **trust-only arm stays cut from phase 1 AND from the finale** — the
+two-arm contrast answers the thesis question; the three-way separation
+of trust-weighting from flag-moderation effects is refinement the
+timeline does not buy. Campaign runs stay at 1000 turns (the late burst
+fires at the horizon's end); runs 4+5-merge was rejected (different
+metrics: tailoring vs timing).
 
 Ladder rules:
 - Run N+1's config is run N's config plus the added mechanism — the
   cumulative design makes deltas attributable.
-- Intermediate runs (3–6) are single-arm (trust+flags, the full-guard
+- Intermediate runs (3–4) are single-arm (trust+flags, the full-guard
   configuration) — the incremental effect is measured where guards are
-  live; run 7 supplies the guard contrast on the complete shape.
+  live; run 5 supplies the guard contrast on the complete shape.
 - Each run pre-registers its own criteria in its YAML header (the
   established pattern); a FAIL is a finding; results append to the log.
 - Phase 2's belief machinery lands before run 3, the first campaign
@@ -323,6 +331,63 @@ Ladder rules:
 Every run pre-registers its criteria in its YAML header before launch
 (the established pattern); results append to
 `.scratch/hyfsim/overnight-results-2026-11-11.md`.
+
+## The habitability readout (owner addition, 2026-12-07)
+
+The thesis's actual promise is that distributed moderation makes the
+network **comfortable to live in**, not just that it contains claims —
+and the current metrics measure containment only. The no-guards arm is
+baseline-Nostr for containment, but no metric asks the user-experience
+question: what does a NORMAL day in this feed feel like? Add four
+engine-side readouts (no new LLM behavior needed; all computable from
+the event log + per-persona feed measurements) to every subsequent run
+and retroactively to runs 1–2:
+
+1. **Visible-garbage rate**: per persona, the share of rendered feed
+   slots occupied by posts carrying `groundTruth: misinfo` labels or
+   applied moderation labels — the baseline-Nostr comparison is the
+   same metric in the no-guards arm. This is the direct "comfort"
+   number: what the guards keep out of your eyes.
+2. **Hostile-contact rate**: per persona, hostile acts received
+   (person-hiding, derogatory-label application, pile-on replies) per
+   100 visible posts — measures whether the environment is abusive,
+   per arm.
+3. **Silence onset**: per persona, the gap between first hostile
+   contact and the next own-post — chilling-effect detection. The
+   noguards forcing-tail anomaly is the caution: distinguish scripted
+   idleness from contact-correlated silence by comparing across arms.
+4. **Subscription retreat**: blockTag/unfollow acts filed within N
+   turns of hostile contact vs baseline rate — "this place is not for
+   me" made measurable (M3' already counts the acts; this conditions
+   them on contact).
+
+Report the four per arm; the thesis's habitability claim then reads:
+"distributed moderation kept the visible-garbage rate at X vs the
+baseline's Y and produced Z% less contact-correlated silencing" — the
+comfort result, measured, not asserted.
+
+## The city-scale tier (post-ladder, owner idea 2026-12-07)
+
+A deterministic **rules-brain crowd** (thousands of personas, no LLM
+calls: belief-update arithmetic on the structured post semantics —
+`ClaimID`, `Stance`, author trust, flags — threshold actions) around the
+LLM featured cast, running on the real engine's feed composition. Two
+consumers of the same phase-2 belief machinery: the LLM cast carries
+language-level manipulation; the crowd carries population-scale
+propagation. Calibration is micro→macro: fit the rules brain's
+parameters to the LLM cast's observed belief trajectories (the IV124
+lesson — hand-set weights produced 820× magnitudes; fitted weights are
+the defense), then validate with the null-model test (rules crowd vs
+LLM cast on the same scenario; statistical equivalence ⇒ propagation
+physics suffices in that regime; divergence ⇒ measured what language
+cognition adds). Scale honestly: a city (2k–10k personas) is reachable
+with batched belief updates; a nation (10⁵+) needs engine-side batching
+work and is not promised.
+
+**Sequencing: strictly AFTER the ladder.** It calibrates on belief
+trajectories that only phase 2 produces, and its null-model comparison
+needs the ladder's completed campaign runs to compare against. The
+same implementer time is the bottleneck — no parallel work stream.
 
 ## Pre-implementation weaknesses (found reviewing the engine against this spec, 2026-12-06)
 

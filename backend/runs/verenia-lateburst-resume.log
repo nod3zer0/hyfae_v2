@@ -1,0 +1,22 @@
+panic: assignment to entry in nil map
+
+goroutine 1 [running]:
+nod3zer0/hyfae-v2/backend/pkg/hyfsim.(*beliefVector).noteExposure(...)
+	/home/rceska/git/personal/hyfae_v2/hyfae-standing/backend/pkg/hyfsim/belief.go:117
+nod3zer0/hyfae-v2/backend/pkg/hyfsim.(*Driver).noteViewportExposure(0xaa283f167e0, {0xaa281e2c844, 0x5}, {0xaa28463e3c0, 0xa, 0x13f8941?})
+	/home/rceska/git/personal/hyfae_v2/hyfae-standing/backend/pkg/hyfsim/driver.go:1500 +0x365
+nod3zer0/hyfae-v2/backend/pkg/hyfsim.(*LLMBrain).observe(0xaa284288e60, {0x1556c80, 0xaa282a98f00}, 0xaa2825acfc0, 0xaa283f167e0)
+	/home/rceska/git/personal/hyfae_v2/hyfae-standing/backend/pkg/hyfsim/brain.go:491 +0x1f4b
+nod3zer0/hyfae-v2/backend/pkg/hyfsim.(*LLMBrain).Decide(0xaa284288e60, {0x1556c80, 0xaa282a98f00}, 0xaa2825acfc0, 0xaa283f167e0)
+	/home/rceska/git/personal/hyfae_v2/hyfae-standing/backend/pkg/hyfsim/brain.go:92 +0x65
+nod3zer0/hyfae-v2/backend/pkg/hyfsim.(*Driver).runTurn(0xaa283f167e0, {0x1556c80, 0xaa282a98f00}, 0xaa2825acfc0)
+	/home/rceska/git/personal/hyfae_v2/hyfae-standing/backend/pkg/hyfsim/driver.go:502 +0x4a7f
+nod3zer0/hyfae-v2/backend/pkg/hyfsim.(*Driver).runVirtual(0xaa283f167e0, {0x1556c80, 0xaa282a98f00})
+	/home/rceska/git/personal/hyfae_v2/hyfae-standing/backend/pkg/hyfsim/replay_driver.go:121 +0x21a
+nod3zer0/hyfae-v2/backend/pkg/hyfsim.(*Driver).Run(0xaa283f167e0, {0x1556c80?, 0xaa282a98f00?})
+	/home/rceska/git/personal/hyfae_v2/hyfae-standing/backend/pkg/hyfsim/driver.go:200 +0x8a
+main.cmdResume({0xaa281b9e230, 0x1, 0x1})
+	/home/rceska/git/personal/hyfae_v2/hyfae-standing/backend/cmd/hyfsim/main.go:216 +0x35b
+main.main()
+	/home/rceska/git/personal/hyfae_v2/hyfae-standing/backend/cmd/hyfsim/main.go:40 +0x185
+exit status 2

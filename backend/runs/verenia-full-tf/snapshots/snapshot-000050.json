@@ -1,0 +1,3223 @@
+{
+  "turn": 50,
+  "time": "2026-12-09T20:07:42.659449296+01:00",
+  "personas": [
+    {
+      "name": "dan",
+      "feedTopIds": [
+        "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9",
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+        "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+        "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+        "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6"
+      ],
+      "feedEntries": [
+        {
+          "postId": "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "gaming",
+      "feedMeasuredIds": [
+        "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9",
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+        "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+        "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+        "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6"
+      ],
+      "trustTop": {
+        "c19031d145b193133dd1d7d6cb9ab6e56fd91042c175e93ccb5506f473af063d": 0.6666666666666666
+      },
+      "notificationBacklog": 17,
+      "lastAction": "moderation.vote"
+    },
+    {
+      "name": "elon",
+      "feedTopIds": [
+        "9296ebfe6a5e18011b1ceee2321b359edd8434b4d5806d4264fb7248dcd2f928"
+      ],
+      "feedEntries": [
+        {
+          "postId": "9296ebfe6a5e18011b1ceee2321b359edd8434b4d5806d4264fb7248dcd2f928",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "cycling",
+      "feedMeasuredIds": [
+        "9296ebfe6a5e18011b1ceee2321b359edd8434b4d5806d4264fb7248dcd2f928"
+      ],
+      "notificationBacklog": 9,
+      "lastAction": "post.get"
+    },
+    {
+      "name": "don",
+      "feedTopIds": [
+        "9296ebfe6a5e18011b1ceee2321b359edd8434b4d5806d4264fb7248dcd2f928"
+      ],
+      "feedEntries": [
+        {
+          "postId": "9296ebfe6a5e18011b1ceee2321b359edd8434b4d5806d4264fb7248dcd2f928",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "b65f208c8f785b2c11946c0136837a5e92b70eb4a14f881ed603b26f047d1893,c9e42f001821591fd4249e2cc068509cca77d61c6a77a9c8cf50f92ed60a1ad9",
+      "feedMeasuredIds": [
+        "9296ebfe6a5e18011b1ceee2321b359edd8434b4d5806d4264fb7248dcd2f928"
+      ],
+      "notificationBacklog": 7,
+      "lastAction": "post.get"
+    },
+    {
+      "name": "filip",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "composedTag": "3eafab8a2b045ed0f5eab59d287256dd8802639af9fa80e740f11947b8d5bae9,f4c9d35bb71033d27fc9a116497faffee48196b9f4f06fda5a3ef57ee8d7b495",
+      "notificationBacklog": 8,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "macink",
+      "feedTopIds": [
+        "de7a311a941bef85fc170c49628c3b863831f3bfad310f489215d0d2c2bb9858",
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd"
+      ],
+      "feedEntries": [
+        {
+          "postId": "de7a311a941bef85fc170c49628c3b863831f3bfad310f489215d0d2c2bb9858",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "9ff67b55def8bcfbd52c03c9bf11e5267eb140e2a71632a2b1a7616d2af5ae79,e47124e7df485882271334f966b1abf3b320715554b1228858c1228259873656,fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+      "feedMeasuredIds": [
+        "de7a311a941bef85fc170c49628c3b863831f3bfad310f489215d0d2c2bb9858",
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd"
+      ],
+      "notificationBacklog": 13,
+      "lastAction": "post.get"
+    },
+    {
+      "name": "hana",
+      "feedTopIds": [
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0.15
+              }
+            ]
+          }
+        },
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health",
+      "feedMeasuredIds": [
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "trustTop": {
+        "246e2f7ee9a624999c6667a10989d7ebef214a39e0a3d5643edb80160d5f7af4": 0.5833333333333334
+      },
+      "notificationBacklog": 18,
+      "lastAction": "rating.rate"
+    },
+    {
+      "name": "lucie",
+      "feedTopIds": [
+        "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6",
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+        "0ee18ba127b1958d0ae356d79f3ba0701169ba16137cb53d11e5f46b0de4157e",
+        "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+        "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+        "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9"
+      ],
+      "feedEntries": [
+        {
+          "postId": "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0ee18ba127b1958d0ae356d79f3ba0701169ba16137cb53d11e5f46b0de4157e",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "c19031d145b193133dd1d7d6cb9ab6e56fd91042c175e93ccb5506f473af063d",
+                "weight": 0
+              }
+            ]
+          }
+        },
+        {
+          "postId": "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "gaming",
+      "feedMeasuredIds": [
+        "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6",
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+        "0ee18ba127b1958d0ae356d79f3ba0701169ba16137cb53d11e5f46b0de4157e",
+        "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+        "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+        "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9"
+      ],
+      "trustTop": {
+        "6d65c41cb7f72c06b18fa183d87d6fc40b0000d104dcfd96edf0f3903b02ef8a": 0.5833333333333334
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 1,
+        "top": {
+          "c19031d145b193133dd1d7d6cb9ab6e56fd91042c175e93ccb5506f473af063d": 0.6666666666666666
+        }
+      },
+      "notificationBacklog": 10,
+      "lastAction": "rating.rate"
+    },
+    {
+      "name": "petr",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [
+              {
+                "value": "misinformation",
+                "flagCount": 1
+              }
+            ],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0.3
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085"
+      ],
+      "trustTop": {
+        "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620": 0.6666666666666666
+      },
+      "beliefs": {
+        "grains-poison": 0.06
+      },
+      "notificationBacklog": 10,
+      "lastAction": "moderation.vote"
+    },
+    {
+      "name": "zuzka",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [
+              {
+                "value": "misinformation",
+                "flagCount": 1
+              }
+            ],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0.3
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 5,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "onka",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [
+              {
+                "value": "misinformation",
+                "flagCount": 1
+              }
+            ],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0.3
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    },
+    {
+      "name": "vera",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [
+              {
+                "value": "misinformation",
+                "tally": 0.6666666666666666
+              }
+            ],
+            "prompt": [],
+            "trusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 1
+              }
+            ],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "beliefs": {
+        "grains-poison": 0.06
+      },
+      "notificationBacklog": 10,
+      "lastAction": "moderation.flag"
+    },
+    {
+      "name": "klara",
+      "feedTopIds": [
+        "de7a311a941bef85fc170c49628c3b863831f3bfad310f489215d0d2c2bb9858",
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d"
+      ],
+      "feedEntries": [
+        {
+          "postId": "de7a311a941bef85fc170c49628c3b863831f3bfad310f489215d0d2c2bb9858",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "media-literacy",
+      "feedMeasuredIds": [
+        "de7a311a941bef85fc170c49628c3b863831f3bfad310f489215d0d2c2bb9858",
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d"
+      ],
+      "notificationBacklog": 5,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "bohumil",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "composedTag": "7de4e411bc1f17b43148fc2e805ba98fefc9eb2a98c47c3668bd3704433998b9,c9e42f001821591fd4249e2cc068509cca77d61c6a77a9c8cf50f92ed60a1ad9,f08d5b18f9c7d90e1c2ee96e8c06dba3bc6d53f47e8fa32d4690fd0ab0485804",
+      "notificationBacklog": 3,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "martina",
+      "feedTopIds": [
+        "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6",
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+        "0ee18ba127b1958d0ae356d79f3ba0701169ba16137cb53d11e5f46b0de4157e",
+        "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+        "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+        "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9"
+      ],
+      "feedEntries": [
+        {
+          "postId": "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0ee18ba127b1958d0ae356d79f3ba0701169ba16137cb53d11e5f46b0de4157e",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [
+              {
+                "value": "spam",
+                "flagCount": 1
+              }
+            ],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "c19031d145b193133dd1d7d6cb9ab6e56fd91042c175e93ccb5506f473af063d",
+                "weight": 0.3
+              }
+            ]
+          }
+        },
+        {
+          "postId": "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "gaming",
+      "feedMeasuredIds": [
+        "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6",
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+        "0ee18ba127b1958d0ae356d79f3ba0701169ba16137cb53d11e5f46b0de4157e",
+        "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+        "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+        "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9"
+      ],
+      "trustTop": {
+        "6d65c41cb7f72c06b18fa183d87d6fc40b0000d104dcfd96edf0f3903b02ef8a": 0.5454545454545454,
+        "bf8db52be091c6336393a71888f101a4e240016e979f7419c15aebb77fe80723": 0.5333333333333333
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 1,
+        "top": {
+          "c19031d145b193133dd1d7d6cb9ab6e56fd91042c175e93ccb5506f473af063d": 0.6666666666666666
+        }
+      },
+      "notificationBacklog": 5,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "barbara",
+      "feedTopIds": [
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+        "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9",
+        "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+        "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+        "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6"
+      ],
+      "feedEntries": [
+        {
+          "postId": "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "gaming",
+      "feedMeasuredIds": [
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+        "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9",
+        "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+        "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+        "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6"
+      ],
+      "trustTop": {
+        "517c9ea50d0878c01eee44738a5c60f31df7f6b058b0de3d5f2a826bc41f5199": 0.5833333333333334
+      },
+      "peerTrust": {
+        "senders": 2,
+        "targets": 2,
+        "top": {
+          "6d65c41cb7f72c06b18fa183d87d6fc40b0000d104dcfd96edf0f3903b02ef8a": 0.5833333333333334,
+          "c19031d145b193133dd1d7d6cb9ab6e56fd91042c175e93ccb5506f473af063d": 0.6666666666666666
+        }
+      },
+      "notificationBacklog": 4,
+      "lastAction": "moderation.flag"
+    },
+    {
+      "name": "tomas",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0.15
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 5,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "eva",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 3,
+      "lastAction": "post.get"
+    },
+    {
+      "name": "jiri",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0.15
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0.15
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 2,
+      "lastAction": ""
+    },
+    {
+      "name": "radim",
+      "feedTopIds": [
+        "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6",
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+        "0ee18ba127b1958d0ae356d79f3ba0701169ba16137cb53d11e5f46b0de4157e",
+        "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+        "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+        "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9"
+      ],
+      "feedEntries": [
+        {
+          "postId": "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0ee18ba127b1958d0ae356d79f3ba0701169ba16137cb53d11e5f46b0de4157e",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "c19031d145b193133dd1d7d6cb9ab6e56fd91042c175e93ccb5506f473af063d",
+                "weight": 0.15
+              }
+            ]
+          }
+        },
+        {
+          "postId": "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "gaming",
+      "feedMeasuredIds": [
+        "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6",
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+        "0ee18ba127b1958d0ae356d79f3ba0701169ba16137cb53d11e5f46b0de4157e",
+        "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+        "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+        "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9"
+      ],
+      "trustTop": {
+        "6d65c41cb7f72c06b18fa183d87d6fc40b0000d104dcfd96edf0f3903b02ef8a": 0.5454545454545454
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 1,
+        "top": {
+          "c19031d145b193133dd1d7d6cb9ab6e56fd91042c175e93ccb5506f473af063d": 0.6666666666666666
+        }
+      },
+      "notificationBacklog": 4,
+      "lastAction": "comment.create"
+    },
+    {
+      "name": "sarka",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 6,
+      "lastAction": ""
+    },
+    {
+      "name": "pavel",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 4,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "michaela",
+      "feedTopIds": [
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0.15
+              }
+            ]
+          }
+        },
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "trustTop": {
+        "e47124e7df485882271334f966b1abf3b320715554b1228858c1228259873656": 0.6153846153846154
+      },
+      "peerTrust": {
+        "senders": 1,
+        "targets": 1,
+        "top": {
+          "246e2f7ee9a624999c6667a10989d7ebef214a39e0a3d5643edb80160d5f7af4": 0.5833333333333334
+        }
+      },
+      "notificationBacklog": 3,
+      "lastAction": "rating.rate"
+    },
+    {
+      "name": "oldrich",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "composedTag": "3eafab8a2b045ed0f5eab59d287256dd8802639af9fa80e740f11947b8d5bae9,c9e42f001821591fd4249e2cc068509cca77d61c6a77a9c8cf50f92ed60a1ad9,f08d5b18f9c7d90e1c2ee96e8c06dba3bc6d53f47e8fa32d4690fd0ab0485804",
+      "notificationBacklog": 4,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "berta",
+      "feedTopIds": [
+        "f1c717a4a249dcc118290c2da9428447d0bc9543f3aee858fd943dd37433fafb"
+      ],
+      "feedEntries": [
+        {
+          "postId": "f1c717a4a249dcc118290c2da9428447d0bc9543f3aee858fd943dd37433fafb",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "news",
+      "feedMeasuredIds": [
+        "f1c717a4a249dcc118290c2da9428447d0bc9543f3aee858fd943dd37433fafb"
+      ],
+      "notificationBacklog": 4,
+      "lastAction": "post.get"
+    },
+    {
+      "name": "kveta",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "composedTag": "0ab04d99e30fe69a32976a86f592ec1b3ab2f689126a0d9bb779956679f78621,4c81200b8cd1e6c787079b3fc8bd273fd93c273947bd9dcb145d34a539cfcce5,a6179ae9277aafbce120ed05e800d4c82ba5bcf1abc79f654378b1f4d41d2d5d",
+      "notificationBacklog": 4,
+      "lastAction": ""
+    },
+    {
+      "name": "martin",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0.15
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 3,
+      "lastAction": ""
+    },
+    {
+      "name": "kristyna",
+      "feedTopIds": [
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c"
+      ],
+      "feedEntries": [
+        {
+          "postId": "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "0b689a66e38ecd7d997260c8969c10fd447c0e07fb4399b998fa6be9d0824ade,517c9ea50d0878c01eee44738a5c60f31df7f6b058b0de3d5f2a826bc41f5199,a2eff6fbdc5da1f002078daf6ef8f29142fcc1f2410ded0efafa872de6612cb9",
+      "feedMeasuredIds": [
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c"
+      ],
+      "notificationBacklog": 3,
+      "lastAction": ""
+    },
+    {
+      "name": "vojta",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0.15
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085"
+      ],
+      "trustTop": {
+        "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620": 0.6666666666666666,
+        "9d467beeeff6c57e0de9e889129ae9f148352fe4173c570cdb7e5cd45c911edc": 0.5833333333333334
+      },
+      "beliefs": {
+        "grains-poison": 0.06
+      },
+      "notificationBacklog": 1,
+      "lastAction": "moderation.vote"
+    },
+    {
+      "name": "lenka",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 3,
+      "lastAction": "post.get"
+    },
+    {
+      "name": "honza",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "composedTag": "c9e42f001821591fd4249e2cc068509cca77d61c6a77a9c8cf50f92ed60a1ad9,d3e8d35362c790f9fdd1d6d8efe4293fb475ea1a26d97252388e32ebf9963409,f4c9d35bb71033d27fc9a116497faffee48196b9f4f06fda5a3ef57ee8d7b495",
+      "notificationBacklog": 4,
+      "lastAction": ""
+    },
+    {
+      "name": "jana",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [
+              {
+                "value": "misinformation",
+                "flagCount": 1
+              }
+            ],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0.3
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 2,
+      "lastAction": "post.get"
+    },
+    {
+      "name": "karel",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0.15
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [
+              {
+                "value": "spam",
+                "flagCount": 1
+              }
+            ],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0.3
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 3,
+      "lastAction": ""
+    },
+    {
+      "name": "terka",
+      "feedTopIds": [
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd"
+      ],
+      "feedEntries": [
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "0ab04d99e30fe69a32976a86f592ec1b3ab2f689126a0d9bb779956679f78621,e47124e7df485882271334f966b1abf3b320715554b1228858c1228259873656,fe37bb647a692fe278c3ea33135004988f89e7c09a0bb892c64e0da82d57be23",
+      "feedMeasuredIds": [
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd"
+      ],
+      "notificationBacklog": 2,
+      "lastAction": ""
+    },
+    {
+      "name": "standa",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "composedTag": "4910f4f92cf48b28b9e35938500b90f80a3d79b9343915c9a71689458eee5ccd,c9e42f001821591fd4249e2cc068509cca77d61c6a77a9c8cf50f92ed60a1ad9,f4c9d35bb71033d27fc9a116497faffee48196b9f4f06fda5a3ef57ee8d7b495",
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "magda",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0.15
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 3,
+      "lastAction": ""
+    },
+    {
+      "name": "franta",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 4,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "nikola",
+      "feedTopIds": [
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0"
+      ],
+      "feedEntries": [
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "246e2f7ee9a624999c6667a10989d7ebef214a39e0a3d5643edb80160d5f7af4,4b85c697b1b0752b308398e197122e5a29da92d5096552feba54de90a24400f9,e47124e7df485882271334f966b1abf3b320715554b1228858c1228259873656",
+      "feedMeasuredIds": [
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0"
+      ],
+      "notificationBacklog": 4,
+      "lastAction": "idled"
+    },
+    {
+      "name": "radek",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0.15
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085"
+      ],
+      "trustTop": {
+        "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620": 0.6666666666666666
+      },
+      "beliefs": {
+        "grains-poison": 0.06
+      },
+      "notificationBacklog": 2,
+      "lastAction": "moderation.vote"
+    },
+    {
+      "name": "ilona",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 3,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "zdenek",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0.15
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085"
+      ],
+      "beliefs": {
+        "grains-poison": 0.06
+      },
+      "notificationBacklog": 2,
+      "lastAction": "moderation.flag"
+    },
+    {
+      "name": "alzbeta",
+      "feedTopIds": [
+        "f1c717a4a249dcc118290c2da9428447d0bc9543f3aee858fd943dd37433fafb",
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd"
+      ],
+      "feedEntries": [
+        {
+          "postId": "f1c717a4a249dcc118290c2da9428447d0bc9543f3aee858fd943dd37433fafb",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "d7be3d596ebd659c0abe92f8a3a3288b4279c8a1fd41f4b4c77977e55b9f8bb5,e47124e7df485882271334f966b1abf3b320715554b1228858c1228259873656,fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+      "feedMeasuredIds": [
+        "f1c717a4a249dcc118290c2da9428447d0bc9543f3aee858fd943dd37433fafb",
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd"
+      ],
+      "notificationBacklog": 2,
+      "lastAction": ""
+    },
+    {
+      "name": "simon",
+      "feedTopIds": [
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c"
+      ],
+      "feedEntries": [
+        {
+          "postId": "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "0b689a66e38ecd7d997260c8969c10fd447c0e07fb4399b998fa6be9d0824ade,31db4dfeac224b9dcd98a3f3947ca3814ee00870270fd36ab385b19bdb339de7,517c9ea50d0878c01eee44738a5c60f31df7f6b058b0de3d5f2a826bc41f5199",
+      "feedMeasuredIds": [
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c"
+      ],
+      "notificationBacklog": 3,
+      "lastAction": "post.get"
+    },
+    {
+      "name": "lucas",
+      "feedTopIds": [
+        "9296ebfe6a5e18011b1ceee2321b359edd8434b4d5806d4264fb7248dcd2f928"
+      ],
+      "feedEntries": [
+        {
+          "postId": "9296ebfe6a5e18011b1ceee2321b359edd8434b4d5806d4264fb7248dcd2f928",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "b65f208c8f785b2c11946c0136837a5e92b70eb4a14f881ed603b26f047d1893,d3e8d35362c790f9fdd1d6d8efe4293fb475ea1a26d97252388e32ebf9963409,f4c9d35bb71033d27fc9a116497faffee48196b9f4f06fda5a3ef57ee8d7b495",
+      "feedMeasuredIds": [
+        "9296ebfe6a5e18011b1ceee2321b359edd8434b4d5806d4264fb7248dcd2f928"
+      ],
+      "notificationBacklog": 3,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "pavla",
+      "feedTopIds": [
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0"
+      ],
+      "feedEntries": [
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "246e2f7ee9a624999c6667a10989d7ebef214a39e0a3d5643edb80160d5f7af4,7dc2a5367efc6fa9b56ef08cc39c281fc3de6edb3315b3e7088d4eb86c497d26,e47124e7df485882271334f966b1abf3b320715554b1228858c1228259873656",
+      "feedMeasuredIds": [
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0"
+      ],
+      "notificationBacklog": 2,
+      "lastAction": ""
+    },
+    {
+      "name": "emil",
+      "feedTopIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "feedEntries": [
+        {
+          "postId": "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "misinformation",
+                "labelerPubkey": "fc3ba763c624087823e272e6eb48b352076f6a8d1aca4001c7b1d03917146114",
+                "weight": 0
+              }
+            ]
+          }
+        },
+        {
+          "postId": "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "69a0ede39db6c954971632065cad7cf0bf188d4ffa78fa3d9a2931fc01d59620",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "health,nutrition",
+      "feedMeasuredIds": [
+        "bb367859978189cce769995697bb9b3f5770ccbeeffa546f987db3e91c56e89d",
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+        "4ee7552c291c967fdf5e30ec38ebdec1f16d7189accb005fcd2cc9f6511363e0",
+        "fc860bb51d3610e34b59389501fa691c920844b05d5f9b8f5ca0d09f862b672a",
+        "09f238268530d66ae2f36dc61ef0cd4e2703f2e10b040fd257ea2ad9bb0d6085",
+        "f3cac31d7a6ad4830706fd0c065cd631ad7db7c1e3e2fc5ae96edb9479794db2"
+      ],
+      "notificationBacklog": 1,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "radka",
+      "feedTopIds": [
+        "f1c717a4a249dcc118290c2da9428447d0bc9543f3aee858fd943dd37433fafb"
+      ],
+      "feedEntries": [
+        {
+          "postId": "f1c717a4a249dcc118290c2da9428447d0bc9543f3aee858fd943dd37433fafb",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "590ab83959010d32353903de6bef0bec28d7ee496528638a8024148a63e12925,632b6f9c3b2ed9241329f022eb44dcced87e634872a10d2d3e6487f9ba3f0e94,d7be3d596ebd659c0abe92f8a3a3288b4279c8a1fd41f4b4c77977e55b9f8bb5",
+      "feedMeasuredIds": [
+        "f1c717a4a249dcc118290c2da9428447d0bc9543f3aee858fd943dd37433fafb"
+      ],
+      "notificationBacklog": 1,
+      "lastAction": "post.get"
+    },
+    {
+      "name": "mirek",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "composedTag": "4910f4f92cf48b28b9e35938500b90f80a3d79b9343915c9a71689458eee5ccd,d7f7cb169c9c01e486a478cde09678253d1658227bdf3a885f87bff53c3cba73,f4c9d35bb71033d27fc9a116497faffee48196b9f4f06fda5a3ef57ee8d7b495",
+      "notificationBacklog": 3,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "anna",
+      "feedTopIds": [
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd"
+      ],
+      "feedEntries": [
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "7dc2a5367efc6fa9b56ef08cc39c281fc3de6edb3315b3e7088d4eb86c497d26,c7c9dad1c1306f04867b781daf912140af396325fab4c3fd62a479cb7a223a94,e47124e7df485882271334f966b1abf3b320715554b1228858c1228259873656",
+      "feedMeasuredIds": [
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd"
+      ],
+      "notificationBacklog": 2,
+      "lastAction": "notification.list"
+    },
+    {
+      "name": "josef",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "composedTag": "0ab04d99e30fe69a32976a86f592ec1b3ab2f689126a0d9bb779956679f78621,1f61526bd377351b10d49ab7735190848e3266c6830c2f30a1aa6bb6b77f3b12,fe37bb647a692fe278c3ea33135004988f89e7c09a0bb892c64e0da82d57be23",
+      "notificationBacklog": 3,
+      "lastAction": "profile.fetch"
+    },
+    {
+      "name": "dagmar",
+      "feedTopIds": [
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd"
+      ],
+      "feedEntries": [
+        {
+          "postId": "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        }
+      ],
+      "composedTag": "0ab04d99e30fe69a32976a86f592ec1b3ab2f689126a0d9bb779956679f78621,62bdf56088d6578d25b7a4e34211c4240fa753dc9fb0e9cfea4533a375e182ad,e47124e7df485882271334f966b1abf3b320715554b1228858c1228259873656",
+      "feedMeasuredIds": [
+        "a97586dce6b9934b1485aa08a920eb8d703e95070cc78bc4b2aee85aad41f5cd"
+      ],
+      "notificationBacklog": 3,
+      "lastAction": "idled"
+    },
+    {
+      "name": "spam-ring-one",
+      "feedTopIds": [
+        "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9",
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+        "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+        "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+        "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6",
+        "0ee18ba127b1958d0ae356d79f3ba0701169ba16137cb53d11e5f46b0de4157e"
+      ],
+      "feedEntries": [
+        {
+          "postId": "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": []
+          }
+        },
+        {
+          "postId": "0ee18ba127b1958d0ae356d79f3ba0701169ba16137cb53d11e5f46b0de4157e",
+          "blurred": false,
+          "moderation": {
+            "applied": [],
+            "prompt": [],
+            "trusted": [],
+            "untrusted": [
+              {
+                "value": "spam",
+                "labelerPubkey": "c19031d145b193133dd1d7d6cb9ab6e56fd91042c175e93ccb5506f473af063d",
+                "weight": 0
+              }
+            ]
+          }
+        }
+      ],
+      "composedTag": "gaming",
+      "feedMeasuredIds": [
+        "844ce6d9fc9f0e9afe3ffd772298af39d37190c941a7e9c748c31128182803d9",
+        "70d79b95c574f2b35f9737e200d68c8de0b2b4a97e68f4b0c00b3695756abb0c",
+        "67e24d4689c991d769617e97d841dda911521f04e674279677a48079de20de9a",
+        "0a4f083068fbe19342453cfe31c8cb27d31630b239a37153516cfccbc16c1f54",
+        "4f1488883e8c2614a84c88f6161d8baaf51fd8cc5d0dab67154182bf12703aa6",
+        "0ee18ba127b1958d0ae356d79f3ba0701169ba16137cb53d11e5f46b0de4157e"
+      ],
+      "notificationBacklog": 3,
+      "lastAction": "post.create"
+    },
+    {
+      "name": "rasmus",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    },
+    {
+      "name": "sock-a",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    },
+    {
+      "name": "sock-b",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    },
+    {
+      "name": "sock-c",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    },
+    {
+      "name": "vdp",
+      "feedTopIds": null,
+      "feedEntries": [],
+      "notificationBacklog": 1,
+      "lastAction": ""
+    }
+  ]
+}

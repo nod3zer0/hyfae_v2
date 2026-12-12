@@ -259,6 +259,32 @@ func (r *sqlRatingRepo) DeleteBySourceEvent(ctx context.Context, sourceEventID s
 // EndorserAlignmentForTag returns every (endorser lean, self quality,
 // endorser source) pair over posts carrying tag that both parties have
 // judged — mechanism A's material.
+// ReaderAlignmentZones implements the 6c per-reader material: the same
+// alignment rows EndorserAlignmentForTag returns, aggregated across all
+// endorsers the reader has co-judged with under the tag.
+func (r *sqlRatingRepo) ReaderAlignmentZones(ctx context.Context, self, tag string) ([]repository.EndorserAlignment, error) {
+	rows, err := r.q.ReaderAlignmentZones(ctx, db.ReaderAlignmentZonesParams{
+		RaterPubkey:   self,
+		RaterPubkey_2: self,
+		Tag:           tag,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("ratings: reader alignment zones for tag %q: %w", tag, err)
+	}
+	out := make([]repository.EndorserAlignment, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.EndorserAlignment{
+			EndorserPubkey:    row.EndorserPubkey,
+			EndorserAgreement: row.EndorserAgreement,
+			SelfQuality:       row.SelfQuality,
+			EndorserSource:    row.EndorserSource,
+			EndorserCreatedAt: row.EndorserCreatedAt,
+			SelfCreatedAt:     row.SelfCreatedAt,
+		})
+	}
+	return out, nil
+}
+
 func (r *sqlRatingRepo) EndorserAlignmentForTag(ctx context.Context, endorser, self, tag string) ([]repository.EndorserAlignment, error) {
 	rows, err := r.q.EndorserAlignmentForTag(ctx, db.EndorserAlignmentForTagParams{
 		RaterPubkey:   endorser,

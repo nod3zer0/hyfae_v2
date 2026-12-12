@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
@@ -29,7 +30,7 @@ type FlaggerLabelCounts struct {
 // it. OverallTrust is the general WoT axis; FlagTrust is the accrued
 // flagging-judgment axis (the "flag" axis the votes move — the number
 // that actually speaks to their flagging record). ExcludedTags is the
-// gate's scope set for this flagger, everywhere ('') first; empty means
+// gate's scope set for this flagger, everywhere (”) first; empty means
 // the switch is on everywhere.
 type FlaggerRosterItem struct {
 	LabelerPubkey string             `json:"labelerPubkey"`
@@ -229,7 +230,7 @@ func (m *Moderation) handleFlaggerRoster(ctx context.Context, _ FlaggerRosterReq
 }
 
 // excludedFlaggerTags extracts one labeler's scopes from a loaded set,
-// wire-ordered ('' first) — the read-side half of the exclusion shape.
+// wire-ordered (” first) — the read-side half of the exclusion shape.
 func excludedFlaggerTags(fe flaggerExclusions, labeler string) []string {
 	scopes := fe[labeler]
 	if scopes == nil {
@@ -277,9 +278,23 @@ type FlaggerDetailResponse struct {
 	FlagTrust     float64             `json:"flagTrust"`
 	ExcludedTags  []string            `json:"excludedTags"`
 	Flags         []FlaggerDetailFlag `json:"flags"`
+	// AxisTrust is the flagger's reserved flag-axis cells (the 6b
+	// scorer readout): the overall `flag` axis, every flag:<value>
+	// value axis, and every flag:tag/<tag> domain axis where this
+	// flagger testified, each with its viewer-resolved score. A new
+	// domain the flagger has never testified in is absent here —
+	// absence is the zero the transfer probe reads.
+	AxisTrust []FlaggerAxis `json:"axisTrust,omitempty"`
 	// ActingIncomplete mirrors the roster's cap flag for a flagger
 	// whose post flags outrun one read's budget.
 	ActingIncomplete bool `json:"actingIncomplete"`
+}
+
+// FlaggerAxis is one reserved flag-axis cell: the axis string and the
+// viewer's resolved trust score for the flagger on it.
+type FlaggerAxis struct {
+	Axis  string  `json:"axis"`
+	Trust float64 `json:"trust"`
 }
 
 // handleFlaggerDetail answers "which posts did they flag and how did
@@ -312,6 +327,23 @@ func (m *Moderation) handleFlaggerDetail(ctx context.Context, req FlaggerDetailR
 	}
 	out.OverallTrust, _ = engine.GetScore("", labeler)
 	out.FlagTrust, _ = engine.GetScore(trustTag, labeler)
+	// The reserved flag axes this flagger testified in (PeerTagsFor
+	// lists exactly the tags whose peer rows name them). Axis strings
+	// never collide with content tags: the colon prefixes are
+	// reserved by the moderation domain (valueTrustFmt, tagAxisFmt).
+	for _, tag := range engine.PeerTagsFor(labeler) {
+		axis := ""
+		switch {
+		case tag == trustTag:
+			axis = tag
+		case strings.HasPrefix(tag, "flag:"):
+			axis = tag
+		default:
+			continue
+		}
+		score, _ := engine.GetScore(tag, labeler)
+		out.AxisTrust = append(out.AxisTrust, FlaggerAxis{Axis: axis, Trust: score})
+	}
 
 	// The viewer's own vote record, one query per target kind instead
 	// of one per flag. Rows read oldest-first; latest verdict wins.

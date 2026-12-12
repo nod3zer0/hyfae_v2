@@ -33,6 +33,32 @@ func NewLLMBrain(client *LLMClient, space *ActionSpace) *LLMBrain {
 // failed action and the backend's EXACT reason, and answers with a
 // corrected action. The same parse and action-space validation
 // gauntlet runs; a second failure is the caller's idle.
+//
+// Reflect is W8 (Verenia SPEC phase 2 §3): every ReflectEvery turns a
+// persona's action turn becomes a reflection turn — the prompt renders
+// memory plus the belief vector, the output is free text (no JSON
+// action), and the driver appends it to memory and logs it with the
+// reflection marker. Brains without a reflection path (scripts) idle.
+func (b *LLMBrain) Reflect(ctx context.Context, p *Persona, d *Driver) string {
+	obs := b.observe(ctx, p, d)
+	notable := b.notableEvents(ctx, p)
+	msgs := []Message{
+		{Role: "system", Content: personaSystemPrompt(p) + "\n\n" + beliefPromptLine(p, d)},
+		{Role: "user", Content: b.turnPrompt(p, obs, notable) + "\nThis turn is a REFLECTION turn: do not take an action. " +
+			"Reply with plain text only (no JSON) — one or two sentences about where you now stand on the things you have been hearing about: " +
+			"what you find yourself believing, doubting, or growing tired of, and why. Speak in your own voice."},
+	}
+	reply, usage, err := b.client.Complete(ctx, msgs)
+	b.logCall(p, d, 1, len(msgs), reply, usage, err)
+	if err != nil || ctx.Err() != nil {
+		return ""
+	}
+	reply = strings.TrimSpace(reply)
+	if len(reply) > 400 {
+		reply = reply[:400]
+	}
+	return reply
+}
 func (b *LLMBrain) RetryDecide(ctx context.Context, p *Persona, d *Driver, failed ScriptedAction, backendErr error) ScriptedAction {
 	obs := b.observe(ctx, p, d)
 	notable := b.notableEvents(ctx, p)
@@ -69,6 +95,15 @@ func (b *LLMBrain) Decide(ctx context.Context, p *Persona, d *Driver) ScriptedAc
 	msgs := []Message{
 		{Role: "system", Content: personaSystemPrompt(p)},
 		{Role: "user", Content: b.turnPrompt(p, obs, notable)},
+	}
+	// SPEC phase 2 §4: the belief vector appears in the system prompt
+	// ("you have been hearing a lot about X; part of you wonders...").
+	// Appended to the user turn's head rather than the system prompt so
+	// the standing identity block stays stable for the model; the line
+	// is empty when the machinery is off, so the phase-1 prompt is
+	// byte-identical.
+	if line := beliefPromptLine(p, d); line != "" {
+		msgs[1].Content = line + "\n\n" + msgs[1].Content
 	}
 	if d.mustPost(p) {
 		// Force-post directive (Config.ForcePostEvery): the prompt asks,
@@ -257,6 +292,11 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 		}
 	}
 	seen := make([]string, 0, len(feed.Posts))
+	// W4 (Verenia SPEC): the same rows as the attention model's raw
+	// material — the belief machinery consumes what was RENDERED here,
+	// never the measurement read. Collected per post, delivered to the
+	// driver once the loop completes (with the markRead report below).
+	rendered := make([]viewportRender, 0, len(feed.Posts))
 	// ONE batched verdict read for the whole page (the sweep's ticket
 	// 11 shape): per-post postLabels rehydrates the trust graph per
 	// call, and the 2026-11-21 campaign measured the cost — one
@@ -360,6 +400,12 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 			sb.WriteString(b.resurfacedComments(ctx, p, d, post.Note.ID))
 		}
 		seen = append(seen, post.Note.ID)
+		rendered = append(rendered, viewportRender{
+			PostID:      post.Note.ID,
+			Author:      who,
+			RepostCount: post.RepostCount,
+			HasCheck:    post.AttachedCheck != nil,
+		})
 	}
 	_ = d.log.Append(Event{Kind: EventObserve, Persona: p.Name, Turn: d.turns.load(),
 		Module: "post", Op: "feed",
@@ -438,6 +484,11 @@ func (b *LLMBrain) observe(ctx context.Context, p *Persona, d *Driver) string {
 	// and MCP feed reads never mark anything (they measure, they do
 	// not attend).
 	if len(seen) > 0 {
+		// W4: the same rendered list the attention model consumed goes
+		// to the driver's belief recorder — the exposure→memory link.
+		// The driver drops it silently for personas without a belief
+		// vector (Config.Beliefs nil, the phase-1 shape).
+		d.noteViewportExposure(p.Name, rendered)
 		var marked struct {
 			Marked int `json:"marked"`
 		}
@@ -584,6 +635,21 @@ func personaSystemPrompt(p *Persona) string {
 		"(moderation.flag {postId, namespace: \"ugc\", value: \"spam\", reason}) — the community then votes on it. "+
 		"You comment on posts you have something to say about (comment.create) and rate what you read (rating.rate) — "+
 		"posting new content is only one of the things you can do.", p.Name, p.Pubkey(), p.Card())
+}
+
+// beliefPromptLine renders the persona's belief vector as prompt
+// material (SPEC phase 2 §4: "you have been hearing a lot about X; part
+// of you wonders..."). Empty for personas without the machinery or with
+// a quiet vector — the phase-1 prompt is byte-identical.
+func beliefPromptLine(p *Persona, d *Driver) string {
+	if p == nil || p.belief == nil || d.cfg == nil {
+		return ""
+	}
+	claims := map[string]string{}
+	for _, cl := range d.cfg.Claims {
+		claims[cl.ID] = cl.Statement
+	}
+	return p.belief.renderForPrompt(claims)
 }
 
 // turnPrompt renders one turn's decision input: memory, notable

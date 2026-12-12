@@ -107,6 +107,7 @@ type Post struct {
 	// on the engine's dispatch.
 	ingestSignalMu   sync.Mutex
 	lastIngestSignal time.Time
+	lifecycleCtx     context.Context
 	// backfillHost is the relayhost pseudo-module itself, resolved the
 	// same optional way as follows. The backfill it exposes is read
 	// per ask, not snapshotted: the host face exists at Provision but
@@ -349,20 +350,14 @@ type noteForgetHost interface {
 	ForgetIngestDedup(eventID string)
 }
 
-func (p *Post) HyfaeModule() module.ModuleInfo {
+func (*Post) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{
 		ID: "post",
-		// New returns the RECEIVER: the composition root (and the
-		// widen queue's tests) pre-build the instance to hold state
-		// (the QueuedWidenState, the engine-wired backgroundGate) — a
-		// fresh &Post{} here made the engine provision a DIFFERENT
-		// object than the one holding that state, so every pre-wired
-		// field was silently nil on the instance the handlers ran on
-		// (the 02:4x probe: p.conn nil in the queue's goroutine, the
-		// widen a silent no-op). The pre-made-instance pattern the
-		// retention and follow modules use requires this; modules
-		// without pre-built state are unaffected by the receiver.
-		New: func() module.Module { return p },
+		// The default factory must be fresh per engine: the simulator and
+		// other multi-engine hosts build several independent stores in one
+		// process. The app composition root explicitly replaces New with its
+		// prewired instance before calling engine.New.
+		New: func() module.Module { return &Post{} },
 	}
 }
 
@@ -375,6 +370,7 @@ var (
 )
 
 func (p *Post) Provision(ctx module.Context) error {
+	p.lifecycleCtx = ctx
 	p.publish = ctx.Publish
 	p.notify = ctx.Notify
 	p.ownerStore = ctx.Store
@@ -765,6 +761,19 @@ type FeedRankParams struct {
 	// design: the caller computes its own profile; the node never
 	// derives one for anyone.
 	TagWeights map[string]float64 `json:"tagWeights"`
+	// DisagreementZone is the 6c bridge-agreement visibility term's
+	// per-reader input: per RATER pubkey, the reader's disagreement
+	// weight with that rater (0 = not in the zone). The composed read
+	// computes it from the reader's own alignment history — an endorser
+	// whose decayed matched-fraction in the post's tag sits below
+	// neutral enters the zone with weight (0.5 - fraction), two-plus
+	// pairs only (a single pair is noise). The builder adds a small
+	// bounded rank bonus to a post whose endorsement set (raters)
+	// intersects the zone — the reader's own disagreement camp
+	// endorsing a post lifts it for THIS reader only; no global
+	// aggregate, and the term is zero when the zone is empty
+	// (fail-open: no history, no bonus, byte-identical composition).
+	DisagreementZone map[string]float64 `json:"disagreementZone,omitempty"`
 }
 
 // TagNewestRequest asks for the newest held post's timestamp per tag
@@ -3756,10 +3765,9 @@ func (p *Post) drainQueuedWiden() {
 			// The fetched material fires the throttled post.ingested
 			// signal (noteArrived — the same emit the subscription
 			// path uses), so the home feed's quiet re-read picks the
-			// posts up without the user touching anything. A zero
-			// module.Context is safe: noteArrived reads only p.notify
-			// and its own throttle window.
-			p.noteArrived(module.Context{})
+			// posts up without the user touching anything. The real
+			// notification context is required by the store-backed notifier.
+			p.noteArrived(p.notificationContext())
 			p.drainQueuedWiden() // next queued set, if any
 		}()
 		// The worker's own deadline: a fetch whose relay set never
@@ -4507,12 +4515,25 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 // 500-event backfill burst from refreshing the feed 500 times.
 const noteArrivedSignalWindow = 3 * time.Second
 
+// notificationContext returns a real embedded context for the store-backed
+// notifier. A zero module.Context would panic in database/sql, not degrade to
+// Background, so the widen worker must not pass one through noteArrived.
+func (p *Post) notificationContext() module.Context {
+	if p.lifecycleCtx != nil {
+		return module.Context{Context: p.lifecycleCtx}
+	}
+	return module.Context{Context: context.Background()}
+}
+
 // noteArrived emits the throttled live-ingest notification. Best-effort
 // by construction: a nil notifier (test shapes), a nil context Notify,
 // or an emission error all degrade to "no signal" — the next window
 // retries, and the feed's pull-to-refresh never depended on this.
 func (p *Post) noteArrived(ctx module.Context) {
-	if p.notify == nil {
+	// drainQueuedWiden outlives Run's ticker: after shutdown its completion
+	// must not persist a notification into the store the host has already
+	// closed (the hyfsim Persona.close crash shape).
+	if p.notify == nil || (p.lifecycleCtx != nil && p.lifecycleCtx.Err() != nil) {
 		return
 	}
 	p.ingestSignalMu.Lock()

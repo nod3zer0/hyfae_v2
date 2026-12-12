@@ -998,11 +998,15 @@ func newRoutingUser(t *testing.T, net *enginetest.FakeNetwork, remoteNotes []net
 	conn.RegisterDialer(dialer)
 
 	// The instance the engine provisions: widen-queue flushes must
-	// target the SAME object the handlers run on.
+	// target the SAME object the handlers run on. The default factory is
+	// fresh per engine, so this prebuilt-instance host overrides New just
+	// like the app composition root does.
 	postMod := &post.Post{}
+	postInfo := postMod.HyfaeModule()
+	postInfo.New = func() module.Module { return postMod }
 	e, err := engine.New(map[string]module.ModuleInfo{
 		"relayhost": (&feedHost{view: view, conn: conn}).HyfaeModule(),
-		"post":      postMod.HyfaeModule(),
+		"post":      postInfo,
 	},
 		engine.WithSigner(id.Signer),
 		engine.WithPublisher(net),
@@ -2436,7 +2440,6 @@ func TestPost_IngestedKind5FromTheAuthorDeletes(t *testing.T) {
 	}
 }
 
-
 func TestPost_AskNetworkIssuesScopedShelfWant(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	id, err := identity.Generate()
@@ -2646,7 +2649,6 @@ func TestPost_FetchByIdJoinsTheOutstandingLedger(t *testing.T) {
 		t.Fatal("a fetchById ask must register in the outstanding ledger while its fetch is in flight")
 	}
 }
-
 
 // TestWidenFromPlainGoroutine drives the widen from a plain goroutine —
 // the queue worker's exact calling shape (background=true, no handle
