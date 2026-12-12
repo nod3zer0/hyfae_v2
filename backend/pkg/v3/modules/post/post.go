@@ -2803,28 +2803,17 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// lands through the same throttled signal. Per (tag, cursor): a
 	// slow scroller gets each page, a fast one waits out one fetch.
 	historyQueued := false
-	if req.Before != nil && len(tagSet) > 0 {
-		key := tagSet[0] + "|" + req.Before.EventID
-		if p.QueuedWiden != nil {
-			p.QueuedWiden.mu.Lock()
-			fresh := time.Since(p.QueuedWiden.LastDone["hist:"+key]) > queuedWidenCooldown
-			p.QueuedWiden.mu.Unlock()
-			if fresh {
-				historyQueued = p.conn != nil
-				time.AfterFunc(0, func() {
-					if p.QueuedWiden == nil {
-						return
-					}
-					p.QueuedWiden.mu.Lock()
-					if p.QueuedWiden.LastDone == nil {
-						p.QueuedWiden.LastDone = make(map[string]time.Time)
-					}
-					p.QueuedWiden.LastDone["hist:"+key] = time.Now()
-					p.QueuedWiden.mu.Unlock()
-					before := *req.Before
-					p.enqueueWiden(WidenJob{Tags: tagSet, Before: &before})
-				})
-			}
+	if req.Before != nil && len(tagSet) > 0 && p.QueuedWiden != nil {
+		key := widenCooldownKeys(WidenJob{Tags: tagSet, Before: req.Before})[0]
+		p.QueuedWiden.mu.Lock()
+		fresh := time.Since(p.QueuedWiden.LastDone[key]) > queuedWidenCooldown
+		p.QueuedWiden.mu.Unlock()
+		if fresh {
+			historyQueued = p.conn != nil
+			time.AfterFunc(0, func() {
+				before := *req.Before
+				p.enqueueWiden(WidenJob{Tags: tagSet, Before: &before}, false)
+			})
 		}
 	}
 	notes = cutBeforeCursor(notes, req.Before)
@@ -3601,12 +3590,10 @@ const tagStalenessWiden = 15 * time.Minute
 // to foreground ops — and fires the throttled post.ingested signal on
 // completion so the feed's quiet re-read fills the screen.
 //
-//	LastDone — per-tag completion stamp, the re-enqueue cooldown: a
-//	           relay outage would otherwise requeue the same stale set
-//	           every read and burn the budget against dead relays in a
-//	           loop; after a completed widen the tag cools down before
-//	           it may widen again (the staleness gate still applies on
-//	           top of this).
+//	LastDone — completion stamps for the re-enqueue cooldown: per tag
+//	           for newest-page jobs, per tag/cursor for history pages.
+//	           This prevents an outage or fast scrolling from repeatedly
+//	           issuing identical work while allowing distinct pages through.
 type QueuedWidenState struct {
 	mu       sync.Mutex
 	Pending  map[string][]WidenJob
@@ -3650,7 +3637,7 @@ const queuedWidenCooldown = 5 * time.Minute
 const queuedWidenFetchBound = 30 * time.Second
 
 func (p *Post) queueWiden(tagSet []string) {
-	p.enqueueWiden(WidenJob{Tags: tagSet})
+	p.enqueueWiden(WidenJob{Tags: tagSet}, false)
 }
 
 // queueWidenForce enqueues past the per-tag cooldown: the caller's
@@ -3658,27 +3645,7 @@ func (p *Post) queueWiden(tagSet []string) {
 // reopen), not the staleness clock. The worker's own serialization —
 // one job at a time, every fetch budgeted — is unchanged.
 func (p *Post) queueWidenForce(tagSet []string) {
-	p.enqueueWidenForce(WidenJob{Tags: tagSet})
-}
-
-// enqueueWidenForce is enqueueWiden without the cooldown gate; the
-// in-flight dedup stays (two forces for the same set collapse).
-func (p *Post) enqueueWidenForce(job WidenJob) {
-	if p.QueuedWiden == nil || p.conn == nil {
-		return
-	}
-	p.QueuedWiden.mu.Lock()
-	key := WidenKey(job)
-	if p.QueuedWiden.Inflight[key] {
-		p.QueuedWiden.mu.Unlock()
-		return
-	}
-	if p.QueuedWiden.Pending == nil {
-		p.QueuedWiden.Pending = make(map[string][]WidenJob)
-	}
-	p.QueuedWiden.Pending[key] = append(p.QueuedWiden.Pending[key], job)
-	p.QueuedWiden.mu.Unlock()
-	p.drainQueuedWiden()
+	p.enqueueWiden(WidenJob{Tags: tagSet}, true)
 }
 
 func (p *Post) queueWidenAuthors(authors []string, tag string) {
@@ -3698,7 +3665,7 @@ func (p *Post) queueWidenAuthors(authors []string, tag string) {
 		Mode:                network.QueryRecent,
 		FallbackToBootstrap: true,
 	})
-	p.enqueueWiden(WidenJob{Authors: sorted, Tags: []string{tag}, Consulted: plan})
+	p.enqueueWiden(WidenJob{Authors: sorted, Tags: []string{tag}, Consulted: plan}, false)
 }
 
 // plannedRelayIDsFor is plannedRelayIDs without the receiver's state
@@ -3715,19 +3682,27 @@ func plannedRelayIDsFor(p *Post, filter network.Filter) []string {
 	return out
 }
 
-// enqueueWiden records the job and starts the worker. The cooldown
-// check is per-tag: any member still cooling blocks the whole job (the
-// union read re-fires for it in seconds — after the cooldown — and the
-// staleness gate is what keeps the cadence honest).
-func (p *Post) enqueueWiden(job WidenJob) {
+// widenCooldownKeys returns the completion keys that suppress duplicate
+// work: each tag for a newest-page job, or the exact tag/cursor pair for a
+// history page. Newest and history jobs deliberately cool down separately.
+func widenCooldownKeys(job WidenJob) []string {
+	if job.Before != nil && len(job.Tags) > 0 {
+		return []string{"hist:" + job.Tags[0] + "|" + job.Before.EventID}
+	}
+	return job.Tags
+}
+
+// enqueueWiden records one job and starts the worker. Every job shape uses
+// the same cooldown and in-flight checks; force bypasses only the cooldown.
+func (p *Post) enqueueWiden(job WidenJob, force bool) {
 	if p.QueuedWiden == nil || p.conn == nil {
 		return
 	}
-	now := time.Now()
 	p.QueuedWiden.mu.Lock()
-	if job.Before == nil {
-		for _, tag := range job.Tags {
-			if d, ok := p.QueuedWiden.LastDone[tag]; ok && now.Sub(d) < queuedWidenCooldown {
+	if !force {
+		now := time.Now()
+		for _, key := range widenCooldownKeys(job) {
+			if d, ok := p.QueuedWiden.LastDone[key]; ok && now.Sub(d) < queuedWidenCooldown {
 				p.QueuedWiden.mu.Unlock()
 				return
 			}
@@ -3781,20 +3756,18 @@ func (p *Post) drainQueuedWiden() {
 			p.QueuedWiden.mu.Lock()
 			delete(p.QueuedWiden.Inflight, key)
 			p.QueuedWiden.worker = false
-			// The cooldown stamp only for COMPLETED jobs: a failed
-			// widen's tags stay eligible for the next enqueue
-			// immediately (see the failure mark in the loop below).
+			// Only completed jobs cool down. A failed history cursor
+			// also releases the stamp its enqueueing read observed, so
+			// that cursor can retry immediately.
 			if !failed {
 				done := time.Now()
-				if job.Before == nil {
-					for _, tag := range job.Tags {
-						p.QueuedWiden.LastDone[tag] = done
-					}
+				for _, key := range widenCooldownKeys(job) {
+					p.QueuedWiden.LastDone[key] = done
 				}
-			} else if job.Before != nil && len(job.Tags) > 0 {
-				// A failed history page must not cool down for five
-				// minutes before the reader can retry the same cursor.
-				delete(p.QueuedWiden.LastDone, "hist:"+job.Tags[0]+"|"+job.Before.EventID)
+			} else if job.Before != nil {
+				for _, key := range widenCooldownKeys(job) {
+					delete(p.QueuedWiden.LastDone, key)
+				}
 			}
 			p.QueuedWiden.mu.Unlock()
 			// The fetched material fires the throttled post.ingested
