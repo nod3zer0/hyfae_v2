@@ -3575,7 +3575,7 @@ func (p *Post) ResetWotCacheForTest() {
 // consults, the merge into the next read); production widen arrives
 // through the queue, and reads never call this.
 func (p *Post) WidenForTest(tag string) ([]string, error) {
-	return p.widenThinLiteralTagFeed(context.Background(), tag, nil, true, nil)
+	return p.widenThinLiteralTagFeed(context.Background(), tag, true, nil)
 }
 
 // tagStalenessWiden is how old the newest local note of a tag feed can
@@ -3788,7 +3788,7 @@ func (p *Post) drainQueuedWiden() {
 			// The background flag is the 21:31 storm fix's path: the
 			// save loop yields to foreground ops and breathes between
 			// saves.
-			ids, err := p.widenThinLiteralTagFeed(ctx, tag, nil, true, job.Before)
+			ids, err := p.widenThinLiteralTagFeed(ctx, tag, true, job.Before)
 			if err != nil {
 				// A failed member marks the JOB failed: the defer
 				// below skips its cooldown stamp, so the next
@@ -3943,29 +3943,7 @@ func (p *Post) BackfillTagHistory(ctx context.Context, tag string) ([]string, er
 	return nil, nil
 }
 
-func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network.Note) ([]string, error) {
-	group, err := p.acceptedAliases(ctx, tag)
-	if err != nil {
-		return nil, err
-	}
-	consulted := []string{}
-	seen := map[string]bool{}
-	for _, member := range group {
-		ids, err := p.widenThinLiteralTagFeed(ctx, member, local, false, nil)
-		if err != nil {
-			return consulted, err
-		}
-		for _, id := range ids {
-			if !seen[id] {
-				seen[id] = true
-				consulted = append(consulted, id)
-			}
-		}
-	}
-	return consulted, nil
-}
-
-func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, local []network.Note, background bool, before *FeedCursor) ([]string, error) {
+func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, background bool, before *FeedCursor) ([]string, error) {
 	// The gate was checked by the caller (empty, forced, or stale) —
 	// re-deriving it here would drop the forced-reopen path, whose
 	// whole point is widening a feed that is fresh.
@@ -4111,7 +4089,7 @@ func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, local []
 	return consulted, nil
 }
 
-// widenAuthorFeed is the authors feed's widen, widenThinTagFeed's own
+// widenAuthorFeed is the authors feed's widen, the tag widen's own
 // discipline applied to the follow feed (user report: "the home feed
 // is empty although I have some friends in follows"). The pump's live
 // tail only sees posts published after startup, and the Backfill only
@@ -4176,7 +4154,7 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 		if notes[i].Kind != Kind {
 			continue
 		}
-		// The same Raw re-parse discipline as widenThinTagFeed: a
+		// The same Raw re-parse discipline as the tag widen: a
 		// fetched post is ingested through the module's own
 		// event->note conversion so it lands bit-identical to a
 		// subscribed one, and a blocked tag is the user's standing
