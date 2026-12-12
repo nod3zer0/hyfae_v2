@@ -127,6 +127,7 @@ Future<void> runPinBench(
       payload: {
         'tag': seedTag,
         'limit': 20,
+        '_intent': 'feed:bench',
         if (firstFeed) 'widen': true,
         if (cursor != null) 'before': cursor,
       },

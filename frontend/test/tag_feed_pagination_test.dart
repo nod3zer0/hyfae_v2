@@ -133,6 +133,10 @@ void main() {
     // fallbacks, so the inherited backfill asks profile.fetch once and
     // then re-reads the feed).
     expect(feeds, hasLength(2));
+    expect(
+      feeds.map((request) => request.payload['_intent']),
+      everyElement('feed:tag:golang'),
+    );
     expect((feeds[0].payload as Map)['widen'], isTrue);
     expect((feeds[1].payload as Map)['widen'], isNull);
 

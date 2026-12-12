@@ -149,11 +149,16 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.postFeedGet,
           type: EngineOperationType.query,
-          payload: buildPayload(
-            before: before,
-            limit: _pageSize,
-            isInitial: isInitial,
-          ),
+          payload: <String, Object?>{
+            ...buildPayload(
+              before: before,
+              limit: _pageSize,
+              isInitial: isInitial,
+            ),
+            // Backend latest-wins scope: the newest read for this feed
+            // supersedes older work, and its derived jobs share this owner.
+            '_intent': 'feed:$cacheKey',
+          },
         ),
       );
     } catch (e) {

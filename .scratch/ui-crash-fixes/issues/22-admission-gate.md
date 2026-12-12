@@ -61,3 +61,26 @@ pre-existing family (verified at the parent commit).
   log's numbers are the honest queue depth.
 - Verification: post/ffi suites, analyze 0, flutter suite (at write
   time), wasm rebuilt.
+
+## Follow-up — intent-aware retirement (2026-12-12)
+
+The request envelope stays unchanged; feed reads carry an optional
+`_intent` payload key. A newer query with the same key supersedes older
+outstanding reads in `requestRegistry`, with the existing context and
+late-result suppression doing the retirement. Commands and unscoped
+queries never supersede. Slow-op logs now split enqueue wait, admission
+wait, execution, and total latency.
+
+Feed controllers send `feed:<cacheKey>`. `WidenJob` carries the matching
+attention context: a different visible owner cancels pending and running
+derived work at enqueue, worker, relay-return, and per-note save
+boundaries; durable subscription/maintenance jobs have no owner and keep
+running. Retired jobs emit no relay report, completion notification, or
+cooldown stamp. Same-scope reads reuse a live context; a canceled context
+is never reused on reinitialization.
+
+Tests cover matching-query supersession, unrelated scopes, command
+preservation, games→news ownership, durable-job retention, and context
+reuse. Real WASM with intent enabled: **100/100 history in 21s**, pin ops
+**1–6ms**. Backend post + cancellation suites, frontend feed suites, and
+E2E analysis all green.

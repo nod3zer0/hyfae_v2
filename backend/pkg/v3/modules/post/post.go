@@ -594,6 +594,9 @@ type CreateResponse struct {
 // author-set filter with no social-graph import.
 type FeedRequest struct {
 	Tag string `json:"tag"`
+	// IntentKey scopes attention-owned reads and their derived jobs.
+	// Empty preserves durable maintenance behavior.
+	IntentKey string `json:"_intent,omitempty"`
 	// Authors filters to posts authored by any of these pubkeys.
 	Authors []string `json:"authors"`
 	// Limit caps the response length after sorting; 0 or negative means
@@ -2433,6 +2436,7 @@ func cutBeforeCursor(notes []network.Note, before *FeedCursor) []network.Note {
 }
 
 func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {
+	attentionCtx := p.noteAttention(req.IntentKey)
 	// The author-filtered path: posts by the requested author set, tag
 	// still applied when present (the intersection case). Notes carries
 	// every kind this node ingested, so the kind scope below keeps
@@ -2515,7 +2519,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			// it too (ticket 13): the flag only forces the ask past
 			// the staleness gate; the widen's network work never runs
 			// inside the read's own goroutine.
-			time.AfterFunc(0, func() { p.queueWidenAuthors(authorList, tag) })
+			time.AfterFunc(0, func() { p.queueWidenAuthors(authorList, tag, req.IntentKey, attentionCtx) })
 		}
 
 		// Re-read after the fetch, exactly like the tag path: ingested
@@ -2749,7 +2753,9 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// feed's quiet re-read fills the screen. The cooldown keeps
 		// the reopen gesture's cadence honest (the staleness gate
 		// would skip it; the flag is what forces the ask).
-		time.AfterFunc(0, func() { p.queueWiden(tagSet) })
+		time.AfterFunc(0, func() {
+			p.enqueueWiden(WidenJob{Tags: tagSet, IntentKey: req.IntentKey, AttentionCtx: attentionCtx}, false)
+		})
 	}
 	// Re-read after the fetch: ingested notes land in storage, so the
 	// feed below is one query over the merged local+ingested set, not a
@@ -2812,7 +2818,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			historyQueued = p.conn != nil
 			time.AfterFunc(0, func() {
 				before := *req.Before
-				p.enqueueWiden(WidenJob{Tags: tagSet, Before: &before}, false)
+				p.enqueueWiden(WidenJob{Tags: tagSet, Before: &before, IntentKey: req.IntentKey, AttentionCtx: attentionCtx}, false)
 			})
 		}
 	}
@@ -3590,7 +3596,10 @@ type QueuedWidenState struct {
 	// the same set picks the report up and carries it to the UI — the
 	// routing observable stays faithful to what was asked, one read
 	// late. Cleared by the reading read.
-	LastConsulted map[string][]string
+	LastConsulted   map[string][]string
+	attentionKey    string
+	attentionCtx    context.Context
+	attentionCancel context.CancelFunc
 }
 
 // WidenJob is one queued task: a tag set (the home feed's union) or an
@@ -3598,6 +3607,11 @@ type QueuedWidenState struct {
 type WidenJob struct {
 	Tags    []string
 	Authors []string
+	// IntentKey and AttentionCtx belong to the visible read that derived
+	// this job. Empty/nil marks durable maintenance, which is not retired
+	// when the reader changes screens.
+	IntentKey    string
+	AttentionCtx context.Context
 	// Before is the exclusive older-page boundary for a history widen.
 	// Nil is the ordinary newest-page widen.
 	Before *FeedCursor
@@ -3607,6 +3621,51 @@ type WidenJob struct {
 	// job's key, and the re-reading read carries it — the routing
 	// observable stays faithful without a second Plan round.
 	Consulted []string
+}
+
+func (j WidenJob) retired() bool {
+	return j.AttentionCtx != nil && j.AttentionCtx.Err() != nil
+}
+
+// noteAttention makes key the current visible owner, retiring its previous
+// owner's derived work before creating the new shared context. Durable jobs
+// (empty IntentKey) remain queued, and same-scope reads reuse the context.
+func (p *Post) noteAttention(key string) context.Context {
+	if key == "" || p.QueuedWiden == nil {
+		return nil
+	}
+	p.QueuedWiden.mu.Lock()
+	if p.QueuedWiden.attentionKey == key && p.QueuedWiden.attentionCtx != nil && p.QueuedWiden.attentionCtx.Err() == nil {
+		ctx := p.QueuedWiden.attentionCtx
+		p.QueuedWiden.mu.Unlock()
+		return ctx
+	}
+	if p.QueuedWiden.attentionCancel != nil {
+		p.QueuedWiden.attentionCancel()
+	}
+	parent := p.lifecycleCtx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
+	p.QueuedWiden.attentionKey = key
+	p.QueuedWiden.attentionCtx = ctx
+	p.QueuedWiden.attentionCancel = cancel
+	for jobKey, jobs := range p.QueuedWiden.Pending {
+		kept := jobs[:0]
+		for _, job := range jobs {
+			if job.IntentKey == "" || job.IntentKey == key {
+				kept = append(kept, job)
+			}
+		}
+		if len(kept) == 0 {
+			delete(p.QueuedWiden.Pending, jobKey)
+		} else {
+			p.QueuedWiden.Pending[jobKey] = kept
+		}
+	}
+	p.QueuedWiden.mu.Unlock()
+	return ctx
 }
 
 // queuedWidenCooldown is how long a completed widen keeps its tags
@@ -3620,10 +3679,6 @@ const queuedWidenCooldown = 5 * time.Minute
 // plan must not hold the queue slot forever).
 const queuedWidenFetchBound = 30 * time.Second
 
-func (p *Post) queueWiden(tagSet []string) {
-	p.enqueueWiden(WidenJob{Tags: tagSet}, false)
-}
-
 // queueWidenForce enqueues past the per-tag cooldown: the caller's
 // gate is the event that asked (a fresh subscription, an explicit
 // reopen), not the staleness clock. The worker's own serialization —
@@ -3632,7 +3687,7 @@ func (p *Post) queueWidenForce(tagSet []string) {
 	p.enqueueWiden(WidenJob{Tags: tagSet}, true)
 }
 
-func (p *Post) queueWidenAuthors(authors []string, tag string) {
+func (p *Post) queueWidenAuthors(authors []string, tag, intentKey string, attentionCtx context.Context) {
 	// Sorted: the re-reading lookup builds its key from the same list
 	// sorted, so the report's key matches the job's. The consulted
 	// report is the planner's own plan for the author widen (the same
@@ -3649,7 +3704,7 @@ func (p *Post) queueWidenAuthors(authors []string, tag string) {
 		Mode:                network.QueryRecent,
 		FallbackToBootstrap: true,
 	})
-	p.enqueueWiden(WidenJob{Authors: sorted, Tags: []string{tag}, Consulted: plan}, false)
+	p.enqueueWiden(WidenJob{Authors: sorted, Tags: []string{tag}, Consulted: plan, IntentKey: intentKey, AttentionCtx: attentionCtx}, false)
 }
 
 // widenCooldownKeys returns the completion keys that suppress duplicate
@@ -3665,7 +3720,7 @@ func widenCooldownKeys(job WidenJob) []string {
 // enqueueWiden records one job and starts the worker. Every job shape uses
 // the same cooldown and in-flight checks; force bypasses only the cooldown.
 func (p *Post) enqueueWiden(job WidenJob, force bool) {
-	if p.QueuedWiden == nil || p.conn == nil {
+	if p.QueuedWiden == nil || p.conn == nil || job.retired() {
 		return
 	}
 	p.QueuedWiden.mu.Lock()
@@ -3716,25 +3771,32 @@ func (p *Post) drainQueuedWiden() {
 		break
 	}
 	delete(p.QueuedWiden.Pending, key)
+	if job.retired() {
+		p.QueuedWiden.mu.Unlock()
+		p.drainQueuedWiden()
+		return
+	}
 	p.QueuedWiden.Inflight[key] = true
 	p.QueuedWiden.worker = true
 	p.QueuedWiden.mu.Unlock()
 
 	go func() {
 		failed := false
+		retired := false
 		defer func() {
+			retired = retired || job.retired()
 			p.QueuedWiden.mu.Lock()
 			delete(p.QueuedWiden.Inflight, key)
 			p.QueuedWiden.worker = false
 			// Only completed jobs cool down. A failed history cursor
 			// also releases the stamp its enqueueing read observed, so
 			// that cursor can retry immediately.
-			if !failed {
+			if !failed && !retired {
 				done := time.Now()
 				for _, key := range widenCooldownKeys(job) {
 					p.QueuedWiden.LastDone[key] = done
 				}
-			} else if job.Before != nil {
+			} else if failed && !retired && job.Before != nil {
 				for _, key := range widenCooldownKeys(job) {
 					delete(p.QueuedWiden.LastDone, key)
 				}
@@ -3745,13 +3807,19 @@ func (p *Post) drainQueuedWiden() {
 			// path uses), so the home feed's quiet re-read picks the
 			// posts up without the user touching anything. The real
 			// notification context is required by the store-backed notifier.
-			p.noteArrived(p.notificationContext())
+			if !retired {
+				p.noteArrived(p.notificationContext())
+			}
 			p.drainQueuedWiden() // next queued set, if any
 		}()
 		// The worker's own deadline: a fetch whose relay set never
 		// answers must not hold the queue slot forever (the dialer's
 		// own AnswerBudget covers the fan-in, this covers everything).
-		ctx, cancel := context.WithTimeout(context.Background(), queuedWidenFetchBound)
+		parent := job.AttentionCtx
+		if parent == nil {
+			parent = context.Background()
+		}
+		ctx, cancel := context.WithTimeout(parent, queuedWidenFetchBound)
 		defer cancel()
 		consulted := []string{}
 		for _, tag := range job.Tags {
@@ -3760,6 +3828,10 @@ func (p *Post) drainQueuedWiden() {
 			// saves.
 			ids, err := p.widenThinLiteralTagFeed(ctx, tag, true, job.Before)
 			if err != nil {
+				if job.retired() {
+					retired = true
+					break
+				}
 				// A failed member marks the JOB failed: the defer
 				// below skips its cooldown stamp, so the next
 				// enqueue for the tag runs immediately instead of
@@ -3772,6 +3844,16 @@ func (p *Post) drainQueuedWiden() {
 				p.log.Warn("post: queued widen", "tag", tag, "err", err)
 			}
 			consulted = append(consulted, ids...)
+		}
+		if len(job.Authors) > 0 && !retired && !job.retired() {
+			authorSet := make(map[string]struct{}, len(job.Authors))
+			for _, a := range job.Authors {
+				authorSet[a] = struct{}{}
+			}
+			consulted = append(consulted, p.widenAuthorFeed(ctx, authorSet, job.Tags[0])...)
+		}
+		if job.retired() {
+			return
 		}
 		// The relay report rides to the NEXT read of this set (the
 		// enqueuing read already answered without it). The job's own
@@ -3795,16 +3877,6 @@ func (p *Post) drainQueuedWiden() {
 		}
 		p.QueuedWiden.LastConsulted[WidenKey(job)] = deduped
 		p.QueuedWiden.mu.Unlock()
-		if len(job.Authors) > 0 {
-			authorSet := make(map[string]struct{}, len(job.Authors))
-			for _, a := range job.Authors {
-				authorSet[a] = struct{}{}
-			}
-			// The author widen's consulted relays join the same report
-			// the tags' ride-along carries (the author path's own
-			// planner decision stays observable).
-			consulted = append(consulted, p.widenAuthorFeed(ctx, authorSet, job.Tags[0])...)
-		}
 	}()
 }
 
@@ -3919,6 +3991,9 @@ func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, backgrou
 	if p.conn == nil || tag == "" {
 		return nil, nil
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	consulted := p.consultedRelayIDs(tag)
 	if p.view != nil && len(p.view.RelaysByTagActivity(tag, 1)) > 0 {
 		// The planner's set is non-empty (observed tag activity): the
@@ -4004,6 +4079,9 @@ func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, backgrou
 		return consulted, nil
 	}
 	for _, note := range notes {
+		if err := ctx.Err(); err != nil {
+			return consulted, err
+		}
 		if note.Kind != Kind {
 			continue
 		}
@@ -4035,7 +4113,7 @@ func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, backgrou
 // relays (the routing decision is the observable) and leaves the
 // local feed standing.
 func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{}, tag string) []string {
-	if p.conn == nil || len(authors) == 0 {
+	if p.conn == nil || len(authors) == 0 || ctx.Err() != nil {
 		return nil
 	}
 	// The widen line's semaphore (the tag widen's third bound): another
@@ -4083,6 +4161,9 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 		return p.plannedRelayIDs(filter)
 	}
 	for _, note := range notes {
+		if ctx.Err() != nil {
+			return nil
+		}
 		if note.Kind != Kind {
 			continue
 		}

@@ -208,6 +208,61 @@ func TestCancelAdmissionWaitDoesNotTakeSlot(t *testing.T) {
 	}
 }
 
+func enqueueIntentRequest(t *testing.T, h cancellationHarness, id int, requestType, intent string) *requestState {
+	t.Helper()
+	payload, err := json.Marshal(map[string]string{"_intent": intent})
+	if err != nil {
+		t.Fatalf("marshal intent: %v", err)
+	}
+	raw := EngineRequest{RequestID: id, Module: "test", Operation: "wait", Type: requestType, Payload: payload}
+	if !EnqueueRequest(string(mustMarshalCancellationRequest(t, raw))) {
+		t.Fatal("request was not accepted")
+	}
+	select {
+	case state := <-h.queue:
+		return state
+	default:
+		t.Fatal("accepted request was not queued")
+		return nil
+	}
+}
+
+func TestIntentSupersedesOnlyMatchingQueries(t *testing.T) {
+	h := newCancellationHarness(t)
+	var calls atomic.Int64
+	callEngineHandle = func(context.Context, *v3engine.Engine, string, string, []byte) ([]byte, error) {
+		calls.Add(1)
+		return []byte(`{"ok":true}`), nil
+	}
+	first := enqueueIntentRequest(t, h, 201, "query", "feed:games")
+	second := enqueueIntentRequest(t, h, 202, "query", "feed:games")
+	if first.ctx.Err() == nil {
+		t.Fatal("older matching read was not superseded")
+	}
+	if second.ctx.Err() != nil {
+		t.Fatal("newest read was cancelled by its own supersession")
+	}
+	handleRequest(first)
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("superseded read executed %d times", got)
+	}
+	assertNoCancellationEvent(t, h.events)
+	handleRequest(second)
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("newest read executed %d times, want 1", got)
+	}
+}
+
+func TestIntentDoesNotCancelOtherScopesOrCommands(t *testing.T) {
+	h := newCancellationHarness(t)
+	games := enqueueIntentRequest(t, h, 203, "query", "feed:games")
+	news := enqueueIntentRequest(t, h, 204, "query", "feed:news")
+	write := enqueueIntentRequest(t, h, 205, "command", "feed:games")
+	if games.ctx.Err() != nil || news.ctx.Err() != nil || write.ctx.Err() != nil {
+		t.Fatalf("unrelated scope or command was cancelled: games=%v news=%v write=%v", games.ctx.Err(), news.ctx.Err(), write.ctx.Err())
+	}
+}
+
 func TestCancelUnknownRequestIsNoOp(t *testing.T) {
 	h := newCancellationHarness(t)
 	CancelRequest(404)

@@ -3674,9 +3674,11 @@ func startRelayRobustness(self string, store repository.Store,
 // delivery lock also orders cancellation against the final event: once
 // CancelRequest returns, that request cannot emit a late answer.
 type requestState struct {
-	request EngineRequest
-	ctx     context.Context
-	cancel  context.CancelFunc
+	request    EngineRequest
+	ctx        context.Context
+	cancel     context.CancelFunc
+	intentKey  string
+	enqueuedAt time.Time
 
 	deliveryMu sync.Mutex
 	cancelled  bool
@@ -3690,7 +3692,22 @@ var (
 
 func newRequestState(req EngineRequest) *requestState {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &requestState{request: req, ctx: ctx, cancel: cancel}
+	return &requestState{request: req, ctx: ctx, cancel: cancel, enqueuedAt: time.Now()}
+}
+
+// requestIntentKey returns the latest-wins scope for a foreground read.
+// Queries without it and every command keep their independent lifetimes.
+func requestIntentKey(req EngineRequest) string {
+	if req.Type != "query" || len(req.Payload) == 0 {
+		return ""
+	}
+	var meta struct {
+		Intent string `json:"_intent"`
+	}
+	if json.Unmarshal(req.Payload, &meta) != nil {
+		return ""
+	}
+	return strings.TrimSpace(meta.Intent)
 }
 
 // EnqueueRequest parses and registers a request before handing it to the event
@@ -3702,7 +3719,9 @@ func EnqueueRequest(reqJSON string) bool {
 		log.Printf("Failed to parse request: %v\n", err)
 		return false
 	}
+	intentKey := requestIntentKey(req)
 	state := newRequestState(req)
+	state.intentKey = intentKey
 
 	// Keep the lifecycle lock through the non-blocking send. Shutdown therefore
 	// cannot retire the queue between its snapshot and acceptance.
@@ -3719,6 +3738,13 @@ func EnqueueRequest(reqJSON string) bool {
 		state.cancel()
 		log.Printf("Request ID %d is already outstanding, refusing duplicate", req.RequestID)
 		return false
+	}
+	if intentKey != "" {
+		for _, outstanding := range requestRegistry {
+			if outstanding.intentKey == intentKey {
+				outstanding.stop()
+			}
+		}
 	}
 	requestRegistry[req.RequestID] = state
 	select {
@@ -4054,12 +4080,17 @@ func handleRequest(state *requestState) {
 		return
 	}
 
+	admitStarted := time.Now()
+	if state.enqueuedAt.IsZero() {
+		state.enqueuedAt = admitStarted
+	}
 	if !admitForeground(state.ctx, foregroundWaitReapAge) {
 		if state.ctx.Err() == nil {
 			emitError(state, "engine busy: queue full")
 		}
 		return
 	}
+	admittedAt := time.Now()
 
 	respPayload, err := func() ([]byte, error) {
 		// Cancellation can arrive between admission and execution. The slot is
@@ -4075,8 +4106,13 @@ func handleRequest(state *requestState) {
 			foregroundStarts.Delete(serial)
 			lastForegroundOpEnd.Store(time.Now())
 			if d := time.Since(start); d > 250*time.Millisecond {
-				log.Printf("engine: slow op %s.%s took %v (fg=%d)",
-					req.Module, req.Operation, d.Round(time.Millisecond), foregroundOps.Load())
+				log.Printf("engine: slow op %s.%s queue=%v admission=%v exec=%v total=%v (fg=%d)",
+					req.Module, req.Operation,
+					admitStarted.Sub(state.enqueuedAt).Round(time.Millisecond),
+					admittedAt.Sub(admitStarted).Round(time.Millisecond),
+					d.Round(time.Millisecond),
+					time.Since(state.enqueuedAt).Round(time.Millisecond),
+					foregroundOps.Load())
 			}
 		}()
 		return callEngineHandle(state.ctx, e, req.Module, req.Operation, req.Payload)
