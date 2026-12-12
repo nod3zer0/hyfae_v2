@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
@@ -106,5 +107,51 @@ func TestEmbedNote_BurstGuardDefersToBackfill(t *testing.T) {
 	saved = embeddingsSaved(t, store, 1)
 	if _, ok := saved["live"]; !ok {
 		t.Fatal("the live create's embed was deferred")
+	}
+}
+
+type neverEmbeddableSuggester struct{ calls int }
+
+func (s *neverEmbeddableSuggester) Embed(string) ([]float32, bool) {
+	s.calls++
+	return nil, false
+}
+
+func TestBackfillEmbeddings_StopsWhenBatchMakesNoProgress(t *testing.T) {
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+	suggester := &neverEmbeddableSuggester{}
+	p := &Post{suggester: suggester, notes: store.Notes()}
+	for i := range embedBackfillBatch {
+		note := network.Note{
+			ID:        fmt.Sprintf("oov-%02d", i),
+			Kind:      1,
+			Content:   "entirely out of vocabulary",
+			Timestamp: time.Unix(int64(i), 0).UTC(),
+			Author:    social.Contact{Node: social.NewNode("author", "")},
+		}
+		if err := store.Notes().Save(context.Background(), note); err != nil {
+			t.Fatalf("save %d: %v", i, err)
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		p.backfillEmbeddings(ctx, embedBackfillBatch)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("a full unembeddable batch kept the worker in its read loop")
+	}
+	if suggester.calls != embedBackfillBatch {
+		t.Fatalf("Embed calls = %d, want exactly one attempt per row (%d)",
+			suggester.calls, embedBackfillBatch)
 	}
 }

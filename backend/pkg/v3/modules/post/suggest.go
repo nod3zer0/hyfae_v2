@@ -335,6 +335,11 @@ func (p *Post) backfillEmbeddings(ctx context.Context, batch int) {
 	if p.suggester == nil || p.notes == nil {
 		return
 	}
+	// A full batch is not necessarily forward progress: OOV rows and failed
+	// saves leave no embedding, so the newest-first query can return the same
+	// rows on every pass. Attempt each ID once per invocation and stop when a
+	// read contains no new ID rather than spinning the worker forever.
+	attempted := make(map[string]struct{}, batch)
 	for {
 		// A pass racing shutdown is shutdown, not a failure: the boot
 		// pass runs while engine.Shutdown may already be canceling
@@ -352,7 +357,13 @@ func (p *Post) backfillEmbeddings(ctx context.Context, batch int) {
 			}
 			return
 		}
+		fresh := false
 		for _, row := range rows {
+			if _, seen := attempted[row.NoteID]; seen {
+				continue
+			}
+			attempted[row.NoteID] = struct{}{}
+			fresh = true
 			vec, ok := p.suggester.Embed(row.Content)
 			if !ok {
 				continue // nothing known in the text; not an error
@@ -362,6 +373,9 @@ func (p *Post) backfillEmbeddings(ctx context.Context, batch int) {
 					p.log.Error("post: suggest: backfill save", "noteID", row.NoteID, "err", err)
 				}
 			}
+		}
+		if !fresh {
+			return
 		}
 		// A short batch is the queue draining: the pass is done. A
 		// full one may mean more behind it, so loop rather than wait

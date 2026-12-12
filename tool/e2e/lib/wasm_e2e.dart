@@ -64,8 +64,10 @@ class StaticServer {
     if (allowCors) {
       request.response.headers.set('Access-Control-Allow-Origin', '*');
     }
-    request.response.headers
-        .set('Cache-Control', 'no-store'); // every e2e run sees fresh bytes
+    request.response.headers.set(
+      'Cache-Control',
+      'no-store',
+    ); // every e2e run sees fresh bytes
 
     final path = request.uri.path == '/' ? '/index.html' : request.uri.path;
     final file = File('$root$path');
@@ -77,7 +79,7 @@ class StaticServer {
     final ext = file.path.endsWith('.wasm')
         ? 'application/wasm'
         : switch (file.path.split('.').last) {
-            'js' => 'application/javascript',
+            'js' || 'mjs' => 'application/javascript',
             'png' => 'image/png',
             'jpg' || 'jpeg' => 'image/jpeg',
             'html' => 'text/html',
@@ -105,10 +107,14 @@ class RelayHub {
   final String url;
   final Process _process;
 
-  static Future<RelayHub> start({required String binaryPath, int port = 0, int seed = 0}) async {
+  static Future<RelayHub> start({
+    required String binaryPath,
+    int port = 0,
+    int seed = 0,
+  }) async {
     final process = await Process.start(
-        binaryPath,
-        seed > 0 ? ['-seed', '$seed', '127.0.0.1:$port'] : ['127.0.0.1:$port'],
+      binaryPath,
+      seed > 0 ? ['-seed', '$seed', '127.0.0.1:$port'] : ['127.0.0.1:$port'],
     );
     final urlCompleter = Completer<String>();
     final seededCompleter = Completer<void>();
@@ -116,23 +122,27 @@ class RelayHub {
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .listen((line) {
-      if (!urlCompleter.isCompleted && line.startsWith('HUB_URL ')) {
-        urlCompleter.complete(line.substring('HUB_URL '.length).trim());
-      }
-      // The SEEDED line is the seed contract: the events are in the
-      // store (and broadcast) before the flow's first op fires.
-      if (seed > 0 && !seededCompleter.isCompleted && line.startsWith('SEEDED ')) {
-        seededCompleter.complete();
-      }
-    });
+          if (!urlCompleter.isCompleted && line.startsWith('HUB_URL ')) {
+            urlCompleter.complete(line.substring('HUB_URL '.length).trim());
+          }
+          // The SEEDED line is the seed contract: the events are in the
+          // store (and broadcast) before the flow's first op fires.
+          if (seed > 0 &&
+              !seededCompleter.isCompleted &&
+              line.startsWith('SEEDED ')) {
+            seededCompleter.complete();
+          }
+        });
     process.stderr
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .listen((line) => stderr.writeln('[relayhub] $line'));
     final url = await urlCompleter.future.timeout(const Duration(seconds: 10));
     if (seed > 0) {
-      await seededCompleter.future.timeout(const Duration(seconds: 30),
-          onTimeout: () => throw TimeoutException('relayhub seed timed out'));
+      await seededCompleter.future.timeout(
+        const Duration(seconds: 30),
+        onTimeout: () => throw TimeoutException('relayhub seed timed out'),
+      );
     }
     stdoutSub.cancel();
     return RelayHub._(url, process);
@@ -190,8 +200,10 @@ class Driver {
 
   /// openApp against a SPECIFIC browser context (the P2P flow's two
   /// identities): the context's first page. Same gate, same settle.
-  Future<Page> openAppIn(BrowserContext context,
-      {required String userDataMarker}) async {
+  Future<Page> openAppIn(
+    BrowserContext context, {
+    required String userDataMarker,
+  }) async {
     final page = await context.newPage();
     return _settlePage(page);
   }
@@ -200,8 +212,13 @@ class Driver {
   /// after boot (hermetic boots dial nothing by config). A connect
   /// failure surfaces: the flow cannot run without the hub.
   Future<void> addRelay(Page page, String wsUrl) async {
-    await op(page, 'relay', 'add',
-        payload: {'url': wsUrl, 'isCustom': true}, type: 'command');
+    await op(
+      page,
+      'relay',
+      'add',
+      payload: {'url': wsUrl, 'isCustom': true},
+      type: 'command',
+    );
     // The dial + REQ handshake is asynchronous; give the leg its head
     // before the flow's first signaling op.
     await Future<void>.delayed(const Duration(seconds: 3));
@@ -224,8 +241,7 @@ class Driver {
       'type': 'query',
       'payload': {'cid': cid, 'sha256': sha256, 'author': author},
     });
-    final raw = await page.evaluate<String>(
-      '''
+    final raw = await page.evaluate<String>('''
       async () => {
         const bridge = window.hyfaeWorkerBridge;
         if (!bridge) throw new Error('bridge missing');
@@ -251,8 +267,7 @@ class Driver {
         bridge.onEvent = null;
         return JSON.stringify({error: 'no answer within the budget'});
       }
-      ''',
-    );
+      ''');
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
     if (decoded.containsKey('error')) {
       throw StateError('p2p get failed: ${decoded['error']}');
@@ -289,16 +304,26 @@ class Driver {
   Future<Page> _settlePage(Page page) async {
     page.onConsole.listen((m) {
       final text = m.text ?? '';
-      if (text.startsWith('E2E') || text.startsWith('[e2e]') || text.contains('media:') || text.contains('WARN') || text.contains('relay') || text.contains('network:') ||
+      if (text.startsWith('E2E') ||
+          text.startsWith('[e2e]') ||
+          text.contains('media:') ||
+          text.contains('WARN') ||
+          text.contains('relay') ||
+          text.contains('network:') ||
           text.contains('engine init failed') ||
           text.contains('engine initializing') ||
           text.contains('signaling leg') ||
           text.contains('mirror') ||
-          text.contains('[rtc-host]') || text.contains('unknown pc')) {
+          text.contains('[rtc-host]') ||
+          text.contains('unknown pc')) {
         stdout.writeln('[page] $text');
       }
     });
-    await page.goto('$base/', wait: Until.networkIdle, timeout: Duration(seconds: 60));
+    await page.goto(
+      '$base/',
+      wait: Until.networkIdle,
+      timeout: Duration(seconds: 60),
+    );
     await page.waitForFunction(
       '() => !!window.hyfaeWorkerBridge',
       timeout: const Duration(seconds: 60),
@@ -333,8 +358,8 @@ class Driver {
     // deserialized to an empty object in practice.
     final moduleLit = jsonEncode(module);
     final opLit = jsonEncode(operation);
-    final raw = await page.evaluate<String>(
-      '''
+    final raw = await page
+        .evaluate<String>('''
       async () => {
         const bridge = window.hyfaeWorkerBridge;
         if (!bridge) throw new Error('bridge missing');
@@ -361,9 +386,12 @@ class Driver {
         bridge.onEvent = null;
         throw new Error('no answer for ' + $moduleLit + '.' + $opLit);
       }
-      ''',
-    ).timeout(timeout, onTimeout: () => throw TimeoutException(
-        'op $module.$operation timed out'));
+      ''')
+        .timeout(
+          timeout,
+          onTimeout: () =>
+              throw TimeoutException('op $module.$operation timed out'),
+        );
     return jsonDecode(raw) as Map<String, dynamic>;
   }
 
@@ -386,8 +414,8 @@ class Driver {
     // probes; the literal variants worked), so the driver interpolates
     // its values — jsonEncode for the string, plain literals for the
     // flags — and the page function takes no parameters.
-    final result = await page.evaluate<Map<String, dynamic>>(
-      '''
+    final result = await page
+        .evaluate<Map<String, dynamic>>('''
       async () => {
         try {
           const r = await window.hyfaeWorkerBridge.init($passLit, $createLit, '', '', '', '', false, false, true, true);
@@ -397,9 +425,11 @@ class Driver {
           return {ok: false, status: -3, error: String(e)};
         }
       }
-      ''',
-    ).timeout(const Duration(seconds: 60),
-        onTimeout: () => throw TimeoutException('boot timed out'));
+      ''')
+        .timeout(
+          const Duration(seconds: 60),
+          onTimeout: () => throw TimeoutException('boot timed out'),
+        );
     var boot = result;
     // The app's own boot races this one (bootstrapApp drives a
     // credential-less initialize at page load; hyfae_bridge memoizes
@@ -415,7 +445,8 @@ class Driver {
     var status = (boot['status'] as num?)?.toInt() ?? -1;
     if (status != 0) {
       throw StateError(
-          'boot failed (create=$create): status=$status error=${boot['error']}');
+        'boot failed (create=$create): status=$status error=${boot['error']}',
+      );
     }
   }
 
@@ -456,8 +487,7 @@ class Driver {
   Future<Map<String, dynamic>> readBlobVerified(Page page, String path) async {
     final pathLit = jsonEncode(path);
     Future<Map<String, dynamic>> once() async {
-      final raw = await page.evaluate<Map<String, dynamic>>(
-        '''
+      final raw = await page.evaluate<Map<String, dynamic>>('''
         async () => {
           const bridge = window.hyfaeWorkerBridge;
           if (!bridge || !bridge.readBlob) return {miss: true, noBridge: true};
@@ -468,8 +498,7 @@ class Driver {
                   sha256: Array.from(new Uint8Array(hex))
                       .map((b) => b.toString(16).padStart(2, '0')).join('')};
         }
-        ''',
-      );
+        ''');
       if (raw.isEmpty) return {'miss': true, 'empty': true};
       return raw;
     }
@@ -491,21 +520,25 @@ class Driver {
 
 // ---- orchestration -------------------------------------------------------
 
-final _flows = <String, Future<void> Function(Driver, FlowContext, {required bool create})>{
-  'unlock_twice': runUnlockTwice,
-  // transport_defaults' step 1 ("a fresh account answers the defaults")
-  // is only true while no earlier flow has stored a transport override
-  // on this account — avatar_reload's mirror pointing is exactly that.
-  // It runs before any flow that touches settings.
-  'transport_defaults': runTransportDefaults,
-  'compose_image': runComposeImage,
-  'avatar_reload': runAvatarReload,
-  'cors_image': runCorsImage,
-  'p2p_two_tabs': runP2PTwoTabs,
-  'widen_saves': runWidenSaves,
-  'interactions': runInteractions,
-  'pin_bench': runPinBench,
-};
+final _flows =
+    <
+      String,
+      Future<void> Function(Driver, FlowContext, {required bool create})
+    >{
+      'unlock_twice': runUnlockTwice,
+      // transport_defaults' step 1 ("a fresh account answers the defaults")
+      // is only true while no earlier flow has stored a transport override
+      // on this account — avatar_reload's mirror pointing is exactly that.
+      // It runs before any flow that touches settings.
+      'transport_defaults': runTransportDefaults,
+      'compose_image': runComposeImage,
+      'avatar_reload': runAvatarReload,
+      'cors_image': runCorsImage,
+      'p2p_two_tabs': runP2PTwoTabs,
+      'widen_saves': runWidenSaves,
+      'interactions': runInteractions,
+      'pin_bench': runPinBench,
+    };
 
 class FlowContext {
   FlowContext({
@@ -579,7 +612,8 @@ Future<void> runHarness(List<String> args) async {
   Driver? driver;
   try {
     driver = await Driver.launch(
-      chromePath: Platform.environment['E2E_CHROME'] ?? '/usr/bin/google-chrome',
+      chromePath:
+          Platform.environment['E2E_CHROME'] ?? '/usr/bin/google-chrome',
       base: 'http://localhost:$webPort',
       hubUrl: hub.url,
       extra: {
@@ -622,21 +656,21 @@ Future<void> runHarness(List<String> args) async {
 Future<void> _build() async {
   stdout.writeln('== building web (flutter build web --wasm)…');
   final feDir = Directory('${Directory.current.parent.parent.path}/frontend');
-  final eng = await Process.run(
-    'make',
-    ['wasm'],
-    workingDirectory: '${feDir.parent.path}/backend',
-  );
+  final eng = await Process.run('make', [
+    'wasm',
+  ], workingDirectory: '${feDir.parent.path}/backend');
   if (eng.exitCode != 0) {
     stderr.writeln(eng.stdout);
     stderr.writeln(eng.stderr);
     throw StateError('make wasm failed');
   }
-  final build = await Process.run(
-    'flutter',
-    ['build', 'web', '--wasm', '-o', 'build/web-e2e'],
-    workingDirectory: feDir.path,
-  );
+  final build = await Process.run('flutter', [
+    'build',
+    'web',
+    '--wasm',
+    '-o',
+    'build/web-e2e',
+  ], workingDirectory: feDir.path);
   if (build.exitCode != 0) {
     stderr.writeln(build.stdout);
     stderr.writeln(build.stderr);
