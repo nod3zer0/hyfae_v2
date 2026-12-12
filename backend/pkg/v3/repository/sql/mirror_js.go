@@ -369,7 +369,17 @@ func (m *mirrorPlane) restore(ctx context.Context, pool *sql.DB) error {
 		return fmt.Errorf("mirror: acquire connection: %w", err)
 	}
 	defer conn.Close() // returns the connection to the pool
+	return m.restoreConn(ctx, conn)
+}
 
+// restoreConn restores over a caller-held connection. Live-schema recovery
+// keeps that connection through its schema and migration steps; otherwise a
+// queued reader can acquire it here and see the old snapshot before recovery
+// has added the current schema.
+func (m *mirrorPlane) restoreConn(ctx context.Context, conn *sql.Conn) error {
+	if m == nil {
+		return nil
+	}
 	recovered := ""
 	rcerr := func() error {
 		// A second connection over the snapshot URI. The live pool's

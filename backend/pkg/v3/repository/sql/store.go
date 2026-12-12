@@ -425,16 +425,16 @@ type columnDef struct {
 // uses, rather than bumping some schema version and wiping the database.
 // A no-op if table doesn't exist yet: schema below creates it with every
 // column already.
-func ensureColumns(pool *sql.DB, table string, columns ...columnDef) error {
+func ensureColumns(pool schemaDB, table string, columns ...columnDef) error {
 	var name string
-	switch err := pool.QueryRow("SELECT name FROM sqlite_master WHERE type='table' AND name=?", table).Scan(&name); {
+	switch err := pool.QueryRowContext(context.Background(), "SELECT name FROM sqlite_master WHERE type='table' AND name=?", table).Scan(&name); {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil
 	case err != nil:
 		return fmt.Errorf("check %s table: %w", table, err)
 	}
 
-	rows, err := pool.Query("PRAGMA table_info(" + table + ")")
+	rows, err := pool.QueryContext(context.Background(), "PRAGMA table_info("+table+")")
 	if err != nil {
 		return fmt.Errorf("table_info(%s): %w", table, err)
 	}
@@ -457,7 +457,7 @@ func ensureColumns(pool *sql.DB, table string, columns ...columnDef) error {
 		if existing[col.name] {
 			continue
 		}
-		if _, err := pool.Exec("ALTER TABLE " + table + " ADD COLUMN " + col.name + " " + col.sqlType); err != nil {
+		if _, err := pool.ExecContext(context.Background(), "ALTER TABLE "+table+" ADD COLUMN "+col.name+" "+col.sqlType); err != nil {
 			return fmt.Errorf("add column %s.%s: %w", table, col.name, err)
 		}
 	}
@@ -468,20 +468,31 @@ func ensureColumns(pool *sql.DB, table string, columns ...columnDef) error {
 // build-tag pair: see foreign_keys' per-connection-session semantics in
 // dsn_other.go and the ncruces _pragma equivalent in dsn_js.go.
 
+// schemaDB is the common *sql.DB / *sql.Conn surface used by schema
+// verification and recovery. Live recovery holds one *sql.Conn across restore
+// and every schema step so no queued reader can observe the old snapshot in
+// between them.
+type schemaDB interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 // verifyCoreTables asserts the tables every read path assumes — the
 // ones a partial-schema state starves mid-flight (the 16:17 live
 // run's search failure). The list is the SQL-layer's load-bearing
 // surfaces, not every table: a table only one module reads fails at
 // that module with its own error; these are the ones every boot's
 // first screen touches.
-func verifyCoreTables(pool *sql.DB) error {
+func verifyCoreTables(pool schemaDB) error {
 	for _, table := range []string{
 		"notes", "note_tags", "nodes", "ratings", "note_embeddings",
 		"feed_pool_posts", "wot_self", "wot_peers", "wot_epoch",
-		"notes_fts",
+		"tag_alias_declarations", "notes_fts",
 	} {
 		var name string
-		if err := pool.QueryRow(
+		if err := pool.QueryRowContext(
+			context.Background(),
 			"SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name = ?", table,
 		).Scan(&name); err != nil {
 			return fmt.Errorf("core table %s missing after schema apply: %w", table, err)
@@ -493,11 +504,11 @@ func verifyCoreTables(pool *sql.DB) error {
 // ensureTagAliasHistory carries pre-sharing rows forward without inventing a
 // wire withdrawal target or a viewer choice. Their old upsert semantics mean
 // at most one legacy row per pair and signer exists.
-func ensureTagAliasHistory(pool *sql.DB) error {
+func ensureTagAliasHistory(pool schemaDB) error {
 	if err := ensureColumns(pool, "tag_alias_withdrawals", columnDef{"publication_status", "TEXT NOT NULL DEFAULT 'received'"}); err != nil {
 		return err
 	}
-	_, err := pool.Exec(`INSERT OR IGNORE INTO tag_alias_declarations
+	_, err := pool.ExecContext(context.Background(), `INSERT OR IGNORE INTO tag_alias_declarations
 		(event_id, tag_a, tag_b, declarer_pubkey, created_at, publication_status)
 		SELECT 'legacy:' || declarer_pubkey || ':' || tag_a || ':' || tag_b,
 		       tag_a, tag_b, declarer_pubkey, created_at, 'unpublished'

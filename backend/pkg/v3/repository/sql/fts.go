@@ -49,7 +49,7 @@ SELECT rowid, content FROM notes WHERE kind = 1;
 // check; on a pre-FTS database, creating it does. Each table's one-time
 // backfill is inside its creation script, so reopening a store never inserts
 // duplicate index rows.
-func ensureFullTextSearch(pool *sql.DB) error {
+func ensureFullTextSearch(pool schemaDB) error {
 	for _, table := range []struct {
 		name   string
 		schema string
@@ -57,18 +57,19 @@ func ensureFullTextSearch(pool *sql.DB) error {
 		{name: "notes_fts", schema: notesFTSSchema},
 	} {
 		var existing string
-		err := pool.QueryRow(
+		err := pool.QueryRowContext(
+			context.Background(),
 			"SELECT name FROM sqlite_master WHERE type='table' AND name=?", table.name,
 		).Scan(&existing)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
-			if _, err := pool.Exec(table.schema); err != nil {
+			if _, err := pool.ExecContext(context.Background(), table.schema); err != nil {
 				return ftsUnavailable(table.name, err)
 			}
 		case err != nil:
 			return fmt.Errorf("check %s: %w", table.name, err)
 		default:
-			if _, err := pool.Exec("SELECT rowid FROM " + table.name + " LIMIT 0"); err != nil {
+			if _, err := pool.ExecContext(context.Background(), "SELECT rowid FROM "+table.name+" LIMIT 0"); err != nil {
 				return ftsUnavailable(table.name, err)
 			}
 		}

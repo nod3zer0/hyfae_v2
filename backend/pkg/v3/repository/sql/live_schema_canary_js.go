@@ -51,25 +51,39 @@ func (s *SQLStore) RecoverLiveSchema(ctx context.Context) error {
 		return nil // healthy: nothing died
 	}
 	log.Printf("mirror: live database lost its schema — recovering from the snapshot")
-	if _, err := s.pool.ExecContext(ctx, schema); err != nil {
-		return fmt.Errorf("recover: apply schema: %w", err)
+	// Restore before applying the schema, matching newMirroredStore. Hold the
+	// pool's one connection across the whole sequence: releasing it between the
+	// whole-file restore and schema apply lets a queued reader observe the older
+	// snapshot's missing tables.
+	conn, err := s.pool.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("recover: acquire connection: %w", err)
 	}
-	if err := ensureFullTextSearch(s.pool); err != nil {
-		return fmt.Errorf("recover: initialize full-text search: %w", err)
-	}
-	if err := verifyCoreTables(s.pool); err != nil {
-		return fmt.Errorf("recover: schema verification: %w", err)
-	}
-	// The schema is back but the data it held died with the old
-	// connection. The snapshot on OPFS holds the last checkpoint's
-	// full state; restore copies it over the live database — the
-	// same whole-file copy the boot's restore uses.
-	if err := s.mirror.restore(ctx, s.pool); err != nil {
+	released := false
+	defer func() {
+		if !released {
+			conn.Close()
+		}
+	}()
+	if err := s.mirror.restoreConn(ctx, conn); err != nil {
 		return fmt.Errorf("recover: restore snapshot: %w", err)
 	}
-	if err := verifyCoreTables(s.pool); err != nil {
-		return fmt.Errorf("recover: verification after restore: %w", err)
+	if _, err := conn.ExecContext(ctx, schema); err != nil {
+		return fmt.Errorf("recover: apply schema: %w", err)
 	}
+	if err := ensureTagAliasHistory(conn); err != nil {
+		return fmt.Errorf("recover: migrate tag alias history: %w", err)
+	}
+	if err := ensureFullTextSearch(conn); err != nil {
+		return fmt.Errorf("recover: initialize full-text search: %w", err)
+	}
+	if err := verifyCoreTables(conn); err != nil {
+		return fmt.Errorf("recover: schema verification after restore: %w", err)
+	}
+	if err := conn.Close(); err != nil {
+		return fmt.Errorf("recover: release connection: %w", err)
+	}
+	released = true
 	if s.pools != nil {
 		if err := s.pools.Rebuild(ctx); err != nil {
 			return fmt.Errorf("recover: rebuild feed pools: %w", err)

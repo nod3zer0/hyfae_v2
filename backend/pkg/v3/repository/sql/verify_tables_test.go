@@ -12,6 +12,26 @@ import (
 // plain exec cannot explain, and a reload healed). The verifier must
 // catch a missing core table, and the retry sequence (schema exec +
 // FTS init) must heal the caught state.
+func TestVerifyCoreTablesCatchesMissingAliasDeclarations(t *testing.T) {
+	pool, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(schema); err != nil {
+		t.Fatalf("schema: %v", err)
+	}
+	if err := ensureFullTextSearch(pool); err != nil {
+		t.Fatalf("fts: %v", err)
+	}
+	if _, err := pool.Exec(`DROP TABLE tag_alias_declarations`); err != nil {
+		t.Fatalf("drop alias declarations: %v", err)
+	}
+	if err := verifyCoreTables(pool); err == nil || !strings.Contains(err.Error(), "tag_alias_declarations") {
+		t.Fatalf("verifyCoreTables = %v, want an alias declarations failure", err)
+	}
+}
+
 func TestVerifyCoreTablesCatchesMissing(t *testing.T) {
 	pool, err := sql.Open("sqlite3", ":memory:")
 	if err != nil {

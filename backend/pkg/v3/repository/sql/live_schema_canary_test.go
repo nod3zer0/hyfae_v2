@@ -68,6 +68,27 @@ func TestRecoverLiveSchemaHealsADroppedSchema(t *testing.T) {
 	}
 }
 
+func TestRecoverLiveSchemaHealsMissingAliasDeclarations(t *testing.T) {
+	store, err := NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	if _, err := store.Pool().Exec("DROP TABLE tag_alias_declarations"); err != nil {
+		t.Fatalf("drop alias declarations: %v", err)
+	}
+	if store.LiveSchemaHealthy() {
+		t.Fatal("a store missing alias declarations must report unhealthy")
+	}
+	if err := store.RecoverLiveSchema(context.Background()); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+	var count int
+	if err := store.Pool().QueryRow("SELECT COUNT(*) FROM tag_alias_declarations").Scan(&count); err != nil {
+		t.Fatalf("query recovered alias declarations: %v", err)
+	}
+}
+
 func TestLiveSchemaHealthyIsNilSafe(t *testing.T) {
 	var store *SQLStore
 	if !store.LiveSchemaHealthy() {
