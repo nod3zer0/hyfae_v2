@@ -103,3 +103,13 @@ a leader retires every waiter, and all registry entries are released.
 Tests prove one execution produces both correlated results and leader
 cancellation leaves no waiter behind. The 100-note WASM run stays at 21s
 with 1–5ms pin ops.
+
+Race-enabled scheduler/cancellation and post suites are green. The E2E
+driver now resolves results event-first (no 50ms polling quantization),
+records enqueue/result/total duration per op, groups p50/p95/p99 by
+operation, and observes main-thread long tasks. Full 300-note result:
+`post.feed` p95 **70.8ms**, `post.tagCounts` p95 **11.7ms**, one
+87–90ms long task starting at 915ms (boot, not feed/ingest). No feed-path
+long tasks over 50ms appeared in this run. These traces do not justify
+adding `ConnectionManager.Query` cancellation; shared relay sockets stay
+unchanged.

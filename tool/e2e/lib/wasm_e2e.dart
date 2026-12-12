@@ -160,6 +160,33 @@ class RelayHub {
 
 // ---- browser driver -----------------------------------------------------
 
+class OpTiming {
+  OpTiming(
+    this.module,
+    this.operation,
+    this.enqueueMs,
+    this.resultMs,
+    this.totalMs,
+  );
+
+  final String module;
+  final String operation;
+  final double enqueueMs;
+  final double resultMs;
+  final double totalMs;
+}
+
+double percentile(List<double> values, double quantile) {
+  if (values.isEmpty) return 0;
+  final sorted = List<double>.of(values)..sort();
+  final index =
+      (sorted.length * quantile).ceil().clamp(1, sorted.length).toInt() - 1;
+  return sorted[index];
+}
+
+String formatMs(double value) =>
+    '${value.toStringAsFixed(value < 100 ? 1 : 0)}ms';
+
 /// The page driver: every flow's vocabulary. One browser instance, one
 /// fresh profile per run, one tab per flow (unless the flow spawns more).
 class Driver {
@@ -169,6 +196,7 @@ class Driver {
   final String base; // http://localhost:<port> the app is served on
   final String hubUrl; // ws://127.0.0.1:<port> the relayhub answers on
   final Map<String, String> extra; // flow-specific state (origins, paths)
+  final List<OpTiming> opTimings = <OpTiming>[];
 
   static Future<Driver> launch({
     required String chromePath,
@@ -324,6 +352,22 @@ class Driver {
       wait: Until.networkIdle,
       timeout: Duration(seconds: 60),
     );
+    await page.evaluate('''
+      (() => {
+        window.__e2eLongTasks = [];
+        if (!window.PerformanceObserver) return;
+        const observer = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            window.__e2eLongTasks.push({
+              start: entry.startTime,
+              duration: entry.duration,
+            });
+          }
+        });
+        observer.observe({type: 'longtask', buffered: true});
+        window.__e2eLongTaskObserver = observer;
+      })()
+    ''');
     await page.waitForFunction(
       '() => !!window.hyfaeWorkerBridge',
       timeout: const Duration(seconds: 60),
@@ -332,6 +376,33 @@ class Driver {
     // inside initPromise; give it its head before ops fly.
     await Future<void>.delayed(const Duration(seconds: 2));
     return page;
+  }
+
+  String opTimingSummary() {
+    if (opTimings.isEmpty) return '[perf] ops=0';
+    final groups = <String, List<OpTiming>>{};
+    for (final timing in opTimings) {
+      groups
+          .putIfAbsent('${timing.module}.${timing.operation}', () => [])
+          .add(timing);
+    }
+    final keys = groups.keys.toList()..sort();
+    return keys
+        .map((key) {
+          final ops = groups[key]!;
+          List<double> select(double Function(OpTiming) pick) =>
+              ops.map(pick).toList(growable: false);
+          final totals = select((timing) => timing.totalMs);
+          final enqueues = select((timing) => timing.enqueueMs);
+          final results = select((timing) => timing.resultMs);
+          return '[perf] $key n=${ops.length} '
+              'total p50=${formatMs(percentile(totals, 0.5))} '
+              'p95=${formatMs(percentile(totals, 0.95))} '
+              'p99=${formatMs(percentile(totals, 0.99))} '
+              'enqueue_p95=${formatMs(percentile(enqueues, 0.95))} '
+              'result_p95=${formatMs(percentile(results, 0.95))}';
+        })
+        .join('\n');
   }
 
   /// The bridge-op door (ticket 06's proven path): an EngineRequest
@@ -354,10 +425,6 @@ class Driver {
       'type': type,
       'payload': payload,
     });
-    // Literals inlined (see unlockOrCreate's note): the args path
-    // deserialized to an empty object in practice.
-    final moduleLit = jsonEncode(module);
-    final opLit = jsonEncode(operation);
     final raw = await page
         .evaluate<String>('''
       async () => {
@@ -365,26 +432,46 @@ class Driver {
         if (!bridge) throw new Error('bridge missing');
         const reqJson = ${jsonEncode(req)};
         const wantId = $id;
-        const events = [];
-        const onEvent = (json) => { try { events.push(JSON.parse(json)); } catch (_) {} };
-        bridge.onEvent = onEvent;
-        const status = await bridge.send(reqJson);
-        if (status !== 0) throw new Error('send rejected (' + status + ')');
-        const deadline = Date.now() + 20000;
-        while (Date.now() < deadline) {
-          const hit = events.find((e) =>
-            e.requestId === wantId && (e.type === 'result' || e.type === 'error'));
-          if (hit) {
+        return await new Promise(async (resolve, reject) => {
+          const started = performance.now();
+          let acknowledged = started;
+          const timer = setTimeout(() => {
             bridge.onEvent = null;
-            if (hit.type === 'error') {
-              throw new Error(hit.payload?.error ?? JSON.stringify(hit.payload));
+            reject(new Error('no answer for ' + ${jsonEncode(module)} + '.' + ${jsonEncode(operation)}));
+          }, ${timeout.inMilliseconds});
+          bridge.onEvent = (json) => {
+            try {
+              const event = JSON.parse(json);
+              if (event.requestId !== wantId ||
+                  (event.type !== 'result' && event.type !== 'error')) return;
+              const finished = performance.now();
+              clearTimeout(timer);
+              bridge.onEvent = null;
+              resolve(JSON.stringify({
+                payload: event.payload ?? {},
+                error: event.type === 'error'
+                  ? (event.payload?.error ?? JSON.stringify(event.payload))
+                  : null,
+                ackMs: acknowledged - started,
+                resultMs: Math.max(0, finished - acknowledged),
+                totalMs: finished - started,
+              }));
+            } catch (_) {}
+          };
+          try {
+            const status = await bridge.send(reqJson);
+            acknowledged = performance.now();
+            if (status !== 0) {
+              clearTimeout(timer);
+              bridge.onEvent = null;
+              reject(new Error('send rejected (' + status + ')'));
             }
-            return JSON.stringify(hit.payload);
+          } catch (error) {
+            clearTimeout(timer);
+            bridge.onEvent = null;
+            reject(error);
           }
-          await new Promise((r) => setTimeout(r, 50));
-        }
-        bridge.onEvent = null;
-        throw new Error('no answer for ' + $moduleLit + '.' + $opLit);
+        });
       }
       ''')
         .timeout(
@@ -392,7 +479,21 @@ class Driver {
           onTimeout: () =>
               throw TimeoutException('op $module.$operation timed out'),
         );
-    return jsonDecode(raw) as Map<String, dynamic>;
+    final decoded = jsonDecode(raw) as Map<String, dynamic>;
+    opTimings.add(
+      OpTiming(
+        module,
+        operation,
+        (decoded['ackMs'] as num).toDouble(),
+        (decoded['resultMs'] as num).toDouble(),
+        (decoded['totalMs'] as num).toDouble(),
+      ),
+    );
+    final error = decoded['error']?.toString();
+    if (error != null && error.isNotEmpty) {
+      throw StateError(error);
+    }
+    return (decoded['payload'] as Map).cast<String, dynamic>();
   }
 
   /// The unlock gate through the page: the boot flow the app drives on

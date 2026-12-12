@@ -223,5 +223,31 @@ Future<void> runPinBench(
       'the op itself is the hold, not the burst',
     );
   }
+  stdout.writeln(d.opTimingSummary());
+  final rawLongTasks = await page.evaluate<List<dynamic>>(
+    'window.__e2eLongTasks || []',
+  );
+  final longTaskMs = rawLongTasks
+      .whereType<Map>()
+      .map((entry) => (entry['duration'] as num).toDouble())
+      .toList(growable: false);
+  if (longTaskMs.isEmpty) {
+    stdout.writeln('[perf] main long tasks: none over 50ms');
+  } else {
+    for (final entry in rawLongTasks.whereType<Map>()) {
+      stdout.writeln(
+        '[perf] long task '
+        'start=${formatMs((entry['start'] as num).toDouble())} '
+        'duration=${formatMs((entry['duration'] as num).toDouble())}',
+      );
+    }
+    stdout.writeln(
+      '[perf] main long tasks n=${longTaskMs.length} '
+      'p50=${formatMs(percentile(longTaskMs, 0.5))} '
+      'p95=${formatMs(percentile(longTaskMs, 0.95))} '
+      'p99=${formatMs(percentile(longTaskMs, 0.99))} '
+      'max=${formatMs(longTaskMs.reduce((a, b) => a > b ? a : b))}',
+    );
+  }
   stdout.writeln('[bench] DONE');
 }
