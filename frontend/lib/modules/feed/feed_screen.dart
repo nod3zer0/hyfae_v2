@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
@@ -67,7 +68,9 @@ import 'widgets/subscribed_tags_strip.dart';
 import 'widgets/post_card.dart';
 import '../../shared/widgets/wot_score_badge.dart';
 import 'widgets/block_mute_sheet.dart';
+import '../../../src/core/contracts/backend_contracts.dart';
 import '../../../src/core/contracts/backend_endpoints.dart';
+import '../../../src/core/ffi/hyfae_engine.dart';
 import '../../../shared/engine/engine_helper.dart';
 import '../../../shared/providers/author_profiles_provider.dart';
 import '../../../shared/providers/person_flag_inbox_provider.dart';
@@ -197,6 +200,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   ProviderSubscription<Map<String, BackfillQueryStatus>>? _backfillStatusSub;
   final ScrollController _scrollController = ScrollController();
   Timer? _scrollDebounce;
+  Timer? _impressionTimer;
+  final Set<String> _impressionVisible = <String>{};
+  final Set<String> _impressionPending = <String>{};
+  final Set<String> _impressionSent = <String>{};
+  final Set<Key> _impressionKeys = <Key>{};
   String? _activeBackfillQueryId;
 
   // The tuning prompt currently adopted by this screen (feed
@@ -328,6 +336,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
     _scrollController.dispose();
     _scrollDebounce?.cancel();
+    for (final Key key in _impressionKeys) {
+      VisibilityDetectorController.instance.forget(key);
+    }
+    _impressionKeys.clear();
+    _impressionTimer?.cancel();
     _identityWaitTimer?.cancel();
     super.dispose();
   }
@@ -414,6 +427,73 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       (final Post post) => cache.has(post.author.pubkey),
     );
     return (posts: posts, loading: waiting && !anyNamed);
+  }
+
+  // ADR 0031's client half: a card counts as seen only after it stays
+  // nearly fully visible for 500ms. A fast scroll-by is not an impression.
+  // Qualifying ids share one command per dwell batch, and this screen sends
+  // each id at most once; the backend's markRead is idempotent across mounts.
+  void _onPostVisibilityChanged(String postId, VisibilityInfo info) {
+    if (!mounted || postId.isEmpty || _impressionSent.contains(postId)) return;
+    if (info.visibleFraction < 0.9) {
+      _impressionVisible.remove(postId);
+      _impressionPending.remove(postId);
+      if (_impressionPending.isEmpty) {
+        _impressionTimer?.cancel();
+        _impressionTimer = null;
+      }
+      return;
+    }
+    _impressionVisible.add(postId);
+    if (_impressionPending.add(postId)) {
+      _impressionTimer ??= Timer(
+        const Duration(milliseconds: 500),
+        _flushPostImpressions,
+      );
+    }
+  }
+
+  void _flushPostImpressions() {
+    _impressionTimer = null;
+    final List<String> ids =
+        _impressionPending
+            .intersection(_impressionVisible)
+            .difference(_impressionSent)
+            .toList(growable: false)
+          ..sort();
+    _impressionPending.clear();
+    if (ids.isEmpty) return;
+    _impressionSent.addAll(ids);
+    final HyfaeEngine engine = ref.read(engineProvider);
+    unawaited(
+      engine
+          .send(
+            EngineRequest(
+              requestId: EngineHelper.nextRequestId(),
+              module: BackendEndpoints.postModule,
+              operation: BackendEndpoints.postMarkRead,
+              type: EngineOperationType.command,
+              payload: <String, Object?>{'postIds': ids},
+            ),
+          )
+          .then((_) => null)
+          .catchError((Object error) {
+            // Best effort: a later full-view visit may retry a failed
+            // report, but an engine failure never interrupts the feed.
+            if (mounted) _impressionSent.removeAll(ids);
+            debugPrint('post impression report failed: $error');
+          }),
+    );
+  }
+
+  Widget _withPostImpression(Post post, Widget child) {
+    final ValueKey<String> key = ValueKey<String>('post-impression-${post.id}');
+    _impressionKeys.add(key);
+    return VisibilityDetector(
+      key: key,
+      onVisibilityChanged: (info) => _onPostVisibilityChanged(post.id, info),
+      child: child,
+    );
   }
 
   // ~300ms viewport-idle debounce (per pkg/rendezvous/wantlist.go's own trigger
@@ -1091,50 +1171,58 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                             media: post.media,
                           ),
                         )
-                      : PostCard(
-                          post: post,
-                          // A rating changes the post's aggregate; re-run the
-                          // ACTIVE slice's feed query so the compass badge
-                          // re-renders (lvp-finishing ticket 03, symptom A) —
-                          // the callbacks used to hit the All provider only,
-                          // so a keepAlive'd tag or object slice kept showing
-                          // the deleted post until its own read happened to
-                          // run.
-                          onRated: () => _refreshActiveSlice(subscribed, ref),
-                          // The active slice's refresh reconciles everything
-                          // around the delete (comment trees, engagement) —
-                          // the delete op itself is global, but only the
-                          // showing slice's state needed the re-read.
-                          onDeleted: () => _refreshActiveSlice(subscribed, ref),
-                          // A verdict that stuck swaps this card for its
-                          // placeholder in the same frame (block-and-report
-                          // ticket 03's sheet contract).
-                          onVerdict: (PostVerdictAction action) =>
-                              setState(() => _localVerdicts[post.id] = action),
-                          onOpen: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              settings: const RouteSettings(name: 'post'),
-                              builder: (_) => PostScreen(postId: post.id),
+                      : _withPostImpression(
+                          post,
+                          PostCard(
+                            post: post,
+                            // A rating changes the post's aggregate; re-run the
+                            // ACTIVE slice's feed query so the compass badge
+                            // re-renders (lvp-finishing ticket 03, symptom A) —
+                            // the callbacks used to hit the All provider only,
+                            // so a keepAlive'd tag or object slice kept showing
+                            // the deleted post until its own read happened to
+                            // run.
+                            onRated: () => _refreshActiveSlice(subscribed, ref),
+                            // The active slice's refresh reconciles everything
+                            // around the delete (comment trees, engagement) —
+                            // the delete op itself is global, but only the
+                            // showing slice's state needed the re-read.
+                            onDeleted: () =>
+                                _refreshActiveSlice(subscribed, ref),
+                            // A verdict that stuck swaps this card for its
+                            // placeholder in the same frame (block-and-report
+                            // ticket 03's sheet contract).
+                            onVerdict: (PostVerdictAction action) => setState(
+                              () => _localVerdicts[post.id] = action,
                             ),
-                          ),
-                          onTapAuthor: (author) {
-                            Navigator.of(context).push(
+                            onOpen: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                settings: const RouteSettings(name: 'profile'),
-                                builder: (_) =>
-                                    ProfileScreen(authorPubkey: author.pubkey),
+                                settings: const RouteSettings(name: 'post'),
+                                builder: (_) => PostScreen(postId: post.id),
                               ),
-                            );
-                          },
-                          onTapTag: (tag) {
-                            setState(() => _slice = _TagSlice(tag));
-                            _recordTagVisit(tag, tagCounts[tag] ?? 0);
-                          },
-                          // The objects feature's doorway: the card's "More in
-                          // network" chips open that object's slice, the same
-                          // in-place setState funnel the tag chips run.
-                          onTapObject: (target) =>
-                              setState(() => _slice = _ObjectSlice(target)),
+                            ),
+                            onTapAuthor: (author) {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  settings: const RouteSettings(
+                                    name: 'profile',
+                                  ),
+                                  builder: (_) => ProfileScreen(
+                                    authorPubkey: author.pubkey,
+                                  ),
+                                ),
+                              );
+                            },
+                            onTapTag: (tag) {
+                              setState(() => _slice = _TagSlice(tag));
+                              _recordTagVisit(tag, tagCounts[tag] ?? 0);
+                            },
+                            // The objects feature's doorway: the card's "More in
+                            // network" chips open that object's slice, the same
+                            // in-place setState funnel the tag chips run.
+                            onTapObject: (target) =>
+                                setState(() => _slice = _ObjectSlice(target)),
+                          ),
                         ),
                 // The activity card opens the slice with the same visit
                 // funnel every other tag entry rides; its own button
@@ -1155,9 +1243,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     // nothing". The snackbar is the rollback's surface:
                     // the card's optimistic state already reverted, so
                     // the honest message is what the existing key says.
-                    final AppLocalizations l10n = AppLocalizations.of(
-                      context,
-                    );
+                    final AppLocalizations l10n = AppLocalizations.of(context);
                     final ScaffoldMessengerState messenger =
                         ScaffoldMessenger.of(context);
                     final bool ok = await ref

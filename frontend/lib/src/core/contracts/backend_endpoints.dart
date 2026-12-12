@@ -34,10 +34,9 @@ abstract final class BackendEndpoints {
 
   static const String postFeedGet = 'feed';
 
-  // ADR 0031 read state: the client reports full-view impressions, the
-  // feed then drops already-read posts (with a fallback when the
-  // unread pool cannot fill the page). The UI wiring that calls this
-  // on viewport impressions is a frontend follow-up ticket.
+  // ADR 0031 read state: FeedScreen reports cards that stay at least 90%
+  // visible for 500ms, batched into one command. The feed then drops
+  // already-read posts, with a fallback when the unread pool cannot fill it.
   static const String postMarkRead = 'markRead';
 
   // The bounded cold-start discovery ring (implicit-endorsement ticket 05):
@@ -149,11 +148,9 @@ abstract final class BackendEndpoints {
   // some are not called from the UI yet, but the full set is mirrored here
   // deliberately for ticket 33's contract gate) ──────────────────────────
 
-
   /// The viewer-trust resolution (ADR 0034): which revision of an
   /// article this reader's graph honors, plus the changed-since-read
   /// badge inputs. The article reader's default selection.
-
 
   // ── comment ─────────────────────────────────────────────────────────────
 
@@ -707,7 +704,8 @@ abstract final class BackendEndpoints {
       mediaOutboxGet,
       mediaOutboxRetry,
       mediaOutboxCancel,
-    ],    identityModule: [
+    ],
+    identityModule: [
       identityWhoami,
       identityState,
       identityReveal,

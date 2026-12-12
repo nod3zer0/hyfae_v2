@@ -45,3 +45,26 @@ the cooldown absorbed it — but dead weight).
 
 post suite green after both edits; wasm rebuilt. Full flutter suite
 at write time.
+
+## Follow-up — measured end to end (2026-12-12)
+
+The first change named the cursor but did not carry it into `WidenJob` or
+the relay filter, and a completed held page returned `nextCursor=null`
+while its history fetch was still pending. `WidenJob` now carries the
+boundary into `QueryHistorical.Until`; load-more no longer also queues a
+redundant newest-page fetch; recency and composed responses keep the
+request boundary alive only while that history job is pending. Failed
+history jobs clear their per-cursor cooldown for immediate retry.
+
+The benchmark itself needed three corrections: subscribe to `bench` and
+page with returned cursors, raise only the test account's 100-person /
+200-tag retention ceilings, and count held rows through `post.tagCounts`
+(`search.query` caps each section at 100 and made continued progress look
+like a stall). `TestPost_OlderTagPageQueuesHistoricalWiden` pins the actual
+relay mode/Until plus the pending continuation, using the app's composed
+feed path.
+
+Real Chrome/WASM, 300 seeded notes: **300/300 in 62s (4.83 notes/s)**;
+interest/subscription ops **1–5ms** during and after the burst. The same
+run failed at 52/100 after 45s before the fix. `widen_saves` and
+`compose_image` remain green (compose chain 341ms in the scaled check).

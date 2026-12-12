@@ -56,6 +56,11 @@ func TestPost_MarkReadDropsFromEveryFeedBranch(t *testing.T) {
 	seedPost(t, alice, "read-two", bob.pubkey(), base+1, "readtest")
 	seedPost(t, alice, "read-three", bob.pubkey(), base+2, "readtest")
 
+	// A viewer rating promotes a post into the rated pool; it must not
+	// exempt that post from the same read-state rotation on the next visit.
+	alice.handleModule(t, "rating", "rate", map[string]any{
+		"postId": "read-one", "agreement": 0.9, "quality": 0.9,
+	}, nil)
 	if got := reportRead(t, alice, "read-one"); got.Marked != 1 {
 		t.Fatalf("first markRead = %d, want 1 newly recorded", got.Marked)
 	}

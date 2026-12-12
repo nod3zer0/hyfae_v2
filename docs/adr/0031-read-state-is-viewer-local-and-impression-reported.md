@@ -69,10 +69,10 @@ they measure what the persona is served; they do not attend.
   optional — wire-compatible for every existing consumer; all
   pre-existing feed tests pass untouched because none of them report
   impressions.
-- The Dart contract gains the `postMarkRead` endpoint constant; the
-  Flutter viewport-impression wiring (which posts count as
-  full-view) is a follow-up frontend ticket, recorded in
-  main-functions-readiness ticket 10.
+- The Dart contract gains the `postMarkRead` endpoint constant. FeedScreen
+  reports cards that remain at least 90% visible for 500ms, batched into
+  one command per dwell window; fast scroll-bys do not count, and repeat
+  reports are idempotent.
 - Sim reach-decay metrics change meaning: `feedTopIds` now rotates
   once observations mark. That is the honest attention model — but
   run evidence must come from a build that includes this ADR, never

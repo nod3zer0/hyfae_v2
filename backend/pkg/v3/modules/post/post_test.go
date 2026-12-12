@@ -962,14 +962,24 @@ func (d *scriptedDialer) Dial(addr network.Address) (network.Conn, error) {
 // scriptedConn answers Query with a fixed note set.
 type scriptedConn struct {
 	queryNotes []network.Note
+	mu         sync.Mutex
+	queries    []network.Filter
 }
 
 func (c *scriptedConn) Endpoint() network.Endpoint { return network.Endpoint{} }
 func (c *scriptedConn) Healthy() bool              { return true }
 func (c *scriptedConn) Close() error               { return nil }
 func (c *scriptedConn) Publish(network.Note) error { return nil }
-func (c *scriptedConn) Query(_ network.Filter) ([]network.Note, error) {
+func (c *scriptedConn) Query(filter network.Filter) ([]network.Note, error) {
+	c.mu.Lock()
+	c.queries = append(c.queries, filter)
+	c.mu.Unlock()
 	return append([]network.Note(nil), c.queryNotes...), nil
+}
+func (c *scriptedConn) Queries() []network.Filter {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]network.Filter(nil), c.queries...)
 }
 func (c *scriptedConn) Subscribe(network.Filter) (<-chan network.Note, func(), error) {
 	ch := make(chan network.Note)
@@ -1357,6 +1367,61 @@ func TestPost_ForcedWidenOnReopen(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("feed = %+v, want the newest remote post merged in on reopen", merged.Posts)
+	}
+}
+
+func TestPost_OlderTagPageQueuesHistoricalWiden(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	remoteAuthor := social.Contact{Node: social.NewNode("remote", "")}
+	remote := []network.Note{
+		{ID: "remote-newer", Kind: post.Kind, Tags: []string{"mycology"}, Author: remoteAuthor, Timestamp: time.Unix(200, 0)},
+		{ID: "remote-older", Kind: post.Kind, Tags: []string{"mycology"}, Author: remoteAuthor, Timestamp: time.Unix(100, 0)},
+	}
+	alice, dialer := newRoutingUser(t, net, remote)
+	const relayID = "wss://myco-history.example"
+	alice.view.RecordTagActivity("mycology", relayID)
+	alice.view.SetRelayList("remote", []network.Relay{{
+		ID:        relayID,
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: relayID}},
+		Type:      network.RelayOutbox,
+	}})
+
+	req := post.FeedRequest{
+		Tag:   "mycology",
+		Rank:  &post.FeedRankParams{}, // the app's tag-feed path
+		Limit: 1,
+		Before: &post.FeedCursor{
+			CreatedAt: 150,
+			EventID:   "cursor",
+		},
+	}
+	var first post.FeedResponse
+	alice.handle(t, "feed", req, &first)
+	if !first.HasMore || first.NextCursor == nil || first.NextCursor.EventID != req.Before.EventID {
+		t.Fatalf("pending history page = hasMore %v cursor %+v, want the request boundary kept alive", first.HasMore, first.NextCursor)
+	}
+	// The read hands the job to AfterFunc(0); wait until that handoff has
+	// reached the relay instead of racing the queue's initial idle state.
+	for deadline := time.Now().Add(time.Second); len(dialer.conn.Queries()) == 0 && time.Now().Before(deadline); {
+		alice.post.TestFlushQueuedWiden()
+		time.Sleep(time.Millisecond)
+	}
+	alice.post.TestFlushQueuedWiden()
+
+	queries := dialer.conn.Queries()
+	if len(queries) != 1 {
+		t.Fatalf("load-more issued %d queries, want one historical fetch without a redundant newest-page widen", len(queries))
+	}
+	if got := queries[0]; got.Mode != network.QueryHistorical || !got.Until.Equal(time.Unix(150, 0)) {
+		t.Fatalf("history filter = mode %v until %v, want historical mode bounded at 150", got.Mode, got.Until)
+	}
+
+	// The fake returns both notes regardless of Until; the local cursor
+	// still has to select only the older row after the fetch lands.
+	var older post.FeedResponse
+	alice.handle(t, "feed", req, &older)
+	if len(older.Posts) != 1 || older.Posts[0].Note.ID != "remote-older" {
+		t.Fatalf("older page = %+v, want only remote-older", older.Posts)
 	}
 }
 

@@ -847,8 +847,9 @@ type FeedResponse struct {
 	// Hidden accounts for this local read's standing mute and blocked-tag
 	// exclusions. It never claims knowledge of unheld remote content.
 	Hidden FeedHidden `json:"hidden"`
-	// HasMore reports another held page in the current Shelf scope, not an
-	// exhaustion claim about any peer or relay. NextCursor is its lower bound.
+	// HasMore reports another held page or an in-flight older-history fetch,
+	// never an exhaustion claim about any peer or relay. NextCursor is its
+	// lower bound, echoed from the request while that fetch has no held rows yet.
 	HasMore    bool        `json:"hasMore"`
 	NextCursor *FeedCursor `json:"nextCursor,omitempty"`
 	// Ask is at most one currently-eligible typed request served early in
@@ -2393,6 +2394,20 @@ func capAndCursor(notes []network.Note, limit int) ([]network.Note, bool, *FeedC
 	return notes, hasMore, nextCursor
 }
 
+// withHistoryContinuation keeps one older-page request alive while its
+// background fetch is pending. Repeating the request boundary is deliberate:
+// the next read either finds newly landed rows or observes the completed
+// fetch and lets the ordinary held-page exhaustion rule stop pagination.
+func withHistoryContinuation(hasMore bool, cursor, before *FeedCursor, queued bool) (bool, *FeedCursor) {
+	if !queued {
+		return hasMore, cursor
+	}
+	if cursor == nil {
+		cursor = before
+	}
+	return true, cursor
+}
+
 // cutBeforeCursor filters notes to those strictly older than the cursor —
 // the (timestamp, event-ID) tuple that forms the exclusive lower boundary
 // of the held page. Shared by every feed path that paginates with a
@@ -2712,12 +2727,12 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// same set carries it (see LastConsulted's doc).
 	if p.QueuedWiden != nil {
 		p.QueuedWiden.mu.Lock()
-		key := WidenKey(WidenJob{Tags: tagSet})
+		key := WidenKey(WidenJob{Tags: tagSet, Before: req.Before})
 		consulted = p.QueuedWiden.LastConsulted[key]
 		delete(p.QueuedWiden.LastConsulted, key)
 		p.QueuedWiden.mu.Unlock()
 	}
-	if req.Widen || stale || len(notes) == 0 {
+	if req.Before == nil && (req.Widen || stale || len(notes) == 0) {
 		// The widen NEVER runs inside the read — not the staleness
 		// one (already escaped), and not the explicit reopen flag
 		// either. The flag's inline path was the last violation of
@@ -2787,6 +2802,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// the worker, the breath still paces the saves, and the next page
 	// lands through the same throttled signal. Per (tag, cursor): a
 	// slow scroller gets each page, a fast one waits out one fetch.
+	historyQueued := false
 	if req.Before != nil && len(tagSet) > 0 {
 		key := tagSet[0] + "|" + req.Before.EventID
 		if p.QueuedWiden != nil {
@@ -2794,6 +2810,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			fresh := time.Since(p.QueuedWiden.LastDone["hist:"+key]) > queuedWidenCooldown
 			p.QueuedWiden.mu.Unlock()
 			if fresh {
+				historyQueued = p.conn != nil
 				time.AfterFunc(0, func() {
 					if p.QueuedWiden == nil {
 						return
@@ -2804,7 +2821,8 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 					}
 					p.QueuedWiden.LastDone["hist:"+key] = time.Now()
 					p.QueuedWiden.mu.Unlock()
-					p.queueWiden(tagSet)
+					before := *req.Before
+					p.enqueueWiden(WidenJob{Tags: tagSet, Before: &before})
 				})
 			}
 		}
@@ -2846,6 +2864,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		if err != nil {
 			return FeedResponse{}, err
 		}
+		hasMore, cursor := withHistoryContinuation(page.hasMore, page.cursor, req.Before, historyQueued)
 		engaged, err := p.attachEngagement(ctx, page.notes)
 		if err != nil {
 			return FeedResponse{}, err
@@ -2857,7 +2876,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			consulted = []string{} // wire shape: always a JSON array
 		}
 		return FeedResponse{Posts: engaged, ConsultedRelays: consulted, Hidden: hidden.response(),
-			HasMore: page.hasMore, NextCursor: page.cursor, Ask: page.ask}, nil
+			HasMore: hasMore, NextCursor: cursor, Ask: page.ask}, nil
 	}
 	// The page bound and its cursor (the Shelf read's own shape): one
 	// row past the page says another held page exists, and the last
@@ -2866,6 +2885,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// composed pool is its own design, and a client that sees no
 	// hasMore falls back to the network ask it always did.
 	notes, hasMore, nextCursor := capAndCursor(notes, req.Limit)
+	hasMore, nextCursor = withHistoryContinuation(hasMore, nextCursor, req.Before, historyQueued)
 	engaged, err := p.attachEngagement(ctx, notes)
 	if err != nil {
 		return FeedResponse{}, err
@@ -3566,7 +3586,7 @@ func (p *Post) ResetWotCacheForTest() {
 // consults, the merge into the next read); production widen arrives
 // through the queue, and reads never call this.
 func (p *Post) WidenForTest(tag string) ([]string, error) {
-	return p.widenThinLiteralTagFeed(context.Background(), tag, nil, true)
+	return p.widenThinLiteralTagFeed(context.Background(), tag, nil, true, nil)
 }
 
 // tagStalenessWiden is how old the newest local note of a tag feed can
@@ -3607,6 +3627,9 @@ type QueuedWidenState struct {
 type WidenJob struct {
 	Tags    []string
 	Authors []string
+	// Before is the exclusive older-page boundary for a history widen.
+	// Nil is the ordinary newest-page widen.
+	Before *FeedCursor
 	// Consulted is the relay report the enqueueing read's planner
 	// computed for this widen (plannedRelayIDs / consultedRelayIDs at
 	// enqueue time). The completed widen stores it back under the
@@ -3702,10 +3725,12 @@ func (p *Post) enqueueWiden(job WidenJob) {
 	}
 	now := time.Now()
 	p.QueuedWiden.mu.Lock()
-	for _, tag := range job.Tags {
-		if d, ok := p.QueuedWiden.LastDone[tag]; ok && now.Sub(d) < queuedWidenCooldown {
-			p.QueuedWiden.mu.Unlock()
-			return
+	if job.Before == nil {
+		for _, tag := range job.Tags {
+			if d, ok := p.QueuedWiden.LastDone[tag]; ok && now.Sub(d) < queuedWidenCooldown {
+				p.QueuedWiden.mu.Unlock()
+				return
+			}
 		}
 	}
 	key := WidenKey(job)
@@ -3722,7 +3747,11 @@ func (p *Post) enqueueWiden(job WidenJob) {
 }
 
 func WidenKey(job WidenJob) string {
-	return strings.Join(job.Tags, "\x00") + "|" + strings.Join(job.Authors, "\x00")
+	key := strings.Join(job.Tags, "\x00") + "|" + strings.Join(job.Authors, "\x00")
+	if job.Before != nil {
+		key += fmt.Sprintf("|%d/%s", job.Before.CreatedAt, job.Before.EventID)
+	}
+	return key
 }
 
 // drainQueuedWiden starts the single worker if none is running. One
@@ -3757,9 +3786,15 @@ func (p *Post) drainQueuedWiden() {
 			// immediately (see the failure mark in the loop below).
 			if !failed {
 				done := time.Now()
-				for _, tag := range job.Tags {
-					p.QueuedWiden.LastDone[tag] = done
+				if job.Before == nil {
+					for _, tag := range job.Tags {
+						p.QueuedWiden.LastDone[tag] = done
+					}
 				}
+			} else if job.Before != nil && len(job.Tags) > 0 {
+				// A failed history page must not cool down for five
+				// minutes before the reader can retry the same cursor.
+				delete(p.QueuedWiden.LastDone, "hist:"+job.Tags[0]+"|"+job.Before.EventID)
 			}
 			p.QueuedWiden.mu.Unlock()
 			// The fetched material fires the throttled post.ingested
@@ -3780,7 +3815,7 @@ func (p *Post) drainQueuedWiden() {
 			// The background flag is the 21:31 storm fix's path: the
 			// save loop yields to foreground ops and breathes between
 			// saves.
-			ids, err := p.widenThinLiteralTagFeed(ctx, tag, nil, true)
+			ids, err := p.widenThinLiteralTagFeed(ctx, tag, nil, true, job.Before)
 			if err != nil {
 				// A failed member marks the JOB failed: the defer
 				// below skips its cooldown stamp, so the next
@@ -3943,7 +3978,7 @@ func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network
 	consulted := []string{}
 	seen := map[string]bool{}
 	for _, member := range group {
-		ids, err := p.widenThinLiteralTagFeed(ctx, member, local, false)
+		ids, err := p.widenThinLiteralTagFeed(ctx, member, local, false, nil)
 		if err != nil {
 			return consulted, err
 		}
@@ -3957,7 +3992,7 @@ func (p *Post) widenThinTagFeed(ctx context.Context, tag string, local []network
 	return consulted, nil
 }
 
-func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, local []network.Note, background bool) ([]string, error) {
+func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, local []network.Note, background bool, before *FeedCursor) ([]string, error) {
 	// The gate was checked by the caller (empty, forced, or stale) —
 	// re-deriving it here would drop the forced-reopen path, whose
 	// whole point is widening a feed that is fresh.
@@ -4010,7 +4045,7 @@ func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, local []
 		// instead of queueing behind someone else's fetch.
 		return nil, nil
 	}
-	notes, err := p.conn.Query(network.Filter{
+	filter := network.Filter{
 		Tags:                []string{tag},
 		Kinds:               []int{Kind},
 		Mode:                network.QueryRecent,
@@ -4036,7 +4071,12 @@ func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, local []
 		// degraded relay set, every round abandoned before the first
 		// event landed.
 		AnswerBudget: 5 * time.Second,
-	})
+	}
+	if before != nil {
+		filter.Mode = network.QueryHistorical
+		filter.Until = time.Unix(before.CreatedAt, 0)
+	}
+	notes, err := p.conn.Query(filter)
 	if err != nil {
 		// A failed fan-in still dialed: report the attempted relays so
 		// the routing decision stays observable, and let the local

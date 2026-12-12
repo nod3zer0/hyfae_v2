@@ -90,6 +90,7 @@ dependencies:
   # and the metered profile rendering and actually firing.
   battery_plus: ^7.1.2
   connectivity_plus: ^6.1.5
+  visibility_detector: ^0.4.0+2
 
 dev_dependencies:
   flutter_test:
