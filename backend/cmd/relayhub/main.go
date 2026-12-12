@@ -52,7 +52,7 @@ const seedTag = "bench"
 // seedMarker is the content word the flows assert on.
 const seedMarker = "seedbenchmarker"
 
-func seedEvents(n int) ([]*nostr.Event, error) {
+func seedEvents(n int, tag string) ([]*nostr.Event, error) {
 	signer, err := keyer.NewPlainKeySigner(seedKey)
 	if err != nil {
 		return nil, fmt.Errorf("relayhub: seed signer: %w", err)
@@ -68,7 +68,7 @@ func seedEvents(n int) ([]*nostr.Event, error) {
 			Kind:      1,
 			CreatedAt: nostr.Timestamp(time.Now().Unix() - int64(n-i)),
 			Content:   fmt.Sprintf("%s post %d of %d", seedMarker, i+1, n),
-			Tags:      nostr.Tags{{"t", seedTag}},
+			Tags:      nostr.Tags{{"t", tag}},
 		}
 		if err := signer.SignEvent(ctx, &evt); err != nil {
 			return nil, fmt.Errorf("relayhub: sign seed %d: %w", i, err)
@@ -81,6 +81,8 @@ func seedEvents(n int) ([]*nostr.Event, error) {
 func main() {
 	addr := "127.0.0.1:0"
 	seedN := flag.Int("seed", 0, "self-seed N bench-tagged kind-1 notes after binding")
+	tag := flag.String("tag", seedTag, "topic tag for seeded notes")
+	delay := flag.Duration("delay", 0, "delay each stored query response (e.g. 500ms)")
 	flag.Parse()
 	if flag.NArg() > 0 {
 		addr = flag.Arg(0)
@@ -95,7 +97,7 @@ func main() {
 	// and everything after is log noise.
 	fmt.Printf("HUB_URL %s\n", lr.URL)
 	if n > 0 {
-		events, err := seedEvents(n)
+		events, err := seedEvents(n, *tag)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "relayhub: seed: %v\n", err)
 			os.Exit(1)
@@ -108,6 +110,7 @@ func main() {
 		}
 		fmt.Printf("SEEDED %d\n", n)
 	}
+	lr.SetQueryDelay(*delay)
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)

@@ -25,6 +25,7 @@ import 'flows/p2p_two_tabs.dart';
 import 'flows/widen_saves.dart';
 import 'flows/interactions.dart';
 import 'flows/pin_bench.dart';
+import 'flows/scroll_perf.dart';
 import 'src/blossom_server.dart';
 
 // ---- static server ----------------------------------------------------
@@ -111,11 +112,16 @@ class RelayHub {
     required String binaryPath,
     int port = 0,
     int seed = 0,
+    Duration delay = Duration.zero,
+    String? tag,
   }) async {
-    final process = await Process.start(
-      binaryPath,
-      seed > 0 ? ['-seed', '$seed', '127.0.0.1:$port'] : ['127.0.0.1:$port'],
-    );
+    final args = <String>[
+      if (seed > 0) ...['-seed', '$seed'],
+      if (tag != null) ...['-tag', tag],
+      if (delay > Duration.zero) ...['-delay', '${delay.inMilliseconds}ms'],
+      '127.0.0.1:$port',
+    ];
+    final process = await Process.start(binaryPath, args);
     final urlCompleter = Completer<String>();
     final seededCompleter = Completer<void>();
     final stdoutSub = process.stdout
@@ -340,6 +346,9 @@ class Driver {
           text.contains('network:') ||
           text.contains('engine init failed') ||
           text.contains('engine initializing') ||
+          text.contains('slow op') ||
+          text.contains('engine op ') ||
+          text.contains('home feed refresh failed') ||
           text.contains('signaling leg') ||
           text.contains('mirror') ||
           text.contains('[rtc-host]') ||
@@ -435,18 +444,23 @@ class Driver {
         return await new Promise(async (resolve, reject) => {
           const started = performance.now();
           let acknowledged = started;
+          const previousListener = bridge.onEvent;
           const timer = setTimeout(() => {
-            bridge.onEvent = null;
+            bridge.onEvent = previousListener;
             reject(new Error('no answer for ' + ${jsonEncode(module)} + '.' + ${jsonEncode(operation)}));
           }, ${timeout.inMilliseconds});
           bridge.onEvent = (json) => {
+            if (typeof previousListener === 'function') {
+              try { previousListener(json); }
+              catch (error) { console.log('E2E previous listener failed: ' + error); }
+            }
             try {
               const event = JSON.parse(json);
               if (event.requestId !== wantId ||
                   (event.type !== 'result' && event.type !== 'error')) return;
               const finished = performance.now();
               clearTimeout(timer);
-              bridge.onEvent = null;
+              bridge.onEvent = previousListener;
               resolve(JSON.stringify({
                 payload: event.payload ?? {},
                 error: event.type === 'error'
@@ -463,12 +477,12 @@ class Driver {
             acknowledged = performance.now();
             if (status !== 0) {
               clearTimeout(timer);
-              bridge.onEvent = null;
+              bridge.onEvent = previousListener;
               reject(new Error('send rejected (' + status + ')'));
             }
           } catch (error) {
             clearTimeout(timer);
-            bridge.onEvent = null;
+            bridge.onEvent = previousListener;
             reject(error);
           }
         });
@@ -639,6 +653,7 @@ final _flows =
       'widen_saves': runWidenSaves,
       'interactions': runInteractions,
       'pin_bench': runPinBench,
+      'scroll_perf': runScrollPerf,
     };
 
 class FlowContext {
@@ -692,9 +707,13 @@ Future<void> runHarness(List<String> args) async {
   // hole the ticket-04 deadlock shipped through). Unset keeps every
   // other flow's hermetic empty hub.
   final hubSeed = int.tryParse(Platform.environment['E2E_HUB_SEED'] ?? '') ?? 0;
+  final hubDelayMs =
+      int.tryParse(Platform.environment['E2E_RELAY_DELAY'] ?? '') ?? 0;
   final hub = await RelayHub.start(
     binaryPath: '${Directory.current.parent.parent.path}/backend/bin/relayhub',
     seed: hubSeed,
+    delay: Duration(milliseconds: hubDelayMs),
+    tag: Platform.environment['E2E_PROFILE_TAG'],
   );
   final blossom = await BlossomServer.start();
   final web = StaticServer(

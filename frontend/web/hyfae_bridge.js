@@ -1432,6 +1432,10 @@ function stringifyNip07(result) {
       });
     },
 
+    get onEvent() {
+      return eventSink;
+    },
+
     set onEvent(fn) {
       eventSink = fn;
       // Flush anything the worker emitted before the sink attached

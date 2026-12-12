@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fiatjaf/eventstore"
@@ -36,6 +37,9 @@ type LocalRelay struct {
 	server *http.Server
 	URL    string
 	store  *slicestore.SliceStore
+	// queryDelay is the optional real-relay response delay in nanoseconds.
+	// Atomic because relayhub activates it after seeding while readers run.
+	queryDelay atomic.Int64
 	// storeMu serializes the slicestore access (shared by pointer with
 	// the hooks below). The store's own comparator dereferences event
 	// pointers during its binary search, and a concurrent SaveEvent
@@ -116,7 +120,11 @@ func (lr *LocalRelay) Wipe() (int, error) {
 	return deleted, nil
 }
 
-func Start(addr string) (*LocalRelay, error) {
+func Start(addr string, queryDelay ...time.Duration) (*LocalRelay, error) {
+	localRelay := &LocalRelay{}
+	if len(queryDelay) > 0 && queryDelay[0] > 0 {
+		localRelay.queryDelay.Store(int64(queryDelay[0]))
+	}
 	rl := khatru.NewRelay()
 	rl.Info.Name = "hyfae-testbench"
 	rl.Info.Description = "Local testbench relay"
@@ -252,6 +260,13 @@ func Start(addr string) (*LocalRelay, error) {
 			}
 			log.Printf("hubquery-trace: ENTER hub=%s ctxErr=%v kinds=%v authors=%d author=%.8s limit=%d", wsURL, ctx.Err(), filter.Kinds, len(filter.Authors), author, filter.Limit)
 		}
+		if delay := time.Duration(localRelay.queryDelay.Load()); delay > 0 {
+			select {
+			case <-time.After(delay):
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
 		storeMu.RLock()
 		ch, err := store.QueryEvents(ctx, filter)
 		if err != nil {
@@ -306,13 +321,18 @@ func Start(addr string) (*LocalRelay, error) {
 		}
 	})
 
-	return &LocalRelay{
-		relay:   rl,
-		server:  srv,
-		URL:     wsURL,
-		storeMu: storeMu,
-		store:   store,
-	}, nil
+	localRelay.relay = rl
+	localRelay.server = srv
+	localRelay.URL = wsURL
+	localRelay.storeMu = storeMu
+	localRelay.store = store
+	return localRelay, nil
+}
+
+// SetQueryDelay changes the real relay's response delay after startup,
+// allowing relayhub to seed at full speed before delaying profile traffic.
+func (lr *LocalRelay) SetQueryDelay(delay time.Duration) {
+	lr.queryDelay.Store(int64(delay))
 }
 
 // Seed adds events through the relay's own add pipeline, as if a client
