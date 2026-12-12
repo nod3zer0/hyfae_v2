@@ -3678,11 +3678,14 @@ type requestState struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	intentKey  string
+	dedupeKey  string
 	enqueuedAt time.Time
 
 	deliveryMu sync.Mutex
 	cancelled  bool
+	completed  bool
 	finished   bool
+	waiters    []*requestState
 }
 
 var (
@@ -3710,6 +3713,23 @@ func requestIntentKey(req EngineRequest) string {
 	return strings.TrimSpace(meta.Intent)
 }
 
+// requestDedupeKey identifies an exact intent-scoped read. Different cursor
+// or filter payloads intentionally produce different keys and supersede rather
+// than share execution. Raw payload equality is sufficient for one producer's
+// canonical request encoding and never coalesces merely similar reads.
+func requestDedupeKey(req EngineRequest, intentKey string) string {
+	if req.Type != "query" || intentKey == "" {
+		return ""
+	}
+	digest := sha256.New()
+	_, _ = digest.Write([]byte(req.Module))
+	_, _ = digest.Write([]byte{0})
+	_, _ = digest.Write([]byte(req.Operation))
+	_, _ = digest.Write([]byte{0})
+	_, _ = digest.Write(req.Payload)
+	return hex.EncodeToString(digest.Sum(nil))
+}
+
 // EnqueueRequest parses and registers a request before handing it to the event
 // loop. It returns false for malformed JSON, a duplicate outstanding ID, a
 // torn-down engine, or a full 100-slot buffer.
@@ -3722,6 +3742,7 @@ func EnqueueRequest(reqJSON string) bool {
 	intentKey := requestIntentKey(req)
 	state := newRequestState(req)
 	state.intentKey = intentKey
+	state.dedupeKey = requestDedupeKey(req, intentKey)
 
 	// Keep the lifecycle lock through the non-blocking send. Shutdown therefore
 	// cannot retire the queue between its snapshot and acceptance.
@@ -3738,6 +3759,14 @@ func EnqueueRequest(reqJSON string) bool {
 		state.cancel()
 		log.Printf("Request ID %d is already outstanding, refusing duplicate", req.RequestID)
 		return false
+	}
+	if state.dedupeKey != "" {
+		for _, outstanding := range requestRegistry {
+			if outstanding.dedupeKey == state.dedupeKey && outstanding.attach(state) {
+				requestRegistry[req.RequestID] = state
+				return true
+			}
+		}
 	}
 	if intentKey != "" {
 		for _, outstanding := range requestRegistry {
@@ -3768,6 +3797,16 @@ func CancelRequest(requestID int) {
 	}
 }
 
+func (r *requestState) attach(waiter *requestState) bool {
+	r.deliveryMu.Lock()
+	defer r.deliveryMu.Unlock()
+	if r.cancelled || r.completed || r.finished {
+		return false
+	}
+	r.waiters = append(r.waiters, waiter)
+	return true
+}
+
 func (r *requestState) stop() {
 	r.deliveryMu.Lock()
 	if !r.finished {
@@ -3777,11 +3816,46 @@ func (r *requestState) stop() {
 	r.cancel()
 }
 
+func (r *requestState) deliverEvent(evt EngineEvent) error {
+	r.deliveryMu.Lock()
+	if r.cancelled || r.completed || r.finished {
+		r.deliveryMu.Unlock()
+		return nil
+	}
+	r.completed = true
+	recipients := append([]*requestState{r}, r.waiters...)
+	r.waiters = nil
+	r.deliveryMu.Unlock()
+
+	var firstErr error
+	for _, recipient := range recipients {
+		evt.RequestID = recipient.request.RequestID
+		evtBytes, err := json.Marshal(evt)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		recipient.sinkEvent(evtBytes)
+		if recipient != r {
+			recipient.finish()
+		}
+	}
+	return firstErr
+}
+
 func (r *requestState) finish() {
 	r.deliveryMu.Lock()
 	r.finished = true
+	waiters := r.waiters
+	r.waiters = nil
 	r.deliveryMu.Unlock()
 	r.cancel()
+	for _, waiter := range waiters {
+		waiter.stop()
+		waiter.finish()
+	}
 
 	requestRegistryMu.Lock()
 	if requestRegistry[r.request.RequestID] == r {
@@ -4153,9 +4227,7 @@ func handleRequest(state *requestState) {
 			RequestID: req.RequestID,
 			Payload:   respPayload,
 		}
-		if evtBytes, err := json.Marshal(evt); err == nil {
-			state.sinkEvent(evtBytes)
-		} else {
+		if err := state.deliverEvent(evt); err != nil {
 			emitError(state, "Failed to encode response JSON")
 		}
 	} else if req.Type == "command" {
@@ -4165,8 +4237,7 @@ func handleRequest(state *requestState) {
 			Operation: req.Operation,
 			RequestID: req.RequestID,
 		}
-		evtBytes, _ := json.Marshal(evt)
-		state.sinkEvent(evtBytes)
+		_ = state.deliverEvent(evt)
 	}
 }
 
@@ -4186,6 +4257,5 @@ func emitError(state *requestState, msg string) {
 		RequestID: req.RequestID,
 		Payload:   errPayload,
 	}
-	evtBytes, _ := json.Marshal(evt)
-	state.sinkEvent(evtBytes)
+	_ = state.deliverEvent(evt)
 }

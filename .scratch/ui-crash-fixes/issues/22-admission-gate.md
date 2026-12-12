@@ -93,3 +93,13 @@ ahead of visible reads, so continuous feed work cannot starve them.
 wire, storage, or synchronization-protocol semantics. Deterministic tests
 pin command → visible → normal and aged-normal → visible ordering; the
 intent-enabled 100-note WASM run stays at 21s with 1–8ms pin ops.
+
+Exact duplicate intent-scoped queries now coalesce instead of superseding:
+`requestDedupeKey` hashes module, operation, and the raw payload, so a
+cursor/filter change still supersedes. The leader executes once and
+`deliverEvent` rewrites the shared result with each waiter's request ID;
+commands never coalesce. Attachment closes on completion, cancellation of
+a leader retires every waiter, and all registry entries are released.
+Tests prove one execution produces both correlated results and leader
+cancellation leaves no waiter behind. The 100-note WASM run stays at 21s
+with 1–5ms pin ops.

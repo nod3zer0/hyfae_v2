@@ -210,7 +210,16 @@ func TestCancelAdmissionWaitDoesNotTakeSlot(t *testing.T) {
 
 func enqueueIntentRequest(t *testing.T, h cancellationHarness, id int, requestType, intent string) *requestState {
 	t.Helper()
-	payload, err := json.Marshal(map[string]string{"_intent": intent})
+	return enqueueIntentPayloadRequest(t, h, id, requestType, intent, nil)
+}
+
+func enqueueIntentPayloadRequest(t *testing.T, h cancellationHarness, id int, requestType, intent string, extra map[string]any) *requestState {
+	t.Helper()
+	body := map[string]any{"_intent": intent}
+	for key, value := range extra {
+		body[key] = value
+	}
+	payload, err := json.Marshal(body)
 	if err != nil {
 		t.Fatalf("marshal intent: %v", err)
 	}
@@ -235,7 +244,7 @@ func TestIntentSupersedesOnlyMatchingQueries(t *testing.T) {
 		return []byte(`{"ok":true}`), nil
 	}
 	first := enqueueIntentRequest(t, h, 201, "query", "feed:games")
-	second := enqueueIntentRequest(t, h, 202, "query", "feed:games")
+	second := enqueueIntentPayloadRequest(t, h, 202, "query", "feed:games", map[string]any{"before": "page-2"})
 	if first.ctx.Err() == nil {
 		t.Fatal("older matching read was not superseded")
 	}
@@ -261,6 +270,78 @@ func TestIntentDoesNotCancelOtherScopesOrCommands(t *testing.T) {
 	if games.ctx.Err() != nil || news.ctx.Err() != nil || write.ctx.Err() != nil {
 		t.Fatalf("unrelated scope or command was cancelled: games=%v news=%v write=%v", games.ctx.Err(), news.ctx.Err(), write.ctx.Err())
 	}
+}
+
+func TestIdenticalIntentQueriesShareExecution(t *testing.T) {
+	h := newCancellationHarness(t)
+	var calls atomic.Int64
+	started := make(chan struct{})
+	release := make(chan struct{})
+	callEngineHandle = func(context.Context, *v3engine.Engine, string, string, []byte) ([]byte, error) {
+		calls.Add(1)
+		close(started)
+		<-release
+		return []byte(`{"shared":true}`), nil
+	}
+	first := enqueueIntentRequest(t, h, 301, "query", "feed:games")
+	payload, _ := json.Marshal(map[string]string{"_intent": "feed:games"})
+	duplicate := EngineRequest{RequestID: 302, Module: "test", Operation: "wait", Type: "query", Payload: payload}
+	if !EnqueueRequest(string(mustMarshalCancellationRequest(t, duplicate))) {
+		t.Fatal("duplicate read was not accepted")
+	}
+	if got := outstandingRequestCount(); got != 2 {
+		t.Fatalf("outstanding requests = %d, want leader and waiter", got)
+	}
+	if len(first.waiters) != 1 || first.waiters[0].request.RequestID != 302 {
+		t.Fatalf("leader waiters = %+v, want request 302", first.waiters)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		handleRequest(first)
+	}()
+	<-started
+	close(release)
+	<-done
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("identical reads executed %d times, want 1", got)
+	}
+	if got := outstandingRequestCount(); got != 0 {
+		t.Fatalf("completed leader/waiter left %d registry entries", got)
+	}
+	seen := map[int]bool{}
+	for range 2 {
+		select {
+		case raw := <-h.events:
+			var evt EngineEvent
+			if err := json.Unmarshal(raw, &evt); err != nil {
+				t.Fatalf("decode result: %v", err)
+			}
+			seen[evt.RequestID] = true
+		case <-time.After(time.Second):
+			t.Fatal("shared result was not delivered to both requests")
+		}
+	}
+	if !seen[301] || !seen[302] {
+		t.Fatalf("result request IDs = %v, want 301 and 302", seen)
+	}
+}
+
+func TestCancelLeaderAlsoRetiresWaiter(t *testing.T) {
+	h := newCancellationHarness(t)
+	leader := enqueueIntentRequest(t, h, 401, "query", "feed:games")
+	payload, _ := json.Marshal(map[string]string{"_intent": "feed:games"})
+	duplicate := EngineRequest{RequestID: 402, Module: "test", Operation: "wait", Type: "query", Payload: payload}
+	if !EnqueueRequest(string(mustMarshalCancellationRequest(t, duplicate))) {
+		t.Fatal("duplicate read was not accepted")
+	}
+	CancelRequest(leader.request.RequestID)
+	handleRequest(leader)
+	if got := outstandingRequestCount(); got != 0 {
+		t.Fatalf("cancelled leader left %d waiter entries", got)
+	}
+	assertNoCancellationEvent(t, h.events)
 }
 
 func TestCancelUnknownRequestIsNoOp(t *testing.T) {
