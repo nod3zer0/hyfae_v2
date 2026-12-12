@@ -3562,22 +3562,6 @@ func (p *Post) sharedWot(ctx context.Context) *wot.WoTEngine {
 	return engine
 }
 
-// WidenForTest drives the widen entry point synchronously. Test-only:
-// the queue's contract tests pin the widen's behavior (the relays it
-// consults, the merge into the next read); production widen arrives
-// through the queue, and reads never call this.
-func (p *Post) ResetWotCacheForTest() {
-	p.wotShared.Invalidate()
-}
-
-// WidenForTest drives the widen entry point synchronously. Test-only:
-// the queue's contract tests pin the widen's behavior (the relays it
-// consults, the merge into the next read); production widen arrives
-// through the queue, and reads never call this.
-func (p *Post) WidenForTest(tag string) ([]string, error) {
-	return p.widenThinLiteralTagFeed(context.Background(), tag, true, nil)
-}
-
 // tagStalenessWiden is how old the newest local note of a tag feed can
 // be before a read widens to the network again: the thin-feed gate is
 // staleness, not emptiness, so a cold tag's feed keeps moving past its
@@ -3659,27 +3643,13 @@ func (p *Post) queueWidenAuthors(authors []string, tag string) {
 	for _, a := range sorted {
 		authorSet[a] = struct{}{}
 	}
-	plan := plannedRelayIDsFor(p, network.Filter{
+	plan := p.plannedRelayIDs(network.Filter{
 		Authors:             sorted,
 		Kinds:               []int{Kind},
 		Mode:                network.QueryRecent,
 		FallbackToBootstrap: true,
 	})
 	p.enqueueWiden(WidenJob{Authors: sorted, Tags: []string{tag}, Consulted: plan}, false)
-}
-
-// plannedRelayIDsFor is plannedRelayIDs without the receiver's state
-// assumptions — the enqueueing read's report of what its planner would
-// have dialed.
-func plannedRelayIDsFor(p *Post, filter network.Filter) []string {
-	out := []string{}
-	if p.view == nil || p.conn == nil {
-		return out
-	}
-	for _, ep := range p.conn.Plan(filter) {
-		out = append(out, ep.Relay.ID)
-	}
-	return out
 }
 
 // widenCooldownKeys returns the completion keys that suppress duplicate
@@ -3838,27 +3808,6 @@ func (p *Post) drainQueuedWiden() {
 	}()
 }
 
-// TestFlushQueuedWiden runs the queue to completion. Test-only:
-// contract tests assert on a widen's eventual effects (the fetch
-// landed, a second read finds it), so they flush between the read
-// that enqueued and the read that verifies.
-func (p *Post) TestFlushQueuedWiden() {
-	if p.QueuedWiden == nil {
-		return
-	}
-	for {
-		p.QueuedWiden.mu.Lock()
-		pending := len(p.QueuedWiden.Pending)
-		worker := p.QueuedWiden.worker
-		p.QueuedWiden.mu.Unlock()
-		if pending == 0 && !worker {
-			return
-		}
-		p.drainQueuedWiden()
-		time.Sleep(10 * time.Millisecond)
-	}
-}
-
 // tagFeedIsStale reports whether the newest note in the (newest-first)
 // feed is older than the staleness window. An empty feed is stale (the
 // caller's own empty case).
@@ -3924,7 +3873,7 @@ const backfillSaveBreath = 10 * time.Millisecond
 // handler, both for the relay wait and for the save burst it drives.
 // Returns the consulted relays; a best-effort read, never a failure
 // the pin depends on.
-func (p *Post) BackfillTagHistory(ctx context.Context, tag string) ([]string, error) {
+func (p *Post) BackfillTagHistory(tag string) ([]string, error) {
 	if tag == "" {
 		return nil, nil
 	}
@@ -3941,6 +3890,26 @@ func (p *Post) BackfillTagHistory(ctx context.Context, tag string) ([]string, er
 	// the job carries a force marker past it.
 	p.queueWidenForce([]string{tag})
 	return nil, nil
+}
+
+// ingestFetchedNote applies the subscription path's event conversion and
+// blocked-tag semantics to one fetched kind-1 note. Malformed wire bytes and
+// standing-verdict skips are local no-ops; storage failures reach the caller.
+func (p *Post) ingestFetchedNote(ctx context.Context, note network.Note) error {
+	if len(note.Raw) > 0 {
+		var evt nostr.Event
+		if err := json.Unmarshal(note.Raw, &evt); err != nil {
+			return nil
+		}
+		note = noteFromEvent(evt)
+	}
+	if err := p.notes.Save(ctx, note); err != nil {
+		if repository.IsIngestSkip(err) {
+			return nil
+		}
+		return err
+	}
+	return nil
 }
 
 func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, background bool, before *FeedCursor) ([]string, error) {
@@ -4034,52 +4003,15 @@ func (p *Post) widenThinLiteralTagFeed(ctx context.Context, tag string, backgrou
 		// (empty) feed stand.
 		return consulted, nil
 	}
-	for i := range notes {
-		if notes[i].Kind != Kind {
+	for _, note := range notes {
+		if note.Kind != Kind {
 			continue
 		}
-		// The background backfill's pacing (the 21:31 storm fix): a
-		// pinned tag's fetch can deliver maxFeedLimit notes, and
-		// back-to-back saves on the single connection starved every UI
-		// read behind the burst. Two bounds, only on the background
-		// path — the foreground widen loops keep their old shape (a
-		// yield there would wait on their own op count, the deadlock
-		// the evening-log fix removed): yieldBackfill pauses the loop
-		// while a foreground op runs (the firehose window), and the
-		// breath between saves keeps the pool handing over even when
-		// nothing foreground is counted.
 		if background {
 			yieldBackfill()
 			time.Sleep(backfillSaveBreath)
 		}
-		// Re-parse Raw through the module's own event→note conversion —
-		// the same one the subscription path uses — rather than saving
-		// the network-layer Note as-is: that is what normalizes tags the
-		// way ListByTag matches and keeps a fetched post bit-identical
-		// to a subscribed one in storage. A note without Raw (a fake or
-		// a legacy source) is saved as-is; its tags already came through
-		// toNostrFilter's mirror of this normalization.
-		//
-		// Both branches surface a failed ingest the same way: a note
-		// fetched but unsaved would silently vanish from the feed the
-		// caller was told was widened.
-		if len(notes[i].Raw) > 0 {
-			var evt nostr.Event
-			if err := json.Unmarshal(notes[i].Raw, &evt); err != nil {
-				continue // not a wire event we can re-derive; skip
-			}
-			if err := p.notes.Save(ctx, noteFromEvent(evt)); err != nil {
-				if repository.IsIngestSkip(err) {
-					continue // the user's standing verdict, not a feed failure
-				}
-				return nil, fmt.Errorf("post: ingest fetched tag feed: %w", err)
-			}
-			continue
-		}
-		if err := p.notes.Save(ctx, notes[i]); err != nil {
-			if repository.IsIngestSkip(err) {
-				continue // the user's standing verdict, not a feed failure
-			}
+		if err := p.ingestFetchedNote(ctx, note); err != nil {
 			return nil, fmt.Errorf("post: ingest fetched tag feed: %w", err)
 		}
 	}
@@ -4150,40 +4082,14 @@ func (p *Post) widenAuthorFeed(ctx context.Context, authors map[string]struct{},
 		// feed stand.
 		return p.plannedRelayIDs(filter)
 	}
-	for i := range notes {
-		if notes[i].Kind != Kind {
+	for _, note := range notes {
+		if note.Kind != Kind {
 			continue
 		}
-		// The same Raw re-parse discipline as the tag widen: a
-		// fetched post is ingested through the module's own
-		// event->note conversion so it lands bit-identical to a
-		// subscribed one, and a blocked tag is the user's standing
-		// verdict, not a feed failure.
-		if len(notes[i].Raw) > 0 {
-			var evt nostr.Event
-			if err := json.Unmarshal(notes[i].Raw, &evt); err != nil {
-				continue // not a wire event we can re-derive; skip
-			}
-			if err := p.notes.Save(ctx, noteFromEvent(evt)); err != nil {
-				if repository.IsIngestSkip(err) {
-					continue
-				}
-				// The tag widen's own discipline: a storage failure is
-				// logged, not swallowed and not returned — the re-read
-				// gate below keys off a non-empty return, and a bare
-				// nil here would skip the re-read over what DID land,
-				// handing the user a stale feed with no trace of why.
-				slog.Error("post: ingest fetched author feed", "error", err)
-				continue
-			}
-			continue
-		}
-		if err := p.notes.Save(ctx, notes[i]); err != nil {
-			if repository.IsIngestSkip(err) {
-				continue
-			}
+		if err := p.ingestFetchedNote(ctx, note); err != nil {
+			// Author widening is best-effort: keep later notes moving,
+			// but never hide which storage failure lost this one.
 			slog.Error("post: ingest fetched author feed", "error", err)
-			continue
 		}
 	}
 	return p.plannedRelayIDs(filter)

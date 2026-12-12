@@ -1173,7 +1173,7 @@ func InitEngine(configJSON string) error {
 						log.Printf("tag history backfill: panic recovered for tag %s: %v", tag, r)
 					}
 				}()
-				_, err := postMod.BackfillTagHistory(context.Background(), tag)
+				_, err := postMod.BackfillTagHistory(tag)
 				// The hook only ENQUEUES now (the widen queue owns the
 				// wire); the fetch's consulted report rides the next
 				// read of the tag via LastConsulted, so this line is
