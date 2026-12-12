@@ -80,6 +80,34 @@ func TestModeration_PostLabelsBatchMatchesSingle(t *testing.T) {
 	}
 }
 
+func TestModeration_FeedSkipsPerPostVerdictReadsWithoutEvidence(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice, counted := newCountedMediaUser(t, net)
+	bob := newUser(t, net, true, true)
+	for _, content := range []string{"first", "second", "third"} {
+		var created post.CreateResponse
+		bob.handle(t, "post", "create", post.CreateRequest{Content: content, Tags: []string{"golang"}}, &created)
+	}
+
+	counted.labelBatchCalls = 0
+	counted.flagVoteBatchCalls = 0
+	counted.singlePostLabelCalls = 0
+	counted.singleFlagVoteCalls = 0
+	counted.labelSuppressionCalls = 0
+	var feed post.FeedResponse
+	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "golang"}, &feed)
+	if len(feed.Posts) != 3 {
+		t.Fatalf("feed = %d posts, want all three unflagged posts", len(feed.Posts))
+	}
+	if counted.labelBatchCalls != 2 || counted.flagVoteBatchCalls != 1 {
+		t.Fatalf("evidence batches: labels=%d votes=%d, want community-tag and verdict label batches plus one vote batch", counted.labelBatchCalls, counted.flagVoteBatchCalls)
+	}
+	if counted.singlePostLabelCalls != 0 || counted.singleFlagVoteCalls != 0 || counted.labelSuppressionCalls != 0 {
+		t.Fatalf("per-post reads without evidence: labels=%d votes=%d suppressions=%d, want zero",
+			counted.singlePostLabelCalls, counted.singleFlagVoteCalls, counted.labelSuppressionCalls)
+	}
+}
+
 // assertSameTiers compares two tier lists as (namespace, value) sets
 // with identical tallies and flag counts — the batch's item order is
 // the request's, but each tier list's internal order is map iteration

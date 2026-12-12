@@ -63,6 +63,8 @@ final tagCountsProvider = FutureProvider.autoDispose
       return _readTagCounts(ref, ref.watch(engineProvider), prefix);
     });
 
+const Duration _tagCountsCatchUpDelay = Duration(seconds: 2);
+
 final Map<
   ({HyfaeEngine engine, String prefix}),
   ({int startedTick, Future<List<TagCountView>> future})
@@ -96,6 +98,11 @@ Future<List<TagCountView>> _readTagCounts(
     final List<TagCountView> rows = await read.future;
     if (!ref.mounted) return rows;
     if (read.startedTick == ref.read(postIngestedSignalProvider)) return rows;
+    // A census slower than the ingest signal must not rerun back-to-back
+    // forever. The delayed next iteration reads the latest tick, so no update
+    // is lost and queued foreground work gets an idle connection window.
+    await Future<void>.delayed(_tagCountsCatchUpDelay);
+    if (!ref.mounted) return rows;
   }
 }
 

@@ -388,7 +388,7 @@ func (r *sqlNoteRepo) ListByAuthorKindLimitedBefore(ctx context.Context, pubkey 
 	if err != nil {
 		return nil, err
 	}
-	return r.attachTagsBatched(ctx, notesFromRows(rows))
+	return r.attachTagsBatched(ctx, r.pool, notesFromRows(rows))
 }
 
 func (r *sqlNoteRepo) listByAuthorKindLimitedBeforeInScope(ctx context.Context, pubkey string, kind, limit int, beforeTS int64, beforeID string) ([]network.Note, error) {
@@ -427,7 +427,7 @@ func (r *sqlNoteRepo) ListByAuthorTagLimitedBefore(ctx context.Context, pubkey, 
 	if err != nil {
 		return nil, err
 	}
-	return r.attachTagsBatched(ctx, notesFromRows(rows))
+	return r.attachTagsBatched(ctx, r.pool, notesFromRows(rows))
 }
 
 func (r *sqlNoteRepo) listByAuthorTagLimitedBeforeInScope(ctx context.Context, pubkey, tag string, kind, limit int, beforeTS int64, beforeID string) ([]network.Note, error) {
@@ -465,7 +465,7 @@ func (r *sqlNoteRepo) ListByAuthorTagLimited(ctx context.Context, pubkey, tag st
 	if err != nil {
 		return nil, err
 	}
-	return r.attachTagsBatched(ctx, notesFromRows(rows))
+	return r.attachTagsBatched(ctx, r.pool, notesFromRows(rows))
 }
 
 func (r *sqlNoteRepo) listByAuthorTagLimitedInScope(ctx context.Context, pubkey, tag string, kind, limit int) ([]network.Note, error) {
@@ -500,7 +500,7 @@ func (r *sqlNoteRepo) ListByAuthorKindLimited(ctx context.Context, pubkey string
 	if err != nil {
 		return nil, err
 	}
-	return r.attachTagsBatched(ctx, notesFromRows(rows))
+	return r.attachTagsBatched(ctx, r.pool, notesFromRows(rows))
 }
 
 func (r *sqlNoteRepo) listByAuthorKindLimitedInScope(ctx context.Context, pubkey string, kind, limit int) ([]network.Note, error) {
@@ -626,19 +626,113 @@ func (r *sqlNoteRepo) ListByTag(ctx context.Context, tag string, kind int) ([]ne
 // ListByTagObserved is ListByTag with the mute-filter evidence attached.
 func (r *sqlNoteRepo) ListByTagObserved(ctx context.Context, tag string, kind int) (repository.ObservedNotes, error) {
 	var observed repository.ObservedNotes
-	err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
-		rows, err := q.ListNotesByTag(ctx, db.ListNotesByTagParams{Tag: tag, Kind: int64(kind)})
-		if err != nil {
+	if r.pool == nil {
+		// Already transaction-scoped: retain the per-note fallback rather than
+		// nesting a transaction just to use the pool-direct batch path.
+		err := withTx(ctx, r.pool, r.q, func(q *db.Queries) error {
+			rows, err := q.ListNotesByTag(ctx, db.ListNotesByTagParams{Tag: tag, Kind: int64(kind)})
+			if err != nil {
+				return err
+			}
+			notes, err := r.attachTagsToAll(ctx, q, notesFromRows(rows))
+			if err != nil {
+				return err
+			}
+			observed.Notes, observed.MutedNotes, observed.MutedReasons = excludeMutedObserved(ctx, q, r.localPubkey, notes)
+			return nil
+		})
+		return observed, err
+	}
+	tx, err := r.pool.BeginTx(ctx, nil)
+	if err != nil {
+		return observed, fmt.Errorf("begin tag feed read: %w", err)
+	}
+	q := db.New(tx)
+	rows, err := q.ListNotesByTag(ctx, db.ListNotesByTagParams{Tag: tag, Kind: int64(kind)})
+	if err != nil {
+		_ = tx.Rollback()
+		return observed, err
+	}
+	notes, err := r.attachTagsBatched(ctx, tx, notesFromRows(rows))
+	if err != nil {
+		_ = tx.Rollback()
+		return observed, err
+	}
+	observed.Notes, observed.MutedNotes, observed.MutedReasons = excludeMutedObservedBatched(ctx, q, r.localPubkey, notes)
+	if err := tx.Commit(); err != nil {
+		return observed, err
+	}
+	return observed, nil
+}
+
+// ListByTagsObserved is the combined any-of tag-set read. Every matching note
+// appears once, with full tags and the same mute evidence as ListByTagObserved.
+func (r *sqlNoteRepo) ListByTagsObserved(ctx context.Context, tags []string, kind int) (repository.ObservedNotes, error) {
+	var combined repository.ObservedNotes
+	if len(tags) == 0 {
+		return combined, nil
+	}
+	if r.pool == nil {
+		seenVisible, seenMuted := map[string]bool{}, map[string]bool{}
+		for _, tag := range tags {
+			observed, err := r.ListByTagObserved(ctx, tag, kind)
+			if err != nil {
+				return combined, err
+			}
+			for _, n := range observed.Notes {
+				if !seenVisible[n.ID] {
+					seenVisible[n.ID] = true
+					combined.Notes = append(combined.Notes, n)
+				}
+			}
+			for _, n := range observed.MutedNotes {
+				if !seenMuted[n.ID] {
+					seenMuted[n.ID] = true
+					combined.MutedNotes = append(combined.MutedNotes, n)
+				}
+			}
+			if len(observed.MutedReasons) > 0 && combined.MutedReasons == nil {
+				combined.MutedReasons = map[string]repository.HiddenReason{}
+			}
+			for id, reason := range observed.MutedReasons {
+				combined.MutedReasons[id] = reason
+			}
+		}
+		return combined, nil
+	}
+	tx, err := r.pool.BeginTx(ctx, nil)
+	if err != nil {
+		return combined, fmt.Errorf("begin tag-set feed read: %w", err)
+	}
+	q := db.New(tx)
+	notes := make([]network.Note, 0)
+	err = queryNoteIDBatch(ctx, tx, tags, `SELECT DISTINCT n.id, n.content, n.timestamp, n.author_pubkey, n.kind,
+		n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered, n.ingested_at
+		FROM notes n JOIN note_tags t ON t.note_id = n.id
+		WHERE t.tag IN (%s) AND n.kind = ? AND n.discovered = 0
+		ORDER BY n.timestamp DESC, n.id DESC`, func(rows *sql.Rows) error {
+		var row db.Note
+		if err := rows.Scan(&row.ID, &row.Content, &row.Timestamp, &row.AuthorPubkey, &row.Kind,
+			&row.RootID, &row.ParentID, &row.ParentAuthor, &row.RawEvent, &row.Discovered, &row.IngestedAt); err != nil {
 			return err
 		}
-		notes, err := r.attachTagsToAll(ctx, q, notesFromRows(rows))
-		if err != nil {
-			return err
-		}
-		observed.Notes, observed.MutedNotes, observed.MutedReasons = excludeMutedObserved(ctx, q, r.localPubkey, notes)
+		notes = append(notes, noteFromRow(row))
 		return nil
-	})
-	return observed, err
+	}, int64(kind))
+	if err != nil {
+		_ = tx.Rollback()
+		return combined, err
+	}
+	notes, err = r.attachTagsBatched(ctx, tx, notes)
+	if err != nil {
+		_ = tx.Rollback()
+		return combined, err
+	}
+	combined.Notes, combined.MutedNotes, combined.MutedReasons = excludeMutedObservedBatched(ctx, q, r.localPubkey, notes)
+	if err := tx.Commit(); err != nil {
+		return combined, err
+	}
+	return combined, nil
 }
 
 // ListByAuthorAndTag is the shelf's tagged path: ListByTag's indexed
@@ -943,6 +1037,80 @@ func excludeMutedObserved(ctx context.Context, q *db.Queries, localPubkey string
 	return out, hidden, reasons
 }
 
+// excludeMutedObservedBatched is the tag feed's constant-query equivalent of
+// excludeMutedObserved. The three standing verdict sets are read once in the
+// same transaction as the notes and their tags, preserving both snapshot
+// consistency and the person > tag > author/tag reason precedence.
+func excludeMutedObservedBatched(ctx context.Context, q *db.Queries, localPubkey string, notes []network.Note) ([]network.Note, []network.Note, map[string]repository.HiddenReason) {
+	if localPubkey == "" || len(notes) == 0 {
+		return notes, nil, nil
+	}
+	blockedPeople, err := q.ListBlockedPeople(ctx)
+	if err != nil {
+		return excludeMutedObserved(ctx, q, localPubkey, notes)
+	}
+	mutedTagRows, err := q.ListMutedTags(ctx)
+	if err != nil {
+		return excludeMutedObserved(ctx, q, localPubkey, notes)
+	}
+	crossRows, err := q.ListAuthorTagVerdicts(ctx)
+	if err != nil {
+		return excludeMutedObserved(ctx, q, localPubkey, notes)
+	}
+	people := make(map[string]bool, len(blockedPeople))
+	for _, pubkey := range blockedPeople {
+		people[pubkey] = true
+	}
+	tags := make(map[string]bool, len(mutedTagRows))
+	for _, tag := range mutedTagRows {
+		tags[tag] = true
+	}
+	cross := make(map[string]map[string]bool)
+	for _, row := range crossRows {
+		if row.Verdict != "mute" {
+			continue
+		}
+		if cross[row.AuthorPubkey] == nil {
+			cross[row.AuthorPubkey] = map[string]bool{}
+		}
+		cross[row.AuthorPubkey][row.Tag] = true
+	}
+	out := notes[:0]
+	var hidden []network.Note
+	reasons := make(map[string]repository.HiddenReason, len(notes))
+	for _, n := range notes {
+		author := n.Author.Node.Pubkey
+		own := author == localPubkey
+		muted := !own && author != "" && people[author]
+		reason := repository.HiddenReason{Kind: "person"}
+		if !muted && !own {
+			for _, tag := range n.Tags {
+				if tags[tag] {
+					muted = true
+					reason = repository.HiddenReason{Kind: "tag", Tag: tag}
+					break
+				}
+			}
+		}
+		if !muted && !own && author != "" {
+			for _, tag := range n.Tags {
+				if cross[author][tag] {
+					muted = true
+					reason = repository.HiddenReason{Kind: "cross", Tag: tag}
+					break
+				}
+			}
+		}
+		if muted {
+			hidden = append(hidden, n)
+			reasons[n.ID] = reason
+			continue
+		}
+		out = append(out, n)
+	}
+	return out, hidden, reasons
+}
+
 // ListByRoot is a comment thread's storage (ticket 11): every note whose
 // root_id is rootID — a comment at any nesting depth, regardless of which
 // immediate parent it replies to — oldest first, the natural order for
@@ -1203,12 +1371,42 @@ func (r *sqlNoteRepo) ListLabels(ctx context.Context, postID string) ([]reposito
 	return postLabelsFromRows(rows), err
 }
 
-// ListLabelsForPosts batches a whole engagement page into one query. Kept
-// raw like the media-label batch: sqlc cannot bind inside json_each().
-const listLabelsForPostsSQL = `SELECT post_id, labeler_pubkey, namespace, value, reason, created_at
-FROM post_labels
-WHERE post_id IN (SELECT value FROM json_each(?))
-ORDER BY created_at ASC, post_id ASC, labeler_pubkey ASC`
+// Batched label, vote, and person-label reads share this bounded plain-IN
+// implementation. noteIDBatchSize stays below SQLite's variable limit and avoids
+// the json_each temp b-tree that caused disk-I/O failures on WASM.
+const noteIDBatchSize = 500
+
+// queryNoteIDBatch runs one exact batch query per noteIDBatchSize ids. query
+// must contain one %s placeholder for the generated IN-list placeholders.
+func queryNoteIDBatch(ctx context.Context, pool db.DBTX, ids []string, query string, scan func(*sql.Rows) error, extraArgs ...any) error {
+	for start := 0; start < len(ids); start += noteIDBatchSize {
+		end := min(start+noteIDBatchSize, len(ids))
+		batch := ids[start:end]
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(batch)), ",")
+		args := make([]any, 0, len(batch)+len(extraArgs))
+		for _, id := range batch {
+			args = append(args, id)
+		}
+		args = append(args, extraArgs...)
+		rows, err := pool.QueryContext(ctx, fmt.Sprintf(query, placeholders), args...)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			if err := scan(rows); err != nil {
+				rows.Close()
+				return err
+			}
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // CountAnnotationTagPosts is the tag census's label-side half
 // (feature-gap ticket 04): one row per annotation:tag/<name> value and
@@ -1244,24 +1442,18 @@ func (r *sqlNoteRepo) ListLabelsForPosts(ctx context.Context, postIDs []string) 
 	if len(postIDs) == 0 {
 		return []repository.PostLabel{}, nil
 	}
-	encoded, err := json.Marshal(postIDs)
-	if err != nil {
-		return nil, fmt.Errorf("marshal post ids: %w", err)
-	}
-	rows, err := r.pool.QueryContext(ctx, listLabelsForPostsSQL, string(encoded))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	out := make([]repository.PostLabel, 0)
-	for rows.Next() {
-		var row repository.PostLabel
-		if err := rows.Scan(&row.PostID, &row.LabelerPubkey, &row.Namespace, &row.Value, &row.Reason, &row.CreatedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, row)
-	}
-	return out, rows.Err()
+	err := queryNoteIDBatch(ctx, r.pool, postIDs, `SELECT post_id, labeler_pubkey, namespace, value, reason, created_at
+		FROM post_labels WHERE post_id IN (%s) ORDER BY created_at ASC, post_id ASC, labeler_pubkey ASC`,
+		func(rows *sql.Rows) error {
+			var row repository.PostLabel
+			if err := rows.Scan(&row.PostID, &row.LabelerPubkey, &row.Namespace, &row.Value, &row.Reason, &row.CreatedAt); err != nil {
+				return err
+			}
+			out = append(out, row)
+			return nil
+		})
+	return out, err
 }
 
 // ListLabelsByPostAuthor returns every label whose target post was
@@ -1295,7 +1487,7 @@ func (r *sqlNoteRepo) SavePersonLabel(ctx context.Context, l repository.PersonLa
 		// person-flag-inbox tests hit) — the composite key is the
 		// addressable reference for such a row.
 		return r.asks.Offer(ctx, repository.FeedAsk{
-			ID: personAskID(l.EventID, l.SubjectPubkey, l.LabelerPubkey, l.Namespace, l.Value),
+			ID:   personAskID(l.EventID, l.SubjectPubkey, l.LabelerPubkey, l.Namespace, l.Value),
 			Kind: "person_flag",
 			ReferenceID: func() string {
 				if l.EventID != "" {
@@ -1303,7 +1495,7 @@ func (r *sqlNoteRepo) SavePersonLabel(ctx context.Context, l repository.PersonLa
 				}
 				return personAskID("", l.SubjectPubkey, l.LabelerPubkey, l.Namespace, l.Value)
 			}(),
-			AskedAt: l.CreatedAt,
+			AskedAt:       l.CreatedAt,
 			SubjectPubkey: l.SubjectPubkey, LabelerPubkey: l.LabelerPubkey,
 			Namespace: l.Namespace, Value: l.Value, Reason: l.Reason,
 		})
@@ -1324,6 +1516,24 @@ func personAskID(eventID, subject, labeler, namespace, value string) string {
 func (r *sqlNoteRepo) ListPersonLabels(ctx context.Context, subjectPubkey string) ([]repository.PersonLabel, error) {
 	rows, err := r.q.ListPersonLabels(ctx, subjectPubkey)
 	return personLabelsFromRows(rows), err
+}
+
+func (r *sqlNoteRepo) ListPersonLabelsFor(ctx context.Context, subjectPubkeys []string) ([]repository.PersonLabel, error) {
+	if len(subjectPubkeys) == 0 {
+		return []repository.PersonLabel{}, nil
+	}
+	out := make([]repository.PersonLabel, 0)
+	err := queryNoteIDBatch(ctx, r.pool, subjectPubkeys, `SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id
+		FROM person_labels WHERE subject_pubkey IN (%s) ORDER BY created_at ASC`, func(rows *sql.Rows) error {
+		var row repository.PersonLabel
+		if err := rows.Scan(&row.SubjectPubkey, &row.LabelerPubkey, &row.Namespace, &row.Value,
+			&row.Reason, &row.CreatedAt, &row.EventID); err != nil {
+			return err
+		}
+		out = append(out, row)
+		return nil
+	})
+	return out, err
 }
 
 // ListPersonLabelsWithValue is the person-label read that goes the other way
@@ -1897,6 +2107,26 @@ func (r *sqlNoteRepo) ListFlagVotesForPost(ctx context.Context, postID string) (
 		}
 	}
 	return out, nil
+}
+
+func (r *sqlNoteRepo) ListFlagVotesForPosts(ctx context.Context, postIDs []string) ([]repository.FlagVote, error) {
+	if len(postIDs) == 0 {
+		return []repository.FlagVote{}, nil
+	}
+	out := make([]repository.FlagVote, 0)
+	err := queryNoteIDBatch(ctx, r.pool, postIDs, `SELECT post_id, labeler_pubkey, namespace, value, voter_pubkey, agree, created_at
+		FROM flag_votes WHERE post_id IN (%s) ORDER BY created_at ASC`, func(rows *sql.Rows) error {
+		var row repository.FlagVote
+		var agree int64
+		if err := rows.Scan(&row.PostID, &row.LabelerPubkey, &row.Namespace, &row.Value,
+			&row.VoterPubkey, &agree, &row.CreatedAt); err != nil {
+			return err
+		}
+		row.Agree = agree != 0
+		out = append(out, row)
+		return nil
+	})
+	return out, err
 }
 
 // ─── by-flagger label reads (moderation-ux ticket 06) ────────────────────────
@@ -2507,17 +2737,13 @@ func attachTags(ctx context.Context, q *db.Queries, note network.Note) (network.
 	return note, nil
 }
 
-// attachTagsBatched is the batched tag read (perf-hardening ticket 03,
-// the audit's H2 stage 2): ONE query returns (note_id, tag) for every
-// id on the page, grouped in Go — the old shape ran ListTagsForNote per
-// note, an N+1 on every author read. The id list rides json_each
-// hand-written, the same shape the firehose purge uses (sqlc's analyzer
-// does not resolve a bind inside json_each), executed on the pool: a
-// tag row for an existing note id is written only by that note's own
-// save, so a separate-snapshot read is consistent for this purpose.
-// WithTx scopes without a pool fall back to the per-note loop (they
-// have no handle to batch on).
-func (r *sqlNoteRepo) attachTagsBatched(ctx context.Context, notes []network.Note) ([]network.Note, error) {
+// attachTagsBatched returns (note_id, tag) for every id on the page in
+// bounded plain-IN batches, grouped in Go — the old shape ran
+// ListTagsForNote per note, an N+1 on every feed read. The executor may be
+// either the pool or the caller's transaction, so tag-observed reads keep
+// their snapshot while avoiding that loop. WithTx scopes without a pool fall
+// back to the per-note loop (they have no handle to batch on).
+func (r *sqlNoteRepo) attachTagsBatched(ctx context.Context, executor db.DBTX, notes []network.Note) ([]network.Note, error) {
 	if len(notes) == 0 {
 		return notes, nil
 	}
@@ -2525,28 +2751,18 @@ func (r *sqlNoteRepo) attachTagsBatched(ctx context.Context, notes []network.Not
 	for _, n := range notes {
 		ids = append(ids, n.ID)
 	}
-	idsJSON, err := json.Marshal(ids)
-	if err != nil {
-		return nil, fmt.Errorf("marshal note ids: %w", err)
-	}
-	const tagQuery = `SELECT nt.note_id, nt.tag FROM note_tags nt
-WHERE nt.note_id IN (SELECT value FROM json_each(?))
-ORDER BY nt.note_id ASC, nt.tag ASC`
-	rows, err := r.pool.QueryContext(ctx, tagQuery, string(idsJSON))
-	if err != nil {
-		return nil, fmt.Errorf("batch note tags: %w", err)
-	}
-	defer rows.Close()
 	byNote := map[string][]string{}
-	for rows.Next() {
+	err := queryNoteIDBatch(ctx, executor, ids, `SELECT nt.note_id, nt.tag FROM note_tags nt
+		WHERE nt.note_id IN (%s) ORDER BY nt.note_id ASC, nt.tag ASC`, func(rows *sql.Rows) error {
 		var noteID, tag string
 		if err := rows.Scan(&noteID, &tag); err != nil {
-			return nil, fmt.Errorf("scan note tag: %w", err)
+			return fmt.Errorf("scan note tag: %w", err)
 		}
 		byNote[noteID] = append(byNote[noteID], tag)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate note tags: %w", err)
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("batch note tags: %w", err)
 	}
 	for i, n := range notes {
 		notes[i].Tags = byNote[n.ID]
@@ -2696,4 +2912,3 @@ func (r *sqlNoteRepo) CountCommentsByRootAuthor(ctx context.Context, rootID, aut
 	})
 	return int(n), err
 }
-

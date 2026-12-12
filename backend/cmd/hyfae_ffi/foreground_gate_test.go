@@ -145,6 +145,17 @@ func TestQueuedWaitersDoNotStarveYield(t *testing.T) {
 	time.Sleep(150 * time.Millisecond)
 }
 
+func TestYieldAlwaysLeavesEventLoopBreath(t *testing.T) {
+	if got := foregroundOps.Load(); got != 0 {
+		t.Fatalf("precondition: counter = %d, want 0", got)
+	}
+	start := time.Now()
+	maybeYieldForForeground()
+	if d := time.Since(start); d < ingestEventLoopBreath/2 {
+		t.Fatalf("yield paused %v, want an unconditional event-loop breath", d)
+	}
+}
+
 // The reap age bound holds: an admission wait never outlives the age
 // by more than the poll step.
 func TestAdmissionWaitBoundedByReapAge(t *testing.T) {

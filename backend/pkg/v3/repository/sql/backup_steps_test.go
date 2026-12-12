@@ -72,6 +72,43 @@ func TestMirrorBackupStepsBreathe(t *testing.T) {
 // the beat forever, and still closes the backup (the unfinished
 // backup's destination transaction rolls back — the previous snapshot
 // stands).
+func TestMirrorCheckpointForegroundInterrupt(t *testing.T) {
+	m := &mirrorPlane{foregroundWait: func() bool { return true }}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		m.cancelCheckpointOnForeground(ctx, cancel, 20*time.Millisecond)
+		close(done)
+	}()
+	select {
+	case <-ctx.Done():
+		if ctx.Err() != context.Canceled {
+			t.Fatalf("checkpoint interruption = %v, want context.Canceled", ctx.Err())
+		}
+	case <-time.After(time.Second):
+		t.Fatal("foreground work did not interrupt the checkpoint watcher")
+	}
+	<-done
+}
+
+func TestMirrorCheckpointForegroundInterruptLeavesIdleCopyAlive(t *testing.T) {
+	m := &mirrorPlane{foregroundWait: func() bool { return false }}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		m.cancelCheckpointOnForeground(ctx, cancel, 20*time.Millisecond)
+		close(done)
+	}()
+	time.Sleep(75 * time.Millisecond)
+	select {
+	case <-ctx.Done():
+		t.Fatal("an idle checkpoint was cancelled without foreground work")
+	default:
+	}
+	cancel()
+	<-done
+}
+
 func TestMirrorBackupStepsDeadlineAborts(t *testing.T) {
 	f := &fakeBackup{stepsLeft: 1 << 30}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Millisecond)

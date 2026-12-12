@@ -70,49 +70,50 @@ void main() {
     expect(rows, isEmpty);
   });
 
-  test(
-    'ingest during a census produces one sequential catch-up read',
-    () async {
-      final engine = _TagCountsEngine(<Completer<void>>[
-        Completer<void>(),
-        Completer<void>(),
-      ]);
-      final container = ProviderContainer(
-        overrides: [engineProvider.overrideWithValue(engine)],
-      );
-      addTearDown(container.dispose);
-      final sub = container.listen(
-        tagCountsProvider('single-flight'),
-        (_, _) {},
-      );
-      addTearDown(sub.close);
+  test('ingest during a census produces one sequential catch-up read', () async {
+    final engine = _TagCountsEngine(<Completer<void>>[
+      Completer<void>(),
+      Completer<void>(),
+    ]);
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+    final sub = container.listen(tagCountsProvider('single-flight'), (_, _) {});
+    addTearDown(sub.close);
 
-      final rowsFuture = container.read(
-        tagCountsProvider('single-flight').future,
-      );
-      await _untilTagCounts(() => engine.calls == 1);
-      engine.emitIngested();
-      await pumpEventQueue();
-      expect(
-        engine.calls,
-        1,
-        reason: 'provider invalidation joins the active engine read',
-      );
+    final rowsFuture = container.read(
+      tagCountsProvider('single-flight').future,
+    );
+    await _untilTagCounts(() => engine.calls == 1);
+    engine.emitIngested();
+    await pumpEventQueue();
+    expect(
+      engine.calls,
+      1,
+      reason: 'provider invalidation joins the active engine read',
+    );
 
-      engine.gates[0].complete();
-      await _untilTagCounts(() => engine.calls == 2);
-      expect(
-        engine.calls,
-        2,
-        reason: 'the changed ingest tick produces one trailing read',
-      );
-      engine.gates[1].complete();
+    engine.gates[0].complete();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(
+      engine.calls,
+      1,
+      reason:
+          'a pending census leaves an idle gap instead of restarting immediately',
+    );
+    await _untilTagCounts(() => engine.calls == 2);
+    expect(
+      engine.calls,
+      2,
+      reason: 'the changed ingest tick produces one trailing read',
+    );
+    engine.gates[1].complete();
 
-      final rows = await rowsFuture;
-      expect(rows.single.count, 2);
-      expect(engine.calls, 2);
-    },
-  );
+    final rows = await rowsFuture;
+    expect(rows.single.count, 2);
+    expect(engine.calls, 2);
+  });
 
   test('census reads never join another engine session', () async {
     final firstEngine = _TagCountsEngine(<Completer<void>>[Completer<void>()]);
@@ -184,11 +185,11 @@ void main() {
 }
 
 Future<void> _untilTagCounts(bool Function() condition) async {
-  for (var i = 0; i < 100; i++) {
+  for (var i = 0; i < 300; i++) {
     if (condition()) return;
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
-  fail('condition was not met within 1s');
+  fail('condition was not met within 3s');
 }
 
 class _TagCountsEngine implements HyfaeEngine {

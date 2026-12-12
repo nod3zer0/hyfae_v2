@@ -260,6 +260,12 @@ class HomeFeedController extends Notifier<FeedState> {
       do {
         _quietReadPending = false;
         await _refreshHeadQuietly();
+        if (ref.mounted && _quietReadPending) {
+          // Ingest keeps arriving during slow WASM reads. An immediate
+          // catch-up loop keeps the store permanently busy; leave one idle
+          // gap so queued foreground work can run before the latest refresh.
+          await Future<void>.delayed(homeQuietReadInterReadGap);
+        }
       } while (ref.mounted && _quietReadPending);
     } finally {
       _quietRead = null;
@@ -297,6 +303,11 @@ class HomeFeedController extends Notifier<FeedState> {
   /// still updates within seconds of the storm ending. The ladder
   /// itself (3 attempts × 4s) already spans ~12s per failed read.
   static const Duration homeQuietReadBackoff = Duration(seconds: 8);
+
+  /// Minimum idle gap before a queued ingest catch-up becomes another read.
+  /// This is between drain iterations, not a dropped update: the next read
+  /// observes every post that landed during the gap.
+  static const Duration homeQuietReadInterReadGap = Duration(seconds: 2);
 
   Future<void> loadMore() async {
     if (state.loading) return;

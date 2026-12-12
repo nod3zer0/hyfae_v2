@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 )
@@ -77,8 +77,8 @@ func TestModeration_CommunityTagsTrustProvenanceAndBatch(t *testing.T) {
 	counted.labelBatchCalls = 0
 	var feed post.FeedResponse
 	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "programming"}, &feed)
-	if counted.labelBatchCalls != 1 || counted.lastLabelPostIDSize != 2 {
-		t.Fatalf("community tag reads = %d for %d posts, want one over two", counted.labelBatchCalls, counted.lastLabelPostIDSize)
+	if counted.labelBatchCalls != 2 || counted.lastLabelPostIDSize != 2 {
+		t.Fatalf("community-tag and verdict evidence batches = %d for %d posts, want two bounded batches", counted.labelBatchCalls, counted.lastLabelPostIDSize)
 	}
 	byID := map[string]post.PostWithEngagement{}
 	for _, row := range feed.Posts {

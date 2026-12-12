@@ -18,10 +18,17 @@ const secondMediaHash = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0
 
 type countingNoteRepository struct {
 	repository.NoteRepository
-	mediaBatchCalls     int
-	lastHashCount       int
-	labelBatchCalls     int
-	lastLabelPostIDSize int
+	mediaBatchCalls        int
+	lastHashCount          int
+	labelBatchCalls        int
+	lastLabelPostIDSize    int
+	personBatchCalls       int
+	singlePersonLabelCalls int
+	lastPersonSubjectCount int
+	singlePostLabelCalls   int
+	singleFlagVoteCalls    int
+	flagVoteBatchCalls     int
+	labelSuppressionCalls  int
 }
 
 func (r *countingNoteRepository) ListMediaLabelsForHashes(ctx context.Context, hashes []string) ([]repository.MediaLabel, error) {
@@ -34,6 +41,37 @@ func (r *countingNoteRepository) ListLabelsForPosts(ctx context.Context, postIDs
 	r.labelBatchCalls++
 	r.lastLabelPostIDSize = len(postIDs)
 	return r.NoteRepository.ListLabelsForPosts(ctx, postIDs)
+}
+
+func (r *countingNoteRepository) ListPersonLabels(ctx context.Context, subjectPubkey string) ([]repository.PersonLabel, error) {
+	r.singlePersonLabelCalls++
+	return r.NoteRepository.ListPersonLabels(ctx, subjectPubkey)
+}
+
+func (r *countingNoteRepository) ListPersonLabelsFor(ctx context.Context, subjectPubkeys []string) ([]repository.PersonLabel, error) {
+	r.personBatchCalls++
+	r.lastPersonSubjectCount = len(subjectPubkeys)
+	return r.NoteRepository.ListPersonLabelsFor(ctx, subjectPubkeys)
+}
+
+func (r *countingNoteRepository) ListLabels(ctx context.Context, postID string) ([]repository.PostLabel, error) {
+	r.singlePostLabelCalls++
+	return r.NoteRepository.ListLabels(ctx, postID)
+}
+
+func (r *countingNoteRepository) ListFlagVotesForPost(ctx context.Context, postID string) ([]repository.FlagVote, error) {
+	r.singleFlagVoteCalls++
+	return r.NoteRepository.ListFlagVotesForPost(ctx, postID)
+}
+
+func (r *countingNoteRepository) ListFlagVotesForPosts(ctx context.Context, postIDs []string) ([]repository.FlagVote, error) {
+	r.flagVoteBatchCalls++
+	return r.NoteRepository.ListFlagVotesForPosts(ctx, postIDs)
+}
+
+func (r *countingNoteRepository) ListLabelSuppressionsForPost(ctx context.Context, postID string) ([]repository.LabelSuppression, error) {
+	r.labelSuppressionCalls++
+	return r.NoteRepository.ListLabelSuppressionsForPost(ctx, postID)
 }
 
 type countingStore struct {

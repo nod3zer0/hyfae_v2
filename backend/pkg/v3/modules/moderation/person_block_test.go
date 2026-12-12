@@ -56,6 +56,34 @@ func TestPersonFlag_TrustedHarassmentFlagBlocksForTrustingViewer(t *testing.T) {
 	}
 }
 
+func TestPersonFlag_FeedBatchesPersonLabelReads(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice, counted := newCountedMediaUser(t, net)
+	bob := newUser(t, net, true, true)
+	carol := newUser(t, net, true, true)
+
+	for _, content := range []string{"bob one", "bob two"} {
+		var created post.CreateResponse
+		bob.handle(t, "post", "create", post.CreateRequest{Content: content, Tags: []string{"golang"}}, &created)
+	}
+	var carolPost post.CreateResponse
+	carol.handle(t, "post", "create", post.CreateRequest{Content: "carol", Tags: []string{"golang"}}, &carolPost)
+	alice.handle(t, "moderation", "flagPerson", moderation.FlagPersonRequest{
+		Pubkey: bob.pubkey(), Namespace: "ugc", Value: "harassment",
+	}, nil)
+
+	counted.personBatchCalls = 0
+	counted.singlePersonLabelCalls = 0
+	ids := blockPage(t, alice, "golang")
+	if len(ids) != 1 || ids[0] != carolPost.Note.ID {
+		t.Fatalf("feed = %v, want carol's post only", ids)
+	}
+	if counted.personBatchCalls != 1 || counted.lastPersonSubjectCount != 2 || counted.singlePersonLabelCalls != 0 {
+		t.Fatalf("person label reads: batches=%d subjects=%d singles=%d, want one two-subject batch and no singles",
+			counted.personBatchCalls, counted.lastPersonSubjectCount, counted.singlePersonLabelCalls)
+	}
+}
+
 func TestPersonFlag_StrangerFlagBlocksNobody(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)

@@ -76,16 +76,29 @@ func (m *Moderation) FeedAuthorsFlagBlocked(ctx context.Context, pubkeys []strin
 	// person values' 'none' demotes acting verdicts to badges, the same
 	// dial the "What verdicts do" panel renders for post values.
 	prefs := m.effectPrefs(ctx)
+	subjects := make([]string, 0, len(pubkeys))
+	seen := make(map[string]struct{}, len(pubkeys))
 	for _, pk := range pubkeys {
-		if pk == "" || pk == m.self || hidden[pk] {
+		if pk == "" || pk == m.self {
 			continue
 		}
-		labels, err := m.notes.ListPersonLabels(ctx, pk)
-		if err != nil {
-			m.log.Warn("moderation: person labels unreadable, author stays visible", "err", err, "pubkey", pk)
+		if _, duplicate := seen[pk]; duplicate {
 			continue
 		}
-		if personTallyApplies(engine, graph, labels, m.self, policy, prefs) {
+		seen[pk] = struct{}{}
+		subjects = append(subjects, pk)
+	}
+	rows, err := m.notes.ListPersonLabelsFor(ctx, subjects)
+	if err != nil {
+		m.log.Warn("moderation: person labels unreadable, authors stay visible", "err", err)
+		return hidden
+	}
+	labelsBySubject := make(map[string][]repository.PersonLabel, len(subjects))
+	for _, label := range rows {
+		labelsBySubject[label.SubjectPubkey] = append(labelsBySubject[label.SubjectPubkey], label)
+	}
+	for _, pk := range subjects {
+		if personTallyApplies(engine, graph, labelsBySubject[pk], m.self, policy, prefs) {
 			hidden[pk] = true
 		}
 	}

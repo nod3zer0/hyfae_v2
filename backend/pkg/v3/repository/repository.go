@@ -148,6 +148,14 @@ type ObservedNoteRepository interface {
 	ListDiscoveryNotesObserved(ctx context.Context) (ObservedNotes, error)
 }
 
+// ObservedTagSetRepository is the SQL store's combined any-of read. One
+// query returns each matching note once with its full tag set; the feed keeps
+// requested alias-group/all-of accounting in Go instead of repeating the whole
+// candidate and mute pipeline per tag.
+type ObservedTagSetRepository interface {
+	ListByTagsObserved(ctx context.Context, tags []string, kind int) (ObservedNotes, error)
+}
+
 // HiddenVerdictRepository is the SQL-backed hidden-log read. It is optional
 // for the same reason as ObservedNoteRepository: lightweight module fakes do
 // not have to manufacture timestamps and tombstone aggregates they never had.
@@ -541,6 +549,10 @@ type NoteRepository interface {
 	// the caller's own trust in each labeler (WoT is the caller's
 	// computation, never SQL's).
 	ListPersonLabels(ctx context.Context, subjectPubkey string) ([]PersonLabel, error)
+	// ListPersonLabelsFor is the feed/ingest batch variant: every current label
+	// on every requested subject, with the same rows and ordering as repeated
+	// ListPersonLabels calls. Empty input returns an empty slice without SQL.
+	ListPersonLabelsFor(ctx context.Context, subjectPubkeys []string) ([]PersonLabel, error)
 	// ListPersonLabelsWithValue returns every person label carrying exactly
 	// this value, across all subjects, oldest first — the one read that goes
 	// the other way round. Every other label read starts from a subject, and
@@ -682,6 +694,9 @@ type NoteRepository interface {
 	// this once per tally and dedupes voters per (namespace, value) in
 	// the module.
 	ListFlagVotesForPost(ctx context.Context, postID string) ([]FlagVote, error)
+	// ListFlagVotesForPosts is the feed page's batched variant, returning the
+	// same rows as repeated ListFlagVotesForPost calls. Empty input is empty.
+	ListFlagVotesForPosts(ctx context.Context, postIDs []string) ([]FlagVote, error)
 
 	// --- Label suppressions (moderation-ux ticket 12) ---
 
@@ -1891,7 +1906,6 @@ type DisputeRepository interface {
 	ListForPost(ctx context.Context, postID string) ([]TagDispute, error)
 }
 
-
 // WikiMergeRequest proposes that the article identified by
 // (TargetAuthorPubkey, TargetDTag) adopt ProposedRevisionID — one of the
 // proposer's own revisions, built on top of BaseRevisionID (the revision
@@ -1911,7 +1925,6 @@ type WikiMergeRequest struct {
 	CreatedAt int64 `json:"createdAt"`
 }
 
-
 // WikiEndorsement is one labeler's current verdict on one wiki revision
 // (ticket 19 group B): endorse ("this revision is good") or debunk ("this
 // revision is wrong"), with an optional reason. The latest verdict per
@@ -1929,8 +1942,6 @@ type WikiEndorsement struct {
 	EndLine   int   `json:"endLine"`
 	CreatedAt int64 `json:"createdAt"`
 }
-
-
 
 // WikiRead is one viewer's last read of one article (ADR 0034): the
 // post_reads precedent applied to articles. The changed-since badge
@@ -1955,7 +1966,6 @@ type WikiMute struct {
 	HideAttachments bool   `json:"hideAttachments"`
 }
 
-
 // WikiMergeResponse is one responder's current accept/reject verdict on
 // one merge request (ticket 27). Latest-per-(merge request, responder):
 // a newer response replaces an older one. Only the target author's
@@ -1968,7 +1978,6 @@ type WikiMergeResponse struct {
 	Verdict   string `json:"verdict"`
 	CreatedAt int64  `json:"createdAt"`
 }
-
 
 // WikiBacklink is one article referencing another (ticket 19 group B):
 // either a fork of one of its revisions or a [[wikilink]] in its content.

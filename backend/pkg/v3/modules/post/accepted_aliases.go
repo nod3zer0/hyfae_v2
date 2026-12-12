@@ -8,6 +8,21 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
+type acceptedAliasResult struct {
+	group []string
+	err   error
+}
+
+type acceptedAliasContextKey struct{}
+
+// withAcceptedAliasCache scopes alias memoization to one feed request. Hidden
+// evidence, candidate assembly, and moderation all resolve the same tags; a
+// request-local map avoids three storage reads without a global invalidation
+// policy or stale aliases leaking into later requests.
+func withAcceptedAliasCache(ctx context.Context) context.Context {
+	return context.WithValue(ctx, acceptedAliasContextKey{}, map[string]acceptedAliasResult{})
+}
+
 func (p *Post) expandAcceptedTagSet(ctx context.Context, tags []string) ([]string, error) {
 	seen := map[string]bool{}
 	for _, tag := range tags {

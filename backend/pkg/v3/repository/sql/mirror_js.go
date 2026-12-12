@@ -166,7 +166,7 @@ func (m *mirrorPlane) due() bool {
 // obtained is the live database's only connection and the backup sees a
 // transactionally consistent snapshot of it (SQLite's online backup
 // reads through the connection's own read transaction).
-func (m *mirrorPlane) checkpoint(ctx context.Context, pool *sql.DB) error {
+func (m *mirrorPlane) checkpoint(ctx context.Context, pool *sql.DB, interruptible bool) error {
 	if m == nil {
 		return nil
 	}
@@ -231,6 +231,18 @@ func (m *mirrorPlane) checkpoint(ctx context.Context, pool *sql.DB) error {
 	}
 	defer conn.Close() // returns the connection to the pool
 
+	// Only the periodic idle beat is interruptible. Pagehide and shutdown use
+	// CheckpointMirror directly and still finish their durability flush. The
+	// watcher starts here, after the pre-acquisition gate, so its grace window
+	// measures connection-holding copy time rather than time spent waiting.
+	copyCtx := ctx
+	cancel := func() {}
+	if interruptible && m.foregroundWait != nil {
+		copyCtx, cancel = context.WithCancel(ctx)
+		go m.cancelCheckpointOnForeground(copyCtx, cancel, mirrorForegroundBound)
+	}
+	defer cancel()
+
 	err = conn.Raw(func(driverConn any) error {
 		nc, ok := driverConn.(nsqlite3.Conn)
 		if !ok {
@@ -240,7 +252,7 @@ func (m *mirrorPlane) checkpoint(ctx context.Context, pool *sql.DB) error {
 		if err != nil {
 			return err
 		}
-		return driveBackupSteps(ctx, b)
+		return driveBackupSteps(copyCtx, b)
 	})
 	if err != nil {
 		// A failed checkpoint leaves the last good snapshot standing —
@@ -267,6 +279,32 @@ const mirrorBackupBreath = 15 * time.Millisecond
 // re-fires would otherwise starve the beat forever — see
 // checkpoint's comment).
 const mirrorForegroundBound = 2 * time.Second
+
+const mirrorForegroundPoll = 25 * time.Millisecond
+
+// cancelCheckpointOnForeground aborts an idle copy that has already held the
+// connection for grace when foreground work arrives. driveBackupSteps observes
+// the cancellation between steps and closes the backup; checkpoint leaves the
+// plane dirty so the next beat retries. An idle copy may run past grace.
+func (m *mirrorPlane) cancelCheckpointOnForeground(ctx context.Context, cancel context.CancelFunc, grace time.Duration) {
+	started := time.Now()
+	ticker := time.NewTicker(mirrorForegroundPoll)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if time.Since(started) < grace {
+				continue
+			}
+			if m.foregroundWait != nil && m.foregroundWait() {
+				cancel()
+				return
+			}
+		}
+	}
+}
 
 // driveBackupSteps steps the backup in page batches and breathes
 // between steps, instead of the whole-file Backup(-1) the checkpoint
@@ -514,7 +552,15 @@ func newMirroredStore(dsn string, opts ...StoreOption) (*SQLStore, error) {
 // a no-op natively, a full snapshot copy on js. Exported because the
 // durability beats live in cmd/hyfae_ffi, across the package boundary.
 func (s *SQLStore) CheckpointMirror(ctx context.Context) error {
-	return s.mirror.checkpoint(ctx, s.pool)
+	return s.mirror.checkpoint(ctx, s.pool, false)
+}
+
+// CheckpointMirrorIdle is the periodic beat's checkpoint. A copy that keeps
+// the sole connection beyond the foreground grace aborts between steps when a
+// user request arrives, leaving the previous snapshot valid and the plane dirty
+// for the next idle retry. Lifecycle flushes use CheckpointMirror.
+func (s *SQLStore) CheckpointMirrorIdle(ctx context.Context) error {
+	return s.mirror.checkpoint(ctx, s.pool, true)
 }
 
 // MirrorDue reports whether a checkpoint is owed (the periodic beat's

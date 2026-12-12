@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"sync/atomic"
 	"time"
@@ -74,7 +75,7 @@ func startMirrorBeat() {
 				if !s.MirrorDue() {
 					continue
 				}
-				if err := s.CheckpointMirror(context.Background()); err != nil {
+				if err := s.CheckpointMirrorIdle(context.Background()); err != nil && !errors.Is(err, context.Canceled) {
 					log.Printf("mirror: beat checkpoint failed: %v", err)
 				}
 			}

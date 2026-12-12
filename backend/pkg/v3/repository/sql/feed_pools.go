@@ -793,35 +793,26 @@ func (r *sqlFeedPoolRepo) Provisional(ctx context.Context, noteIDs []string) ([]
 		r.mu.Unlock()
 	}
 
-	// The candidate scan is the rebuild's own recency window, filtered
-	// to the requested ids IN GO, not IN (SELECT ... json_each(...)):
-	// json_each materializes a temp b-tree, and on the wasm tier that
-	// path was the "disk I/O error: open /tmp/….db" family — a silent
-	// failure here made composedFeed return zero rows while the notes
-	// table held every post (the 03:0x live run: Home and every tag
-	// view empty, the subscriptions sheet's held counts intact).
-	rows, err := r.pool.QueryContext(ctx, `SELECT id, content, timestamp, author_pubkey, kind, raw_event
-		FROM notes WHERE kind = 1 AND timestamp >= ? ORDER BY timestamp DESC, id DESC`, time.Now().Add(-feedPoolMaxAge).Unix())
-	if err != nil {
-		return nil, fmt.Errorf("pool provisional candidates: %w", err)
-	}
+	// Read only the requested ids, in the same recency window as before.
+	// Plain IN lists avoid the json_each temp b-tree that caused WASM disk-I/O
+	// failures, without scanning 90 days of notes just to discard most of them.
 	type candidate struct {
 		note network.Note
 	}
-	var candidates []candidate
-	for rows.Next() {
+	candidates := make([]candidate, 0, len(noteIDs))
+	err := queryNoteIDBatch(ctx, r.pool, noteIDs, `SELECT id, content, timestamp, author_pubkey, kind, raw_event
+		FROM notes WHERE id IN (%s) AND kind = 1 AND timestamp >= ? ORDER BY timestamp DESC, id DESC`, func(rows *sql.Rows) error {
 		var id, content, author string
 		var stamp int64
 		var kind int
 		var raw []byte
 		if err := rows.Scan(&id, &content, &stamp, &author, &kind, &raw); err != nil {
-			rows.Close()
-			return nil, err
+			return err
 		}
 		note, ok := network.NoteFromRaw(raw)
 		if !ok {
 			if len(raw) != 0 {
-				continue
+				return nil
 			}
 			note = network.Note{
 				ID: id, Content: content, Timestamp: time.Unix(stamp, 0).UTC(), Kind: kind,
@@ -832,22 +823,11 @@ func (r *sqlFeedPoolRepo) Provisional(ctx context.Context, noteIDs []string) ([]
 			note.ID = id
 		}
 		candidates = append(candidates, candidate{note: note})
+		return nil
+	}, time.Now().Add(-feedPoolMaxAge).Unix())
+	if err != nil {
+		return nil, fmt.Errorf("pool provisional candidates: %w", err)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	// The Go-side id filter (replaces the json_each IN-list).
-	requested := make(map[string]struct{}, len(noteIDs))
-	for _, id := range noteIDs {
-		requested[id] = struct{}{}
-	}
-	filtered := candidates[:0]
-	for _, candidate := range candidates {
-		if _, want := requested[candidate.note.ID]; want {
-			filtered = append(filtered, candidate)
-		}
-	}
-	candidates = filtered
 	if len(candidates) == 0 {
 		return nil, nil
 	}

@@ -58,6 +58,11 @@ const poolForegroundQuietWindow = 400 * time.Millisecond
 // backfill whose only deadline is its own sweep.
 const ingestYieldPause = 10 * time.Millisecond
 
+// ingestEventLoopBreath unconditionally lets the worker dispatch queued JS
+// messages. foregroundOps cannot rise until that dispatch happens, so a yield
+// gated only on the counter can never notice new work during a busy burst.
+const ingestEventLoopBreath = 100 * time.Microsecond
+
 // maybeYieldForForeground pauses the calling ingest loop while any
 // foreground engine op is EXECUTING. Called between notes by the
 // ingest-side delivery loops (the pump's per-note body and the boot
@@ -75,6 +80,10 @@ const ingestYieldPause = 10 * time.Millisecond
 // re-checks, and a foreground op that started mid-sleep still gets
 // every subsequent boundary.
 func maybeYieldForForeground() {
+	// Always give the JS worker one macrotask opportunity. Without this, a
+	// busy ingest burst can block the very postMessage that would raise
+	// foregroundOps and ask for the longer priority pause below.
+	time.Sleep(ingestEventLoopBreath)
 	for foregroundOps.Load() > 0 {
 		time.Sleep(ingestYieldPause)
 	}

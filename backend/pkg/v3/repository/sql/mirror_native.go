@@ -32,6 +32,9 @@ func newMirroredStore(_ string, _ ...StoreOption) (*SQLStore, error) {
 // CheckpointMirror no-ops natively — WAL is the whole durability story.
 func (s *SQLStore) CheckpointMirror(_ context.Context) error { return nil }
 
+// CheckpointMirrorIdle no-ops natively for the same WAL reason.
+func (s *SQLStore) CheckpointMirrorIdle(_ context.Context) error { return nil }
+
 // MirrorDue reports whether a checkpoint is owed; always false
 // natively (no plane exists). Exported as CheckpointMirror's
 // beat-gate twin, across the same package boundary.

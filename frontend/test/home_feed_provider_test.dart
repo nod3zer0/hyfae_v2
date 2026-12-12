@@ -258,6 +258,13 @@ void main() {
       );
 
       engine.gates[0].complete();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(
+        engine.feedAttempts,
+        initialFeeds + 1,
+        reason:
+            'a pending catch-up leaves an idle gap instead of restarting immediately',
+      );
       await _until(() => engine.feedAttempts == initialFeeds + 2);
       expect(
         engine.followAttempts,
@@ -276,11 +283,11 @@ void main() {
 }
 
 Future<void> _until(bool Function() condition) async {
-  for (var i = 0; i < 100; i++) {
+  for (var i = 0; i < 300; i++) {
     if (condition()) return;
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
-  fail('condition was not met within 1s');
+  fail('condition was not met within 3s');
 }
 
 Future<FeedState> _settled(ProviderContainer container, HomeFeedKey key) async {

@@ -365,7 +365,17 @@ func (p *Post) acceptedAliases(ctx context.Context, tag string) ([]string, error
 	if p.aliases == nil {
 		return []string{tag}, nil
 	}
-	return p.aliases.ResolveAliasGroup(ctx, tag)
+	cache, _ := ctx.Value(acceptedAliasContextKey{}).(map[string]acceptedAliasResult)
+	if cache != nil {
+		if cached, ok := cache[tag]; ok {
+			return cached.group, cached.err
+		}
+	}
+	group, err := p.aliases.ResolveAliasGroup(ctx, tag)
+	if cache != nil {
+		cache[tag] = acceptedAliasResult{group: group, err: err}
+	}
+	return group, err
 }
 
 // ensure the package's module import is anchored — Provision (post.go)

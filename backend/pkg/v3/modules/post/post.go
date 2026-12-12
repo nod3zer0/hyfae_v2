@@ -239,7 +239,6 @@ type labelDetacher interface {
 	DetachedTags(ctx context.Context, postID string) map[string]bool
 }
 
-
 // feedEffectsProvider is the widened moderation seam (ADR 0030): the
 // per-viewer effect verdict for one post — hidden from this viewer's
 // feeds, blurred in them, and the tags read-time assembly must detach.
@@ -2641,6 +2640,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	if len(tagSet) == 0 {
 		return FeedResponse{}, fmt.Errorf("post: a feed request needs a tag, a tag set, or an author set")
 	}
+	ctx = withAcceptedAliasCache(ctx)
 	hidden, err := p.newFeedHidden(ctx, tagSet)
 	if err != nil {
 		return FeedResponse{}, err
@@ -3260,37 +3260,80 @@ func (p *Post) notesByTagSet(ctx context.Context, tagSet []string, matchAll bool
 			*dst = append(*dst, n)
 		}
 	}
-	for _, tag := range tagSet {
-		group, err := p.acceptedAliases(ctx, tag)
-		if err != nil {
-			return repository.ObservedNotes{}, err
-		}
-		// One requested tag contributes at most one all-of match even when a
-		// post carries several accepted spellings. Union members per concept;
-		// deduplicate event ids globally while retaining original tags.
-		groupVisible, groupMuted := map[string]network.Note{}, map[string]network.Note{}
-		for _, member := range group {
-			matched, err := p.listByTagObserved(ctx, member, Kind)
+	if setReader, ok := p.notes.(repository.ObservedTagSetRepository); ok {
+		groups := make([][]string, 0, len(tagSet))
+		members := make([]string, 0, len(tagSet))
+		seenMembers := map[string]bool{}
+		for _, tag := range tagSet {
+			group, err := p.acceptedAliases(ctx, tag)
 			if err != nil {
 				return repository.ObservedNotes{}, err
 			}
-			for _, n := range matched.Notes {
-				groupVisible[n.ID] = n
+			groups = append(groups, group)
+			for _, member := range group {
+				if !seenMembers[member] {
+					seenMembers[member] = true
+					members = append(members, member)
+				}
 			}
-			for _, n := range matched.MutedNotes {
-				groupMuted[n.ID] = n
+		}
+		matched, err := setReader.ListByTagsObserved(ctx, members, Kind)
+		if err != nil {
+			return repository.ObservedNotes{}, err
+		}
+		observed = matched
+		for _, notes := range [][]network.Note{observed.Notes, observed.MutedNotes} {
+			for _, n := range notes {
+				for _, group := range groups {
+					for _, member := range group {
+						matched := false
+						for _, carried := range n.Tags {
+							if carried == member {
+								matched = true
+								break
+							}
+						}
+						if matched {
+							counts[n.ID]++
+							break
+						}
+					}
+				}
 			}
 		}
-		visible := make([]network.Note, 0, len(groupVisible))
-		for _, n := range groupVisible {
-			visible = append(visible, n)
+	} else {
+		for _, tag := range tagSet {
+			group, err := p.acceptedAliases(ctx, tag)
+			if err != nil {
+				return repository.ObservedNotes{}, err
+			}
+			// One requested tag contributes at most one all-of match even when a
+			// post carries several accepted spellings. Union members per concept;
+			// deduplicate event ids globally while retaining original tags.
+			groupVisible, groupMuted := map[string]network.Note{}, map[string]network.Note{}
+			for _, member := range group {
+				matched, err := p.listByTagObserved(ctx, member, Kind)
+				if err != nil {
+					return repository.ObservedNotes{}, err
+				}
+				for _, n := range matched.Notes {
+					groupVisible[n.ID] = n
+				}
+				for _, n := range matched.MutedNotes {
+					groupMuted[n.ID] = n
+				}
+			}
+			visible := make([]network.Note, 0, len(groupVisible))
+			for _, n := range groupVisible {
+				visible = append(visible, n)
+			}
+			muted := make([]network.Note, 0, len(groupMuted))
+			for _, n := range groupMuted {
+				muted = append(muted, n)
+			}
+			merge(visible, &observed.Notes, seenVisible)
+			merge(muted, &observed.MutedNotes, seenMuted)
 		}
-		muted := make([]network.Note, 0, len(groupMuted))
-		for _, n := range groupMuted {
-			muted = append(muted, n)
-		}
-		merge(visible, &observed.Notes, seenVisible)
-		merge(muted, &observed.MutedNotes, seenMuted)
 	}
 	filter := func(notes []network.Note) []network.Note {
 		out := notes[:0]
@@ -4438,7 +4481,6 @@ func (p *Post) attachEngagement(ctx context.Context, notes []network.Note) ([]Po
 	}
 	return out, nil
 }
-
 
 // Subscriptions ingests kind:1 posts this node's engine sees — its own
 // (echoed back by the network, redundantly with handleCreate's own save,

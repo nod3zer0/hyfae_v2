@@ -390,7 +390,6 @@ func (*Moderation) HyfaeModule() module.ModuleInfo {
 	}
 }
 
-
 // wotCacheOrInit lazy-inits the shared trust engine for hand-built
 // module graphs (the contract tests) that skip Provision: first use
 // constructs it, so the (epoch, day) validation applies everywhere.
@@ -1170,11 +1169,6 @@ func (m *Moderation) tallyLabelsWith(ctx context.Context, excl flaggerExclusions
 // policy-carrying form is what the batch callers migrate to.
 func (m *Moderation) tallyLabelsWithPolicy(ctx context.Context, policy flaggerPolicy, engine *wot.WoTEngine, graph map[string]int, pairMemo map[[2]string][2]int, postID string) (map[[2]string]*tallyRow, []TrustedLabel, []TrustedLabel, error) {
 	excl := policy.Excluded
-	// The carrier rule's engine input (moderation-standing ticket 03):
-	// the target's structural facts, loaded on this preparation step.
-	if author, err := m.postAuthor(ctx, postID); err == nil {
-		m.loadStructuralFacts(ctx, engine, []string{author})
-	}
 	rows, err := m.notes.ListLabels(ctx, postID)
 	if err != nil {
 		return nil, nil, nil, err
@@ -1197,6 +1191,10 @@ func (m *Moderation) tallyLabelsWithPolicy(ctx context.Context, policy flaggerPo
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	// Structural facts are needed only once evidence exists. Loading them
+	// before the empty check made every unflagged feed candidate pay two
+	// author/fact reads in addition to its label and vote reads.
+	m.loadStructuralFacts(ctx, engine, []string{author})
 	if pairMemo == nil {
 		// Per-call isolation: a fresh memo behaves exactly as the old
 		// per-read one did (the sweep's performance H5, ticket 10).
@@ -2544,22 +2542,44 @@ func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string) (ma
 	// the co-flag pair stats repeat across posts a ring flagged together.
 	graph := m.followGraph(ctx)
 	pairMemo := map[[2]string][2]int{}
-	// The carrier rule's engine input (moderation-standing ticket 03):
-	// the page's targets' structural facts, one first-seen pass per batch.
-	targets := make([]string, 0, len(postIDs))
-	for _, postID := range postIDs {
-		if author, err := m.postAuthor(ctx, postID); err == nil {
-			targets = append(targets, author)
-		}
+	// Most feed candidates carry no moderation evidence. Discover those in two
+	// batch reads instead of paying author, structural-fact, label, vote, tag,
+	// and suppression queries for every post. Evidence-bearing posts keep the
+	// canonical tally path below, so their verdicts are unchanged.
+	labelRows, err := m.notes.ListLabelsForPosts(ctx, postIDs)
+	if err != nil {
+		return hidden, blurred, detached
 	}
-	m.loadStructuralFacts(ctx, engine, targets)
+	voteRows, err := m.notes.ListFlagVotesForPosts(ctx, postIDs)
+	if err != nil {
+		return hidden, blurred, detached
+	}
+	hasEvidence := make(map[string]bool, len(labelRows)+len(voteRows))
+	for _, row := range labelRows {
+		hasEvidence[row.PostID] = true
+	}
+	for _, row := range voteRows {
+		hasEvidence[row.PostID] = true
+	}
 	for _, postID := range postIDs {
 		if _, done := hidden[postID]; done {
+			continue
+		}
+		if !hasEvidence[postID] {
+			hidden[postID] = false
+			blurred[postID] = false
+			detached[postID] = map[string]bool{}
 			continue
 		}
 		tallies, _, _, err := m.tallyLabelsWithPolicy(ctx, policy, engine, graph, pairMemo, postID)
 		if err != nil {
 			hidden[postID] = false
+			continue
+		}
+		if len(tallies) == 0 {
+			hidden[postID] = false
+			blurred[postID] = false
+			detached[postID] = map[string]bool{}
 			continue
 		}
 		h, b, d := m.feedVerdicts(tallies, m.labelSuppressionsFor(ctx, postID), prefs, cwVerdicts)
