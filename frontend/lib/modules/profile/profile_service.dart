@@ -17,10 +17,7 @@ final profileProvider = FutureProvider.autoDispose.family<Profile, String>((
   ref,
   pubkey,
 ) {
-  return ProfileService.get(
-    engine: ref.read(engineProvider),
-    pubkey: pubkey,
-  );
+  return ProfileService.get(engine: ref.read(engineProvider), pubkey: pubkey);
 });
 
 /// kind-0-profiles ticket 03: the frontend's profile surface — self's
@@ -37,7 +34,7 @@ class ProfileService {
     final payload = await engine.query(
       module: BackendEndpoints.profileModule,
       operation: BackendEndpoints.profileGet,
-      payload: <String, Object?>{'pubkey': pubkey},
+      payload: <String, Object?>{'pubkey': pubkey, '_priority': 'interactive'},
       // Boot-burst contention (wasm-reload ticket): the profile header's
       // own-name read fires inside the restore-replay window; the read
       // is idempotent, so re-issue instead of leaving the header on the

@@ -22,7 +22,7 @@ Future<void> ensurePostHeld(HyfaeEngine engine, String postId) async {
     await engine.query(
       module: BackendEndpoints.postModule,
       operation: BackendEndpoints.postFetchById,
-      payload: <String, Object?>{'id': postId},
+      payload: <String, Object?>{'id': postId, '_priority': 'interactive'},
     );
   } on Exception {
     // The pin is a preflight, not a gate: whatever the fetch answered,

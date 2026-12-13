@@ -3674,12 +3674,13 @@ func startRelayRobustness(self string, store repository.Store,
 // delivery lock also orders cancellation against the final event: once
 // CancelRequest returns, that request cannot emit a late answer.
 type requestState struct {
-	request    EngineRequest
-	ctx        context.Context
-	cancel     context.CancelFunc
-	intentKey  string
-	dedupeKey  string
-	enqueuedAt time.Time
+	request     EngineRequest
+	ctx         context.Context
+	cancel      context.CancelFunc
+	intentKey   string
+	interactive bool
+	dedupeKey   string
+	enqueuedAt  time.Time
 
 	deliveryMu sync.Mutex
 	cancelled  bool
@@ -3698,19 +3699,22 @@ func newRequestState(req EngineRequest) *requestState {
 	return &requestState{request: req, ctx: ctx, cancel: cancel, enqueuedAt: time.Now()}
 }
 
-// requestIntentKey returns the latest-wins scope for a foreground read.
-// Queries without it and every command keep their independent lifetimes.
-func requestIntentKey(req EngineRequest) string {
+// requestMeta is parsed once per request: `_intent` scopes latest-wins
+// foreground reads, `_priority: "interactive"` marks latency-sensitive
+// queries that must outrun visible feed reads. Both are wire metadata,
+// ignored by module handlers.
+func requestMeta(req EngineRequest) (intentKey string, interactive bool) {
 	if req.Type != "query" || len(req.Payload) == 0 {
-		return ""
+		return "", false
 	}
 	var meta struct {
-		Intent string `json:"_intent"`
+		Intent   string `json:"_intent"`
+		Priority string `json:"_priority"`
 	}
 	if json.Unmarshal(req.Payload, &meta) != nil {
-		return ""
+		return "", false
 	}
-	return strings.TrimSpace(meta.Intent)
+	return strings.TrimSpace(meta.Intent), strings.TrimSpace(meta.Priority) == "interactive"
 }
 
 // requestDedupeKey identifies an exact intent-scoped read. Different cursor
@@ -3739,9 +3743,10 @@ func EnqueueRequest(reqJSON string) bool {
 		log.Printf("Failed to parse request: %v\n", err)
 		return false
 	}
-	intentKey := requestIntentKey(req)
+	intentKey, interactive := requestMeta(req)
 	state := newRequestState(req)
 	state.intentKey = intentKey
+	state.interactive = interactive
 	state.dedupeKey = requestDedupeKey(req, intentKey)
 
 	// Keep the lifecycle lock through the non-blocking send. Shutdown therefore

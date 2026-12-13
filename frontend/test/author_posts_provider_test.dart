@@ -115,6 +115,7 @@ void main() {
       final feed = _feedRequestIn(engine);
       expect(feed, isNotNull);
       expect(feed!.payload['authors'], <String>['self-key']);
+      expect(feed.payload['_priority'], 'interactive');
 
       final state = listener.read();
       expect(state.loading, isFalse);

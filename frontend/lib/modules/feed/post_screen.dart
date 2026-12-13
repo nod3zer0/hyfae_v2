@@ -303,42 +303,45 @@ class _PostScreenState extends ConsumerState<PostScreen> {
             ),
           )
           .then((_) {
-        if (!mounted) return;
-        _contextLegLive = true;
-        // The poll is gated on the binding: a widget test's pumpAndSettle
-        // cannot complete while a periodic timer is armed (it waits every
-        // firing), and the tests pin the non-poll behaviors - the gather
-        // affordance, the stand and the drop. The real surface: the poll
-        // is what makes the arrived context show up without a gesture.
-        if (WidgetsBinding.instance.runtimeType.toString().contains('TestWidgetsFlutterBinding') &&
-            !widget.debugArmContextPoll) {
-          return;
-        }
-        _contextPoll = Timer.periodic(const Duration(seconds: 3), (_) {
-          if (!mounted || _replies.isNotEmpty) {
-            _contextPoll?.cancel();
-            _contextPoll = null;
-            return;
-          }
-          // A pass still in flight: firing another would stack two
-          // ladders of the same three reads.
-          if (_loading) return;
-          // The last pass failed: count it. Once the budget is spent
-          // the poll stands down and the error panel shows — an
-          // unbounded poll would wipe that panel every tick and spin
-          // forever (the freeze the 2026-12-11 thread observation
-          // reproduced).
-          if (_error != null) {
-            _pollFailures++;
-            if (_pollFailures >= _contextPollMaxFailures) {
-              _contextPoll?.cancel();
-              _contextPoll = null;
+            if (!mounted) return;
+            _contextLegLive = true;
+            // The poll is gated on the binding: a widget test's pumpAndSettle
+            // cannot complete while a periodic timer is armed (it waits every
+            // firing), and the tests pin the non-poll behaviors - the gather
+            // affordance, the stand and the drop. The real surface: the poll
+            // is what makes the arrived context show up without a gesture.
+            if (WidgetsBinding.instance.runtimeType.toString().contains(
+                  'TestWidgetsFlutterBinding',
+                ) &&
+                !widget.debugArmContextPoll) {
               return;
             }
-          }
-          _fetchPostAndReplies(viaPoll: true);
-        });
-      }).catchError((Object _) => null),
+            _contextPoll = Timer.periodic(const Duration(seconds: 3), (_) {
+              if (!mounted || _replies.isNotEmpty) {
+                _contextPoll?.cancel();
+                _contextPoll = null;
+                return;
+              }
+              // A pass still in flight: firing another would stack two
+              // ladders of the same three reads.
+              if (_loading) return;
+              // The last pass failed: count it. Once the budget is spent
+              // the poll stands down and the error panel shows — an
+              // unbounded poll would wipe that panel every tick and spin
+              // forever (the freeze the 2026-12-11 thread observation
+              // reproduced).
+              if (_error != null) {
+                _pollFailures++;
+                if (_pollFailures >= _contextPollMaxFailures) {
+                  _contextPoll?.cancel();
+                  _contextPoll = null;
+                  return;
+                }
+              }
+              _fetchPostAndReplies(viaPoll: true);
+            });
+          })
+          .catchError((Object _) => null),
     );
   }
 
@@ -365,7 +368,10 @@ class _PostScreenState extends ConsumerState<PostScreen> {
     );
   }
 
-  Future<void> _fetchPostAndReplies({bool askNetwork = false, bool viaPoll = false}) async {
+  Future<void> _fetchPostAndReplies({
+    bool askNetwork = false,
+    bool viaPoll = false,
+  }) async {
     // The reader acted: the poll's failure budget starts over.
     if (!viaPoll) _pollFailures = 0;
     setState(() {
@@ -390,7 +396,10 @@ class _PostScreenState extends ConsumerState<PostScreen> {
         engine.query(
           module: BackendEndpoints.postModule,
           operation: BackendEndpoints.postGet,
-          payload: {'postId': widget.postId},
+          payload: <String, Object?>{
+            'postId': widget.postId,
+            '_priority': 'interactive',
+          },
           // A missing durable row is a normal state, not a transient
           // transport failure: retrying it only multiplies the work the
           // explicit fetch path must then undo.
@@ -401,6 +410,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
           operation: BackendEndpoints.commentList,
           payload: {
             'rootId': widget.postId,
+            '_priority': 'interactive',
             // The "ask network" button's own fire (relays-as-trackers
             // ticket 21): omitted on every ordinary open, so a thread
             // never auto-asks — only an explicit tap does.
@@ -411,7 +421,10 @@ class _PostScreenState extends ConsumerState<PostScreen> {
         engine.query(
           module: BackendEndpoints.ratingModule,
           operation: BackendEndpoints.ratingDisputesFor,
-          payload: {'postId': widget.postId},
+          payload: <String, Object?>{
+            'postId': widget.postId,
+            '_priority': 'interactive',
+          },
           retries: 2,
         ),
       ]);
@@ -515,11 +528,16 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   /// to rescue.
   Future<String?> _tombstoneTag() async {
     try {
-      final Map<String, dynamic> resp = await ref.read(engineProvider).query(
-        module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.postTombstone,
-        payload: <String, Object?>{'id': widget.postId},
-      );
+      final Map<String, dynamic> resp = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.postModule,
+            operation: BackendEndpoints.postTombstone,
+            payload: <String, Object?>{
+              'id': widget.postId,
+              '_priority': 'interactive',
+            },
+          );
       if (resp['found'] == true && resp['stillBlocked'] == true) {
         return resp['tag']?.toString();
       }
@@ -547,11 +565,16 @@ class _PostScreenState extends ConsumerState<PostScreen> {
         await ref.read(blockedTagsProvider.notifier).unblockTag(tag);
         ref.invalidate(tagCountsProvider);
       }
-      final response = await ref.read(engineProvider).query(
-        module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.postFetchById,
-        payload: <String, Object?>{'id': widget.postId},
-      );
+      final response = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.postModule,
+            operation: BackendEndpoints.postFetchById,
+            payload: <String, Object?>{
+              'id': widget.postId,
+              '_priority': 'interactive',
+            },
+          );
       if (response['found'] == true && response['transient'] == true) {
         if (!mounted) return;
         setState(() {
@@ -694,19 +717,21 @@ class _PostScreenState extends ConsumerState<PostScreen> {
     try {
       // A reply is a comment on the thread root, parented at whatever
       // post/reply is currently targeted.
-      await ref.read(engineProvider).command(
-        module: BackendEndpoints.commentModule,
-        operation: BackendEndpoints.commentCreate,
-        payload: <String, Object?>{
-          'rootId': widget.postId,
-          'parentId': _replyTargetId,
-          'content': _replyController.text,
-          if (_personMentions.pubkeys.isNotEmpty)
-            'mentionPubkeys': _personMentions.pubkeys,
-          'agreement': _intentX.clamp(-1.0, 1.0),
-          'quality': ((_intentY + 1) / 2).clamp(0.0, 1.0),
-        },
-      );
+      await ref
+          .read(engineProvider)
+          .command(
+            module: BackendEndpoints.commentModule,
+            operation: BackendEndpoints.commentCreate,
+            payload: <String, Object?>{
+              'rootId': widget.postId,
+              'parentId': _replyTargetId,
+              'content': _replyController.text,
+              if (_personMentions.pubkeys.isNotEmpty)
+                'mentionPubkeys': _personMentions.pubkeys,
+              'agreement': _intentX.clamp(-1.0, 1.0),
+              'quality': ((_intentY + 1) / 2).clamp(0.0, 1.0),
+            },
+          );
       if (mounted) {
         _replyController.clear();
         setState(() {
@@ -753,8 +778,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   bool get _isPostAuthor {
     if (_rootPost == null) return false;
     final identity = ref.watch(identityProvider);
-    final String? viewerPubkey =
-        identity.value?['pubkey']?.toString();
+    final String? viewerPubkey = identity.value?['pubkey']?.toString();
     if (viewerPubkey == null || viewerPubkey.isEmpty) return false;
     return _rootPost!.author.pubkey == viewerPubkey;
   }
@@ -770,24 +794,28 @@ class _PostScreenState extends ConsumerState<PostScreen> {
     bool valid,
   ) async {
     try {
-      await ref.read(engineProvider).command(
-        module: BackendEndpoints.ratingModule,
-        operation: BackendEndpoints.ratingResolveDispute,
-        payload: <String, Object?>{
-          'postId': postId,
-          'tag': tag,
-          'disputerPubkey': disputerPubkey,
-          'valid': valid,
-        },
-      );
+      await ref
+          .read(engineProvider)
+          .command(
+            module: BackendEndpoints.ratingModule,
+            operation: BackendEndpoints.ratingResolveDispute,
+            payload: <String, Object?>{
+              'postId': postId,
+              'tag': tag,
+              'disputerPubkey': disputerPubkey,
+              'valid': valid,
+            },
+          );
       if (!mounted) return;
       // Re-read the dispute list so the resolved row moves to its
       // resolved status.
-      final payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.ratingModule,
-        operation: BackendEndpoints.ratingDisputesFor,
-        payload: <String, Object?>{'postId': postId},
-      );
+      final payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.ratingModule,
+            operation: BackendEndpoints.ratingDisputesFor,
+            payload: <String, Object?>{'postId': postId},
+          );
       if (mounted && payload['disputes'] != null) {
         setState(() {
           _tagRepairs = payload['disputes'] as List<dynamic>;
@@ -1133,7 +1161,8 @@ class _PostScreenState extends ConsumerState<PostScreen> {
                                               child: Text(
                                                 l10n.threadDisputeResolveValid,
                                                 style: const TextStyle(
-                                                    fontSize: 11),
+                                                  fontSize: 11,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -1149,7 +1178,8 @@ class _PostScreenState extends ConsumerState<PostScreen> {
                                               child: Text(
                                                 l10n.threadDisputeResolveInvalid,
                                                 style: const TextStyle(
-                                                    fontSize: 11),
+                                                  fontSize: 11,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -1186,8 +1216,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
                             onOpenPost: (post) {
                               Navigator.of(context).push(
                                 MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      PostScreen(postId: post.id),
+                                  builder: (_) => PostScreen(postId: post.id),
                                 ),
                               );
                             },
@@ -1241,11 +1270,11 @@ class _PostScreenState extends ConsumerState<PostScreen> {
                                     ],
                                   )
                                 : Text(
-                              l10n.threadNoReplies,
-                              style: const TextStyle(
-                                color: HyfaeColors.textDim,
-                              ),
-                            ),
+                                    l10n.threadNoReplies,
+                                    style: const TextStyle(
+                                      color: HyfaeColors.textDim,
+                                    ),
+                                  ),
                           ),
                         )
                       else
@@ -1263,8 +1292,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
 
           // Required compass: its axes are submitted atomically with the
           // reply. Hidden behind composer activity — see _composerActive.
-          if (_composerActive)
-            ...[
+          if (_composerActive) ...[
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: const BoxDecoration(

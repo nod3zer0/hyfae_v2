@@ -23,11 +23,13 @@ final _quotedSourceProvider = FutureProvider.autoDispose.family<Post?, String>((
   id,
 ) async {
   try {
-    final Map<String, Object?> payload = await ref.read(engineProvider).query(
-      module: BackendEndpoints.postModule,
-      operation: BackendEndpoints.postGet,
-      payload: <String, Object?>{'postId': id},
-    );
+    final Map<String, Object?> payload = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.postModule,
+          operation: BackendEndpoints.postGet,
+          payload: <String, Object?>{'postId': id, '_priority': 'interactive'},
+        );
     return PostSerializer.fromJson(payload);
   } on Exception {
     return null;
@@ -39,9 +41,7 @@ final _quotedSourceProvider = FutureProvider.autoDispose.family<Post?, String>((
 /// cleared when the re-read lands. Separate from the source provider —
 /// a failed ask must return the button, not an error surface.
 final _refetchingProvider = NotifierProvider.autoDispose
-    .family<RefetchingFlag, bool, String>(
-      (String quoteId) => RefetchingFlag(),
-    );
+    .family<RefetchingFlag, bool, String>((String quoteId) => RefetchingFlag());
 
 class RefetchingFlag extends Notifier<bool> {
   @override

@@ -38,6 +38,13 @@ class MenuSheet extends ConsumerWidget {
   const MenuSheet({super.key});
 
   static Future<void> show(BuildContext context) {
+    // A cached whoami failure must not hide the identity for the rest of
+    // the session. Reopening the drawer is an explicit retry; successful
+    // identity state is left untouched.
+    final container = ProviderScope.containerOf(context);
+    if (container.read(identityProvider).hasError) {
+      container.invalidate(identityProvider);
+    }
     // The left slide (ui-redesign, grilling settled 2026-11-19): the
     // hamburger opens the drawer panel from the left edge - the
     // subscriptions axis (tags), the saved posts, the identity, and

@@ -49,27 +49,27 @@ final followsChangedBridgeProvider = Provider<void>((ref) {
       .read(engineProvider)
       .events
       .listen((EngineEvent event) {
-    if (event.type != 'notification') return;
-    if (event.module == BackendEndpoints.followModule &&
-        event.operation == 'follows.changed') {
-      ref.invalidate(followsProvider);
-      ref.invalidate(networkGraphProvider);
-      ref.invalidate(coverageProvider);
-      return;
-    }
-    // The own-write live refresh (the staleness report): self's own
-    // create invalidates the author-feed family, so the own profile's
-    // Posts tab re-reads the store the moment the write lands —
-    // without waiting for a tag-slice pass to surface it. The family
-    // (not one key) because the tag-filtered variants are separate
-    // instances of the same staleness.
-    if (event.module == BackendEndpoints.postModule &&
-        event.operation == 'post.created') {
-      ref.invalidate(authorPostsProvider);
-      ref.invalidate(homeFeedProvider);
-      ref.invalidate(friendsFeedProvider);
-    }
-  });
+        if (event.type != 'notification') return;
+        if (event.module == BackendEndpoints.followModule &&
+            event.operation == 'follows.changed') {
+          ref.invalidate(followsProvider);
+          ref.invalidate(networkGraphProvider);
+          ref.invalidate(coverageProvider);
+          return;
+        }
+        // The own-write live refresh (the staleness report): self's own
+        // create invalidates the author-feed family, so the own profile's
+        // Posts tab re-reads the store the moment the write lands —
+        // without waiting for a tag-slice pass to surface it. The family
+        // (not one key) because the tag-filtered variants are separate
+        // instances of the same staleness.
+        if (event.module == BackendEndpoints.postModule &&
+            event.operation == 'post.created') {
+          ref.invalidate(authorPostsProvider);
+          ref.invalidate(homeFeedProvider);
+          ref.invalidate(friendsFeedProvider);
+        }
+      });
   ref.onDispose(sub.cancel);
 });
 
@@ -88,15 +88,18 @@ class FollowsController extends Notifier<AsyncValue<List<String>>> {
     // one, so a slow older load never overwrites a newer result.
     final generation = ++_refreshGeneration;
     try {
-      final payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.followModule,
-        operation: BackendEndpoints.followList,
-        // The boot window's ingest burst holds the store's single
-        // connection; the default 4s budget dies mid-wait. A read
-        // re-issues idempotently (demo-account ticket 07's rule), so
-        // the burst costs one retry, not an error surface.
-        retries: 2,
-      );
+      final payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.followModule,
+            operation: BackendEndpoints.followList,
+            payload: const <String, Object?>{'_priority': 'interactive'},
+            // The boot window's ingest burst holds the store's single
+            // connection; the default 4s budget dies mid-wait. A read
+            // re-issues idempotently (demo-account ticket 07's rule), so
+            // the burst costs one retry, not an error surface.
+            retries: 2,
+          );
 
       if (!ref.mounted || generation != _refreshGeneration) return;
 
@@ -127,11 +130,13 @@ class FollowsController extends Notifier<AsyncValue<List<String>>> {
   Future<void> follow(String pubkey, {String? target}) async {
     _applyOptimistic((follows) => follows..add(pubkey));
     try {
-      await ref.read(engineProvider).command(
-        module: BackendEndpoints.followModule,
-        operation: BackendEndpoints.followAdd,
-        payload: {'pubkey': pubkey},
-      );
+      await ref
+          .read(engineProvider)
+          .command(
+            module: BackendEndpoints.followModule,
+            operation: BackendEndpoints.followAdd,
+            payload: {'pubkey': pubkey},
+          );
       unawaited(_refresh()); // reconcile with the authoritative list
     } catch (e) {
       _applyOptimistic((follows) => follows..remove(pubkey));
@@ -152,11 +157,13 @@ class FollowsController extends Notifier<AsyncValue<List<String>>> {
   Future<void> unfollow(String pubkey, {String? target}) async {
     _applyOptimistic((follows) => follows..remove(pubkey));
     try {
-      await ref.read(engineProvider).command(
-        module: BackendEndpoints.followModule,
-        operation: BackendEndpoints.followRemove,
-        payload: {'pubkey': pubkey},
-      );
+      await ref
+          .read(engineProvider)
+          .command(
+            module: BackendEndpoints.followModule,
+            operation: BackendEndpoints.followRemove,
+            payload: {'pubkey': pubkey},
+          );
       unawaited(_refresh());
     } catch (e) {
       _applyOptimistic((follows) => follows..add(pubkey));

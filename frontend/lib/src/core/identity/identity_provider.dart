@@ -16,17 +16,23 @@ import '../contracts/backend_endpoints.dart';
 /// that answers what kind of key it runs on, and neither one is asked about a
 /// locked device, because a locked device has no engine to answer ([AccountGate]
 /// reads the failed boot instead; see ADR 0037).
-final identityProvider = AsyncNotifierProvider<IdentityNotifier, Map<String, dynamic>>(IdentityNotifier.new);
+final identityProvider =
+    AsyncNotifierProvider<IdentityNotifier, Map<String, dynamic>>(
+      IdentityNotifier.new,
+    );
 
 class IdentityNotifier extends AsyncNotifier<Map<String, dynamic>> {
   @override
   Future<Map<String, dynamic>> build() async {
-    final payload = await ref.read(engineProvider).query(
-      module: BackendEndpoints.identityModule,
-      operation: BackendEndpoints.identityWhoami,
-      // Boot-window congestion: the read re-issues idempotently.
-      retries: 2,
-    );
+    final payload = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.identityModule,
+          operation: BackendEndpoints.identityWhoami,
+          payload: const <String, Object?>{'_priority': 'interactive'},
+          // Boot-window congestion: the read re-issues idempotently.
+          retries: 2,
+        );
     // Null-safe reads with a legible error: this provider gates the
     // whole app shell, so a shape-drifted response (or a mock engine
     // answering with an ack) must surface as a named problem, not the
@@ -39,10 +45,7 @@ class IdentityNotifier extends AsyncNotifier<Map<String, dynamic>> {
         '(pubkey: $pubkey, npub: $npub) — is the real engine loaded?',
       );
     }
-    return {
-      'pubkey': pubkey,
-      'nostrNpub': npub,
-    };
+    return {'pubkey': pubkey, 'nostrNpub': npub};
   }
 }
 
@@ -63,12 +66,14 @@ final accountStateProvider =
 class AccountStateNotifier extends AsyncNotifier<AccountState> {
   @override
   Future<AccountState> build() async {
-    final Map<String, Object?> payload = await ref.read(engineProvider).query(
-      module: BackendEndpoints.identityModule,
-      operation: BackendEndpoints.identityState,
-      // Boot-window congestion: the read re-issues idempotently.
-      retries: 2,
-    );
+    final Map<String, Object?> payload = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.identityModule,
+          operation: BackendEndpoints.identityState,
+          // Boot-window congestion: the read re-issues idempotently.
+          retries: 2,
+        );
     final Object? pubkey = payload['pubkey'];
     final Object? npub = payload['npub'];
     final Object? custody = payload['custody'];

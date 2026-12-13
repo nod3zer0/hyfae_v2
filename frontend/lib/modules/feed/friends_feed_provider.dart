@@ -22,10 +22,9 @@ import 'feed_provider.dart';
 /// followsFeed op. Follows, never friends: the glossary is emphatic the
 /// two are different things.
 final friendsFeedProvider =
-    NotifierProvider.autoDispose<
-      FriendsFeedController,
-      FeedState
-    >(FriendsFeedController.new);
+    NotifierProvider.autoDispose<FriendsFeedController, FeedState>(
+      FriendsFeedController.new,
+    );
 
 /// What the profile's posts section is reading (sketch-gaps ticket 02):
 /// the viewed pubkey (null = self, the profile screen's own
@@ -104,11 +103,11 @@ class AuthorPostsController extends Notifier<FeedState> {
 
   @override
   FeedState build() {
-
     // Network-pooling ticket 11 (bug 02): the slice keeps its loaded state
     // across navigation — re-entering a tab re-renders instantly from the
     // held page instead of a blank re-fetch.
-    ref.keepAlive();    ref.listen<Map<String, BackfillQueryStatus>>(backfillStatusProvider, (
+    ref.keepAlive();
+    ref.listen<Map<String, BackfillQueryStatus>>(backfillStatusProvider, (
       _,
       statuses,
     ) {
@@ -150,13 +149,16 @@ class AuthorPostsController extends Notifier<FeedState> {
     if (author != null && author!.isNotEmpty) return author!;
     final resolved = _resolvedAuthor;
     if (resolved != null && resolved.isNotEmpty) return resolved;
-    final identity = await ref.read(engineProvider).query(
-      module: BackendEndpoints.identityModule,
-      operation: BackendEndpoints.identityWhoami,
-      // The boot burst holds the single connection; read retries are
-      // idempotent (demo-account ticket 07's rule).
-      retries: 2,
-    );
+    final identity = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.identityModule,
+          operation: BackendEndpoints.identityWhoami,
+          payload: const <String, Object?>{'_priority': 'interactive'},
+          // The boot burst holds the single connection; read retries are
+          // idempotent (demo-account ticket 07's rule).
+          retries: 2,
+        );
     _resolvedAuthor = identity['pubkey']?.toString() ?? '';
     return _resolvedAuthor!;
   }
@@ -179,18 +181,21 @@ class AuthorPostsController extends Notifier<FeedState> {
         );
         return;
       }
-      final payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.postFeedGet,
-        payload: <String, Object?>{
-          'authors': <String>[target],
-          if (query.tag != null && query.tag!.isNotEmpty) 'tag': query.tag!,
-          'includeRead': true,
-          'limit': defaultFeedPageSize,
-          if (cursor != null) 'before': cursor,
-          if (askNetwork) 'askNetwork': true,
-        },
-      );
+      final payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.postModule,
+            operation: BackendEndpoints.postFeedGet,
+            payload: <String, Object?>{
+              'authors': <String>[target],
+              if (query.tag != null && query.tag!.isNotEmpty) 'tag': query.tag!,
+              'includeRead': true,
+              'limit': defaultFeedPageSize,
+              '_priority': 'interactive',
+              if (cursor != null) 'before': cursor,
+              if (askNetwork) 'askNetwork': true,
+            },
+          );
       if (!ref.mounted || generation != _fetchGeneration) return;
       final rawPosts = payload['posts'] as List? ?? const [];
       final page = rawPosts
@@ -373,7 +378,11 @@ class FriendsFeedController extends Notifier<FeedState> {
       // unfiltered firehose instead, which is the one thing this tab
       // must never show.
       if (authors.isEmpty) {
-        state = state.copyWith(posts: <Post>[], loading: false, pageHasMore: false);
+        state = state.copyWith(
+          posts: <Post>[],
+          loading: false,
+          pageHasMore: false,
+        );
         return;
       }
       final payload = await engine.query(

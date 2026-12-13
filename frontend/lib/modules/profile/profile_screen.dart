@@ -81,14 +81,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     super.initState();
     // The author-posts family is keepAlive by design (network-pooling
     // ticket 11), so a profile opened earlier can still hold the page it
-    // had then. A deliberate open must revalidate: posts that arrived
-    // through the feed since that read must not stay hidden behind a
-    // stale empty state.
+    // had then. A deliberate open revalidates every tag-filtered variant,
+    // and a cached follows failure gets a fresh attempt instead of hiding
+    // every profile section until restart.
     Future<void>.microtask(() {
       if (!mounted) return;
-      ref.invalidate(
-        authorPostsProvider((author: widget.authorPubkey, tag: null)),
-      );
+      ref.invalidate(authorPostsProvider);
+      if (ref.read(followsProvider).hasError) {
+        ref.invalidate(followsProvider);
+      }
     });
     _standSurfaceLeg();
   }
@@ -1980,9 +1981,21 @@ class _BoostsSection extends ConsumerWidget {
     if (boosts.error != null) {
       return _BoostsShell(
         title: l10n.profileBoostsTitle,
-        child: Text(
-          l10n.profileBoostsLoadFailed,
-          style: HyfaeText.bodySmall.copyWith(color: HyfaeTokens.textSecondary),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                l10n.profileBoostsLoadFailed,
+                style: HyfaeText.bodySmall.copyWith(
+                  color: HyfaeTokens.textSecondary,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => ref.invalidate(boostsProvider(authorPubkey)),
+              child: Text(l10n.commonRetry),
+            ),
+          ],
         ),
       );
     }

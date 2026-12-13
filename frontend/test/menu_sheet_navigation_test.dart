@@ -8,6 +8,7 @@ import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/modules/settings/network_diagnostics_screen.dart';
 import 'package:frontend/modules/settings/node_status_screen.dart';
 import 'package:frontend/shared/widgets/menu_sheet.dart';
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
 
@@ -127,6 +128,64 @@ void main() {
       expect(bounds.bottom, lessThanOrEqualTo(sheet.bottom));
       expect(bounds.left, greaterThanOrEqualTo(sheet.left));
       expect(bounds.right, lessThanOrEqualTo(sheet.right));
+    }
+  });
+
+  testWidgets('reopening the drawer retries a cached identity failure', (
+    WidgetTester tester,
+  ) async {
+    final failures = <String, Map<String, Object?>>{
+      'identity.whoami': <String, Object?>{'message': 'busy'},
+    };
+    var failIdentity = true;
+    final identityRequests = <EngineRequest>[];
+    await pumpLocalizedApp(
+      tester,
+      Builder(
+        builder: (BuildContext context) => Scaffold(
+          body: Center(
+            child: FilledButton(
+              onPressed: () => MenuSheet.show(context),
+              child: const Text('open menu'),
+            ),
+          ),
+        ),
+      ),
+      responses: <String, Map<String, Object?>>{
+        'notification.list': <String, Object?>{
+          'items': <Object?>[],
+          'unreadCount': 0,
+        },
+        'identity.whoami': <String, Object?>{
+          'pubkey': 'a' * 64,
+          'npub': 'npub1alice',
+        },
+        'profile.get': <String, Object?>{'name': 'Alice'},
+      },
+      failures: failures,
+      onSend: (EngineRequest request) {
+        if (request.module == 'identity' && request.operation == 'whoami') {
+          identityRequests.add(request);
+          if (!failIdentity) failures.remove('identity.whoami');
+        }
+      },
+      appTheme: true,
+    );
+
+    await tester.tap(find.text('open menu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alice'), findsNothing);
+    await tester.tapAt(const Offset(400, 100));
+    await tester.pumpAndSettle();
+
+    failIdentity = false;
+    await tester.tap(find.text('open menu'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alice'), findsOneWidget);
+    expect(identityRequests.length, greaterThan(3));
+    for (final request in identityRequests) {
+      expect(request.payload['_priority'], 'interactive');
     }
   });
 

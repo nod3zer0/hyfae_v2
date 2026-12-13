@@ -37,18 +37,25 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
     // v3 has no post.debug op; the raw-event view backs onto post.get.
     // The note's Raw field (the signed wire form, exactly as published)
     // is what this screen exists to show.
-    final payload = await ref.read(engineProvider).query(
-      module: BackendEndpoints.postModule,
-      operation: BackendEndpoints.postGet,
-      payload: {'postId': widget.postId},
-    );
+    final payload = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.postModule,
+          operation: BackendEndpoints.postGet,
+          payload: <String, Object?>{
+            'postId': widget.postId,
+            '_priority': 'interactive',
+          },
+        );
     return payload;
   }
 
   void _copyToClipboard(String text) {
     Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(AppLocalizations.of(context).debugCopiedToClipboard)),
+      SnackBar(
+        content: Text(AppLocalizations.of(context).debugCopiedToClipboard),
+      ),
     );
   }
 
@@ -67,9 +74,24 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
           }
           if (snapshot.hasError) {
             return Center(
-              child: Text(
-                l10n.debugLoadError(snapshot.error.toString()),
-                style: const TextStyle(color: Colors.redAccent),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    l10n.debugLoadError(snapshot.error.toString()),
+                    style: const TextStyle(color: Colors.redAccent),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: HyfaeTokens.space2),
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        _future = _load();
+                      });
+                    },
+                    child: Text(l10n.commonRetry),
+                  ),
+                ],
               ),
             );
           }
@@ -100,7 +122,8 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
           final eventJson = rawEvent == null
               ? l10n.debugNoRawEventStored
               : const JsonEncoder.withIndent('  ').convert(rawEvent);
-          final media = (note['Media'] as List?)?.whereType<Map>().toList() ?? const [];
+          final media =
+              (note['Media'] as List?)?.whereType<Map>().toList() ?? const [];
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -108,27 +131,45 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
               _SectionHeader(
                 title: l10n.debugNostrEventSection,
                 trailing: IconButton(
-                  icon: const Icon(Icons.copy, size: 16, color: HyfaeColors.textMuted),
+                  icon: const Icon(
+                    Icons.copy,
+                    size: 16,
+                    color: HyfaeColors.textMuted,
+                  ),
                   onPressed: () => _copyToClipboard(eventJson),
                 ),
               ),
               _CodeBlock(text: eventJson),
               const SizedBox(height: 16),
               _SectionHeader(title: l10n.debugInfoSection),
-              _DebugRow(label: l10n.debugKindLabel, value: note['Kind']?.toString() ?? ''),
+              _DebugRow(
+                label: l10n.debugKindLabel,
+                value: note['Kind']?.toString() ?? '',
+              ),
               _DebugRow(
                 label: l10n.debugAuthorLabel,
-                value: ((note['Author'] as Map?)?['Node'] as Map?)?['Pubkey']?.toString() ?? '',
+                value:
+                    ((note['Author'] as Map?)?['Node'] as Map?)?['Pubkey']
+                        ?.toString() ??
+                    '',
               ),
-              _DebugRow(label: l10n.debugTagsLabel, value: (note['Tags'] as List?)?.join(', ') ?? ''),
+              _DebugRow(
+                label: l10n.debugTagsLabel,
+                value: (note['Tags'] as List?)?.join(', ') ?? '',
+              ),
               if (media.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
                   l10n.debugMediaSection,
-                  style: const TextStyle(color: HyfaeColors.textDim, fontSize: 11, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    color: HyfaeColors.textDim,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 6),
-                for (final m in media) _MediaDebugCard(media: m.cast<String, Object?>()),
+                for (final m in media)
+                  _MediaDebugCard(media: m.cast<String, Object?>()),
               ],
             ],
           );
@@ -185,7 +226,12 @@ class _CodeBlock extends StatelessWidget {
       ),
       child: SelectableText(
         text,
-        style: const TextStyle(color: HyfaeColors.text, fontSize: 11, fontFamily: 'monospace', height: 1.4),
+        style: const TextStyle(
+          color: HyfaeColors.text,
+          fontSize: 11,
+          fontFamily: 'monospace',
+          height: 1.4,
+        ),
       ),
     );
   }
@@ -206,12 +252,22 @@ class _DebugRow extends StatelessWidget {
         children: [
           SizedBox(
             width: 90,
-            child: Text(label, style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 11)),
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: HyfaeColors.textMuted,
+                fontSize: 11,
+              ),
+            ),
           ),
           Expanded(
             child: SelectableText(
               value,
-              style: const TextStyle(color: HyfaeColors.text, fontSize: 11, fontFamily: 'monospace'),
+              style: const TextStyle(
+                color: HyfaeColors.text,
+                fontSize: 11,
+                fontFamily: 'monospace',
+              ),
             ),
           ),
         ],
@@ -245,9 +301,15 @@ class _MediaDebugCard extends StatelessWidget {
           _DebugRow(label: 'sha256', value: media['sha256']?.toString() ?? ''),
           _DebugRow(label: 'cid', value: media['cid']?.toString() ?? ''),
           _DebugRow(label: 'mime', value: media['mimeType']?.toString() ?? ''),
-          _DebugRow(label: l10n.debugDimensionsLabel, value: '${media['width'] ?? '?'}x${media['height'] ?? '?'}'),
+          _DebugRow(
+            label: l10n.debugDimensionsLabel,
+            value: '${media['width'] ?? '?'}x${media['height'] ?? '?'}',
+          ),
           _DebugRow(label: 'url', value: media['url']?.toString() ?? '(none)'),
-          _DebugRow(label: l10n.debugFallbackLabel, value: media['fallbackUrl']?.toString() ?? '(none)'),
+          _DebugRow(
+            label: l10n.debugFallbackLabel,
+            value: media['fallbackUrl']?.toString() ?? '(none)',
+          ),
         ],
       ),
     );

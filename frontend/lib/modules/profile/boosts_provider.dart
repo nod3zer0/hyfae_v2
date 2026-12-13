@@ -52,11 +52,10 @@ const int boostsPageSize = 20;
 /// Family-keyed by the reposter's pubkey; null resolves to self
 /// server-side (the own profile's default), so the caller needs no
 /// whoami round trip first.
-final boostsProvider =
-    NotifierProvider.autoDispose
-        .family<BoostsController, BoostsState, String?>(
-          (String? reposter) => BoostsController(reposter),
-        );
+final boostsProvider = NotifierProvider.autoDispose
+    .family<BoostsController, BoostsState, String?>(
+      (String? reposter) => BoostsController(reposter),
+    );
 
 class BoostsController extends Notifier<BoostsState> {
   BoostsController(this.reposter);
@@ -65,6 +64,7 @@ class BoostsController extends Notifier<BoostsState> {
   /// backend resolves the empty key to self, so the frontend passes
   /// the null through and needs no whoami round trip first.
   final String? reposter;
+
   /// Same disposed-ref guard as the author-posts controller: the
   /// profile can close while a round trip is in flight.
   int _generation = 0;
@@ -82,19 +82,23 @@ class BoostsController extends Notifier<BoostsState> {
   Future<void> refresh() async {
     final generation = ++_generation;
     try {
-      final payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.postBoosts,
-        payload: <String, Object?>{
-          if (reposter != null && reposter!.isNotEmpty) 'reposter': reposter,
-          'limit': boostsPageSize,
-        },
-        // Boot-burst contention (wasm-reload ticket): the profile screen's
-        // boosts section mounts inside the restore-replay window that
-        // holds the single SQLite connection; the read is idempotent, so
-        // re-issue instead of caching "Could not load boosts".
-        retries: 2,
-      );
+      final payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.postModule,
+            operation: BackendEndpoints.postBoosts,
+            payload: <String, Object?>{
+              if (reposter != null && reposter!.isNotEmpty)
+                'reposter': reposter,
+              'limit': boostsPageSize,
+              '_priority': 'interactive',
+            },
+            // Boot-burst contention (wasm-reload ticket): the profile screen's
+            // boosts section mounts inside the restore-replay window that
+            // holds the single SQLite connection; the read is idempotent, so
+            // re-issue instead of caching "Could not load boosts".
+            retries: 2,
+          );
       if (!ref.mounted || generation != _generation) return;
       final page = _parsePage(payload);
       _cursor = page.cursor;
@@ -108,6 +112,7 @@ class BoostsController extends Notifier<BoostsState> {
       state = BoostsState(loading: false, error: e.toString());
     }
   }
+
   /// Fetches the next older page, appending to the held list. A no-op
   /// while a page is already loading or the tail was reached.
   Future<void> loadMore() async {
@@ -117,18 +122,22 @@ class BoostsController extends Notifier<BoostsState> {
     final generation = _generation;
     state = state.copyWith(loadingMore: true);
     try {
-      final payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.postBoosts,
-        payload: <String, Object?>{
-          if (reposter != null && reposter!.isNotEmpty) 'reposter': reposter,
-          'limit': boostsPageSize,
-          'before': <String, Object?>{
-            'createdAt': cursor.createdAt,
-            'postId': cursor.postId,
-          },
-        },
-      );
+      final payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.postModule,
+            operation: BackendEndpoints.postBoosts,
+            payload: <String, Object?>{
+              if (reposter != null && reposter!.isNotEmpty)
+                'reposter': reposter,
+              'limit': boostsPageSize,
+              '_priority': 'interactive',
+              'before': <String, Object?>{
+                'createdAt': cursor.createdAt,
+                'postId': cursor.postId,
+              },
+            },
+          );
       if (!ref.mounted || generation != _generation) return;
       final page = _parsePage(payload);
       _cursor = page.cursor;
