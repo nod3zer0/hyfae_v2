@@ -30,7 +30,7 @@ frontend/              Flutter app
   BACKEND_API.md       generated engine contract (do not edit by hand)
 docs/
   nips/                Hyfae's cooperation-protocol specs (NIP-HR etc.)
-  adr/                 56 architecture decision records
+  adr/                 architecture decision records
   architecture.md      how the system is put together
   developing.md        developer guide: extend & maintain
   building.md          build, test, ship (stamp regime)
@@ -51,7 +51,7 @@ cd backend && make build
 # Browser tier (WASM + nop2p: no libp2p in the browser)
 cd backend && make wasm
 
-# Android (requires ANDROID_NDK_ROOT; see backend/Makefile)
+# Android (override NDK_ROOT when the installed NDK differs from the default)
 cd backend && make android
 ```
 
@@ -60,10 +60,6 @@ Notes the Makefiles encode but a fresh machine trips on:
 - **FTS5**: the repository layer requires SQLite's FTS5 module, which
   the pure-Go driver builds only under `-tags sqlite_fts5`. Every test
   invocation that touches the store needs it — `make ci` passes it.
-- **`-checklinkname=0`**: the browser build passes
-  `-ldflags "-checklinkname=0"` for a Go runtime internals check that
-  fires on some toolchain versions (see backend/Makefile's wasm
-  target).
 - **`-tags nop2p`**: the browser tier compiles without the
   libp2p/Yggdrasil swarm; native builds include it but start it only
   when `swarm.enabled=true` in the engine config.

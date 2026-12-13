@@ -68,6 +68,22 @@ func TestSignalConversionRoundTrip(t *testing.T) {
 	}
 }
 
+func TestStandAfterConnectionTeardownDoesNotPanic(t *testing.T) {
+	// The composition root can clear its connection manager while stand's
+	// startup goroutine is settling. The old code dereferenced it here and
+	// crashed the whole process during an otherwise ordinary shutdown.
+	leg := Stand(Deps{
+		Conn:   nil,
+		Config: rtc.Config{LoopbackOnlyICE: true},
+	})
+	leg.Stop()
+	select {
+	case <-leg.doneCh:
+	case <-time.After(time.Second):
+		t.Fatal("nil-connection stand did not finish")
+	}
+}
+
 func TestFailurePhaseClassification(t *testing.T) {
 	cases := []struct {
 		err  error

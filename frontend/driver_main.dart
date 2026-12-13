@@ -2,7 +2,6 @@
 // driver extension, so the Dart MCP's flutter_driver_command can tap, type
 // and screenshot the REAL app (real engine, real fonts) driven like a user.
 // Not shipped: a development artifact for the agent-driven UI review round.
-import 'package:flutter/material.dart';
 import 'package:flutter_driver/driver_extension.dart';
 
 import 'package:frontend/main.dart' as app;

@@ -1,4 +1,9 @@
-# Hyfae — Strengths, Weaknesses, Risks & Mitigations
+# Hyfae — Strengths, Weaknesses, Risks & Mitigations (historical)
+
+> **Historical design study.** This analysis assumes the retired wiki,
+> refinement and commerce tiers. It is preserved for rationale, not as a
+> submission roadmap or a description of the current app. Current scope and
+> limitations are in [`../VISION.md`](../VISION.md) and [`using.md`](using.md).
 
 Companion to `docs/product-vision.md` and `docs/ui-ux-principles.md`. Analyzed
 against the closest existing precedents: LessWrong, Kialo, Wikipedia

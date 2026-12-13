@@ -95,6 +95,9 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # Development-only review harness in driver_main.dart.
+  flutter_driver:
+    sdk: flutter
 
   # The tests import package:riverpod/misc.dart for Override — a symbol
   # flutter_riverpod does not re-export. Pinned to the locked version:

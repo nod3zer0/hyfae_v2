@@ -50,12 +50,7 @@ abstract final class BackendEndpoints {
   static const String postBoosts = 'boosts';
   static const String postGet = 'get';
 
-  // Cross-module (post module's wiki-context pair, ticket 27)
-
-  // shelf-mentions: author shelf (story 2/3), related rail (story 4-8),
-  // mentions backlinks (story 17)
-  static const String postShelf = 'shelf';
-  static const String postRelated = 'related';
+  // Mention backlinks for people referenced by held posts.
   static const String postMentions = 'mentions';
 
   // Tag census (ui-rework ticket 10): every flat tag on held posts with
@@ -144,13 +139,6 @@ abstract final class BackendEndpoints {
   static const String profileGet = 'get';
   static const String profileSet = 'set';
   static const String profileFetch = 'fetch';
-
-  // some are not called from the UI yet, but the full set is mirrored here
-  // deliberately for ticket 33's contract gate) ──────────────────────────
-
-  /// The viewer-trust resolution (ADR 0034): which revision of an
-  /// article this reader's graph honors, plus the changed-since-read
-  /// badge inputs. The article reader's default selection.
 
   // ── comment ─────────────────────────────────────────────────────────────
 
@@ -503,16 +491,6 @@ abstract final class BackendEndpoints {
   static const String storagePurgeExecute = 'purgeExecute';
   static const String storageCompact = 'compact';
 
-  //
-  // Community notes (kind:30005, sketch-gaps ticket 01) were retired —
-  // ticket 11 — in favor of article-backed checks only: every
-  // correction is an attached wiki article (post.attachContext, kind
-  // 30007), voted on here.
-
-  /// The viewer's verdict on one fact check of a post (kind:8823,
-  /// fact-checks ticket 06): agree/disagree on an attached article,
-  /// federated so every node's tally can count it.
-
   // ── topic (relay-routing signals, ticket 20) ────────────────────────────
 
   static const String topicSignal = 'signal';
@@ -607,8 +585,6 @@ abstract final class BackendEndpoints {
       postRepost,
       postBoosts,
       postGet,
-      postShelf,
-      postRelated,
       postMentions,
       postTagCounts,
       postTagNewest,

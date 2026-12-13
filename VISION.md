@@ -2,11 +2,11 @@
 
 ## What Hyfae is
 
-Hyfae is a decentralized social network on Nostr where **every tag is a global topic-community** — a subreddit with no admins, moderated by **per-tag distributed Web of Trust** instead of a moderation team. Users post, comment on anything, and escalate durable conclusions into a federated wiki.
+Hyfae is a decentralized social network on Nostr where **every tag is a global topic-community** — a subreddit with no admins, moderated by **per-tag distributed Web of Trust** instead of a moderation team. Users post, discuss, rate, and flag content, while voluntary resource sharing decides who serves it.
 
-**Why**: debate-rot. Conclusions never persist on most platforms — the same argument gets re-fought forever because there's no memory that it was already settled. The wiki exists to make argument cumulative even though the conversation itself stays ephemeral.
+**Why**: centralized platforms make moderation and availability depend on an operator. Hyfae instead keeps trust, reading, storage and serving decisions on each reader's device. The original wiki/fact-check escalation design was evaluated and retired; the shipped system is a feed and DM client with trust-ranked comments and moderation, not a federated wiki.
 
-**What, concretely**: there are two surfaces, not three. Posts (the idea space — low-friction, real-time) and the wiki (the persistence layer — cumulative memory), connected by one relation: comments, which work identically on anything — a post, a wiki article, another comment. Refinement isn't a separate tier; it's what a comment thread is for. Escalating a thread into a wiki article is always a deliberate human action, handed a pre-filled draft from the source — never automatic.
+**What, concretely**: a traction-ranked feed, NIP-22 comment threads with trust and moderation curation, gift-wrapped DMs, local search, relay/media plumbing and a network map. Trust is per-tag and two-axis: quality propagates with damping, while agreement is only displayed as the rater's stated opinion. Voluntary sharing is the anti-free-rider mechanism, not payment or zaps.
 
 WoT filters and ranks. It never gates which tier content may move between, and it never fabricates an opinion on your behalf — real ideas eroded by imagined consensus is the failure mode this vision is built to avoid.
 
@@ -24,11 +24,11 @@ replaced by a new P2P layer.
 
 ## The least-viable product
 
-**Target**: roughly a month (soft, postponable) to a build ~10 friends can test on mobile and desktop — adding friends, posting, tagging, commenting, reacting, writing wiki articles, with real relay resilience, not a shared hardcoded relay list standing in for it.
+**Target**: a build a small group can test on mobile, desktop and browser — account creation and recovery, multiple account slots and local deletion, posting, tagging, commenting, rating, moderation and media transfer over real relay failures.
 
-**In scope**: WoT (per-tag, two axes — quality damped over two hops, agreement never derived, only ever shown as someone's real stated opinion), tag-based posting and discovery, comments unifying all discussion, real relay convergence plus WoT-signaled topic→relay discovery, backfill (wiki cannot work without it — its current wire format actively destroys history on every edit, independent of anything else), a real module contract, a basic in-app Notifier, and one flagging mechanism enforced by personal responsibility rather than any moderating authority.
+**In scope**: per-tag trust, tag-based posting and discovery, comments unified by NIP-22, relay convergence and topic→relay discovery, want-list backfill, the module contract, in-app notifications, one trust-weighted flagging mechanism, account lifecycle, localization, and documented release artifacts.
 
-**Out for now, not forgotten**: Reddit, market, bazaar (bazaar's screen is kept, deliberately, as a modularity showcase), stories, Circles (private groups — nothing currently precludes adding this later), full cross-transport FriendBridge, NIP-HR's anti-amplification apparatus, multi-device signing delegation, a DHT.
+**Out for now**: wiki and fact-checking (retired), Reddit, market, bazaar, stories, private circles, cross-transport FriendBridge, NIP-HR's anti-amplification apparatus, multi-device signing delegation and a DHT. These are future options, not claims about the current app.
 
 **Standing principle**: the ambition is a scalable network, not a 10-person demo — the LVP is a milestone. Decisions favor seams that let later growth be additive (adding terms to a formula, adding a second engine instance, adding a transport) over anything that would need tearing out once real scale arrives.
 

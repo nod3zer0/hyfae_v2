@@ -69,7 +69,7 @@ catches dead code the linker would silently drop.
 ## Frontend (Flutter)
 
 ```sh
-cd frontend && flutter test                       # 183 unit/widget test files
+cd frontend && flutter test                       # 184 unit/widget test files
 flutter test integration_test                     # on a device/emulator
 flutter analyze lib test integration_test --no-fatal-infos
 ```

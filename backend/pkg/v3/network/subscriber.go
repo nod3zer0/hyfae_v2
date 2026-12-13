@@ -114,6 +114,10 @@ type Subscriber struct {
 	// without the composition root having to keep a handle. Entries are
 	// removed when the subscription is cancelled.
 	subFilters map[*Subscription]Filter
+	// pendingCoordination is a coordination filter whose initial dial failed
+	// before a subscription handle existed. ReplanCoordination retries it;
+	// without this, a transient startup outage leaves the node deaf forever.
+	pendingCoordination *Filter
 	// watermarks is the latest event timestamp observed on each live
 	// subscription — this package's only per-subscription equivalent of
 	// streamFromRelay's per-leg watermark (which is a goroutine-local
@@ -250,9 +254,17 @@ func (s *Subscriber) SetNoticeWantObserver(o NoticeWantObserver) {
 func (s *Subscriber) Subscribe(filter Filter) (*Subscription, error) {
 	sub, err := s.conn.Subscribe(filter)
 	if err != nil {
+		if coordinationOnlyKinds(filter.Kinds) {
+			s.mu.Lock()
+			s.pendingCoordination = &filter
+			s.mu.Unlock()
+		}
 		return nil, err
 	}
 	s.mu.Lock()
+	if coordinationOnlyKinds(filter.Kinds) {
+		s.pendingCoordination = nil
+	}
 	s.subs = append(s.subs, sub)
 	s.subFilters[sub] = filter
 	s.mu.Unlock()
@@ -285,6 +297,15 @@ func (s *Subscriber) Subscribe(filter Filter) (*Subscription, error) {
 // watermark yet (the boot stand) replays the full archive once, which
 // is the bootstrap.
 func (s *Subscriber) ReplanCoordination() {
+	s.mu.Lock()
+	pending := s.pendingCoordination
+	s.mu.Unlock()
+	if pending != nil {
+		if _, err := s.Subscribe(*pending); err != nil {
+			log.Printf("network: subscriber: coordination retry: %v", err)
+		}
+	}
+
 	s.mu.Lock()
 	var replan []*Subscription
 	var since time.Time
@@ -597,7 +618,12 @@ func (s *Subscriber) ingest(n Note) {
 		return
 	case KindFetchRequest:
 		// A peer is asking for specific ids over a transport (phase B); let the
-		// Fulfiller deliver them or reject with an alternative.
+		// Fulfiller deliver them or reject with an alternative. Our own fetch
+		// can echo through the same coordination REQ; answering it would claim
+		// the request as served without delivering anything to its real peer.
+		if s.self != "" && n.Author.Node.Pubkey == s.self {
+			return
+		}
 		if s.fulfiller != nil {
 			s.fulfiller.OfferFetch(n)
 		}

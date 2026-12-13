@@ -2,9 +2,7 @@
 
 The user-facing manual. Hyfae is a decentralized social network on Nostr
 where **every tag is a topic-community** moderated by a distributed Web of
-Trust rather than moderators, and where durable conclusions can be carried
-out of ephemeral debate (the wiki module is currently discontinued — see
-the end).
+Trust, with local-first storage and voluntary resource sharing.
 
 Terms in **bold** are the app's own vocabulary (`CONTEXT.md`).
 

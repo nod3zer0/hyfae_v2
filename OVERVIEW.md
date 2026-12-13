@@ -14,9 +14,8 @@ The full argument lives in [VISION.md](VISION.md); this page is the map.
 Two surfaces: a **feed** (tags as communities, traction-ranked) and
 **chat** (gift-wrapped DMs), with trust, moderation-by-flags, search, a
 network map, and relay/media plumbing around them. The wiki and
-fact-checking modules are deliberately absent from the engine boot (owner
-decision, 2026-11) — their code stays shippable as the modularity claim,
-their surfaces stay hidden.
+fact-checking modules were retired by owner decision (2026-11): their
+source directories and UI surfaces are gone.
 
 - **Frontend**: Flutter/Dart (Android, Linux desktop, browser/WASM)
 - **Backend**: Go engine compiled as an FFI library — no sockets between
@@ -30,8 +29,9 @@ their surfaces stay hidden.
 ## Architecture in one paragraph
 
 The Flutter app is presentation only. It talks to the Go engine over a
-JSON-on-FFI bus (`hy_send_json` + event callback; the C ABI is five
-functions). Inside the engine, a **module registry** owns all capability:
+JSON-on-FFI bus (`hy_send_json` + event callback; the C ABI also covers
+lifecycle, account slots, demo seeding and local account deletion). Inside
+the engine, a **module registry** owns all capability:
 each module implements the module contract, declares its operations and its
 Nostr subscription filters, and receives narrow host interfaces — never the
 whole engine. Requests and events are typed structs whose documentation is
@@ -56,7 +56,7 @@ frontend/              Flutter app
   lib/modules/         feature surfaces (feed, chat, settings, …)
   BACKEND_API.md       generated engine contract (do not edit by hand)
 docs/
-  adr/                 52 architecture decision records
+  adr/                 56 architecture decision records
   nips/                cooperation-protocol specs (NIP-HR, media signaling, …)
   architecture.md      system architecture
   developing.md        developer guide (extend & maintain)

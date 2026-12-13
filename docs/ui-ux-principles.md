@@ -1,4 +1,11 @@
-# Hyfae — UI/UX Principles
+# Hyfae — UI/UX Principles (historical)
+
+> **Historical design study.** References to Twitter/Reddit/Wiki/Market/Bazaar
+> describe an older app, not the current `feed`, `dm`, `profile`, `network`,
+> `notifications`, `search` and `settings` surfaces. Keep the durable
+> principles (honest trust signals, no passive fake controls, approachable
+> posting) but do not implement retired wiki flows from this document.
+> Current UI requirements are in [`../docs/agents/design-doctrine.md`](agents/design-doctrine.md).
 
 Companion to `docs/product-vision.md`. That doc defines the three surfaces
 (idea space → refinement → wiki) and WoT's role as a filter, never a gate.

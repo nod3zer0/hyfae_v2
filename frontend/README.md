@@ -8,7 +8,7 @@ bus, no sockets.
 
 - `lib/src/app/` — bootstrap, account gate (multi-account slots, recovery
   phrase, stay-signed-in), first-run tour, engine-init failure surface.
-- `lib/modules/<feature>/` — feature surfaces: feed (`twitter/`), chat
+- `lib/modules/<feature>/` — feature surfaces: feed (`feed/`), chat
   (`dm/`), notifications, profile + network map, search, settings (relays,
   media, storage, keys, trust thresholds, diagnostics).
 - `lib/shared/` — engine access, theme tokens, widgets, telemetry,
@@ -35,7 +35,7 @@ event subscriptions) is codified in
 The frontend asks the engine's registry (`net.modules`) which modules
 stand; a module absent from the engine boot has its surfaces hidden
 (focus mode). Wiki and fact-check are deleted from the boot manifest by
-owner decision — do not "fix" their hidden tabs.
+owner decision — do not resurrect their deleted modules or tabs.
 
 ## Rules enforced by the test suite
 

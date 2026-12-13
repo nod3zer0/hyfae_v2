@@ -24,6 +24,61 @@ func registerTagRelays(view *NetworkView, ids ...string) {
 // congestion exclusion added in ticket 22. It exercises the redirect mechanics:
 // watermark carryover and replacing the old subscription with the fresh plan.
 // Ticket 22 has a separate test that drives the same path with SetCongested.
+func TestSubscriber_ReplanRetriesFailedCoordinationSubscribe(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.PinRelay(relayA("home", RelayOutbox))
+	peer := &fakeConn{subErr: assert.AnError}
+	conn := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	conn.RegisterDialer(&addressAwareDialer{
+		transport: TransportWSS,
+		byAddr:    map[string]Conn{"wss://home": peer},
+	})
+	subscriber := NewSubscriber(conn)
+	fulfiller := NewFulfiller(conn, NewNoteStore(8), contact("self"))
+	subscriber.SetFulfiller(fulfiller)
+	require.NoError(t, subscriber.Start())
+	defer subscriber.Stop()
+	defer fulfiller.Stop()
+
+	_, err := subscriber.Subscribe(CoordinationFilter())
+	require.Error(t, err, "the initial relay outage must be observable")
+	peer.mu.Lock()
+	peer.subErr = nil
+	peer.mu.Unlock()
+
+	subscriber.ReplanCoordination()
+	subscriber.mu.Lock()
+	registered := len(subscriber.subs)
+	pending := subscriber.pendingCoordination
+	subscriber.mu.Unlock()
+	assert.Equal(t, 1, registered, "the replan retries a failed initial registration")
+	assert.Nil(t, pending, "a successful retry clears the pending filter")
+}
+
+func TestSubscriber_IgnoresOwnFetchEcho(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.PinRelay(relayA("home", RelayOutbox))
+	peer := &fakeConn{}
+	conn := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	conn.RegisterDialer(&addressAwareDialer{
+		transport: TransportWSS,
+		byAddr:    map[string]Conn{"wss://home": peer},
+	})
+	subscriber := NewSubscriber(conn)
+	fulfiller := NewFulfiller(conn, NewNoteStore(8), contact("self"))
+	subscriber.SetSelf("self")
+	subscriber.SetFulfiller(fulfiller)
+	require.NoError(t, subscriber.Start())
+	defer subscriber.Stop()
+	defer fulfiller.Stop()
+
+	fetch := FetchRequest{Handle: "own-fetch", IDs: []string{"missing"}}.ToNote(contact("self"))
+	subscriber.ingest(fetch)
+	assert.Empty(t, peer.publishedSnapshot(), "a self-echoed fetch must not be answered by its sender")
+}
+
 func TestSubscriber_RebalanceReadsRedirectsWhenReplanExcludesRelay(t *testing.T) {
 	view := NewNetworkView()
 	view.SetTransportUsable(TransportWSS, true)

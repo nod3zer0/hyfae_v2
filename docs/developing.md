@@ -61,11 +61,12 @@ declares its operations and its Nostr subscription filters, and receives
    `go run ./cmd/apidocgen` produces `backend/pkg/v3/API.md` and
    `frontend/BACKEND_API.md` (the latter is copied for the frontend — do
    not hand-edit either). `apidoc_freshness_test.go` fails the suite when
-   they drift.
-5. If the module must NOT stand by default, add it to the boot-manifest
-   deletions in `engine.go` (like `wiki`/`community`) rather than inventing
-   an "enabled" flag — a module that is absent answers "unknown module",
-   and the frontend hides its surfaces via registry introspection.
+   they drift. The generated `frontend/BACKEND_API.json` is the manifest
+   used by the Dart and Go conformance checks.
+5. If the module must NOT stand by default, remove it from the standard
+   manifest in the same change and hide its frontend surfaces. An absent
+   module answers "unknown module"; do not add an enabled flag or leave
+   dead source directories behind.
 
 Wire/storage format changes: update every producer and consumer in the same
 change and delete the old shape (repo CLAUDE.md — no backward
@@ -86,8 +87,8 @@ All persistence lives in one SQLite store (`pkg/v3/repository`). Schema is
 2. Engine access is `EngineHelper` only (`lib/shared/engine/engine_helper.dart`):
    `sendQuery`/`sendCommand`. Never call `engine.send` directly. The full
    provider house style (Notifier + autoDispose family, ordering rule,
-   error shape) is codified in `lib/shared/engine/README.md` — wiki was the
-   reference implementation; read it before writing a new provider.
+   error shape) is codified in `lib/shared/engine/README.md`; follow the
+   existing feed and thread providers before writing a new one.
 3. Engine-pushed events: subscribe in the surface's `build()` and cancel in
    `ref.onDispose`; register resume refresh via `observeAppResume`. Pure
    request/response surfaces don't subscribe at all.
@@ -101,7 +102,7 @@ All persistence lives in one SQLite store (`pkg/v3/repository`). Schema is
 
 ## Conventions that outlive any single ticket
 
-- **ADRs** (`docs/adr/`, numbered `0001`–`0052`): every hard-to-reverse or
+- **ADRs** (`docs/adr/`, currently through `0056`): every hard-to-reverse or
   trade-off decision gets one, with the rejected alternatives. When an ADR
   is superseded, say so inside it — the history is the point.
 - **Issue tracker**: specs and tickets live as markdown under

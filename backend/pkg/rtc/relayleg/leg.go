@@ -166,6 +166,15 @@ func (l *Leg) subRelays() []string {
 
 func (l *Leg) stand() {
 	defer close(l.doneCh)
+	// A composition-root shutdown can clear the connection manager while this
+	// startup goroutine is still settling. That is a stopped leg, not a panic:
+	// do not dereference the old pointer after the manager has gone away.
+	if l.deps.Conn == nil || l.deps.Source == nil {
+		if l.deps.Source != nil {
+			l.deps.Source.SetFetch(nil, nil)
+		}
+		return
+	}
 	// SignalFilter keeps media handshakes p-tagged to this node and graph-scoped
 	// through the same relay planner as other standing subscriptions.
 	sub, err := l.deps.Conn.Subscribe(network.SignalFilter(l.deps.SelfPubkey, l.subscriptionKinds()...))

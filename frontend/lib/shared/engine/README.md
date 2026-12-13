@@ -1,18 +1,16 @@
 # Engine request & provider patterns
 
 The house style for talking to the backend engine and holding the result
-in Riverpod. Codified by the ui-rework effort (ticket 02); wiki module is
-the reference implementation.
+in Riverpod. Codified by the ui-rework effort (ticket 02); the feed and
+thread providers are the current reference implementations.
 
 ## Requests: `EngineHelper`, always
 
 Every engine request goes through `EngineHelper` (engine_helper.dart):
 `sendQuery` for queries (returns the payload, throws on error/empty),
 `sendCommand` for commands (throws on error). Never call
-`engine.send(EngineRequest(...))` directly from providers — the two
-historic direct-style controllers (`twitter_feed_provider.dart`,
-`twitter_tag_feed_provider.dart`) predate the helper and are being
-migrated opportunistically, not held up as the pattern.
+`engine.send(EngineRequest(...))` directly from providers; use the
+helper's request correlation and error handling instead.
 
 `EngineHelper.sendQuery` deliberately throws when a query returns no data
 (`ack`/empty payload) — that is the "mock engine loaded instead of the
@@ -21,15 +19,15 @@ real one" signature, better surfaced as a load error than an empty UI.
 ## Providers: Notifier + autoDispose family
 
 - Default shape: `NotifierProvider.autoDispose.family<Controller, State,
-  Arg>` with a plain `Notifier` — see `wikiArticleProvider` in
-  wiki_providers.dart as the canonical example.
+  Arg>` with a plain `Notifier` — see the feed and thread providers as
+  current examples.
 - `build()` kicks off `refresh()` unawaited and returns the initial state
   (loading/empty). State classes are immutable with `copyWith`.
 - **Ordering rule** (bug it prevents: a synchronous `state` write inside
   `build()` throws before the initial value is assigned): assign the
   `EngineHelper.sendQuery(...)` future to a local, then `await` it in the
-  `try`, so `state` is written only after the await — see
-  `WikiArticleController.refresh` and its comment.
+  `try`, so `state` is written only after the await. Follow the same
+  generation guard used by the thread provider for late responses.
 - Error handling: `on Exception catch` → `state.copyWith(error: ...)`;
   never swallow into loading=false with no error (the DM provider's
   historic failure mode).

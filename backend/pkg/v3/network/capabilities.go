@@ -81,6 +81,10 @@ func (v *NetworkView) SetPeerCapabilities(pubkey string, protocols map[string]bo
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.peerCapabilities[pubkey] = protocols
+	// A capability document is recent activity from a capable peer. Seed
+	// the recency index even when the peer has not posted tagged content;
+	// the current relay list is resolved when the plan is built.
+	v.touchCapableActiveLocked(pubkey)
 }
 
 // PeerHasCapability reports whether pubkey published support for the

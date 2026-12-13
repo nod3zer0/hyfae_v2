@@ -1,9 +1,9 @@
 package hyfsim
 
 import (
-	"fmt"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -195,6 +195,12 @@ func TestNegentropyShelfVerificationRun(t *testing.T) {
 	// diagnosis run's lesson, on the record). The fallback case shrinks
 	// the TTL around itself alone.
 
+	// Install the compressed cadences before NewWorld constructs the
+	// fulfillers: NewFulfiller captures BudgetAnswerSuppression at
+	// construction, so shrinking it afterwards leaves five-minute
+	// already-served suppression inside a 300-second measurement window.
+	shrinkForwardingCadences(t)
+
 	cfg := &Config{
 		Net:    "relay",
 		Relays: 3,
@@ -235,15 +241,6 @@ func TestNegentropyShelfVerificationRun(t *testing.T) {
 		network.KindWantList, network.KindHave, network.KindFetchRequest,
 		network.KindFulfillmentMarker, network.KindReconciliation,
 	})
-
-	// The measurement's windows assume the shrunk forwarding cadences
-	// (the shrinkForwardingCadences family): the production 5-minute
-	// delivery-retry ladder and 5-minute served-answer suppression both
-	// outlive the 300s recovery window, so a fetch whose first publish
-	// failed (or whose answer was suppressed) can never complete inside
-	// the measured budget — the 2026-12-06 got=0 wedges. The sweep is
-	// 10s, so a 2s suppression keeps the exceeds-the-sweep guarantee.
-	shrinkForwardingCadences(t)
 
 	// The follow graph, each edge with its NIP-65 introduction (the
 	// seedFollows order): the bridge learns the holder's outbox, the

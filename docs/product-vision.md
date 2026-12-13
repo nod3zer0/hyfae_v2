@@ -1,4 +1,11 @@
-# Hyfae — Product Vision
+# Hyfae — Product Vision (historical)
+
+> **Historical design study.** The wiki/fact-check escalation system and the
+> market/bazaar modules described here were retired. This is not a current
+> architecture guide or implementation roadmap. For the shipped scope, see
+> [`../VISION.md`](../VISION.md), [`architecture.md`](architecture.md), and
+> [`using.md`](using.md). The discussion below is retained only to explain
+> the design decisions that led to the current feed, comments, and trust model.
 
 ## Goal
 
