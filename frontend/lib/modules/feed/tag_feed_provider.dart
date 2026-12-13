@@ -5,10 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 import '../../shared/engine_provider.dart';
 
-
 import '../../shared/engine/engine_helper.dart';
-import '../../shared/models/post.dart';
-import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import 'feed_controller_base.dart';
@@ -17,8 +14,8 @@ import 'feed_provider.dart';
 
 final tagFeedProvider = NotifierProvider.autoDispose
     .family<TagFeedController, FeedState, String>(
-  (String tag) => TagFeedController(tag),
-);
+      (String tag) => TagFeedController(tag),
+    );
 
 /// One tag's slice: the shared feed machinery lives in
 /// [FeedControllerBase]; this class supplies the tag scope, the
@@ -73,8 +70,10 @@ class TagFeedController extends FeedControllerBase {
     // defaults by omitting the overrides — the neutral position is the
     // ticket's default composition (floor 0.4, BoD 0.3, even split,
     // window 30), not "unranked".
-    final Map<String, Object?> rank =
-        ref.read(feedFilterProvider).filter.toRankParams();
+    final Map<String, Object?> rank = ref
+        .read(feedFilterProvider)
+        .filter
+        .toRankParams();
     return <String, Object?>{
       'tag': tag,
       if (rank.isNotEmpty) 'rank': rank,
@@ -98,7 +97,7 @@ class TagFeedController extends FeedControllerBase {
     Future.microtask(() {
       if (ref.mounted) unawaited(_standSurfaceLeg());
     });
-  // The feed builder (main-functions ticket 04): the tag feed's
+    // The feed builder (main-functions ticket 04): the tag feed's
     // default experience is COMPOSED, not recency-stacked — the dials'
     // current positions ride every request as composition params, and
     // a dial move re-requests (live composition cannot be honored by
@@ -128,10 +127,10 @@ class TagFeedController extends FeedControllerBase {
     // (fresh controller, stale anchor), a re-entry inside the window
     // does not.
     final DateTime now = DateTime.now();
-    _widenPending = _lastWidenAt == null ||
+    _widenPending =
+        _lastWidenAt == null ||
         now.difference(_lastWidenAt!) > const Duration(minutes: 5);
     _lastWidenAt = now;
-  
   }
 
   /// The surface leg (the surface-following rendezvous): this slice's
@@ -187,7 +186,7 @@ class TagFeedController extends FeedControllerBase {
     );
   }
 
-    @override
+  @override
   void onControllerDispose() {
     _filterDebounce?.cancel();
     // The surface leg drops with the slice: the screen-scoped REQ's

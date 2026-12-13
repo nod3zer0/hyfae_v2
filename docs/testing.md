@@ -69,7 +69,7 @@ catches dead code the linker would silently drop.
 ## Frontend (Flutter)
 
 ```sh
-cd frontend && flutter test                       # 179 unit/widget test files
+cd frontend && flutter test                       # 183 unit/widget test files
 flutter test integration_test                     # on a device/emulator
 flutter analyze lib test integration_test --no-fatal-infos
 ```
@@ -79,13 +79,11 @@ flutter analyze lib test integration_test --no-fatal-infos
   `make engines` (repo root) after any backend change first — a stale
   engine behind green tests is the exact bug the stamp regime kills.
 - `integration_test/` — `relay_media_test.dart` (full app against a real
-  engine: relay + media flow) and `screenshot_test.dart` (the screenshot
-  gate: new/changed screens are verified by capturing the running browser
-  tier against the intended design; no UI ticket closes without it).
-- `--no-fatal-infos`: one pre-existing analyzer INFO is accepted
-  (`library_private_types_in_public_api` in `hyfae_bindings.dart` — correct
-  FFI shape, not worth breaking the public API over). Errors and warnings
-  stay fatal.
+  engine: relay + media flow) and `screenshot_test.dart` (rendered UI
+  verification on the desktop Flutter embed; new/changed screens need a
+  reviewed screenshot, not just a provider test).
+- `--no-fatal-infos`: analyzer INFO findings are non-fatal. Errors and
+  warnings stay fatal.
 
 ## When you change…
 

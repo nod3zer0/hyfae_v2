@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,7 +36,8 @@ class _FakeEngine implements HyfaeEngine {
     if (request.module == BackendEndpoints.netModule &&
         request.operation == BackendEndpoints.netDataSaverSet) {
       final policyJson =
-          (request.payload['Policy'] as Map?)?.cast<String, Object?>() ?? const {};
+          (request.payload['Policy'] as Map?)?.cast<String, Object?>() ??
+          const {};
       saved = ResourcePolicy.fromJson(policyJson);
       return _readingJson(saved);
     }
@@ -56,7 +56,11 @@ class _FakeEngine implements HyfaeEngine {
   Map<String, Object?> _readingJson(ResourcePolicy? policy) =>
       <String, Object?>{
         'Policy': (policy ?? const ResourcePolicy()).toJson(),
-        'Condition': <String, Object?>{'Metered': false, 'Charging': true, 'BatteryPct': 90},
+        'Condition': <String, Object?>{
+          'Metered': false,
+          'Charging': true,
+          'BatteryPct': 90,
+        },
         'Posture': 0,
         'UsedBytes': 1048576,
         'DayStart': '2026-12-04T00:00:00Z',
@@ -114,7 +118,9 @@ void main() {
     expect(serveOnly, findsWidgets);
   });
 
-  testWidgets('changing the metered posture round-trips through set', (tester) async {
+  testWidgets('changing the metered posture round-trips through set', (
+    tester,
+  ) async {
     final engine = _FakeEngine()..saved = const ResourcePolicy();
     await _pump(tester, engine);
 
@@ -123,11 +129,16 @@ void main() {
     await tester.tap(find.text('Quiet'));
     await tester.pumpAndSettle();
 
-    expect(engine.saved?.meteredPosture, postureQuiet,
-        reason: 'the write must carry the picked posture to the engine');
+    expect(
+      engine.saved?.meteredPosture,
+      postureQuiet,
+      reason: 'the write must carry the picked posture to the engine',
+    );
   });
 
-  testWidgets('the serve switch writes participation explicitly', (tester) async {
+  testWidgets('the serve switch writes participation explicitly', (
+    tester,
+  ) async {
     final engine = _FakeEngine()
       ..saved = const ResourcePolicy(serveParticipation: true);
     await _pump(tester, engine);
@@ -135,15 +146,22 @@ void main() {
     await tester.tap(find.byType(SwitchListTile).last);
     await tester.pumpAndSettle();
 
-    expect(engine.saved?.serveParticipation, isFalse,
-        reason: 'the off choice must travel as an explicit false, never a dropped field');
+    expect(
+      engine.saved?.serveParticipation,
+      isFalse,
+      reason:
+          'the off choice must travel as an explicit false, never a dropped field',
+    );
   });
 
   testWidgets('formatting: bytes and megabytes and no-cap', (tester) async {
     expect(formatDailyUsage(-1), '');
     expect(formatDailyUsage(512 * 1024), '512 KB');
     expect(formatDailyUsage(3 * 1024 * 1024 + 200000), '3.2 MB');
-    expect(formatDailyUsage(1048576, capBytes: 10 * 1024 * 1024), '1.0 MB / 10 MB');
+    expect(
+      formatDailyUsage(1048576, capBytes: 10 * 1024 * 1024),
+      '1.0 MB / 10 MB',
+    );
     expect(capToMb(100 * 1024 * 1024), 100);
     expect(mbToCap(0), 0);
     expect(mbToCap(5), 5 * 1024 * 1024);

@@ -610,6 +610,7 @@ _None._
 | `flagTrust` | `float64` |
 | `excludedTags` | `[]string` |
 | `flags` | `[]moderation.FlaggerDetailFlag` |
+| `axisTrust` | `[]moderation.FlaggerAxis` |
 | `actingIncomplete` | `bool` |
 
 ### moderation.flaggerPolicy.get
@@ -1128,24 +1129,6 @@ _None._
 
 _None._
 
-### post.attachContext
-
-**Request**
-
-| Field | Type |
-|---|---|
-| `postId` | `string` |
-| `authorPubkey` | `string` |
-| `dTag` | `string` |
-| `revisionId` | `string` |
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `attached` | `bool` |
-| `published` | `bool` |
-
 ### post.authorTagVerdicts
 
 **Request**
@@ -1306,21 +1289,6 @@ _None._
 | `notesGone` | `int` |
 | `published` | `bool` |
 
-### post.detachContext
-
-**Request**
-
-| Field | Type |
-|---|---|
-| `postId` | `string` |
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `detached` | `bool` |
-| `published` | `bool` |
-
 ### post.discoveryFeed
 
 **Request**
@@ -1365,6 +1333,7 @@ _None._
 | Field | Type |
 |---|---|
 | `tag` | `string` |
+| `_intent` | `string` |
 | `authors` | `[]string` |
 | `limit` | `int` |
 | `tags` | `[]string` |
@@ -1422,20 +1391,6 @@ _None._
 | Field | Type |
 |---|---|
 | `post` | `post.PostWithEngagement` |
-
-### post.getContext
-
-**Request**
-
-| Field | Type |
-|---|---|
-| `postId` | `string` |
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `contexts` | `[]post.ContextEntry` |
 
 ### post.markRead
 
@@ -2826,7 +2781,6 @@ _None._
 |---|---|
 | `people` | `[]search.PersonHit` |
 | `tags` | `[]search.TagHit` |
-| `articles` | `[]search.ArticleHit` |
 | `posts` | `[]search.PostHit` |
 
 ### search.standingQueries

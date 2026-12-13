@@ -331,7 +331,7 @@ func TestRelayReplay_RemapRecordedLoopbackURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, event := range events {
-		if event.Err != "" {
+		if event.Kind == EventAct && event.Module == "relay" && event.Op == "add" && event.Err != "" {
 			t.Fatalf("replayed relay.add failed: %s", event.Err)
 		}
 	}

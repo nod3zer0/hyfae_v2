@@ -59,9 +59,14 @@ type ConnectionManager struct {
 	conns map[string]Conn
 	// subCounts tracks how many live subscriptions we hold per relay ID, mirrored
 	// into NetworkView so ranking can factor in how hard we lean on each relay.
-	subCounts   map[string]int
-	leases      *relayLeaseBook
+	subCounts map[string]int
+	leases    *relayLeaseBook
+	// homePlanMu serializes anchor replacements, including their dials.
+	// homeMu protects only the published lease map and epoch, so shutdown
+	// never waits for a slow replacement dial.
+	homePlanMu  sync.Mutex
 	homeMu      sync.Mutex
+	homeEpoch   uint64
 	home        map[string]*RelayLease
 	homeEnabled bool
 	responses   *responseBroker
@@ -1224,8 +1229,8 @@ func (c *ConnectionManager) homeRelays() []Relay {
 // SetHomeAnchors applies an explicit Home configuration make-before-break.
 // Content coverage and one-shot relay success never call this method.
 func (c *ConnectionManager) SetHomeAnchors(relays []Relay) error {
-	c.homeMu.Lock()
-	defer c.homeMu.Unlock()
+	c.homePlanMu.Lock()
+	defer c.homePlanMu.Unlock()
 	chosen := make([]Relay, 0, homeAnchorTarget)
 	seen := make(map[string]struct{}, homeAnchorTarget)
 	for _, relay := range relays {
@@ -1239,7 +1244,13 @@ func (c *ConnectionManager) SetHomeAnchors(relays []Relay) error {
 		}
 	}
 	c.leases.expectHomes(len(chosen))
+
+	// Snapshot the incumbent plan, then release homeMu during every dial.
+	// DisconnectAll uses that mutex and must never wait for a wedged relay.
+	c.homeMu.Lock()
+	epoch := c.homeEpoch
 	same := len(chosen) == len(c.home)
+	newHolds := make(map[string]*RelayLease, len(chosen))
 	if same {
 		for _, relay := range chosen {
 			if c.home[relay.ID] == nil {
@@ -1248,37 +1259,50 @@ func (c *ConnectionManager) SetHomeAnchors(relays []Relay) error {
 			}
 		}
 	}
+	if !same {
+		for _, relay := range chosen {
+			if c.home[relay.ID] != nil {
+				newHolds[relay.ID] = c.home[relay.ID]
+			}
+		}
+	}
+	c.homeMu.Unlock()
 	if same {
 		return nil
 	}
-	newHolds := make(map[string]*RelayLease, len(chosen))
+
+	acquired := make(map[string]*RelayLease)
+	releaseAcquired := func() {
+		for _, held := range acquired {
+			held.Release()
+		}
+	}
 	for _, relay := range chosen {
-		if c.home[relay.ID] != nil {
-			newHolds[relay.ID] = c.home[relay.ID]
+		if newHolds[relay.ID] != nil {
 			continue
 		}
 		lease, err := c.acquireRelay(RoleHome, relay.ID, leaseHold)
 		if err != nil {
-			for id, held := range newHolds {
-				if c.home[id] == nil {
-					held.Release()
-				}
-			}
+			releaseAcquired()
 			return err
 		}
 		if err := c.Connect(relay); err != nil {
 			lease.Release()
-			for id, held := range newHolds {
-				if c.home[id] == nil {
-					held.Release()
-				}
-			}
+			releaseAcquired()
 			// Do not evict a working incumbent until every replacement
 			// anchor connects. Retrying may happen on the next plan pass;
 			// the failure remains a relay-health error, not a Home swap.
 			return fmt.Errorf("home anchor %s: %w", relay.ID, err)
 		}
+		acquired[relay.ID] = lease
 		newHolds[relay.ID] = lease
+	}
+
+	c.homeMu.Lock()
+	if epoch != c.homeEpoch {
+		c.homeMu.Unlock()
+		releaseAcquired()
+		return fmt.Errorf("home anchors changed while connecting")
 	}
 	var dropped []string
 	for id, old := range c.home {
@@ -1288,6 +1312,8 @@ func (c *ConnectionManager) SetHomeAnchors(relays []Relay) error {
 		}
 	}
 	c.home = newHolds
+	c.homeMu.Unlock()
+
 	// The releases above lifted the dropped anchors' protection: a relay
 	// whose Home hold was the only thing keeping its pooled connection
 	// alive lingers "connected, discovered" until Convergence's
@@ -1448,6 +1474,7 @@ func (c *ConnectionManager) ForgetIdle(relayID string) {
 func (c *ConnectionManager) DisconnectAll() {
 	c.responseBook().close()
 	c.homeMu.Lock()
+	c.homeEpoch++
 	for id, lease := range c.home {
 		lease.Release()
 		delete(c.home, id)

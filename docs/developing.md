@@ -95,9 +95,9 @@ All persistence lives in one SQLite store (`pkg/v3/repository`). Schema is
    convention. No hardcoded-state providers — delete, don't park.
 5. Localization goes through `lib/l10n/` (`l10n.yaml`); no literal UI
    strings — the sweep rebuilt tab labels as call-time l10n for a reason.
-6. New/changed screens are verified by screenshot against the running
-   browser tier (driven tab on the wasm app) — the screenshot gate from the
-   ui-redesign spec; no UI ticket closes without it.
+6. New/changed screens are verified by a reviewed screenshot on the
+   desktop Flutter embed (`flutter test integration_test -d linux`), not
+   by a provider test alone.
 
 ## Conventions that outlive any single ticket
 

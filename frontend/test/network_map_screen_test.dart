@@ -6,7 +6,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/l10n/generated/app_localizations_en.dart';
@@ -466,12 +465,12 @@ void main() {
       return n;
     }
 
-    expect(onScreen(), greaterThan(10),
-        reason: 'the people ring must open in view (the glyphs-only bug)');
-    await tester.drag(
-      find.byType(InteractiveViewer),
-      const Offset(-300, -200),
+    expect(
+      onScreen(),
+      greaterThan(10),
+      reason: 'the people ring must open in view (the glyphs-only bug)',
     );
+    await tester.drag(find.byType(InteractiveViewer), const Offset(-300, -200));
     await tester.pumpAndSettle(const Duration(seconds: 1));
     expect(onScreen(), greaterThan(0), reason: 'pan must not empty the canvas');
     expect(tester.takeException(), isNull);

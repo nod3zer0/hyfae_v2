@@ -53,7 +53,7 @@ func TestBrain_PromptNamesPromptTierFlagger(t *testing.T) {
 			} `json:"note"`
 		} `json:"posts"`
 	}
-	if err := bob.ActJSON(context.Background(), "post", "feed", map[string]any{"limit": 10}, &feed); err != nil {
+	if err := bob.ActJSON(context.Background(), "post", "feed", map[string]any{"limit": 10, "tags": []string{"intro"}}, &feed); err != nil {
 		t.Fatalf("bob feed: %v", err)
 	}
 	if len(feed.Posts) == 0 {

@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 64 tables, 5 enforced foreign keys, 22 soft references.
+    %% 74 tables, 6 enforced foreign keys, 17 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% This is the only database the engine has now. It was one of two until
@@ -58,11 +58,10 @@ erDiagram
     %% kind-3 on the wire); the whole list is the unit of change there -- kind-3 is a replaceable
     %% event, so each edition carries the follower's complete set. The graph table stores one row
     %% per edge with the owning list's updated_at so a stale kind-3 replay cannot resurrect an edge
-    %% an unfollow removed: wholesale replacement guarded by timestamp, the wiki_endorsements
-    %% shape. The follow_lists version row is the guard's anchor: the highest edition ever stored
-    %% for the list, kept in its own row so it survives the edge deletion of an emptied list (MAX
-    %% over the edges would fall back to 0 and let a stale replay resurrect what the emptying
-    %% edition removed).
+    %% an unfollow removed: wholesale replacement guarded by timestamp. The follow_lists version
+    %% row is the guard's anchor: the highest edition ever stored for the list, kept in its own row
+    %% so it survives the edge deletion of an emptied list (MAX over the edges would fall back to 0
+    %% and let a stale replay resurrect what the emptying edition removed).
 
     FollowEdges {
         string follower PK
@@ -81,8 +80,8 @@ erDiagram
 
     %% === Notes ===
     %% Thread linkage (NIP-22 comments, ticket 11): root_id is the thing ultimately being discussed
-    %% (a post, a wiki article, another comment); parent_id is the immediate reply target, equal to
-    %% root_id for a top-level comment. NULL for a note that isn't a reply to anything.
+    %% (a post, another comment); parent_id is the immediate reply target, equal to root_id for a
+    %% top-level comment. NULL for a note that isn't a reply to anything.
     %%
     %% The original signed event, JSON-marshaled (ticket 13): what makes this note servable to a
     %% peer requesting it by id, verbatim and self-verifying. NULL for a note saved before this
@@ -94,8 +93,15 @@ erDiagram
     %% the ring trim, no protection rules (spec Q20); following the author clears the flag so their
     %% posts become first-class followed-author notes.
     %%
-    %% Every note this node holds, one row per event id: posts, comments and wiki-shaped notes
-    %% alike, told apart by kind. network.Note is the Go shape; the signed original rides along in
+    %% The node's own arrival clock (moderation-standing follow-up, 2026-12-04): unix seconds
+    %% stamped in saveUngated, the seam every content arrival converges on. Deliberately NOT the
+    %% wire timestamp: a backfilled old post ingested today has an old timestamp and a now
+    %% ingested_at. Consumers needing ARRIVAL (the standing-query gather, the discovery-ring trim)
+    %% read this; 0 means the row predates the column — fall back to the wire timestamp, never
+    %% the epoch.
+    %%
+    %% Every note this node holds, one row per event id: posts, comments and other signed events,
+    %% told apart by kind. network.Note is the Go shape; the signed original rides along in
     %% raw_event so the row stays servable to a peer that asks for it verbatim.
 
     Notes {
@@ -109,10 +115,11 @@ erDiagram
         string parent_author
         blob raw_event
         int discovered
+        int ingested_at
     }
     %% Per-note static embeddings (tag-suggestion ticket 01): one vector per note, the KNN corpus
-    %% behind tag suggestions. Derived data — written by the embedder (ingest path or on demand),
-    %% never by the network — and it dies with the note, same FK cascade as note_tags. The vector
+    %% behind tag suggestions. Derived data - written by the embedder (ingest path or on demand),
+    %% never by the network - and it dies with the note, same FK cascade as note_tags. The vector
     %% is JSON ([f32]) rather than a packed blob: corpus sizes are thousands of rows and the reader
     %% scans the whole table anyway, so encode-time cost is not worth a bespoke binary format here.
 
@@ -149,9 +156,9 @@ erDiagram
     }
 
     %% === Tags ===
-    %% Flat tags (ADR 0010): a note carries any number of tags, each an independent membership —
-    %% no parent/child relationship between tags, and no separate tag table to own an identity
-    %% beyond the string itself.
+    %% Flat tags (ADR 0010): a note carries any number of tags, each an independent membership - no
+    %% parent/child relationship between tags, and no separate tag table to own an identity beyond
+    %% the string itself.
 
     NoteTags {
         string note_id PK
@@ -224,18 +231,86 @@ erDiagram
     %% Exact membership identity, not a preferred spelling. A split or regroup gets a new identity
     %% and cannot accidentally inherit a different group's display.
     %%
-    %% Explicit local display spelling keyed by exact accepted membership, never by lexical
-    %% leadership or a foreign preferred spelling.
+    %% Explicit local display spelling keyed by exact accepted membership, never lexical leadership
+    %% or foreign preferred spelling.
 
     TagAliasDisplays {
         string group_key PK
         string replacement
         int updated_at
     }
+    %% URL objects (the objects feature, .scratch/objects/spec.md): one row per normalized link a
+    %% held note declares via its r tags. Written at save from the note's URL list -- the same r
+    %% tags reads re-derive from raw_event -- so the census and the object feed slices query this
+    %% junction the way the tag census queries note_tags. Membership evidence, not a copy of
+    %% anything: the FK cascade mirrors note_tags, and a note's URLs always live in its wire form
+    %% first. NOTE: keep comments ASCII only - sqlc's SQLite lexer mis-parses non-ASCII and emits a
+    %% truncated query.
+    %%
+    %% The link-object junction (objects feature): one row per normalized URL a held note declares
+    %% via its r tags. Same membership evidence as note_tags, written at save, read by census and
+    %% object feed slices; the URL lives in raw_event first.
+
+    NoteUrls {
+        string note_id PK
+        string url PK
+    }
+    %% Device-local blocked objects (the objects feature, grilling Q10): the block verdict on one
+    %% link or media hash. Deliberately NOT the blocked_tags tier - no purge, no ingest gate, no
+    %% tombstones - because a blocked object is a reference verdict, not a topic verdict: the rows
+    %% it strikes are the object's census row and its object feed slice, while posts carrying it
+    %% stay governed by their own post-level verdicts. One's own posts keep rendering everywhere
+    %% regardless.
+    %%
+    %% Device-local object verdicts (objects feature): strike one link or media hash from census
+    %% and feed slice. No purge, no gate: reference verdict, not topic verdict, posts stay governed
+    %% by their own verdicts.
+
+    BlockedObjects {
+        string kind PK
+        string value PK
+        int blocked_at
+    }
+    %% URL labels (the objects feature, grilling Q10): one labeler's current kind:1985 label on one
+    %% link object, targeted by the note's own "r" tag. Mirrors media_labels deliberately: no
+    %% foreign key (a label can arrive before the post carrying the link), the
+    %% hash-identifies-bytes rule becomes the URL-identifies-the-resource rule, and the same closed
+    %% namespaces gate the vocabulary.
+    %%
+    %% NIP-32 r-target labels on link objects (objects feature), media_labels shape with normalized
+    %% URL where the hash stands. Orphan-tolerant same reason: label may arrive before the post
+    %% carrying the link.
+
+    UrlLabels {
+        string url PK
+        string labeler_pubkey PK
+        string namespace PK
+        string value PK
+        string reason
+        int created_at
+        string event_id
+    }
+    %% Link previews (the objects feature, grilling Q11/Q12): one cached OpenGraph read per
+    %% normalized URL, fetched by this node's own preview module at render time. The row is cache
+    %% policy, never content of the network: failed is the negative cache (a hostile or dead origin
+    %% must not cost a fetch per render), and the table is LRU-capped at insert.
+    %%
+    %% Cached OpenGraph read per normalized link (objects feature): fetched by own preview module
+    %% at render time, plain GET no cookies, failed row is negative cache, table LRU-capped at
+    %% insert.
+
+    UrlPreviews {
+        string url PK
+        string title
+        string description
+        string image_url
+        int failed
+        int fetched_at
+    }
 
     %% === Trust and ratings ===
     %% Trust is stored as Dirichlet evidence counts (r units positive, w units negative), never as
-    %% a score — ADR 0038: writers only ever add testimony; the opinion ⟨b, d, u⟩ and the
+    %% a score - ADR 0038: writers only ever add testimony; the opinion ⟨b, d, u⟩ and the
     %% projected read P are derived at compute time with prior weight W = 2. materialized_at is the
     %% write-time stamp the ticket 08 forgetting operator decays each cell from. Zero (build
     %% predating the column) means the cell predates decay bookkeeping: it reads as ancient
@@ -248,6 +323,14 @@ erDiagram
         float w
         int materialized_at
     }
+    %% stamp is the SENDER's own last-write time, carried on the wire (trust-share-slices): the
+    %% receiver ages the cell lazily from it, exactly like wot_self's materialized_at. Not the
+    %% receive time.
+    %%
+    %% last_seen is when this receiver last heard the cell in any event from its sender — the GC
+    %% backstop's clock (TrustCellGCDays). A stable old-stamped opinion the sender keeps
+    %% re-enumerating stays recently-heard; only silence expires it.
+    %%
     %% The peer matrix: testimony received from the network rather than from this node, one cell
     %% per (tag, sender, target). Stored as evidence counts for the same reason wot_self is, and
     %% kept separate because whose testimony a cell is changes what it can be weighed against
@@ -259,6 +342,17 @@ erDiagram
         string target_id PK
         float r
         float w
+        int stamp
+        int last_seen
+    }
+    %% The trust cache's write counter (ticket 16): one row, bumped by every repo mutation to
+    %% either trust table — upserts, deletes, retractions — so the cached WoT engine's
+    %% staleness probe is a single scalar SELECT that no mutation can bypass. The earlier probe
+    %% (MAX over the two stamps) missed deletes whose row carried an old stamp.
+
+    WotEpoch {
+        int id PK
+        int counter
     }
     %% One rater's two-axis judgement of one post (ADR 0008). A rater has at most one rating per
     %% post; quality is what person-trust aggregates from, agreement never is (ADR 0009).
@@ -333,7 +427,7 @@ erDiagram
     %% inline (plain, no-stance). One direction per edge. mentioning_id must NOT FK to notes with
     %% cascade delete: a mention whose mentioning post this node no longer holds (relay backfill
     %% delivered the reference before the post itself, or the post was pruned) is still a live
-    %% signal for the backlinks panel — the join in ListPostMentions degrades such a row to the
+    %% signal for the backlinks panel - the join in ListPostMentions degrades such a row to the
     %% bare reference rather than letting SQL vanish it. mentioned_id cascades because a mention of
     %% a post that is gone is noise regardless.
 
@@ -343,8 +437,8 @@ erDiagram
     }
     %% A language-edition edge (i18n ticket 04): the edition note names the note it translates via
     %% an ["e", id, ..., "i18n"] tag. Modeled on post_mentions above, including its reasoning:
-    %% edition_id must NOT FK to notes with cascade delete — an edge whose source note this node
-    %% no longer holds (relay backfill pruning) must survive rather than vanish, because the group
+    %% edition_id must NOT FK to notes with cascade delete - an edge whose source note this node no
+    %% longer holds (relay backfill pruning) must survive rather than vanish, because the group
     %% read re-derives over held notes either way. original_id cascades, mirroring mentioned_id: an
     %% edition of a post that is gone is noise regardless.
 
@@ -353,13 +447,13 @@ erDiagram
         string original_id PK
     }
     %% One reposter's NIP-18 kind:6 repost of one post (ticket 18). The pair (post, reposter) is
-    %% the identity — reposting twice does not create a second row, so "how many reposts" is a
+    %% the identity - reposting twice does not create a second row, so "how many reposts" is a
     %% straight row count, and the repost_event_id is what an unrepost (NIP-09 kind:5 deletion)
     %% must reference to be valid. Deliberately NOT REFERENCES notes(id): a repost (kind:6) can
     %% arrive before its target post does (a relay ordering that genuinely occurs during backfill),
     %% and the embedded original inside the repost's own content is already the authoritative
-    %% payload — the counter row is bookkeeping, not the repost itself. Orphaned rows are
-    %% harmless: only posts that surface in a feed ever get their count queried.
+    %% payload - the counter row is bookkeeping, not the repost itself. Orphaned rows are harmless:
+    %% only posts that surface in a feed ever get their count queried.
 
     PostReposts {
         string post_id PK
@@ -367,8 +461,58 @@ erDiagram
         string repost_event_id
         int created_at
     }
+    %% Write-time feed projections (materialized-pools). Kind-1111 comments never receive a row.
+    %% The note remains canonical; these columns are fully derivable and Rebuild replaces them at
+    %% boot as the corruption/cutover backstop.
+    %%
+    %% The materialized feed projection (materialized-pools spec, cutover 2026-12-09): one row per
+    %% kind-1 note inside the 90-day window, carrying the viewer-specific consequences (quality,
+    %% lean, own-rating, trust, pool inputs) so a feed read never rehydrates WoT or recomputes
+    %% them. Derived availability aid: rebuilt by a background drain (writes mark dirty, reads
+    %% serve last-built rows), the composed layer merges provisional rows for notes the drain has
+    %% not caught up with. Cascades off notes like every per-note projection.
+
+    FeedPoolPosts {
+        string note_id PK
+        int created_at
+        int rated
+        float crowd_quality
+        float projected_quality
+        float lean
+        int own_rated
+        float own_agreement
+        float trust
+        int in_graph
+        int followed
+        int unknown
+        float posting_rate_day
+        string campaign_key
+        int reposts
+        string rater_pubkeys
+    }
+    %% Asks are serveable pool items, not notes. Resolution removes the row, while the composed
+    %% cursor's served set prevents repetition before resolution.
+    %%
+    %% Serveable pool items, not notes: person-flag and alias work offered to the viewer, resolved
+    %% by answering and removed at once. No foreign key is intentional: an ask names a subject or
+    %% labeler by pubkey and outlives the row it points at by design.
+
+    FeedAsks {
+        string id PK
+        string kind
+        string reference_id
+        int asked_at
+        string subject_pubkey
+        string labeler_pubkey
+        string namespace
+        string value
+        string reason
+        string tag
+        string tag_a
+        string tag_b
+    }
     %% Check votes (ADR 0034): one voter's current verdict on whether ONE fact-check article
-    %% belongs to ONE post (target is always 'attachment' — community notes, kind 30005, were
+    %% belongs to ONE post (target is always 'attachment' - community notes, kind 30005, were
     %% retired, ticket 11). check_author is the article's author, attacher + d_tag complete the
     %% coordinates. One row per (post, voter, check): a re-vote replaces, guarded on created_at so
     %% a stale replay cannot flip a newer verdict back. FK-less - a vote can arrive before its post
@@ -384,157 +528,41 @@ erDiagram
         int agree
         int created_at
     }
-
-    %% === Wiki ===
-    %% One immutable wiki article revision (ADR 0016 - a non-replaceable kind, not NIP-33, so
-    %% publishing a new revision never destroys an old one). d_tag plus author_pubkey together
-    %% identify an article's lineage; id is this specific revision, never reused. fork_of is NULL
-    %% for a revision that isn't a fork of anyone else's article.
+    %% Pinned notes (pins-and-saves ticket 01): local custodianship the author's own deletion
+    %% cannot silently undo. Two scopes share one table: "save" is the user's bookmark (owner =
+    %% self, value empty), "evidence" is a person-flag fan-out item (owner + value record WHICH
+    %% flag owns the pin, the retraction lookup's key). status tracks the deletion-ask lifecycle:
+    %% "active" serves normally; "kept" records the author's deletion attempt the user declined;
+    %% "deleted" is the tombstone stamp left when the user honored the deletion.
     %%
-    %% The original signed event, JSON-marshaled (ticket 13): what makes this revision servable to
-    %% a peer requesting it by id, verbatim and self-verifying, rather than a reconstruction from
-    %% the other columns that could never carry a valid signature. NULL for a revision saved before
-    %% this column existed.
+    %% pins-and-saves ticket 01: the user's bookmarks and the person-flag fan-out items. "save" is
+    %% custody (owner self, value empty); "evidence" records which flag owns the pin (the
+    %% retraction lookup's key). status tracks the deletion-ask lifecycle: active, kept (the
+    %% author's deletion attempt the user declined), deleted (the tombstone stamp when the user
+    %% honored it).
 
-    WikiRevisions {
-        string id PK
-        string d_tag
-        string title
-        string content
-        string author_pubkey
-        int created_at
-        string fork_of
-        blob raw_event
+    PinnedNotes {
+        string note_id PK
+        int pinned_at
+        string scope PK
+        string owner
+        string value
+        string status
+        int deleted_at
     }
-    %% The tag junction for one article revision, the note_tags shape applied where tags belong to
-    %% the revision rather than to a post: a wiki revision is immutable, so its tags are fixed with
-    %% it.
-
-    WikiRevisionTags {
-        string revision_id PK
-        string tag PK
-    }
-    %% A proposal that the article identified by (target_author_pubkey, target_d_tag) adopt
-    %% proposed_revision_id as a new revision of its own.
+    %% The pending deletion asks the notification centre renders: one row per (note, deletion
+    %% event) the pin protection held. answer starts "pending" and becomes "keep" or "delete" on
+    %% the user's action.
     %%
-    %% Proposals are signed/foreign annotations in the bounded orphan model; deleting a locally
-    %% held revision must not cascade-delete them.
+    %% pins-and-saves ticket 01: the pending deletion asks the notification centre renders, one row
+    %% per (note, deletion event) the pin protection held.
 
-    WikiMergeRequests {
-        string id PK
-        string target_author_pubkey
-        string target_d_tag
-        string base_revision_id
-        string proposed_revision_id
-        string message
-        string proposer_pubkey
-        int created_at
-    }
-    %% One target author's current accept/reject verdict on one merge request (ticket 27).
-    %% Latest-per-(merge request, responder): a newer response replaces an older one, and a stale
-    %% replay can't resurrect a retracted verdict, the same guard pattern wiki_endorsements uses.
-    %% Verdict is 'accept' or 'reject'. Only the merge request's target author's response counts as
-    %% the verdict (enforced at the op level, not by SQL: the subscription ingests any well-formed
-    %% kind:8824 and the read side ignores responders who are not the target author). Deliberately
-    %% NOT REFERENCES wiki_merge_requests(id): a response can arrive over the wire before the merge
-    %% request it responds to (relay ordering during backfill, the same reasoning as post_reposts),
-    %% and an orphaned row is harmless since verdicts only ever render joined against a merge
-    %% request this node holds.
-
-    WikiMergeResponses {
-        string merge_request_id PK
-        string responder_pubkey PK
-        string verdict
-        int created_at
-    }
-    %% One labeler's current verdict on one wiki revision (ticket 19 group B).
-    %% Latest-per-(revision, labeler): an UpsertWikiEndorsement with a newer created_at replaces
-    %% the labeler's previous verdict, so endorse→debunk flips rather than double-counts, and a
-    %% stale replay can't resurrect a retracted verdict — the same one-row-per-judge guard
-    %% pattern the pre-v3 wiki_endorsement_head table used. Deliberately NOT REFERENCES
-    %% wiki_revisions(id): an endorsement can arrive over the wire before the revision it targets
-    %% (relay ordering during backfill, the same reasoning as post_reposts and wiki_library), and
-    %% an orphaned row is harmless — counts are only ever queried for revisions a node already
-    %% holds.
-
-    WikiEndorsements {
-        string revision_id PK
-        string labeler_pubkey PK
-        string verdict
-        string reason
-        int start_line
-        int end_line
-        int created_at
-    }
-    %% One viewer's currently honored revision of one article (ADR 0034): the kind 8822 resolution
-    %% event's stored form. Latest per (resolver, article) - a resolution naming a new revision
-    %% replaces, a stale replay (same revision, or older than what is stored) cannot flip it back.
-    %% Deliberately NOT REFERENCES wiki_revisions(id): a resolution can arrive over the wire before
-    %% the revision it honors (the same backfill ordering as wiki_endorsements), and an orphaned
-    %% row is harmless - the DAG only renders resolutions against revisions this node holds.
-
-    WikiResolutions {
-        string resolver_pubkey PK
-        string author_pubkey PK
-        string d_tag PK
-        string revision_id
-        int resolved_at
-    }
-    %% One viewer's last-read revision of one article (ADR 0034): the post_reads precedent applied
-    %% to articles (ADR 0031's shape - viewer-local attention, never federated). Latest read wins,
-    %% no guard: a read is a read, and re-reading is what clears the changed-since badge.
-
-    WikiReads {
-        string viewer_pubkey PK
-        string author_pubkey PK
-        string d_tag PK
-        string revision_id
-        int read_at
-    }
-    %% Per-article mute, node-local only (ADR 0034): two INDEPENDENT switches, because the two
-    %% annoyances are different - mute_revisions stops wiki.revised notifications for this article,
-    %% hide_attachments stops this node rendering the article's teaser in post context lists. Like
-    %% wiki_reads: attention state, never federated, never a social signal. No viewer column - same
-    %% single-user-node assumption wiki_library makes (the saved set is also implicitly the local
-    %% user's).
-
-    WikiMutes {
-        string author_pubkey PK
-        string d_tag PK
-        int mute_revisions
-        int hide_attachments
-    }
-    %% A node's personal wiki library: articles the local user has saved for later (ticket 19 group
-    %% A). Article identity is the pair (author_pubkey, d_tag), matching ADR 0016 - the article,
-    %% not any single revision of it. Deliberately NOT REFERENCES wiki_revisions: saving an article
-    %% before this node has fetched any of its revisions is legal (backfill ordering, same
-    %% reasoning as post_reposts), and an orphaned row is harmless since a library entry only
-    %% surfaces when its article is also queryable.
-
-    WikiLibrary {
-        string author_pubkey PK
-        string d_tag PK
-        int saved_at
-    }
-    %% A post's attached wiki context (ticket 27): one attacher's current article-as-context
-    %% reference on one post. The article is named by the pair (author_pubkey, d_tag), ADR 0016's
-    %% article identity, plus the revision id at attach time so the reader sees which revision the
-    %% attacher endorsed as context (an article's later revisions do not silently change what a
-    %% post's context card shows). Latest-per- (post, attacher): a re-attach replaces, and a stale
-    %% replay can't resurrect a retracted reference (the upsert's attached_at guard). Rows arrive
-    %% both from the local attachContext op and from ingesting the kind:30007 event the op
-    %% publishes (ADR 0035), so a node holds every attachment anyone made to any post it holds.
-    %% Deliberately NOT REFERENCES wiki_revisions(id) or notes(id): backfill ordering (same
-    %% reasoning as post_labels), and an orphaned row is harmless since it only surfaces joined
-    %% against a post and a consistently-owned revision this node holds.
-
-    PostWikiContext {
-        string post_id PK
-        string attacher_pubkey PK
-        string author_pubkey
-        string d_tag
-        string revision_id
-        int attached_at
+    PinnedDeletionAsks {
+        string note_id PK
+        string deletion_event_id PK
+        string author
+        int asked_at
+        string answer
     }
 
     %% === Moderation and blocks ===
@@ -546,10 +574,10 @@ erDiagram
     %% friend-flagged surface can prompt a trust decision. Latest label per (post, labeler): a
     %% relabel replaces, never double-counts, and a stale replay cannot flip a newer label back.
     %% Deliberately NOT REFERENCES notes(id): a label can arrive over the wire before the post it
-    %% targets (relay ordering during backfill, the same reasoning as wiki_endorsements), and an
-    %% orphaned row is harmless - it only surfaces joined against a post this node holds. The value
-    %% is open-vocabulary: unknown values under a known namespace are valid (ADR 0010's
-    %% accept-and-normalise posture), rendered generically by consumers, never rejected here.
+    %% targets (relay ordering during backfill), and an orphaned row is harmless - it only surfaces
+    %% joined against a post this node holds. The value is open-vocabulary: unknown values under a
+    %% known namespace are valid (ADR 0010's accept-and-normalise posture), rendered generically by
+    %% consumers, never rejected here.
 
     PostLabels {
         string post_id PK
@@ -558,6 +586,7 @@ erDiagram
         string value PK
         string reason
         int created_at
+        string event_id
     }
     %% One voter's current verdict on one kind:1985 moderation flag (subjective-logic ticket 14):
     %% the flag identified by (post, labeler, namespace, value). One row per (post, labeler,
@@ -627,6 +656,7 @@ erDiagram
         string value PK
         string reason
         int created_at
+        string event_id
     }
     %% Blocked tags (wayfinder ticket 03): a personal, local-only verdict -- "never store anything
     %% carrying this tag on this device" -- unlike a moderation flag (social, WoT-weighted). A row
@@ -682,6 +712,105 @@ erDiagram
     NoteTombstones {
         string note_id PK
         string blocked_tag
+        int created_at
+    }
+    %% Label suppressions (moderation-ux ticket 12): the viewer's local "this applied verdict stops
+    %% acting on my feeds" verdict, the show-anyaway flow's disagree consequence. Protected local
+    %% state, never published; re-enabling is deleting the row. The tally itself is untouched - a
+    %% suppressed (post, value) row still renders; only its acting effects are gated off for this
+    %% viewer.
+    %%
+    %% moderation ticket 12's show-anyway flow's disagree consequence: one local (post, value) row
+    %% whose acting effects this viewer gates off. Protected local state, never published;
+    %% re-enabling is deleting the row. The tally itself is untouched - a suppressed row still
+    %% renders.
+
+    LabelSuppressions {
+        string post_id PK
+        string namespace PK
+        string value PK
+        int suppressed_at
+    }
+    %% Retracted labels (moderation-ux ticket 13): the kind:5 deletions naming held label events.
+    %% The registry outlives the row it retracts - a re-delivered original must not resurrect -
+    %% while history stays in the raw event store.
+    %%
+    %% moderation-ux ticket 13: the kind:5 deletions naming held label events. The registry
+    %% outlives the row it retracts - a re-delivered original must not resurrect - while history
+    %% stays in the raw event store.
+
+    RetractedLabels {
+        string event_id PK
+        string labeler_pubkey
+        int retracted_at
+    }
+    %% Author blocks (block-and-report ticket 03): the standing verdict that never stores anything
+    %% authored by this pubkey on this device -- unlike a mute (social, local hide) it is "nothing
+    %% from this author is kept here". A row here is a standing ingest gate: sqlNoteRepo.Save and
+    %% SaveDiscoveryNote reject any note whose author is the pubkey, except content authored by
+    %% this device's own identity. The blockAuthor op also purges every non-own held note by the
+    %% author (comment trees included), so the verdict applies to what is already stored, not just
+    %% what arrives later. Same tier as blocked_tags: a store verdict, not a reading preference.
+    %%
+    %% block-and-report ticket 03: the store tier for a person. The ingest gate refuses every
+    %% arrival by this pubkey (own content excepted) and the blockAuthor op purges what is already
+    %% held, tombstoning each deleted note; a mute only hides, this verdict removes.
+
+    BlockedAuthors {
+        string pubkey PK
+        int blocked_at
+    }
+    %% Tag mutes (block-and-report ticket 03): the local reading-choice hide list for tags. The
+    %% read-side counterpart of a mute: held notes stay stored, feeds exclude by tag join
+    %% (excludeMutedObserved), nothing is purged, no ingest gate, no tombstones -- "I do not want
+    %% to read this topic" rather than "this device must not hold it". Same tier as blocked_people:
+    %% a forward-looking reading choice, deliberately never published.
+    %%
+    %% block-and-report ticket 03: the reading tier for a topic. Arrivals are refused without a
+    %% tombstone, held rows stay stored and the read paths exclude them, nothing is purged, and an
+    %% unmute is not lossy.
+
+    MutedTags {
+        string tag PK
+        int muted_at
+    }
+    %% Per-author tag verdicts (block-and-report ticket 03): the narrow cross of the two verdict
+    %% tiers, one row per (author, tag, verdict). verdict 'block' is the store tier scoped to the
+    %% cross: the ingest gate refuses that author's notes carrying that tag, and the blockTagFrom
+    %% op purges the author's held notes carrying it. verdict 'mute' is the reading tier scoped to
+    %% the cross: held rows stay stored, reads exclude the join, nothing is refused at the gate.
+    %% Distinct rows per verdict because the two tiers can legitimately coexist (a mute the user
+    %% later upgraded to a block keeps the mute row; the read pass only consults the mute row, the
+    %% gate only the block row).
+    %%
+    %% block-and-report ticket 03: the narrow cross of the two verdict tiers, one row per (author,
+    %% tag, verdict). verdict 'block' gates ingest and purges that author's held notes carrying the
+    %% tag; 'mute' read-excludes the held join. Distinct rows per verdict because the tiers can
+    %% coexist.
+
+    AuthorTagVerdicts {
+        string author_pubkey PK
+        string tag PK
+        string verdict PK
+        int created_at
+    }
+    %% Tombstones for the verdicts that REMOVE held content and refuse arrivals but are not a plain
+    %% blocked tag: an author block, or an author+tag block. The rescue dialog's fact for a dead
+    %% reference ("this post is gone because its author is blocked" / "... because a blocked author
+    %% carried tag #x"). The plain tag verdict keeps writing the original note_tombstones; a note
+    %% is tombstoned in exactly one of the two tables -- the gate's first firing verdict wins, and
+    %% the TombstonesFor read consults both. NOT REFERENCES notes(id): the tombstone exists
+    %% precisely because the note is NOT held.
+    %%
+    %% block-and-report ticket 03: the rescue dialog's fact for content removed by an author or
+    %% author-tag verdict. A note is tombstoned in exactly one of the two tombstone tables - the
+    %% gate's first firing verdict wins.
+
+    NoteVerdictTombstones {
+        string note_id PK
+        string verdict
+        string author
+        string tag
         int created_at
     }
 
@@ -758,11 +887,15 @@ erDiagram
         string root_cid PK
         string chunk_cid PK
     }
-    %% Backend-owned active-interest signals. These are local cache-priority facts, not relay
-    %% subscriptions, moderation verdicts, or accepted-tag groups.
+    %% Backend-owned active-interest signals. These are local cache-priority facts, not moderation
+    %% verdicts or accepted-tag groups. The notice scopes added by the notification-forwarding
+    %% ticket (person-notice, exact-tag-notice, thread) additionally project to persistent relay
+    %% wants — tracked beside them in retention_subscription_wants below — while the original
+    %% exact-tag/person kinds stay purely local cache policy.
     %%
-    %% Backend-owned exact-tag/person signals used by eviction priority and previews; they do not
-    %% replace network subscriptions or moderation state.
+    %% Backend-owned active-interest signals used by eviction priority and previews, extended by
+    %% the notification-forwarding ticket with the notice scope kinds (person-notice,
+    %% exact-tag-notice, thread) that project to relay wants; they never replace moderation state.
 
     RetentionActiveInterests {
         string scope PK
@@ -771,6 +904,23 @@ erDiagram
         int subscribed
         int updated_at
         int last_activity
+    }
+    %% Notice-subscription want ledger (notification-forwarding ticket 03): the handle each
+    %% subscribed notice scope's want was last published under, so Backfill's sweep re-publishes
+    %% only when a scope was never recorded (never every tick — each re-publication burns
+    %% EmissionBudgetDiscovery at every responder), and can still publish the Retracted edition at
+    %% the right handle after a restart. A row whose scope is no longer a subscribed notice
+    %% interest is an orphan: Backfill supersedes the recorded handle with a Retracted edition,
+    %% then deletes the row.
+    %%
+    %% The handle each subscribed notice scope's want was last published under, persisted so the
+    %% Backfill sweep re-publishes only what was never recorded and unsubscribe-after-restart still
+    %% retracts the right edition.
+
+    RetentionSubscriptionWants {
+        string scope PK
+        string handle
+        int updated_at
     }
     %% Sanitized bounded cache-limit and retain-skip outcomes reported with current policy
     %% decisions, never fabricated as successful deletions or claim refetch is guaranteed.
@@ -800,6 +950,97 @@ erDiagram
         string kind
         int requested_at
         int satisfied_at
+    }
+    %% Witness that a concrete relay accepted a request. The handle payload is not proof of
+    %% fulfillment; it lets a restarted node reattach response listeners.
+    %%
+    %% Witness that a concrete relay accepted a request. The handle payload is not proof of
+    %% fulfillment; it lets a restarted node reattach response listeners.
+
+    RequestResponseLeases {
+        string handle PK
+        string relay_id PK
+        int kind
+        string content
+        int accepted_at
+    }
+    %% First-seen record (moderation-standing ticket 01, ADR 0055 section 1): one row per observed
+    %% pubkey, the local structural facts the structure axis derives from. Monotonic merge on every
+    %% accepted ingest: first_seen keeps the earliest observation, last_seen advances, the kind set
+    %% unions. Opinion paths never write here and note deletions never touch it (it is keyed by
+    %% pubkey) -- the row is recomputable fact, never opinion.
+    %%
+    %% First-seen record (moderation-standing ticket 01, ADR 0055 section 1): one row per observed
+    %% pubkey, the local structural facts the structure axis derives from. Monotonic merge on every
+    %% accepted ingest: first_seen keeps the earliest observation, last_seen advances, the kind set
+    %% unions. Opinion paths never write here and note deletions never touch it (keyed by pubkey) -
+    %% the row is recomputable fact, never opinion.
+
+    FirstSeenNodes {
+        string pubkey PK
+        int first_seen "earliest observation, unix seconds"
+        int last_seen "latest observation, unix seconds"
+        string kinds "sorted comma-joined unique observed kinds"
+    }
+    %% Vouch lists (moderation-standing tickets 04/05): the author's own replaceable vouch set, one
+    %% row per author whose new edition replaces the old one wholesale. The SELF row is this
+    %% viewer's vouch policy; foreign rows are stored but gate nothing for this viewer. Content is
+    %% a JSON array of hex pubkeys.
+    %%
+    %% Vouch lists (moderation-standing tickets 04/05): the author's own replaceable vouch set, one
+    %% row per author whose new edition replaces the old one wholesale. The SELF row is this
+    %% viewer's vouch policy; foreign rows are stored but gate nothing for this viewer. Content is
+    %% a JSON array of hex pubkeys.
+
+    VouchLists {
+        string author PK
+        string pubkeys
+        int updated_at
+    }
+    %% The upload outbox (wasm-e2e ticket 02's store->respond reorder): every put's mirror fan-out
+    %% is a row HERE, not a block on the put. The identity (cid/sha256) is the composer's
+    %% immediately; the mirror URL arrives when the background upload lands, or the state says
+    %% failed/canceled for the outbox UI to retry or drop. One row per put; the cid is the key.
+    %%
+    %% The upload outbox (wasm-e2e ticket 02's store->respond reorder): every put's mirror fan-out
+    %% is a row here, not a block on the put. The identity (cid/sha256) is the composer's
+    %% immediately; the mirror URL arrives when the background upload lands, or the state says
+    %% failed/canceled for the outbox UI to retry or drop. One row per put; the cid is the key.
+
+    MediaOutbox {
+        string cid PK
+        string sha256
+        string state "pending | uploaded | failed | canceled"
+        string url
+        int attempts
+        string last_error
+        int created_at
+        int updated_at
+    }
+    %% Participation ledger (relays-as-trackers ticket 05): per-day aggregate buckets per (peer,
+    %% direction, plane), upsert-added on every verified serving or coordination event. Aggregate
+    %% rows, never a raw traffic log: no note ids, no bodies, no paths, no per-event timeline. The
+    %% windowed reads (24h/7d/30d) sum whole day buckets; retention drops buckets older than the
+    %% widest window, and the peer cap evicts the least-recently-active peers beyond it (both
+    %% applied inside the write).
+    %%
+    %% The participation ledger (relays-as-trackers ticket 05): per-day aggregate buckets per peer,
+    %% direction and plane, upsert-added per verified serving or coordination event. Aggregate rows
+    %% only - no note ids, no bodies, no paths - bounded by the 30-day retention and the peer cap
+    %% the write path applies, and read as the 24h/7d/30d windows the ratios and classifications
+    %% fold.
+
+    ParticipationDaily {
+        string peer PK "the counterparty: requester (out) or server (in)"
+        string direction PK "in (they served us) | out (we served them)"
+        string plane PK "event | blob | relay (verified coordination help)"
+        string day PK "UTC day bucket, YYYY-MM-DD"
+        int items
+        int bytes
+        int requests
+        int answered
+        int declined
+        int updated_at
     }
     %% Durable topic-activity atlas (network-resilience ticket 02): which relays -- and, for the
     %% people-discovery follow-up, which peers -- each tag is observed on, with raw observation
@@ -899,25 +1140,6 @@ erDiagram
         string event_id
         int updated_at
     }
-    %% Local Bitswap ledger (bytes sent/received per peer). A read-only zombie post-port: Bitswap
-    %% accounting was never wired into the exchange in v2 either (v2-retirement ticket 03's
-    %% census), so the writes do not exist and every row read here is a legacy one. The table is
-    %% kept so old databases open cleanly, but MigrateLegacyP2P deliberately carries no rows
-    %% across: there is nothing truthful to carry. Dropping the table is a product call, not a
-    %% retirement call - ticket 05's ADR owns build-ledger-accounting-or-delete.
-    %%
-    %% A read-only zombie kept so old databases open cleanly: Bitswap accounting was never wired
-    %% into the exchange in v2 either (ticket 03's census found no writer), MigrateLegacyP2P
-    %% carries no rows across, and build-accounting-or-delete is ticket 05's ADR call.
-
-    P2pLedger {
-        string peer_id PK
-        int bytes_sent
-        int bytes_received
-        int blocks_sent
-        int blocks_received
-        int last_exchange
-    }
 
     %% === Messaging and local settings ===
     %% Direct messages (ticket 31 phase 2, ADR 0025): every decrypted DM rumor this node has seen
@@ -966,15 +1188,17 @@ erDiagram
     %% carries it. No edge here means no enforced integrity, not no
     %% relationship: see the soft references below.
 
+    Notes ||--o| FeedPoolPosts : "note_id"
+
     Notes ||--o| NoteEmbeddings : "note_id"
 
     Notes ||--o{ NoteTags : "note_id"
 
+    Notes ||--o{ NoteUrls : "note_id"
+
     Notes ||--o{ PostEditions : "original_id"
 
     Notes ||--o{ PostMentions : "mentioned_id"
-
-    WikiRevisions ||--o{ WikiRevisionTags : "revision_id"
 
     %% === Soft references (no foreign key: deliberate, not missing) ===
 
@@ -1011,13 +1235,3 @@ erDiagram
     Notes |o..o{ PostReads : "read by the viewer"
 
     Notes |o..o{ PostReposts : "reposted"
-
-    WikiMergeRequests |o..o{ WikiMergeResponses : "answered"
-
-    WikiRevisions |o..o{ PostWikiContext : "attached as context"
-
-    WikiRevisions |o..o{ WikiEndorsements : "verdict on"
-
-    WikiRevisions |o..o{ WikiReads : "last read"
-
-    WikiRevisions |o..o{ WikiResolutions : "currently honored"

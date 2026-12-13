@@ -7,24 +7,24 @@ import 'package:frontend/modules/feed/post_screen.dart';
 import 'localized_app_harness.dart';
 
 Map<String, Object?> _note(String id, String? parentId) => <String, Object?>{
-      'ID': id,
-      'Content': 'The $id post.',
-      'Kind': parentId == null ? 1 : 1111,
-      'Timestamp': '2026-01-01T00:00:00Z',
-      'Tags': <Object>[
-        if (parentId != null) <String>['e', parentId, '', 'root'],
-        if (parentId != null) <String>['e', parentId, '', 'reply'],
-      ],
-      if (parentId != null)
-        'ReplyTo': <String, Object?>{'ID': parentId, 'Root': parentId},
-      'Author': <String, Object?>{
-        'Node': <String, Object?>{
-          'Pubkey':
-              'a4311d4f0b1b7bd8d3a8a1d1f6a4b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708',
-          'Name': 'author name',
-        },
-      },
-    };
+  'ID': id,
+  'Content': 'The $id post.',
+  'Kind': parentId == null ? 1 : 1111,
+  'Timestamp': '2026-01-01T00:00:00Z',
+  'Tags': <Object>[
+    if (parentId != null) <String>['e', parentId, '', 'root'],
+    if (parentId != null) <String>['e', parentId, '', 'reply'],
+  ],
+  if (parentId != null)
+    'ReplyTo': <String, Object?>{'ID': parentId, 'Root': parentId},
+  'Author': <String, Object?>{
+    'Node': <String, Object?>{
+      'Pubkey':
+          'a4311d4f0b1b7bd8d3a8a1d1f6a4b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708',
+      'Name': 'author name',
+    },
+  },
+};
 
 void main() {
   setUp(() => WidgetController.hitTestWarningShouldBeFatal = true);
@@ -58,7 +58,7 @@ void main() {
       'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
     };
     final fetched = <String>[];
-    final engine = await pumpLocalizedApp(
+    await pumpLocalizedApp(
       tester,
       const PostScreen(postId: 'disco-1'),
       responses: responses,
@@ -66,8 +66,7 @@ void main() {
       onSend: (request) {
         if (request.module == 'post' && request.operation == 'fetchById') {
           final payload = request.payload is String
-              ? jsonDecode(request.payload as String)
-                  as Map<String, dynamic>
+              ? jsonDecode(request.payload as String) as Map<String, dynamic>
               : (request.payload as Map).cast<String, dynamic>();
           fetched.add(payload['id']?.toString() ?? '');
           // The rescue's own answer: the note, stored by the engine — the
@@ -109,7 +108,7 @@ void main() {
       },
     };
     var fetches = 0;
-    final engine = await pumpLocalizedApp(
+    await pumpLocalizedApp(
       tester,
       const PostScreen(postId: 'gone-1'),
       responses: const <String, Map<String, Object?>>{

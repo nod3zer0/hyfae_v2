@@ -837,6 +837,9 @@ func InitEngine(configJSON string) error {
 	rendezvousInfo := rendezvousMod.HyfaeModule()
 	rendezvousInfo.New = func() module.Module { return rendezvousMod }
 	modules["rendezvous"] = rendezvousInfo
+	// Install the recorder before engine.New starts the rendezvous worker;
+	// the boot relay-list edition must not publish before it is counted.
+	wireCoordinationTelemetry(rendezvousMod, netState, store)
 
 	// Post-notice forwarding (ticket 05): the pre-made module instance
 	// whose forwarder the want-observation seam above already points at.
@@ -1115,7 +1118,6 @@ func InitEngine(configJSON string) error {
 			go mediaRestart()
 		})
 	}
-	wireCoordinationTelemetry(rendezvousMod, netState, store)
 	// The pump's follow hook: the posts sub's authors set is read at
 	// subscribe time, so a follow change has to re-plan it — the same
 	// replan, the same reasons (a listener body that only ever fires
@@ -4009,7 +4011,16 @@ func shutdownLocked() {
 	// waits for exactly those handlers to finish. Order swapped from the
 	// historical DisconnectAll-first.
 	if eng != nil {
-		eng.Shutdown(context.Background())
+		// Most cycles drain immediately. A relay publish or query can,
+		// however, be inside a dialer that has no cancellation context;
+		// waiting forever here would make shutdown hostage to that socket.
+		// The v3 engine keeps the timed-out drain running in the background,
+		// so transport teardown can proceed without abandoning module cleanup.
+		drainCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		if err := eng.Shutdown(drainCtx); err != nil {
+			log.Printf("engine: shutdown drain: %v; continuing transport teardown", err)
+		}
+		cancel()
 		moduleListRef = nil
 		eng = nil
 	}

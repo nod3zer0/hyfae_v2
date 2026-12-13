@@ -10,8 +10,6 @@
 // Runs like the screenshot harness: `flutter test integration_test
 // -d linux` on the desktop embed with the built libhyfae.so.
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -114,7 +112,10 @@ void main() {
     final feed = await call(
       BackendEndpoints.postModule,
       BackendEndpoints.postFeedGet,
-      {'tags': ['cooking'], 'limit': 20},
+      {
+        'tags': ['cooking'],
+        'limit': 20,
+      },
     );
     final posts = (feed['posts'] as List?) ?? const [];
     check(posts.isNotEmpty, 'seeded cooking feed is not empty');
@@ -123,7 +124,10 @@ void main() {
     final created = await call(
       BackendEndpoints.postModule,
       BackendEndpoints.postCreate,
-      {'content': 'walk-test note', 'tags': ['cooking']},
+      {
+        'content': 'walk-test note',
+        'tags': ['cooking'],
+      },
     );
     final note = created['note'] as Map?;
     final postId = note?['ID'] as String?;
@@ -194,7 +198,8 @@ void main() {
     );
     // The wire answer splits labels by the viewer's trust in each
     // labeler (trusted/untrusted) and pre-computes the applied tier.
-    final labelList = ((labels['trusted'] as List?) ?? const []) +
+    final labelList =
+        ((labels['trusted'] as List?) ?? const []) +
         ((labels['untrusted'] as List?) ?? const []);
     final applied = ((labels['applied'] as List?) ?? const [])
         .whereType<Map>()
@@ -231,17 +236,18 @@ void main() {
     await call(
       BackendEndpoints.moderationModule,
       BackendEndpoints.moderationSetVouches,
-      {'pubkeys': [peer.first]},
+      {
+        'pubkeys': [peer.first],
+      },
     );
     final vouches = await call(
       BackendEndpoints.moderationModule,
       BackendEndpoints.moderationVouchesGet,
       {},
     );
-    final vouchedList =
-        ((vouches['pubkeys'] as List?) ?? const [])
-            .whereType<String>()
-            .toSet();
+    final vouchedList = ((vouches['pubkeys'] as List?) ?? const [])
+        .whereType<String>()
+        .toSet();
     check(
       vouchedList.contains(peer.first),
       'vouches.get names the vouched peer',
@@ -261,10 +267,7 @@ void main() {
     final mutedList = ((mutes['pubkeys'] as List?) ?? const [])
         .whereType<String>()
         .toSet();
-    check(
-      mutedList.contains(peer.first),
-      'mutes lists the muted peer',
-    );
+    check(mutedList.contains(peer.first), 'mutes lists the muted peer');
     // The whole-set vouch replace: muting must not have disturbed the
     // vouch (they are different verdicts — block deletes, mute hides).
     final vouches2 = await call(
@@ -272,20 +275,19 @@ void main() {
       BackendEndpoints.moderationVouchesGet,
       {},
     );
-    final stillVouched =
-        ((vouches2['pubkeys'] as List?) ?? const [])
-            .whereType<String>()
-            .toSet();
-    check(
-      stillVouched.contains(peer.first),
-      'mute leaves the vouch intact',
-    );
+    final stillVouched = ((vouches2['pubkeys'] as List?) ?? const [])
+        .whereType<String>()
+        .toSet();
+    check(stillVouched.contains(peer.first), 'mute leaves the vouch intact');
 
     // The mute's bite: the muted author's posts leave the scoped feed.
     final feedAfter = await call(
       BackendEndpoints.postModule,
       BackendEndpoints.postFeedGet,
-      {'tags': ['cooking'], 'limit': 50},
+      {
+        'tags': ['cooking'],
+        'limit': 50,
+      },
     );
     final afterAuthors = ((feedAfter['posts'] as List?) ?? const [])
         .map((p) => p is Map ? p['note'] : null)

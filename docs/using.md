@@ -47,11 +47,10 @@ buried forever.
 ## Discussing
 
 Open a post to read its **comment thread**. Comments work the same on
-posts, on other comments, and (when enabled) on wiki articles. A comment
-carries two judgments you may attach: **agreement** (do you agree with the
-claim) and **quality** (is it well-made). You can **quote** a post or
-comment to add your own commentary around it; quotes and context notes
-appear beneath the thing quoted.
+posts and on other comments. A comment carries two judgments you may
+attach: **agreement** (do you agree with the claim) and **quality** (is it
+well-made). You can **quote** a post or comment to add your own commentary
+around it; quotes and context notes appear beneath the thing quoted.
 
 **Mentions** notify people; the mention panel shows who was mentioned and
 what answered them.

@@ -66,8 +66,28 @@ func TestNetState_OpReportsWhatTheNodeDid(t *testing.T) {
 		network.BudgetDeliveryPublishPacedRetry, network.BudgetDeliveryQueueTick = retry, tick
 	})
 
+	publishedMu.Lock()
+	published = nil
+	publishedMu.Unlock()
 	ch, _ := setupTestEngine(t)
 	defer ShutdownEngine()
+
+	// Let the day-zero edition publish before the pin. Otherwise the
+	// debounce correctly coalesces boot and pin into one edition and this
+	// test cannot prove that both states were reported.
+	require.Eventually(t, func() bool {
+		_, ok := latestRelayListFor(network.DefaultBootstrapRelays[0].ID)
+		return ok
+	}, 5*time.Second, 20*time.Millisecond, "the bootstrap edition must precede the pin")
+
+	bootReq := EngineRequest{RequestID: 4714, Module: "net", Operation: "state", Type: "query", Payload: json.RawMessage(`{}`)}
+	bootRaw, err := json.Marshal(bootReq)
+	require.NoError(t, err)
+	EnqueueRequest(string(bootRaw))
+	bootEvt := waitForRequest(t, ch, 4714, 5*time.Second)
+	var bootSnap network.CoordSnapshot
+	require.NoError(t, json.Unmarshal(bootEvt.Payload, &bootSnap))
+	require.Equal(t, 1, bootSnap.Counters.Emitted.RelayLists, "the boot edition must be counted before the pin")
 
 	// A node with no pins advertises the enabled bootstrap seeds (the
 	// owner's day-zero decision: the node lives on the fleet, and a

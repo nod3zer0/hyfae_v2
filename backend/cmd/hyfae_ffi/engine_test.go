@@ -1318,7 +1318,7 @@ func TestFollowDoesNotFreezeRequestChannel(t *testing.T) {
 	}
 	addJSON, _ := json.Marshal(add)
 	EnqueueRequest(string(addJSON))
-	evt := waitForEvent(t, ch, 2*time.Second)
+	evt := waitForRequest(t, ch, 1, 2*time.Second)
 	if evt.Type != "result" && evt.Type != "ack" {
 		t.Fatalf("follow.add = %s (%v), want ack/result despite hanging dials", evt.Type, evt.Payload)
 	}
@@ -1334,7 +1334,7 @@ func TestFollowDoesNotFreezeRequestChannel(t *testing.T) {
 	listJSON, _ := json.Marshal(list)
 	start := time.Now()
 	EnqueueRequest(string(listJSON))
-	evt = waitForEvent(t, ch, 2*time.Second)
+	evt = waitForRequest(t, ch, 2, 2*time.Second)
 	if evt.Type != "result" {
 		t.Fatalf("follow.list = %s (%v), want result (the request channel must not freeze behind the replan)", evt.Type, evt.Payload)
 	}

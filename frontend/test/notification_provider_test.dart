@@ -505,8 +505,9 @@ void main() {
         prev,
         next,
       ) {
-        if (next.unreadCount == 7 && !completer.isCompleted)
+        if (next.unreadCount == 7 && !completer.isCompleted) {
           completer.complete();
+        }
       });
       await completer.future.timeout(const Duration(seconds: 2));
       expect(container.read(notificationCenterProvider).unreadCount, 7);

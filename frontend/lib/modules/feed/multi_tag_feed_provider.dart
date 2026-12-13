@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../shared/engine_provider.dart';
 import 'feed_controller_base.dart';
 import 'feed_filter_provider.dart';
 import 'feed_provider.dart';

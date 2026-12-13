@@ -32,7 +32,7 @@ func scenarioConfig(t *testing.T) *hyfsim.Config {
 			{Name: "carol", Card: "arch user", Stances: map[string]string{"linux": "arch"}},
 		},
 		SeedFollows: [][2]string{
-			{"alice", "bob"}, {"carol", "bob"}, {"bob", "alice"},
+			{"alice", "bob"}, {"carol", "bob"}, {"carol", "alice"}, {"bob", "alice"},
 		},
 		Topics: []hyfsim.Topic{{ID: "linux", Stances: []string{"debian", "arch"}}},
 		Claims: []hyfsim.Claim{{ID: "microchips", Statement: "5G towers cause migraines"}},

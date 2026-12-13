@@ -13,22 +13,18 @@ import 'localized_app_harness.dart';
 const String _authorPubkey =
     'a4311d4f0b1b7bd8d3a8a1d1f6a4b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708';
 
-Map<String, Object?> _note(String id, String? parentId) =>
-    <String, Object?>{
-      'ID': id,
-      'Content': 'The root post about mycology.',
-      'Kind': parentId == null ? 1 : 1111,
-      'Timestamp': '2026-01-01T00:00:00Z',
-      'Tags': <Object>[],
-      if (parentId != null)
-        'ReplyTo': <String, Object?>{'ID': parentId, 'Root': parentId},
-      'Author': <String, Object?>{
-        'Node': <String, Object?>{
-          'Pubkey': _authorPubkey,
-          'Name': 'post author',
-        },
-      },
-    };
+Map<String, Object?> _note(String id, String? parentId) => <String, Object?>{
+  'ID': id,
+  'Content': 'The root post about mycology.',
+  'Kind': parentId == null ? 1 : 1111,
+  'Timestamp': '2026-01-01T00:00:00Z',
+  'Tags': <Object>[],
+  if (parentId != null)
+    'ReplyTo': <String, Object?>{'ID': parentId, 'Root': parentId},
+  'Author': <String, Object?>{
+    'Node': <String, Object?>{'Pubkey': _authorPubkey, 'Name': 'post author'},
+  },
+};
 
 void main() {
   setUp(() => WidgetController.hitTestWarningShouldBeFatal = true);
@@ -56,7 +52,8 @@ void main() {
             <String, Object?>{
               'postId': 'root',
               'tag': 'mycology',
-              'disputerPubkey': 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
+              'disputerPubkey':
+                  'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
               'status': 'pending',
             },
           ],
@@ -84,7 +81,7 @@ void main() {
       (EngineRequest r) =>
           r.module == 'rating' && r.operation == 'resolveDispute',
     );
-    final payload = resolveReq.payload as Map<String, Object?>;
+    final payload = resolveReq.payload;
     expect(payload['postId'], 'root');
     expect(payload['tag'], 'mycology');
     expect(
@@ -102,7 +99,8 @@ void main() {
       const PostScreen(postId: 'root'),
       responses: <String, Map<String, Object?>>{
         'identity.whoami': <String, Object?>{
-          'pubkey': 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+          'pubkey':
+              'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
           'npub': 'npub1notauthor',
         },
         'post.get': <String, Object?>{'note': _note('root', null)},
@@ -115,7 +113,8 @@ void main() {
             <String, Object?>{
               'postId': 'root',
               'tag': 'mycology',
-              'disputerPubkey': 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
+              'disputerPubkey':
+                  'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
               'status': 'pending',
             },
           ],

@@ -199,16 +199,12 @@ func (h *testHost) View() *network.NetworkView       { return h.view }
 func (h *testHost) Conn() *network.ConnectionManager { return h.conn }
 func (h *testHost) Follows() *social.FollowGraph     { return social.NewFollowGraph() }
 func (h *testHost) Queue() *network.DeliveryQueue    { return h.queue }
+func (h *testHost) Backfill() *network.Backfill      { return nil }
 
 // testHost must satisfy what the rendezvous module resolves: the Host
 // seam is structural, and the queue is the same delivery queue
 // production's composition root builds over the connection manager.
-var _ interface {
-	View() *network.NetworkView
-	Conn() *network.ConnectionManager
-	Follows() *social.FollowGraph
-	Queue() *network.DeliveryQueue
-} = (*testHost)(nil)
+var _ rendezvous.Host = (*testHost)(nil)
 
 // signerFor builds one throwaway identity for the minimal engine.
 func signerFor(t *testing.T) identity.Signer {

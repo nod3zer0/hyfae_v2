@@ -2,7 +2,6 @@
 // map and coverage payloads, and the screen renders the sections the map
 // row carries - status, pressure, coverage, NIP-11 facts, tags, verdicts -
 // each honestly, including the "not fetched" and "no reports" states.
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/network/relay_detail_provider.dart';
 import 'package:frontend/modules/network/relay_detail_screen.dart';
@@ -86,8 +85,7 @@ Map<String, Object?> _coveragePayload() {
 
 void main() {
   group('RelayDetailModel.parse', () {
-    test('composes the row, its tags, its coverage slice and its pressure',
-        () {
+    test('composes the row, its tags, its coverage slice and its pressure', () {
       final RelayDetailModel? model = RelayDetailModel.parse(
         mapPayload: _mapPayload(),
         coveragePayload: _coveragePayload(),
@@ -145,8 +143,9 @@ void main() {
     });
   });
 
-  testWidgets('the screen renders the composed sections',
-      (WidgetTester tester) async {
+  testWidgets('the screen renders the composed sections', (
+    WidgetTester tester,
+  ) async {
     await pumpLocalizedApp(
       tester,
       RelayDetailScreen(relayId: _relayUrl),
@@ -180,8 +179,9 @@ void main() {
     expect(find.textContaining('peer-a', skipOffstage: false), findsOneWidget);
   });
 
-  testWidgets('a relay absent from the map reads as not found, not empty',
-      (WidgetTester tester) async {
+  testWidgets('a relay absent from the map reads as not found, not empty', (
+    WidgetTester tester,
+  ) async {
     await pumpLocalizedApp(
       tester,
       RelayDetailScreen(relayId: 'wss://other.example'),
@@ -194,7 +194,9 @@ void main() {
       appTheme: true,
     );
     await tester.pumpAndSettle();
-    expect(find.text('This relay is not in the map right now.'),
-        findsOneWidget);
+    expect(
+      find.text('This relay is not in the map right now.'),
+      findsOneWidget,
+    );
   });
 }

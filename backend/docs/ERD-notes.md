@@ -28,7 +28,7 @@ comment copied through verbatim, for the reason a reference stays soft.
 
 @group Notes
 @table notes
-@note notes Every note this node holds, one row per event id: posts, comments and wiki-shaped notes alike, told apart by kind. network.Note is the Go shape; the signed original rides along in raw_event so the row stays servable to a peer that asks for it verbatim.
+@note notes Every note this node holds, one row per event id: posts, comments and other signed events, told apart by kind. network.Note is the Go shape; the signed original rides along in raw_event so the row stays servable to a peer that asks for it verbatim.
 @table note_embeddings
 @table note_origins
 @table post_reads
@@ -78,19 +78,6 @@ comment copied through verbatim, for the reason a reference stays soft.
 @note pinned_notes pins-and-saves ticket 01: the user's bookmarks and the person-flag fan-out items. "save" is custody (owner self, value empty); "evidence" records which flag owns the pin (the retraction lookup's key). status tracks the deletion-ask lifecycle: active, kept (the author's deletion attempt the user declined), deleted (the tombstone stamp when the user honored it).
 @table pinned_deletion_asks
 @note pinned_deletion_asks pins-and-saves ticket 01: the pending deletion asks the notification centre renders, one row per (note, deletion event) the pin protection held.
-
-@group Wiki
-@table wiki_revisions
-@table wiki_revision_tags
-@note wiki_revision_tags The tag junction for one article revision, the note_tags shape applied where tags belong to the revision rather than to a post: a wiki revision is immutable, so its tags are fixed with it.
-@table wiki_merge_requests
-@table wiki_merge_responses
-@table wiki_endorsements
-@table wiki_resolutions
-@table wiki_reads
-@table wiki_mutes
-@table wiki_library
-@table post_wiki_context
 
 @group Moderation and blocks
 @table post_labels
@@ -175,11 +162,6 @@ comment copied through verbatim, for the reason a reference stays soft.
 @softref co_ratings.post_id notes co-rated
 @softref post_labels.post_id notes labelled
 @softref person_labels.subject_pubkey nodes labelled
-@softref wiki_endorsements.revision_id wiki_revisions verdict on
-@softref wiki_resolutions.revision_id wiki_revisions currently honored
-@softref wiki_reads.revision_id wiki_revisions last read
-@softref post_wiki_context.revision_id wiki_revisions attached as context
-@softref wiki_merge_responses.merge_request_id wiki_merge_requests answered
 @softref p2p_peer.nostr_pub nodes announced libp2p peer
 @softref p2p_peer_addr.nostr_pub nodes announced reachability
 @softref p2p_route.peer_pub nodes serves these blocks

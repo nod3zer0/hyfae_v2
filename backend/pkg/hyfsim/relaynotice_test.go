@@ -915,7 +915,7 @@ func TestNoticeAdversaryLosesAdoption(t *testing.T) {
 	}
 	falseNotice := network.PostNotice{Author: aria.Pubkey(), PostID: postB, PublishedAt: time.Now()}
 	plantNote(t, mallory, homeHub(w, mallory), falseNotice.ToNote(contactOf(mallory)))
-	waitForNoticePosts(t, sana, 1, 2, time.Now()) // the planted edition held and surfaced
+	// False attribution is audited but never surfaces as an ordinary notice.
 	if verdict := verifyNotice(t, sana, mallory, aria, postB); verdict != "fake" {
 		t.Fatalf("the false attribution audited %q, want fake — a post signed by someone else must condemn immediately",
 			verdict)
@@ -929,6 +929,9 @@ func TestNoticeAdversaryLosesAdoption(t *testing.T) {
 	}) {
 		t.Fatalf("the fake's fn:notifications score %v never fell under the line %v — the penalty never landed",
 			noticeScore(t, sana, mallory.Pubkey()), network.ServingTrustLine)
+	}
+	if _, surfaced := noticeRows(t, sana); surfaced != 2 {
+		t.Fatalf("false attribution surfaced as an ordinary notice: %d rows, want the 2 honest notices", surfaced)
 	}
 	if !waitFor(30*time.Second, func() bool {
 		return len(coveredClaimants(sana, aria.Pubkey())) < network.NoticeDesignatedForwarders

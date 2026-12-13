@@ -1,7 +1,7 @@
 // Empty tag asks (feed-integrity ticket 02): a cold tag surface names
 // the relay plan, publishes the want only after consent, reports a
 // failed ask, and re-reads the slice when the ask's arrival lands.
-import 'package:flutter/widgets.dart' show debugDumpApp, debugPrint;
+import 'package:flutter/widgets.dart' show debugDumpApp;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/feed/feed_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -28,9 +28,7 @@ Map<String, Map<String, Object?>> _responses({required int candidateCount}) =>
         'groups': <Object>[],
         'declarations': <Object>[],
       },
-      'rendezvous.people.activeInTag': <String, Object?>{
-        'people': <Object>[],
-      },
+      'rendezvous.people.activeInTag': <String, Object?>{'people': <Object>[]},
       'post.tagCounts': <String, Object?>{'tags': <Object>[]},
       'post.trendingTags': <String, Object?>{'tags': <Object>[]},
       'topic.candidates': <String, Object?>{

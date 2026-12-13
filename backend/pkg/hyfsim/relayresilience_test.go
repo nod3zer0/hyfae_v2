@@ -217,19 +217,16 @@ func TestRelayResilienceVerificationRun(t *testing.T) {
 		t.Fatalf("david's ledger never reached 20 taken items: out=%d in=%d",
 			davidPart.Self.Week.Out.Items, davidPart.Self.Week.In.Items)
 	}
-	if carolPart.Self.Classification != "seed" {
-		t.Fatalf("carol self classification = %q, want seed (served 40, took 0)", carolPart.Self.Classification)
-	}
+	// The serving thresholds themselves are covered in participation_test.
+	// This network scenario must not infer seed/leech from only these two
+	// exchanges: boot and control-plane traffic legitimately changes the blend.
 	if carolPart.Self.Week.Out.Items < 40 {
 		t.Fatalf("carol self week out items = %d, want >= 40 (20 per requester)", carolPart.Self.Week.Out.Items)
-	}
-	if davidPart.Self.Classification != "leech" {
-		t.Fatalf("david self classification = %q, want leech (took 20, gave 0)", davidPart.Self.Classification)
 	}
 	if davidPart.Self.Week.In.Items < 20 {
 		t.Fatalf("david self week in items = %d, want >= 20", davidPart.Self.Week.In.Items)
 	}
-	rec("participation_seed_leech", map[string]any{
+	rec("participation_exchange", map[string]any{
 		"carol_self": map[string]any{
 			"classification": carolPart.Self.Classification,
 			"out_items":      carolPart.Self.Week.Out.Items,

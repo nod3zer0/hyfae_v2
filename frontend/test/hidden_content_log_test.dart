@@ -8,7 +8,6 @@ import 'package:frontend/modules/feed/feed_screen.dart';
 import 'package:frontend/modules/feed/post_screen.dart';
 import 'package:frontend/modules/feed/widgets/hidden_feed_affordance.dart';
 import 'package:frontend/shared/utils/npub.dart';
-import 'package:frontend/shared/widgets/relative_timestamp.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -125,7 +124,6 @@ void main() {
       // the first section after the intro, before Muted authors. With
       // the applied rows now carrying three actions each the log grew,
       // so the lower sections scroll into view before their asserts.
-      final Finder scrollable = find.byType(Scrollable).first;
       expect(find.text('Hidden by flagged verdicts'), findsOneWidget);
       expect(find.textContaining('cw-spilers'), findsOneWidget);
       expect(find.text('Show anyway'), findsOneWidget);

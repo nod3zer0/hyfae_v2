@@ -43,8 +43,6 @@ Fresh-machine traps the Makefiles encode:
 - **`-tags sqlite_fts5`**: the store requires SQLite's FTS5 module, which
   the pure-Go driver builds only under that tag. Every test invocation that
   touches the store needs it; `make ci` passes it.
-- **`-ldflags "-checklinkname=0"`** on the wasm target: a Go runtime
-  internals check that fires on some toolchain versions.
 - **`-tags nop2p`**: the browser tier compiles without the
   libp2p/Yggdrasil swarm; native builds include it but start it only when
   `swarm.enabled=true` in the engine config.
@@ -85,9 +83,8 @@ runs, in order:
    `make wasmtest` (the js twins run under the wasm runtime itself — Node
    via `wasm_exec_node.js`, `-c` + node rather than `go test`).
 3. `frontend`: `flutter analyze lib test integration_test
-   --no-fatal-infos && flutter test`. The one pre-existing analyzer INFO
-   (`library_private_types_in_public_api` in `hyfae_bindings.dart`, the FFI
-   callback typedef) is deliberate; errors and warnings stay fatal.
+   --no-fatal-infos && flutter test`. Analyzer INFO findings are non-fatal;
+   errors and warnings stay fatal.
 
 Integration tests live in `frontend/integration_test/` (`relay_media_test`,
 `screenshot_test`); run them with `flutter test integration_test` on a

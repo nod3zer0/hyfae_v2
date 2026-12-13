@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/modules/search/search_screen.dart';
-import 'package:frontend/modules/feed/feed_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -99,77 +98,74 @@ void main() {
     expect(find.text('Fungal networks exchange nutrients.'), findsOneWidget);
   });
 
-  testWidgets(
-    'the standing section lists every want, current query first',
-    (WidgetTester tester) async {
-      // The owner's second correction (2026-12-09, "see what's waiting"):
-      // an ask the reader forgot about must STAY visible under whatever
-      // text the field now holds — hiding it is the burial the section
-      // was built against. The live query's row renders first; the
-      // unrelated one follows under its own sub-header, its query text
-      // saying what it is.
-      await pumpSearch(
-        tester,
-        responses: <String, Map<String, Object?>>{
-          'identity.whoami': <String, Object?>{
-            'success': true,
-            'pubkey': 'localkey',
-            'npub': 'npub1localidentity0000000000000000000000',
-          },
-          'follow.list': <String, Object?>{
-            'success': true,
-            'pubkeys': <String>[],
-          },
-          'net.state': <String, Object?>{
-            'reading': <String, Object?>{
-              'pending': <String, Object?>{
-                'searchWants': <Object?>[
-                  <String, Object?>{
-                    'handle': 'want-lichen',
-                    'query': 'lichen network',
-                    'kinds': <Object?>[1],
-                    'publishedAt': '2026-11-05T10:00:00.000Z',
-                    'responderCount': 0,
-                    'haveCount': 0,
-                  },
-                  <String, Object?>{
-                    'handle': 'want-myc',
-                    'query': 'mycology map',
-                    'kinds': <Object?>[1],
-                    'publishedAt': '2026-11-05T11:00:00.000Z',
-                    'responderCount': 0,
-                    'haveCount': 0,
-                  },
-                ],
-              },
+  testWidgets('the standing section lists every want, current query first', (
+    WidgetTester tester,
+  ) async {
+    // The owner's second correction (2026-12-09, "see what's waiting"):
+    // an ask the reader forgot about must STAY visible under whatever
+    // text the field now holds — hiding it is the burial the section
+    // was built against. The live query's row renders first; the
+    // unrelated one follows under its own sub-header, its query text
+    // saying what it is.
+    await pumpSearch(
+      tester,
+      responses: <String, Map<String, Object?>>{
+        'identity.whoami': <String, Object?>{
+          'success': true,
+          'pubkey': 'localkey',
+          'npub': 'npub1localidentity0000000000000000000000',
+        },
+        'follow.list': <String, Object?>{
+          'success': true,
+          'pubkeys': <String>[],
+        },
+        'net.state': <String, Object?>{
+          'reading': <String, Object?>{
+            'pending': <String, Object?>{
+              'searchWants': <Object?>[
+                <String, Object?>{
+                  'handle': 'want-lichen',
+                  'query': 'lichen network',
+                  'kinds': <Object?>[1],
+                  'publishedAt': '2026-11-05T10:00:00.000Z',
+                  'responderCount': 0,
+                  'haveCount': 0,
+                },
+                <String, Object?>{
+                  'handle': 'want-myc',
+                  'query': 'mycology map',
+                  'kinds': <Object?>[1],
+                  'publishedAt': '2026-11-05T11:00:00.000Z',
+                  'responderCount': 0,
+                  'haveCount': 0,
+                },
+              ],
             },
           },
-          'search.query': <String, Object?>{
-            'success': true,
-            'people': <Object?>[],
-            'tags': <Object?>[],
-          },
         },
-      );
+        'search.query': <String, Object?>{
+          'success': true,
+          'people': <Object?>[],
+          'tags': <Object?>[],
+        },
+      },
+    );
 
-      await tester.enterText(find.byType(TextField), 'mycology');
-      await tester.testTextInput.receiveAction(TextInputAction.search);
-      await tester.pumpAndSettle(const Duration(seconds: 1));
+    await tester.enterText(find.byType(TextField), 'mycology');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
 
-      // Both wants render; the current query's comes first, the other
-      // under its own sub-header.
-      expect(find.text('mycology map'), findsOneWidget);
-      expect(find.text('lichen network'), findsOneWidget);
-      expect(find.text('Other searches still standing'), findsOneWidget);
+    // Both wants render; the current query's comes first, the other
+    // under its own sub-header.
+    expect(find.text('mycology map'), findsOneWidget);
+    expect(find.text('lichen network'), findsOneWidget);
+    expect(find.text('Other searches still standing'), findsOneWidget);
 
-      // Order: the current query's row sits ABOVE the other's.
-      final double mycY = tester.getTopLeft(find.text('mycology map')).dy;
-      final double lichenY = tester
-          .getTopLeft(find.text('lichen network'))
-          .dy;
-      expect(mycY, lessThan(lichenY));
-    },
-  );
+    // Order: the current query's row sits ABOVE the other's.
+    final double mycY = tester.getTopLeft(find.text('mycology map')).dy;
+    final double lichenY = tester.getTopLeft(find.text('lichen network')).dy;
+    expect(mycY, lessThan(lichenY));
+  });
 
   testWidgets(
     'an empty local result offers the network ask (name-search broadcast)',
@@ -306,10 +302,7 @@ void main() {
       (EngineRequest r) => r.module == 'search' && r.operation == 'query',
     );
     expect(second.payload['scopes'], isNot(contains('people')));
-    expect(
-      second.payload['scopes'],
-      containsAll(<String>['posts', 'tags']),
-    );
+    expect(second.payload['scopes'], containsAll(<String>['posts', 'tags']));
     expect(second.payload['query'], 'alice');
   });
 

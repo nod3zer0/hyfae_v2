@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/shared/utils/npub.dart';
@@ -7,7 +6,7 @@ import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
 
-const String PK =
+const String pk =
     'c4311d4f0b1b7bd8d3a8a1d1f6a4b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708';
 
 // The standing options triad (owner direction: "vouch options block —
@@ -22,22 +21,14 @@ void main() {
   ) async {
     await pumpLocalizedApp(
       tester,
-      Scaffold(
-        body: ProfileScreen(authorPubkey: PK),
-      ),
+      Scaffold(body: ProfileScreen(authorPubkey: pk)),
       responses: <String, Map<String, Object?>>{
         'moderation.flaggerPolicy.get': <String, Object?>{
           'excluded': <Object?>[],
         },
-        'moderation.vouches.get': <String, Object?>{
-          'pubkeys': <Object?>[],
-        },
-        'post.blockedAuthors': <String, Object?>{
-          'pubkeys': <Object?>[],
-        },
-        'moderation.mutes': <String, Object?>{
-          'pubkeys': <Object?>[],
-        },
+        'moderation.vouches.get': <String, Object?>{'pubkeys': <Object?>[]},
+        'post.blockedAuthors': <String, Object?>{'pubkeys': <Object?>[]},
+        'moderation.mutes': <String, Object?>{'pubkeys': <Object?>[]},
       },
     );
     await tester.pumpAndSettle();
@@ -53,22 +44,14 @@ void main() {
     final List<EngineRequest> requests = <EngineRequest>[];
     await pumpLocalizedApp(
       tester,
-      Scaffold(
-        body: ProfileScreen(authorPubkey: PK),
-      ),
+      Scaffold(body: ProfileScreen(authorPubkey: pk)),
       responses: <String, Map<String, Object?>>{
         'moderation.flaggerPolicy.get': <String, Object?>{
           'excluded': <Object?>[],
         },
-        'moderation.vouches.get': <String, Object?>{
-          'pubkeys': <Object?>[],
-        },
-        'post.blockedAuthors': <String, Object?>{
-          'pubkeys': <Object?>[],
-        },
-        'moderation.mutes': <String, Object?>{
-          'pubkeys': <Object?>[],
-        },
+        'moderation.vouches.get': <String, Object?>{'pubkeys': <Object?>[]},
+        'post.blockedAuthors': <String, Object?>{'pubkeys': <Object?>[]},
+        'moderation.mutes': <String, Object?>{'pubkeys': <Object?>[]},
       },
       onSend: requests.add,
     );
@@ -82,10 +65,7 @@ void main() {
     // post to hang topics off). The scope row names the author the way
     // the sheet labels it: the short npub form.
     expect(find.byType(ListTile), findsWidgets);
-    expect(
-      find.text('Block ${shortPubkey(PK)}'),
-      findsOneWidget,
-    );
+    expect(find.text('Block ${shortPubkey(pk)}'), findsOneWidget);
 
     await tester.tap(find.byType(ListTile).last);
     await tester.pumpAndSettle();
@@ -100,24 +80,16 @@ void main() {
     final List<EngineRequest> requests = <EngineRequest>[];
     await pumpLocalizedApp(
       tester,
-      Scaffold(
-        body: ProfileScreen(authorPubkey: PK),
-      ),
+      Scaffold(body: ProfileScreen(authorPubkey: pk)),
       responses: <String, Map<String, Object?>>{
         'moderation.flaggerPolicy.get': <String, Object?>{
           'excluded': <Object?>[],
         },
-        'moderation.vouches.get': <String, Object?>{
-          'pubkeys': <Object?>[],
-        },
+        'moderation.vouches.get': <String, Object?>{'pubkeys': <Object?>[]},
         'post.blockedAuthors': <String, Object?>{
-          'pubkeys': <Object?>[
-            PK,
-          ],
+          'pubkeys': <Object?>[pk],
         },
-        'moderation.mutes': <String, Object?>{
-          'pubkeys': <Object?>[],
-        },
+        'moderation.mutes': <String, Object?>{'pubkeys': <Object?>[]},
       },
       onSend: requests.add,
     );

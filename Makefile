@@ -79,8 +79,6 @@ ci:
 	cd backend && GOOS=js GOARCH=wasm go vet -tags nop2p ./pkg/blobfile ./pkg/rtc ./pkg/v3/modules/media ./cmd/hyfae_ffi
 	cd backend && GOOS=js GOARCH=wasm go build -tags nop2p ./cmd/hyfae_ffi
 	$(MAKE) -C backend wasmtest
-	# --no-fatal-infos: the tree carries one pre-existing analyzer INFO
-	# (library_private_types_in_public_api in hyfae_bindings.dart, the
-	# FFI callback typedef - correct FFI shape, not worth breaking the
-	# public API over). Errors and warnings stay fatal without the flag.
+	# --no-fatal-infos: analyzer INFO findings are non-fatal. Errors and
+	# warnings stay fatal without the flag.
 	cd frontend && flutter analyze lib test integration_test --no-fatal-infos && flutter test

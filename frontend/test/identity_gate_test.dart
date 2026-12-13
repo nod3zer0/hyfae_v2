@@ -8,6 +8,7 @@ import 'dart:ui' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:frontend/modules/feed/feed_provider.dart';
 import 'package:frontend/modules/feed/feed_screen.dart';
 import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -62,6 +63,8 @@ Future<MockHyfaeEngine> pumpTagFeed(
 }
 
 void main() {
+  setUp(feedPageCache.clear);
+
   testWidgets('all rows render; the named row uses the cache name', (
     WidgetTester tester,
   ) async {

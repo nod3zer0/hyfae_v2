@@ -1,35 +1,35 @@
 {
-  "generated": "2026-12-09T11:47:36+01:00",
+  "generated": "2026-12-13T15:21:02+01:00",
   "blob_bytes": 307200,
   "chunk_size": 0,
   "hops": [
     {
       "hop": 1,
-      "watcher": "25f1543025d68dcb1ec8f091899294dfe26542ed2bc40f6ff77b018d77b08789",
-      "seeded_by": "1e62dc8ddde3c047b89308454c51f2bd541199198ec9eec8481554032a790629",
+      "watcher": "d0832c3a16d080e14e4b72b11676eaa5d471338227c212f25ba654dbc7cf63e2",
+      "seeded_by": "b4825ad8fe32d4da54bae1a197d01e26c3441fc715d59476cb36ae9a77d49387",
       "source": "webrtc",
       "bytes": 307200,
-      "milliseconds": 31,
-      "sha256": "88e15837a29c7502b098905140cfc3f8b40f0c393b260feef1b6eb15d28a57bf"
+      "milliseconds": 22,
+      "sha256": "66bbeb3fb1d8f209837f9e13a24310f24b78bb737bdabc631cb3f8b72f2a7460"
     },
     {
       "hop": 2,
-      "watcher": "431df6a6d68bbab3b152b812f75675a14ab767e7a65270b37fc1194769334ebd",
-      "seeded_by": "25f1543025d68dcb1ec8f091899294dfe26542ed2bc40f6ff77b018d77b08789",
+      "watcher": "3095b3aed6633e7a1de2ff91e609450ed6ab366b3342f1fceedd936f2277a283",
+      "seeded_by": "d0832c3a16d080e14e4b72b11676eaa5d471338227c212f25ba654dbc7cf63e2",
       "source": "webrtc",
       "bytes": 307200,
-      "milliseconds": 30,
-      "sha256": "88e15837a29c7502b098905140cfc3f8b40f0c393b260feef1b6eb15d28a57bf"
+      "milliseconds": 14,
+      "sha256": "66bbeb3fb1d8f209837f9e13a24310f24b78bb737bdabc631cb3f8b72f2a7460"
     }
   ],
   "served_sessions": [
     {
-      "server": "25f1543025d68dcb1ec8f091899294dfe26542ed2bc40f6ff77b018d77b08789",
-      "requester": "431df6a6d68bbab3b152b812f75675a14ab767e7a65270b37fc1194769334ebd"
+      "server": "d0832c3a16d080e14e4b72b11676eaa5d471338227c212f25ba654dbc7cf63e2",
+      "requester": "3095b3aed6633e7a1de2ff91e609450ed6ab366b3342f1fceedd936f2277a283"
     },
     {
-      "server": "1e62dc8ddde3c047b89308454c51f2bd541199198ec9eec8481554032a790629",
-      "requester": "25f1543025d68dcb1ec8f091899294dfe26542ed2bc40f6ff77b018d77b08789"
+      "server": "b4825ad8fe32d4da54bae1a197d01e26c3441fc715d59476cb36ae9a77d49387",
+      "requester": "d0832c3a16d080e14e4b72b11676eaa5d471338227c212f25ba654dbc7cf63e2"
     }
   ]
 }

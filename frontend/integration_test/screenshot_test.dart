@@ -1336,14 +1336,8 @@ void main() {
         'pinned_feed_tags': <String>['mycology'],
       },
       noticeSubscriptions: <Map<String, Object?>>[
-        <String, Object?>{
-          'kind': 'exact-tag-notice',
-          'value': 'mycology',
-        },
-        <String, Object?>{
-          'kind': 'exact-tag-notice',
-          'value': 'fermentation',
-        },
+        <String, Object?>{'kind': 'exact-tag-notice', 'value': 'mycology'},
+        <String, Object?>{'kind': 'exact-tag-notice', 'value': 'fermentation'},
         <String, Object?>{'kind': 'thread-content', 'value': 'p1'},
       ],
       responseOverrides: <String, Map<String, Object?>>{
@@ -1404,9 +1398,9 @@ void main() {
     // every finder below scopes INTO the sheet, or it also matches the
     // feed's tag chips rendered behind it.
     Finder sheetOf() => find.descendant(
-          of: find.byType(TagSubscriptionsSheet),
-          matching: find.text('#mycology'),
-        );
+      of: find.byType(TagSubscriptionsSheet),
+      matching: find.text('#mycology'),
+    );
     await _showAndExpectOnScreen(tester, sheetOf());
     await _capture(tester, 'tags_screen');
 
@@ -1416,9 +1410,9 @@ void main() {
     // clusters are tightest. Same sheet-scoping as above: the feed
     // behind the modal carries tag chips too.
     Finder sheetText(String t) => find.descendant(
-          of: find.byType(TagSubscriptionsSheet),
-          matching: find.text(t),
-        );
+      of: find.byType(TagSubscriptionsSheet),
+      matching: find.text(t),
+    );
     await tester.binding.setSurfaceSize(const Size(280, 600));
     await _settle(tester);
     // One 'Subscribed' — the section header; the per-row state label
@@ -1509,10 +1503,7 @@ void main() {
       tester,
       find.text('www.example.com/articles/fermentation'),
     );
-    await _showAndExpectOnScreen(
-      tester,
-      find.text('b6f1c4e9a2…'),
-    );
+    await _showAndExpectOnScreen(tester, find.text('b6f1c4e9a2…'));
     await _capture(tester, 'objects_screen');
   });
 
@@ -1917,14 +1908,8 @@ void main() {
       // (notification-forwarding ticket 09): the same "Subscribed" the
       // home shows.
       noticeSubscriptions: <Map<String, Object?>>[
-        <String, Object?>{
-          'kind': 'exact-tag-notice',
-          'value': 'mycology',
-        },
-        <String, Object?>{
-          'kind': 'exact-tag-notice',
-          'value': 'fermentation',
-        },
+        <String, Object?>{'kind': 'exact-tag-notice', 'value': 'mycology'},
+        <String, Object?>{'kind': 'exact-tag-notice', 'value': 'fermentation'},
       ],
     );
     await tester.tap(find.byTooltip('Menu'));
@@ -2001,15 +1986,19 @@ void main() {
       findsOneWidget,
       reason: 'the subscribed section header names the state',
     );
-    expect(
-      find.text('#mycology'),
-      findsOneWidget,
-      reason: 'both subscribed tags must render',
+    Finder sheetText(String text) => find.descendant(
+      of: find.byType(TagSubscriptionsSheet),
+      matching: find.text(text),
     );
     expect(
-      find.text('#fermentation'),
+      sheetText('#mycology'),
       findsOneWidget,
-      reason: 'both subscribed tags must render',
+      reason: 'both subscribed tags must render in the sheet',
+    );
+    expect(
+      sheetText('#fermentation'),
+      findsOneWidget,
+      reason: 'both subscribed tags must render in the sheet',
     );
     await _capture(tester, 'subscriptions_surface');
     await _popTop(tester);
@@ -2495,176 +2484,176 @@ void main() {
   // section's own intro (the gate's >=2 rule), so every entry below has a
   // pair - one named, one nameless - and the nameless claimant renders by
   // its short key, honestly, until a kind-0 lands.
-  Map<String, Map<String, Object?>> networkCoverageResponses() =>
-      <String, Map<String, Object?>>{
-        'rendezvous.graph': <String, Object?>{
-          'self': _selfPubkey,
-          'people': <Object?>[
+  Map<String, Map<String, Object?>>
+  networkCoverageResponses() => <String, Map<String, Object?>>{
+    'rendezvous.graph': <String, Object?>{
+      'self': _selfPubkey,
+      'people': <Object?>[
+        <String, Object?>{
+          'pubkey': _authorPubkey,
+          'name': _authorName,
+          'followed': true,
+          'follower': false,
+          'friend': '',
+          'trust': 0.72,
+          'trustFound': true,
+          'trustTags': <String, Object?>{'cultivation': 0.8},
+          'agreement': 0.0,
+          'agreementFound': false,
+        },
+        <String, Object?>{
+          'pubkey': _namelessPubkey,
+          'name': '',
+          'followed': false,
+          'follower': true,
+          'friend': '',
+          'trust': 0.4,
+          'trustFound': true,
+          'trustTags': <String, Object?>{'mycology': 0.4},
+          'agreement': 0.0,
+          'agreementFound': false,
+        },
+      ],
+      'follows': <Object?>[],
+      'relays': <Object?>[
+        <String, Object?>{
+          'url': 'wss://shared-relay.example',
+          'kind': 'outbox',
+          'users': <String>[_authorPubkey, _namelessPubkey],
+        },
+        <String, Object?>{
+          'url': 'wss://hyfae-relay.example',
+          'kind': 'inbox',
+          'users': <String>[_authorPubkey],
+        },
+      ],
+      'selfRelays': <Object?>[
+        <String, Object?>{
+          'url': 'wss://seed.hyfae.example',
+          'kind': 'general',
+          'disabled': true,
+        },
+      ],
+    },
+    'net.state': <String, Object?>{
+      'reading': <String, Object?>{
+        'relays': <Object?>[
+          <String, Object?>{
+            'relay': 'wss://shared-relay.example',
+            'connected': true,
+            'alive': true,
+            'userDisabled': false,
+            'subscriptions': 3,
+            'latencyMs': 41,
+            'congested': false,
+            'wipedForMe': false,
+            'usefulness': 2.5,
+          },
+          <String, Object?>{
+            'relay': 'wss://sick-relay.example',
+            'connected': true,
+            'alive': false,
+            'userDisabled': false,
+            'degraded': true,
+            'subscriptions': 1,
+            'latencyMs': 900,
+            'lastError': 'dial timeout',
+          },
+        ],
+      },
+      'providing': <String, Object?>{},
+      'indexing': <String, Object?>{},
+    },
+    'rendezvous.coverage.get': <String, Object?>{
+      'totalFollows': 1,
+      'reachableFollows': 1,
+      'coverageRatio': 1.0,
+      'perRelay': <Object?>[
+        <String, Object?>{
+          'relayUrl': 'wss://shared-relay.example',
+          'coveredCount': 1,
+          'uniqueCount': 1,
+        },
+      ],
+    },
+    'rendezvous.noticeCoverage': <String, Object?>{
+      'entries': <Object?>[
+        <String, Object?>{
+          'subjectType': 'tag',
+          'subjectId': 'mycology',
+          'claimants': <Object?>[
             <String, Object?>{
               'pubkey': _authorPubkey,
               'name': _authorName,
-              'followed': true,
-              'follower': false,
-              'friend': '',
-              'trust': 0.72,
-              'trustFound': true,
-              'trustTags': <String, Object?>{'cultivation': 0.8},
-              'agreement': 0.0,
-              'agreementFound': false,
+              'relayIds': <String>['wss://shared-relay.example'],
+              'presenceAgeSeconds': 120,
             },
             <String, Object?>{
               'pubkey': _namelessPubkey,
-              'name': '',
-              'followed': false,
-              'follower': true,
-              'friend': '',
-              'trust': 0.4,
-              'trustFound': true,
-              'trustTags': <String, Object?>{'mycology': 0.4},
-              'agreement': 0.0,
-              'agreementFound': false,
-            },
-          ],
-          'follows': <Object?>[],
-          'relays': <Object?>[
-            <String, Object?>{
-              'url': 'wss://shared-relay.example',
-              'kind': 'outbox',
-              'users': <String>[_authorPubkey, _namelessPubkey],
-            },
-            <String, Object?>{
-              'url': 'wss://hyfae-relay.example',
-              'kind': 'inbox',
-              'users': <String>[_authorPubkey],
-            },
-          ],
-          'selfRelays': <Object?>[
-            <String, Object?>{
-              'url': 'wss://seed.hyfae.example',
-              'kind': 'general',
-              'disabled': true,
+              'relayIds': <String>['wss://shared-relay.example'],
+              'presenceAgeSeconds': 90,
             },
           ],
         },
-        'net.state': <String, Object?>{
-          'reading': <String, Object?>{
-            'relays': <Object?>[
-              <String, Object?>{
-                'relay': 'wss://shared-relay.example',
-                'connected': true,
-                'alive': true,
-                'userDisabled': false,
-                'subscriptions': 3,
-                'latencyMs': 41,
-                'congested': false,
-                'wipedForMe': false,
-                'usefulness': 2.5,
-              },
-              <String, Object?>{
-                'relay': 'wss://sick-relay.example',
-                'connected': true,
-                'alive': false,
-                'userDisabled': false,
-                'degraded': true,
-                'subscriptions': 1,
-                'latencyMs': 900,
-                'lastError': 'dial timeout',
-              },
-            ],
-          },
-          'providing': <String, Object?>{},
-          'indexing': <String, Object?>{},
-        },
-        'rendezvous.coverage.get': <String, Object?>{
-          'totalFollows': 1,
-          'reachableFollows': 1,
-          'coverageRatio': 1.0,
-          'perRelay': <Object?>[
+        <String, Object?>{
+          'subjectType': 'author',
+          'subjectId': _authorPubkey,
+          'subjectName': _authorName,
+          'claimants': <Object?>[
             <String, Object?>{
-              'relayUrl': 'wss://shared-relay.example',
-              'coveredCount': 1,
-              'uniqueCount': 1,
+              'pubkey': _authorPubkey,
+              'name': _authorName,
+              'relayIds': <String>['wss://shared-relay.example'],
+              'presenceAgeSeconds': 120,
+            },
+            <String, Object?>{
+              'pubkey': _namelessPubkey,
+              'relayIds': <String>['wss://shared-relay.example'],
+              'presenceAgeSeconds': 90,
             },
           ],
         },
-        'rendezvous.noticeCoverage': <String, Object?>{
-          'entries': <Object?>[
+        <String, Object?>{
+          'subjectType': 'thread',
+          'subjectId':
+              'abc123def4567890abc123def4567890abc123def4567890abc123def4567890',
+          'claimants': <Object?>[
             <String, Object?>{
-              'subjectType': 'tag',
-              'subjectId': 'mycology',
-              'claimants': <Object?>[
-                <String, Object?>{
-                  'pubkey': _authorPubkey,
-                  'name': _authorName,
-                  'relayIds': <String>['wss://shared-relay.example'],
-                  'presenceAgeSeconds': 120,
-                },
-                <String, Object?>{
-                  'pubkey': _namelessPubkey,
-                  'relayIds': <String>['wss://shared-relay.example'],
-                  'presenceAgeSeconds': 90,
-                },
-              ],
+              'pubkey': _authorPubkey,
+              'name': _authorName,
+              'relayIds': <String>['wss://shared-relay.example'],
+              'presenceAgeSeconds': 45,
             },
             <String, Object?>{
-              'subjectType': 'author',
-              'subjectId': _authorPubkey,
-              'subjectName': _authorName,
-              'claimants': <Object?>[
-                <String, Object?>{
-                  'pubkey': _authorPubkey,
-                  'name': _authorName,
-                  'relayIds': <String>['wss://shared-relay.example'],
-                  'presenceAgeSeconds': 120,
-                },
-                <String, Object?>{
-                  'pubkey': _namelessPubkey,
-                  'relayIds': <String>['wss://shared-relay.example'],
-                  'presenceAgeSeconds': 90,
-                },
-              ],
-            },
-            <String, Object?>{
-              'subjectType': 'thread',
-              'subjectId':
-                  'abc123def4567890abc123def4567890abc123def4567890abc123def4567890',
-              'claimants': <Object?>[
-                <String, Object?>{
-                  'pubkey': _authorPubkey,
-                  'name': _authorName,
-                  'relayIds': <String>['wss://shared-relay.example'],
-                  'presenceAgeSeconds': 45,
-                },
-                <String, Object?>{
-                  'pubkey': _namelessPubkey,
-                  'relayIds': <String>['wss://shared-relay.example'],
-                  'presenceAgeSeconds': 90,
-                },
-              ],
+              'pubkey': _namelessPubkey,
+              'relayIds': <String>['wss://shared-relay.example'],
+              'presenceAgeSeconds': 90,
             },
           ],
         },
-        'relay.map': <String, Object?>{
-          'self': <String, Object?>{'pubkey': _selfPubkey},
-          'relays': <Object?>[],
-          'tags': <Object?>[
+      ],
+    },
+    'relay.map': <String, Object?>{
+      'self': <String, Object?>{'pubkey': _selfPubkey},
+      'relays': <Object?>[],
+      'tags': <Object?>[
+        <String, Object?>{
+          'tag': 'mycology',
+          'sources': <Object?>[
             <String, Object?>{
-              'tag': 'mycology',
-              'sources': <Object?>[
-                <String, Object?>{
-                  'relay': 'wss://shared-relay.example',
-                  'kind': 'observed',
-                },
-                <String, Object?>{
-                  'relay': 'wss://quiet-relay.example',
-                  'kind': 'adopted',
-                  'adoptedVia': _namelessPubkey,
-                },
-              ],
+              'relay': 'wss://shared-relay.example',
+              'kind': 'observed',
+            },
+            <String, Object?>{
+              'relay': 'wss://quiet-relay.example',
+              'kind': 'adopted',
+              'adoptedVia': _namelessPubkey,
             },
           ],
         },
-      };
+      ],
+    },
+  };
 
   testWidgets('network coverage: the populated forwarding layer', (
     tester,
@@ -2692,8 +2681,11 @@ void main() {
     expect(find.text('wss://shared-relay.example'), findsOneWidget);
     expect(find.textContaining('covers 1 of your follows'), findsOneWidget);
     expect(find.text(l10n.networkCoverageRelaysTitle), findsOneWidget);
-    expect(tester.takeException(), isNull,
-        reason: 'the coverage map must lay out at phone width');
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'the coverage map must lay out at phone width',
+    );
     await _capture(tester, 'network_coverage');
 
     // The forwarding layer's rows are below the fold at phone height; the
@@ -2705,8 +2697,10 @@ void main() {
     // Two rows legitimately spell the tag: the covered-subject row and
     // the tag-evidence row below it.
     expect(find.text('#mycology'), findsNWidgets(2));
-    expect(find.textContaining('notices via shared-relay.example'),
-        findsWidgets);
+    expect(
+      find.textContaining('notices via shared-relay.example'),
+      findsWidgets,
+    );
     expect(find.textContaining(_authorName), findsWidgets);
     expect(find.textContaining('2 minutes ago'), findsWidgets);
     expect(find.textContaining('adopted via'), findsOneWidget);
@@ -2743,9 +2737,7 @@ void main() {
           'coverageRatio': 0.0,
           'perRelay': <Object?>[],
         },
-        'rendezvous.noticeCoverage': <String, Object?>{
-          'entries': <Object?>[],
-        },
+        'rendezvous.noticeCoverage': <String, Object?>{'entries': <Object?>[]},
         'relay.map': <String, Object?>{
           'self': <String, Object?>{'pubkey': _selfPubkey},
           'relays': <Object?>[],
@@ -2795,8 +2787,11 @@ void main() {
     );
     expect(find.textContaining('notices via'), findsNothing);
     expect(find.textContaining('oznámení přes'), findsWidgets);
-    expect(tester.takeException(), isNull,
-        reason: 'Czech copy must not overflow the coverage sections');
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'Czech copy must not overflow the coverage sections',
+    );
     await _capture(tester, 'network_coverage_cs');
   });
 
@@ -2821,8 +2816,11 @@ void main() {
     // The painted canvas derives its columns from the offered width, so
     // 280dp is where an overflow would show: labels ellipsize instead.
     expect(find.byKey(const Key('network-coverage-map')), findsOneWidget);
-    expect(tester.takeException(), isNull,
-        reason: 'the map and rows must lay out at 280 without overflow');
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'the map and rows must lay out at 280 without overflow',
+    );
     await _capture(tester, 'network_coverage_280');
   });
 
@@ -3264,8 +3262,7 @@ void main() {
     // the trusted post (p9).
     final Finder proseCard = find.byWidgetPredicate(
       (Widget w) =>
-          w is RichText &&
-          w.text.toPlainText().contains('myco club swapped'),
+          w is RichText && w.text.toPlainText().contains('myco club swapped'),
     );
     expect(proseCard, findsOneWidget);
     await tester.tap(proseCard, warnIfMissed: false);
@@ -3342,8 +3339,7 @@ void main() {
     // mycology pin).
     final Finder proseCard = find.byWidgetPredicate(
       (Widget w) =>
-          w is RichText &&
-          w.text.toPlainText().contains('myco club swapped'),
+          w is RichText && w.text.toPlainText().contains('myco club swapped'),
     );
     expect(proseCard, findsOneWidget);
     await tester.tap(proseCard, warnIfMissed: false);
@@ -3432,9 +3428,13 @@ void main() {
       reason: 'the person scope names whose local data it shows',
     );
     expect(
-      find.textContaining('Your authored usage is visible').evaluate()
+      find
+              .textContaining('Your authored usage is visible')
+              .evaluate()
               .isNotEmpty ||
-          find.textContaining('Využití vašich vlastních objektů').evaluate()
+          find
+              .textContaining('Využití vašich vlastních objektů')
+              .evaluate()
               .isNotEmpty,
       isTrue,
       reason: 'the own-protection sentence renders',
@@ -3447,13 +3447,17 @@ void main() {
     // screen's copy rendered.
     expect(
       find.textContaining('A pin is a retention flag').evaluate().isNotEmpty ||
-          find.textContaining('Připnutí je příznak uchování').evaluate()
+          find
+              .textContaining('Připnutí je příznak uchování')
+              .evaluate()
               .isNotEmpty,
       isTrue,
       reason: 'the pin provenance sentence renders',
     );
     expect(
-      find.text('Pinned: protected from automatic eviction').evaluate()
+      find
+              .text('Pinned: protected from automatic eviction')
+              .evaluate()
               .isNotEmpty ||
           find.textContaining('Připnuto: chráněno').evaluate().isNotEmpty,
       isTrue,

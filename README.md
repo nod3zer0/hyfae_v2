@@ -30,7 +30,7 @@ frontend/              Flutter app
   BACKEND_API.md       generated engine contract (do not edit by hand)
 docs/
   nips/                Hyfae's cooperation-protocol specs (NIP-HR etc.)
-  adr/                 52 architecture decision records
+  adr/                 56 architecture decision records
   architecture.md      how the system is put together
   developing.md        developer guide: extend & maintain
   building.md          build, test, ship (stamp regime)
@@ -112,6 +112,7 @@ Known caveats, deliberate:
 | [VISION.md](VISION.md) | the thesis in plain words |
 | [CONTEXT.md](CONTEXT.md) | the domain language |
 | [docs/architecture.md](docs/architecture.md) | how the system is put together |
+| [docs/request-scheduler.md](docs/request-scheduler.md) | interactive reads, feed priority, cancellation and admission |
 | [docs/developing.md](docs/developing.md) | conventions, extending, maintaining |
 | [docs/building.md](docs/building.md) | build, test, ship, stamp |
 | [docs/testing.md](docs/testing.md) | what the suites pin and how to run them |
