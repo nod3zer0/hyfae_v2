@@ -7771,6 +7771,36 @@ abstract class AppLocalizations {
   /// **'Closing the node'**
   String get accountLoggingOut;
 
+  /// Destructive local-account deletion action on the picker and Account screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account'**
+  String get accountDeleteRow;
+
+  /// Confirmation title for local-only account deletion.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account from this device?'**
+  String get accountDeleteConfirmTitle;
+
+  /// Destructive confirmation naming exactly what is removed locally and what is not changed on the network or in an extension.
+  ///
+  /// In en, this message translates to:
+  /// **'{account} will be removed from this device. Its sealed key, local database, cached media, and saved sign-in will be deleted. Published events and any key held by a browser extension are not changed. Without a recovery phrase or backup, the account cannot be restored here.'**
+  String accountDeleteConfirmBody(String account);
+
+  /// Disabled action label while local account deletion is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting account…'**
+  String get accountDeleteWorking;
+
+  /// Retryable storage failure shown when the deletion operation does not complete; it does not claim that partial artifacts are impossible.
+  ///
+  /// In en, this message translates to:
+  /// **'Account deletion did not complete. Check storage access and try again.'**
+  String get accountDeleteFailed;
+
   /// Row on the account screen naming the pre-ticket-05 plaintext key that is still on the device. Reported until it is gone, which is the reader's call and never this build's.
   ///
   /// In en, this message translates to:

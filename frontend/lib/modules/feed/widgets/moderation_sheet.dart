@@ -90,7 +90,6 @@ class ModerationSheet extends ConsumerStatefulWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (_) => ModerationSheet(
         postId: postId,
         subjectPubkey: subjectPubkey,
@@ -422,16 +421,18 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
       // one value; a CW post's pin backs the first warning).
       for (final request in requests) {
         for (final String value in values) {
-          await ref.read(engineProvider).command(
-            module: BackendEndpoints.moderationModule,
-            operation: request.operation,
-            payload: <String, Object?>{
-              ...request.payload,
-              'namespace': selected?.namespace ?? 'annotation',
-              'value': value,
-              'reason': _reasonController.text.trim(),
-            },
-          );
+          await ref
+              .read(engineProvider)
+              .command(
+                module: BackendEndpoints.moderationModule,
+                operation: request.operation,
+                payload: <String, Object?>{
+                  ...request.payload,
+                  'namespace': selected?.namespace ?? 'annotation',
+                  'value': value,
+                  'reason': _reasonController.text.trim(),
+                },
+              );
         }
       }
       // The evidence pins (pins-and-saves ticket 03): one per selected
@@ -722,7 +723,9 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
               const SizedBox(height: HyfaeTokens.space2),
             ],
             for (final (String group, List<_ReasonOption> options)
-                in cwMode ? const <(String, List<_ReasonOption>)>[] : vocabulary) ...<Widget>[
+                in cwMode
+                    ? const <(String, List<_ReasonOption>)>[]
+                    : vocabulary) ...<Widget>[
               Padding(
                 padding: const EdgeInsets.only(bottom: HyfaeTokens.space1),
                 child: Text(group, style: HyfaeText.label),
@@ -807,7 +810,9 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
             // carries); person mode has none. Hidden in CW mode too: the
             // entry's intent is a warning, not a verdict, and the block
             // chips made the frame read as a report form.
-            if (!personReport && !cwMode && widget.postTags.isNotEmpty) ...<Widget>[
+            if (!personReport &&
+                !cwMode &&
+                widget.postTags.isNotEmpty) ...<Widget>[
               Text(l10n.moderationBlockTagSection, style: HyfaeText.label),
               const SizedBox(height: HyfaeTokens.space1),
               Text(
@@ -851,7 +856,9 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
                         ),
                       )
                     : Icon(
-                        cwMode ? Icons.warning_amber_outlined : Icons.flag_outlined,
+                        cwMode
+                            ? Icons.warning_amber_outlined
+                            : Icons.flag_outlined,
                         size: 16,
                       ),
                 label: Text(

@@ -4940,6 +4940,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountLoggingOut => 'Closing the node';
 
   @override
+  String get accountDeleteRow => 'Delete account';
+
+  @override
+  String get accountDeleteConfirmTitle => 'Delete account from this device?';
+
+  @override
+  String accountDeleteConfirmBody(String account) {
+    return '$account will be removed from this device. Its sealed key, local database, cached media, and saved sign-in will be deleted. Published events and any key held by a browser extension are not changed. Without a recovery phrase or backup, the account cannot be restored here.';
+  }
+
+  @override
+  String get accountDeleteWorking => 'Deleting account…';
+
+  @override
+  String get accountDeleteFailed =>
+      'Account deletion did not complete. Check storage access and try again.';
+
+  @override
   String get accountLegacyRow => 'This browser still holds an unsealed key';
 
   @override

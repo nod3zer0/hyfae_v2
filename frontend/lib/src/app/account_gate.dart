@@ -138,6 +138,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   /// one, and the row's disabled state plus its seeding note are the whole
   /// of what the reader should see meanwhile.
   bool _demoSeeding = false;
+  bool _deleting = false;
 
   /// Set when a demo seed was asked for and answered with a failure. Same
   /// shape as [_extensionRefused] for the same reason: nothing about the
@@ -466,9 +467,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
         final AppLocalizations l10n = AppLocalizations.of(dialogContext);
         return AlertDialog(
           title: Text(l10n.accountGateCreateConfirmTitle),
-          content: Text(
-            l10n.accountGateCreateConfirmBody(_slots.length),
-          ),
+          content: Text(l10n.accountGateCreateConfirmBody(_slots.length)),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -583,7 +582,7 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   /// boot - the bridge re-runs the extension handshake and the engine opens
   /// with no secret typed at all (multi-account ticket 01, decision 4).
   void _pick(AccountSlot slot) {
-    if (widget.busy || _demoSeeding) return;
+    if (widget.busy || _demoSeeding || _deleting) return;
     // The demo slot boots on the tap alone, like the extension's marker: its
     // passphrase is a published constant (spec.md's threat-model note), so a
     // form asking for it would be theater - the one account whose secret is
@@ -702,6 +701,51 @@ class _AccountGateState extends ConsumerState<AccountGate> {
       },
     );
     if (confirmed ?? false) await _seedDemo(force: true);
+  }
+
+  Future<void> _confirmDeleteAccount(AccountSlot slot) async {
+    if (widget.busy || _demoSeeding || _deleting) return;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final String accountName = slot.displayName ?? shortPubkey(slot.pubkey);
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text(l10n.accountDeleteConfirmTitle),
+        content: Text(l10n.accountDeleteConfirmBody(accountName)),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: HyfaeTokens.red,
+              foregroundColor: HyfaeTokens.textPrimary,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.accountDeleteRow),
+          ),
+        ],
+      ),
+    );
+    if (!(confirmed ?? false) || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      await deleteAccountSlot(slot.pubkey);
+      ref.read(accountDeletionFailedProvider.notifier).setFailed(false);
+      if (mounted && _picked?.pubkey == slot.pubkey) {
+        setState(() {
+          _picked = null;
+          _mode = AccountGateMode.picker;
+        });
+      }
+      ref.invalidate(accountSlotsProvider);
+    } on Object catch (error) {
+      debugPrint('hyfae: account deletion failed: $error');
+      ref.read(accountDeletionFailedProvider.notifier).setFailed(true);
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
   }
 
   /// The browser extension's key, asked for by name (auth-login ticket 03).
@@ -1292,40 +1336,58 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     // and the slot's own row is where the demo lives - tap to open,
     // long-press to reset.
     final bool demoListed = _slots.any((AccountSlot slot) => slot.isDemo);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        for (final AccountSlot slot in _slots) ...<Widget>[
-          _AccountRow(
-            slot: slot,
-            onTap: () => _pick(slot),
-            onLongPress: slot.isDemo ? () => _confirmDemoReset(slot) : null,
-          ),
-          const SizedBox(height: HyfaeTokens.space2),
+    final bool deletionFailed = ref.watch(accountDeletionFailedProvider);
+    return AbsorbPointer(
+      absorbing: _deleting,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          for (final AccountSlot slot in _slots) ...<Widget>[
+            _AccountRow(
+              slot: slot,
+              onTap: () => _pick(slot),
+              onDelete: () => _confirmDeleteAccount(slot),
+              onLongPress: slot.isDemo ? () => _confirmDemoReset(slot) : null,
+            ),
+            const SizedBox(height: HyfaeTokens.space2),
+          ],
+          if (extensionOffered && !extensionListed) ...<Widget>[
+            _ExtensionAccountRow(onTap: _askExtension),
+            const SizedBox(height: HyfaeTokens.space2),
+          ],
+          if (_demoOffered == true && !demoListed) ...<Widget>[
+            _DemoAccountRow(
+              onTap: _demoSeeding || widget.busy
+                  ? null
+                  : () => _seedDemo(force: false),
+              seeding: _demoSeeding,
+            ),
+            const SizedBox(height: HyfaeTokens.space2),
+          ],
+          // The list's last row stays last: adding is the rare act, and a row
+          // that opens an account belongs with the accounts.
+          _AddAccountRow(onTap: () => _goTo(AccountGateMode.create)),
+          if (deletionFailed) ...<Widget>[
+            const SizedBox(height: HyfaeTokens.space3),
+            Text(
+              l10n.accountDeleteFailed,
+              style: HyfaeText.bodySmall.copyWith(
+                color: HyfaeTokens.textPrimary,
+              ),
+            ),
+          ],
+          if (_deleting) ...<Widget>[
+            const SizedBox(height: HyfaeTokens.space3),
+            Text(l10n.accountDeleteWorking, style: HyfaeText.caption),
+          ],
+          if (widget.busy) ...<Widget>[
+            // A marker slot's tap boots without a form to disable, so the working
+            // state belongs to the list as a whole.
+            const SizedBox(height: HyfaeTokens.space3),
+            Text(l10n.accountGateWorking, style: HyfaeText.caption),
+          ],
         ],
-        if (extensionOffered && !extensionListed) ...<Widget>[
-          _ExtensionAccountRow(onTap: _askExtension),
-          const SizedBox(height: HyfaeTokens.space2),
-        ],
-        if (_demoOffered == true && !demoListed) ...<Widget>[
-          _DemoAccountRow(
-            onTap: _demoSeeding || widget.busy
-                ? null
-                : () => _seedDemo(force: false),
-            seeding: _demoSeeding,
-          ),
-          const SizedBox(height: HyfaeTokens.space2),
-        ],
-        // The list's last row stays last: adding is the rare act, and a row
-        // that opens an account belongs with the accounts.
-        _AddAccountRow(onTap: () => _goTo(AccountGateMode.create)),
-        if (widget.busy) ...<Widget>[
-          // A marker slot's tap boots without a form to disable, so the working
-          // state belongs to the list as a whole.
-          const SizedBox(height: HyfaeTokens.space3),
-          Text(l10n.accountGateWorking, style: HyfaeText.caption),
-        ],
-      ],
+      ),
     );
   }
 }
@@ -1466,6 +1528,7 @@ class _PickerRowFrame extends StatelessWidget {
     this.note,
     this.onTap,
     this.onLongPress,
+    this.trailing,
   });
 
   final Widget leading;
@@ -1482,6 +1545,7 @@ class _PickerRowFrame extends StatelessWidget {
   /// slot's reset. Null everywhere else, so a long-press on an ordinary
   /// account row does nothing rather than discovering a hidden verb.
   final VoidCallback? onLongPress;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -1520,11 +1584,12 @@ class _PickerRowFrame extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(
-              Icons.chevron_right,
-              size: 16,
-              color: HyfaeTokens.textTertiary,
-            ),
+            trailing ??
+                const Icon(
+                  Icons.chevron_right,
+                  size: 16,
+                  color: HyfaeTokens.textTertiary,
+                ),
           ],
         ),
       ),
@@ -1540,11 +1605,13 @@ class _AccountRow extends StatelessWidget {
   const _AccountRow({
     required this.slot,
     required this.onTap,
+    required this.onDelete,
     this.onLongPress,
   });
 
   final AccountSlot slot;
   final VoidCallback onTap;
+  final VoidCallback onDelete;
 
   /// Carried only for the demo slot, whose long-press is the reset ask.
   final VoidCallback? onLongPress;
@@ -1556,6 +1623,11 @@ class _AccountRow extends StatelessWidget {
     return _PickerRowFrame(
       onTap: onTap,
       onLongPress: onLongPress,
+      trailing: IconButton(
+        onPressed: onDelete,
+        tooltip: l10n.accountDeleteRow,
+        icon: const Icon(Icons.delete_outline, color: HyfaeTokens.red),
+      ),
       leading: AvatarWidget(url: slot.avatarUrl, name: name, radius: 20),
       // The name when the account ever published one; the truncated npub
       // otherwise - a key fragment is honest identification, a letter carved

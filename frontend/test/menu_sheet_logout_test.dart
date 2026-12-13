@@ -47,6 +47,11 @@ class _RecordingControl implements AppControl {
     logOuts++;
     acts.add('log out');
   }
+
+  @override
+  Future<void> deleteAccount(String pubkey) {
+    throw UnsupportedError('unexpected account deletion in the log-out tests');
+  }
 }
 
 /// A home stand-in with the sheet presented the way the app's one call site

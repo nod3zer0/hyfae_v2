@@ -20,6 +20,12 @@ accounts from the account screen. **Stay signed in** keeps the passphrase
 wrapped in a browser-only key so the engine can boot without retyping it
 (weaker than retyping every boot — your call, per device).
 
+**Delete account** (Account screen, or the delete icon on an account-picker
+row) removes that account's sealed key, local database, cached media and
+saved sign-in after a confirmation. Other accounts stay intact. Published
+events and a key held by a browser extension are not deleted; a recovery
+phrase or backup is required to restore a deleted local account elsewhere.
+
 **The engine boots** before the UI does — the boot screen is the Go engine
 opening its local database and connecting to relays. If it fails, the error
 screen shows why (usually a data-directory or relay problem).

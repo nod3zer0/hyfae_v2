@@ -6335,6 +6335,31 @@
   "@accountLoggingOut": {
     "description": "The log-out action's label while it runs, with the button disabled; a shutdown is a real stop (the worker and the wasm module go with it), not an instant flag."
   },
+  "accountDeleteRow": "Delete account",
+  "@accountDeleteRow": {
+    "description": "Destructive local-account deletion action on the picker and Account screen."
+  },
+  "accountDeleteConfirmTitle": "Delete account from this device?",
+  "@accountDeleteConfirmTitle": {
+    "description": "Confirmation title for local-only account deletion."
+  },
+  "accountDeleteConfirmBody": "{account} will be removed from this device. Its sealed key, local database, cached media, and saved sign-in will be deleted. Published events and any key held by a browser extension are not changed. Without a recovery phrase or backup, the account cannot be restored here.",
+  "@accountDeleteConfirmBody": {
+    "description": "Destructive confirmation naming exactly what is removed locally and what is not changed on the network or in an extension.",
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "accountDeleteWorking": "Deleting account…",
+  "@accountDeleteWorking": {
+    "description": "Disabled action label while local account deletion is running."
+  },
+  "accountDeleteFailed": "Account deletion did not complete. Check storage access and try again.",
+  "@accountDeleteFailed": {
+    "description": "Retryable storage failure shown when the deletion operation does not complete; it does not claim that partial artifacts are impossible."
+  },
   "accountLegacyRow": "This browser still holds an unsealed key",
   "@accountLegacyRow": {
     "description": "Row on the account screen naming the pre-ticket-05 plaintext key that is still on the device. Reported until it is gone, which is the reader's call and never this build's."

@@ -12,7 +12,7 @@ import 'package:frontend/shared/utils/npub.dart';
 import 'package:frontend/src/app/account_gate.dart';
 import 'package:frontend/src/app/account_slots_provider.dart';
 import 'package:frontend/src/core/contracts/account_reasons.dart';
-import 'package:frontend/src/core/ffi/account_slot.dart';
+import 'package:frontend/src/core/ffi/account_store_seam.dart';
 import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 // ignore: depend_on_referenced_packages
 import 'package:riverpod/misc.dart' show Override;
@@ -54,9 +54,15 @@ const AccountSlot _extension = AccountSlot(
 
 void main() {
   late AppLocalizations l10n;
+  late Future<void> Function(String pubkey) realDeleteAccountSlot;
 
   setUp(() async {
     l10n = await _en();
+    realDeleteAccountSlot = deleteAccountSlot;
+  });
+
+  tearDown(() {
+    deleteAccountSlot = realDeleteAccountSlot;
   });
 
   /// [pumpGate]'s picker twin: the gate, plus a slot listing the provider
@@ -279,9 +285,7 @@ void main() {
     // twelve-account device (ui-crash-fixes ticket 08). The dialog is the
     // guard, and its cancel is the reader's way back.
     expect(find.text(l10n.accountGateCreateConfirmTitle), findsOneWidget);
-    await tester.tap(
-      find.widgetWithText(TextButton, l10n.commonCancel),
-    );
+    await tester.tap(find.widgetWithText(TextButton, l10n.commonCancel));
     await tester.pump();
     expect(booted, isEmpty);
 
@@ -318,4 +322,66 @@ void main() {
       expect(find.byType(TextFormField), findsNothing);
     },
   );
+
+  testWidgets('deleting a picker account confirms and removes only that row', (
+    WidgetTester tester,
+  ) async {
+    final List<String> deleted = <String>[];
+    deleteAccountSlot = (String pubkey) async {
+      deleted.add(pubkey);
+      listed = listed
+          .where((AccountSlot slot) => slot.pubkey != pubkey)
+          .toList(growable: false);
+    };
+    await pumpGate(
+      tester,
+      AccountReasons.chooseAccount,
+      slots: const <AccountSlot>[_work, _anonymous],
+    );
+
+    final Finder delete = find.byTooltip(l10n.accountDeleteRow).first;
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.accountDeleteConfirmTitle), findsOneWidget);
+    expect(find.text(l10n.accountDeleteConfirmBody('Work')), findsOneWidget);
+    expect(deleted, isEmpty);
+
+    await tester.tap(find.text(l10n.commonCancel));
+    await tester.pumpAndSettle();
+    expect(deleted, isEmpty);
+
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, l10n.accountDeleteRow));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+
+    expect(deleted, <String>[_workKey]);
+    expect(find.text('Work'), findsNothing);
+    expect(find.text(shortPubkey(_anonKey)), findsOneWidget);
+    expect(find.text(l10n.accountDeleteFailed), findsNothing);
+  });
+
+  testWidgets('a failed picker deletion keeps the account and says why', (
+    WidgetTester tester,
+  ) async {
+    deleteAccountSlot = (String pubkey) async {
+      throw StateError('storage is read-only');
+    };
+    await pumpGate(
+      tester,
+      AccountReasons.chooseAccount,
+      slots: const <AccountSlot>[_work, _anonymous],
+    );
+
+    await tester.tap(find.byTooltip(l10n.accountDeleteRow).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, l10n.accountDeleteRow));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.accountDeleteFailed), findsOneWidget);
+    expect(find.text('Work'), findsOneWidget);
+    expect(find.text(shortPubkey(_anonKey)), findsOneWidget);
+  });
 }

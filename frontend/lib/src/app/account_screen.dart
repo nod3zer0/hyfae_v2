@@ -87,6 +87,43 @@ class _AccountBody extends ConsumerStatefulWidget {
 
 class _AccountBodyState extends ConsumerState<_AccountBody> {
   bool _loggingOut = false;
+  bool _deleting = false;
+
+  Future<void> _confirmDelete() async {
+    final AppControl control = ref.appControl;
+    final NavigatorState navigator = Navigator.of(context);
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        title: Text(l10n.accountDeleteConfirmTitle),
+        content: Text(
+          l10n.accountDeleteConfirmBody(shortPubkey(widget.state.pubkey)),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: HyfaeTokens.red,
+              foregroundColor: HyfaeTokens.textPrimary,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.accountDeleteRow),
+          ),
+        ],
+      ),
+    );
+    if (!(confirmed ?? false) || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      await deleteSessionAccount(control, navigator, widget.state.pubkey);
+    } on Object {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
 
   Future<void> _confirmLogOut() async {
     // Both of these are this side of the first await on purpose: the asking
@@ -172,8 +209,7 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
         _CompromisedSection(pubkey: state.pubkey),
         const SizedBox(height: HyfaeTokens.space5),
         _ClaimMigrationSection(pubkey: state.pubkey),
-        if (!state.isExtension)
-          _ChangePassphraseSection(pubkey: state.pubkey),
+        if (!state.isExtension) _ChangePassphraseSection(pubkey: state.pubkey),
         if (state.legacyPlaintext.isNotEmpty) ...<Widget>[
           const SizedBox(height: HyfaeTokens.space4),
           // Named, and left in place. The engine refuses to read that key and
@@ -193,10 +229,26 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
-            onPressed: _loggingOut ? null : _confirmLogOut,
+            onPressed: _loggingOut || _deleting ? null : _confirmLogOut,
             icon: const Icon(Icons.logout, size: 16),
             label: Text(
               _loggingOut ? l10n.accountLoggingOut : l10n.accountLogOutRow,
+            ),
+          ),
+        ),
+        const SizedBox(height: HyfaeTokens.space3),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: _loggingOut || _deleting ? null : _confirmDelete,
+            icon: const Icon(
+              Icons.delete_outline,
+              size: 16,
+              color: HyfaeTokens.red,
+            ),
+            label: Text(
+              _deleting ? l10n.accountDeleteWorking : l10n.accountDeleteRow,
+              style: const TextStyle(color: HyfaeTokens.red),
             ),
           ),
         ),
@@ -280,11 +332,13 @@ class _CompromisedSectionState extends ConsumerState<_CompromisedSection> {
     try {
       // A query, not a command: the answer IS the payload (whether the relay took
       // it), and a command's bare ack would throw it away.
-      final Map<String, Object?> payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.moderationModule,
-        operation: BackendEndpoints.moderationDeclareCompromised,
-        payload: <String, Object?>{},
-      );
+      final Map<String, Object?> payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.moderationModule,
+            operation: BackendEndpoints.moderationDeclareCompromised,
+            payload: <String, Object?>{},
+          );
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -431,11 +485,13 @@ class _ClaimMigrationSectionState
       // string into every reader's derivation, and a derivation that compares
       // `npub1…` against `0a3f…` never matches, so a claim saved in either
       // spelling would be a claim that silently never resolves.
-      final Map<String, Object?> payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.moderationModule,
-        operation: BackendEndpoints.moderationClaimMigration,
-        payload: <String, Object?>{'fromPubkey': old},
-      );
+      final Map<String, Object?> payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.moderationModule,
+            operation: BackendEndpoints.moderationClaimMigration,
+            payload: <String, Object?>{'fromPubkey': old},
+          );
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -602,14 +658,16 @@ class _ChangePassphraseSectionState
       // A query, not a command: the FFI layer answers a command with a bare ack
       // and drops the payload, and this answer IS the payload - the reason a
       // refusal happened, and the new envelope a browser has to go and store.
-      final Map<String, Object?> payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.identityModule,
-        operation: BackendEndpoints.identityChangePassword,
-        payload: <String, Object?>{
-          'current': _current.text,
-          'next': _next.text,
-        },
-      );
+      final Map<String, Object?> payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.identityModule,
+            operation: BackendEndpoints.identityChangePassword,
+            payload: <String, Object?>{
+              'current': _current.text,
+              'next': _next.text,
+            },
+          );
       if (!mounted) return;
       if (payload['changed'] == true) {
         final Object? sealed = payload['sealedKey'];

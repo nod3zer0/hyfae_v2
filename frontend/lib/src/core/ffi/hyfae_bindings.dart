@@ -40,6 +40,10 @@ typedef _HySlotsJsonDart = Pointer<Utf8> Function(Pointer<Utf8>);
 typedef _HyDemoSeedNative = Pointer<Utf8> Function(Pointer<Utf8>);
 typedef _HyDemoSeedDart = Pointer<Utf8> Function(Pointer<Utf8>);
 
+// ── local account deletion ────────────────────────────────────────────────────
+typedef _HyDeleteAccountJsonNative = Pointer<Utf8> Function(Pointer<Utf8>);
+typedef _HyDeleteAccountJsonDart = Pointer<Utf8> Function(Pointer<Utf8>);
+
 // ── free ──────────────────────────────────────────────────────────────────────
 typedef _HyFreeStringNative = Void Function(Pointer<Utf8>);
 typedef _HyFreeStringDart = void Function(Pointer<Utf8>);
@@ -85,7 +89,11 @@ class HyfaeBindings implements EngineBindingSurface {
       ),
       _hyLastErrorJson = _lookupLastErrorJson(library),
       _hySlotsJson = _lookupSlotsJson(library),
-      _hyDemoSeed = _lookupDemoSeed(library);
+      _hyDemoSeed = _lookupDemoSeed(library),
+      _hyDeleteAccount = library
+          .lookupFunction<_HyDeleteAccountJsonNative, _HyDeleteAccountJsonDart>(
+            'hy_delete_account_json',
+          );
 
   final _HyInitDart _hyInit;
   final _HySendJsonDart _hySendJson;
@@ -137,6 +145,10 @@ class HyfaeBindings implements EngineBindingSurface {
   /// the row the seam offers is hidden rather than the engine load failing,
   /// so an older `.so` keeps every account surface it already had.
   final _HyDemoSeedDart? _hyDemoSeed;
+
+  /// The matching engine build's account-deletion operation. Required rather
+  /// than optional: storage formats and exports move together in this tree.
+  final _HyDeleteAccountJsonDart _hyDeleteAccount;
 
   static _HyDemoSeedDart? _lookupDemoSeed(DynamicLibrary library) {
     try {
@@ -245,6 +257,26 @@ class HyfaeBindings implements EngineBindingSurface {
     try {
       final Pointer<Utf8> ptr = fn(arg);
       if (ptr == nullptr) return null;
+      try {
+        return ptr.toDartString();
+      } finally {
+        _hyFreeString(ptr);
+      }
+    } finally {
+      malloc.free(arg);
+    }
+  }
+
+  /// Deletes the named account's local slot as JSON
+  /// (`{"dataDir":…,"pubkey":…}`). The engine answers `{"ok":true}` or
+  /// `{"ok":false,"error":…}`. Copies and frees the C string here.
+  String deleteAccount(String requestJson) {
+    final Pointer<Utf8> arg = requestJson.toNativeUtf8();
+    try {
+      final Pointer<Utf8> ptr = _hyDeleteAccount(arg);
+      if (ptr == nullptr) {
+        throw StateError('native account deletion returned no answer');
+      }
       try {
         return ptr.toDartString();
       } finally {

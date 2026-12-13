@@ -47,6 +47,17 @@ Future<List<AccountSlot>> listAccountSlots() async {
   }
 }
 
+Future<void> deleteAccountSlot(String pubkey) async {
+  final HyfaeWorkerBridge? bridge = hyfaeWorkerBridge;
+  if (bridge == null) {
+    throw StateError('hyfaeWorkerBridge is not installed');
+  }
+  final bool deleted = (await bridge.deleteAccount(pubkey.toJS).toDart).toDart;
+  if (!deleted) {
+    throw StateError('the browser refused account deletion');
+  }
+}
+
 Future<void> adoptSealedKey(
   String pubkey,
   String hostBlob, {

@@ -16,6 +16,7 @@ import 'shared/providers/first_run_tour_provider.dart';
 import 'shared/providers/device_condition_bridge.dart';
 import 'shared/theme/app_theme.dart';
 import 'src/app/account_gate.dart';
+import 'src/app/account_slots_provider.dart';
 import 'src/app/account_name_screen.dart';
 import 'src/app/app_control.dart';
 import 'src/app/boot_waiting_screen.dart';
@@ -30,6 +31,7 @@ import 'src/core/ffi/account_store_seam.dart';
 import 'src/core/ffi/account_store_session.dart';
 import 'shared/engine/engine_helper.dart';
 import 'src/core/ffi/hyfae_engine.dart';
+import 'src/core/ffi/identity_mode_seam.dart';
 import 'src/core/identity/identity_provider.dart';
 import 'src/core/modules/active_modules_provider.dart';
 import 'shared/feedback/report_flow.dart';
@@ -250,6 +252,27 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
     await _boot();
   }
 
+  /// Deletes one account's local artifacts. Session revocation and engine
+  /// teardown precede storage deletion; either outcome returns to a fresh gate,
+  /// where a failure leaves the account visible for another attempt.
+  Future<void> _deleteAccount(String pubkey) async {
+    await holdSession();
+    unawaited(forgetAllResume());
+    try {
+      await _engine.shutdown();
+    } on Object catch (err) {
+      debugPrint('hyfae: engine shutdown during account deletion threw: $err');
+    }
+    try {
+      await deleteAccountSlot(pubkey);
+      ref.read(accountDeletionFailedProvider.notifier).setFailed(false);
+    } on Object catch (err) {
+      debugPrint('hyfae: account deletion failed: $err');
+      ref.read(accountDeletionFailedProvider.notifier).setFailed(true);
+    }
+    await _boot();
+  }
+
   @override
   Widget build(BuildContext context) {
     return ProviderScope(
@@ -299,6 +322,9 @@ class _AppControl implements AppControl {
 
   @override
   Future<void> logOut() => _state._logOut();
+
+  @override
+  Future<void> deleteAccount(String pubkey) => _state._deleteAccount(pubkey);
 }
 
 class _HyfaeMaterialApp extends ConsumerWidget {
@@ -575,10 +601,7 @@ class _NavigationShellState extends ConsumerState<_NavigationShell> {
   // are derived in one place (_visibleTabs) so the screens, tab names,
   // and destinations can never disagree.
   static const List<String> _tabModules = <String>['post', 'dm'];
-  final List<Widget> _screens = const <Widget>[
-    FeedScreen(),
-    DmHomeScreen(),
-  ];
+  final List<Widget> _screens = const <Widget>[FeedScreen(), DmHomeScreen()];
 
   /// Tab names for telemetry (ticket 08), index-aligned with [_screens].
   /// The words on the wire; renaming one is renaming analytics vocabulary.

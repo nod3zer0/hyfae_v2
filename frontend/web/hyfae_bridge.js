@@ -214,6 +214,25 @@ function idbDelete(key) {
   );
 }
 
+// Remove one OPFS artifact, distinguishing an already-absent sibling from a
+// storage failure that must leave the account listed for another attempt.
+async function removeOpfsIfPresent(root, name) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      await root.removeEntry(name);
+      return;
+    } catch (err) {
+      if (err && err.name === "NotFoundError") return;
+      // Sync access handles outlive terminate() briefly. Match the bounded
+      // backoff in openOpfsHandles instead of failing active-account deletion.
+      if (!err || err.name !== "NoModificationAllowedError" || attempt === 19) {
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+}
+
 // Every key under one prefix, for the one thing that needs the whole family at
 // once: a log out destroying this browser's saved sign-ins, which are per
 // account and therefore not knowable one at a time from the caller (log out
@@ -1219,6 +1238,31 @@ function stringifyNip07(result) {
         console.warn("[hyfae] slot store unreadable:", err);
       }
       return publicSlots(slots);
+    },
+
+    // Deletes one account's local artifacts. The hold goes down before the
+    // worker dies so an interrupted deletion cannot silently reopen a session.
+    // OPFS is removed before the slot record: any storage failure therefore
+    // leaves the account visible for an explicit retry instead of hiding it.
+    async deleteAccount(pubkey) {
+      if (typeof pubkey !== "string" || !/^[0-9a-f]{64}$/.test(pubkey)) {
+        throw new Error("account deletion needs the account's full public key");
+      }
+      const slots = await idbListSlots();
+      const slot = slots.find((r) => r && r.pubkey === pubkey);
+      if (!slot) throw new Error("account not found on this device");
+      await idbSet(SESSION_HELD_KEY, "1");
+      await window.hyfaeWorkerBridge.shutdown();
+
+      const root = await navigator.storage.getDirectory();
+      const dbName = "hyfae_v3-" + slot.pubkey8 + ".db";
+      for (const suffix of ["", "-journal", "-wal", "-mirror", "-mirror-journal"]) {
+        await removeOpfsIfPresent(root, dbName + suffix);
+      }
+      await idbDelete(RESUME_PREFIX + slot.pubkey8);
+      await idbDelete(SLOT_PREFIX + slot.pubkey8);
+      delete keyPersistedBySlot[slot.pubkey8];
+      return true;
     },
 
     // The web tier's demo answer (demo-account ticket 06): constant true,

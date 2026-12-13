@@ -76,6 +76,11 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// never appears here: a listing is for choosing, and choosing needs no keys.
   external JSPromise<JSAny?> slots();
 
+  /// Deletes [pubkey]'s local database, sealed slot record and saved sign-in.
+  /// The bridge holds the session and terminates the resident worker before
+  /// removing OPFS files. Published events and an extension's own key remain.
+  external JSPromise<JSBoolean> deleteAccount(JSString pubkey);
+
   /// Whether this build's web assets know the demo seed seam
   /// (demo-account ticket 06). Constant-true in the glue because
   /// hyfae_bridge.js and hyfae.wasm are one build — the web twin of

@@ -7,8 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frontend/modules/settings/settings_screen.dart' as settings;
+import 'package:frontend/modules/feed/widgets/moderation_sheet.dart';
 import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
+import 'package:frontend/shared/theme/app_theme.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
@@ -51,8 +53,7 @@ Future<MockHyfaeEngine> _pumpCard(
         // The cw blur set is the engine's own resolved verdict
         // (blursFor consults it for cw-* values); tests that blur a
         // cw-* row name its category here.
-        if (postLabels['cwBlur'] != null)
-          'cwBlur': postLabels['cwBlur'],
+        if (postLabels['cwBlur'] != null) 'cwBlur': postLabels['cwBlur'],
       },
     },
   );
@@ -340,15 +341,56 @@ void main() {
       of: find.text('Label effects'),
       matching: find.byType(SwitchListTile),
     );
-    await tester.tap(find.descendant(
-      of: effectsTile,
-      matching: find.byType(Switch),
-    ));
+    await tester.tap(
+      find.descendant(of: effectsTile, matching: find.byType(Switch)),
+    );
     await tester.pumpAndSettle();
 
     expect(sent, isNotNull);
     expect(sent!.module, 'moderation');
     expect(sent!.operation, 'setEffects');
     expect(sent!.payload, <String, Object?>{'enabled': false});
+  });
+
+  testWidgets('the report modal keeps the opaque themed surface', (
+    WidgetTester tester,
+  ) async {
+    await pumpLocalizedApp(
+      tester,
+      Scaffold(
+        body: ColoredBox(
+          color: HyfaeColors.accent,
+          child: Center(
+            child: Builder(
+              builder: (BuildContext context) => FilledButton(
+                onPressed: () => ModerationSheet.show(
+                  context,
+                  postId: 'post1',
+                  postAuthorPubkey: 'authorpk',
+                  authorNickname: 'author',
+                ),
+                child: const Text('open report'),
+              ),
+            ),
+          ),
+        ),
+      ),
+      appTheme: true,
+    );
+
+    await tester.tap(find.text('open report'));
+    await tester.pumpAndSettle();
+
+    final BuildContext sheetContext = tester.element(
+      find.byType(ModerationSheet),
+    );
+    final Material? surface = sheetContext
+        .findAncestorWidgetOfExactType<Material>();
+    expect(surface, isNotNull);
+    expect(
+      surface!.color,
+      HyfaeColors.surface,
+      reason: 'media behind the modal must not bleed through its controls',
+    );
   });
 }

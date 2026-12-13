@@ -86,3 +86,17 @@ Future<void> closeSession(AppControl control, NavigatorState navigator) async {
     navigator.popUntil((Route<dynamic> route) => route.isFirst);
   }
 }
+
+/// Deletes the active account's local data, then unwinds routes for the same
+/// reason as [closeSession]. [AppControl.deleteAccount] owns session hold,
+/// engine shutdown, storage deletion, and the return to the account gate.
+Future<void> deleteSessionAccount(
+  AppControl control,
+  NavigatorState navigator,
+  String pubkey,
+) async {
+  await control.deleteAccount(pubkey);
+  if (navigator.mounted) {
+    navigator.popUntil((Route<dynamic> route) => route.isFirst);
+  }
+}

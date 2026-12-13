@@ -26,6 +26,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+// ignore: depend_on_referenced_packages
+import 'package:riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/modules/network/network_view_screen.dart';
@@ -45,17 +47,26 @@ import 'package:frontend/modules/feed/compose_screen.dart';
 import 'package:frontend/modules/feed/feed_screen.dart';
 import 'package:frontend/modules/feed/post_screen.dart';
 import 'package:frontend/modules/feed/widgets/interest_picker_sheet.dart';
+import 'package:frontend/modules/feed/widgets/moderation_sheet.dart';
 import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/diagnostics/diagnostics_store.dart';
+import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/providers/backfill_status_provider.dart';
 import 'package:frontend/shared/providers/pinned_tags_provider.dart';
 import 'package:frontend/shared/theme/hyfae_tokens.dart';
 import 'package:frontend/shared/widgets/compass_grid.dart';
 import 'package:frontend/modules/feed/widgets/tag_subscriptions_sheet.dart';
 import 'package:frontend/shared/widgets/menu_sheet.dart';
+import 'package:frontend/src/app/account_gate.dart';
+import 'package:frontend/src/app/account_screen.dart';
+import 'package:frontend/src/app/account_slots_provider.dart';
+import 'package:frontend/src/app/app_control.dart';
 import 'package:frontend/src/app/first_run_tour.dart';
 import 'package:frontend/src/app/hyfae_error_widget.dart';
+import 'package:frontend/src/core/contracts/account_reasons.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:frontend/src/core/ffi/account_store_seam.dart';
+import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -65,6 +76,20 @@ import '../test/storage_test_fixtures.dart';
 /// Wraps the pumped app so the capture boundary sees routes pushed on
 /// top of home (the tag browser's modal sheet) in the same image.
 const Key _shotRootKey = Key('screenshot-root');
+
+class _DeleteAccountControl implements AppControl {
+  final List<String> deleted = <String>[];
+
+  @override
+  Future<void> logOut() {
+    throw UnsupportedError('log out is not part of the deletion screenshot');
+  }
+
+  @override
+  Future<void> deleteAccount(String pubkey) async {
+    deleted.add(pubkey);
+  }
+}
 
 const String _authorPubkey =
     'a4311d4f0b1b7bd8d3a8a1d1f6a4b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708';
@@ -2472,7 +2497,54 @@ void main() {
       isNull,
       reason: 'the graph canvas must lay out at phone width',
     );
+    void expectMapInView() {
+      final Rect mapViewport = tester.getRect(find.byType(InteractiveViewer));
+      final Finder selfNode = find.descendant(
+        of: find.byType(InteractiveViewer),
+        matching: find.text('You'),
+      );
+      final Offset selfCenter = tester.getCenter(selfNode);
+      expect(
+        selfCenter.dx,
+        closeTo(mapViewport.center.dx, 1),
+        reason: 'self must open at the visible viewport\'s horizontal center',
+      );
+      expect(
+        selfCenter.dy,
+        closeTo(mapViewport.center.dy, 1),
+        reason: 'self must open at the visible viewport\'s vertical center',
+      );
+      final Rect alice = tester.getRect(
+        find.descendant(
+          of: find.byType(InteractiveViewer),
+          matching: find.text(_authorName),
+        ),
+      );
+      expect(
+        mapViewport.contains(alice.topLeft) &&
+            mapViewport.contains(alice.bottomRight),
+        isTrue,
+        reason: 'the followed person must open fully inside the visible map',
+      );
+    }
+
+    expectMapInView();
     await _capture(tester, 'network_map');
+
+    Future<void> reopenAt(Size size, String shot) async {
+      await _popTop(tester);
+      await tester.binding.setSurfaceSize(size);
+      await _settle(tester);
+      await _showAndExpectOnScreen(tester, find.text('Network map'));
+      await tester.tap(find.text('Network map'));
+      await _settle(tester);
+      expect(find.byType(NetworkMapScreen), findsOneWidget);
+      expectMapInView();
+      await _capture(tester, shot);
+    }
+
+    await reopenAt(const Size(280, 700), 'network_map_narrow');
+    await reopenAt(const Size(1000, 800), 'network_map_desktop');
   });
 
   // ── network coverage (network-view ticket 11) ────────────────────────
@@ -3704,5 +3776,150 @@ void main() {
     );
     await _settle(tester);
     await _capture(tester, 'flagger_detail');
+  });
+
+  testWidgets('report sheet: opaque over image content', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(780, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    canvas.drawRect(
+      const ui.Rect.fromLTWH(0, 0, 400, 400),
+      ui.Paint()..color = HyfaeTokens.accent,
+    );
+    canvas.drawRect(
+      const ui.Rect.fromLTWH(200, 0, 200, 400),
+      ui.Paint()..color = HyfaeTokens.red,
+    );
+    canvas.drawCircle(
+      const ui.Offset(200, 200),
+      140,
+      ui.Paint()..color = HyfaeTokens.textSecondary,
+    );
+    final backdrop = await recorder.endRecording().toImage(400, 400);
+    addTearDown(backdrop.dispose);
+
+    await pumpLocalizedApp(
+      tester,
+      Scaffold(
+        body: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            RawImage(image: backdrop, fit: BoxFit.cover),
+            Center(
+              child: Builder(
+                builder: (BuildContext context) => FilledButton(
+                  onPressed: () => ModerationSheet.show(
+                    context,
+                    postId: 'post-report',
+                    postAuthorPubkey: _authorPubkey,
+                    authorNickname: _authorName,
+                    postTags: const <String>['bluesky', 'art'],
+                    media: const <MediaAttachment>[
+                      MediaAttachment(sha256: 'aa', mimeType: 'image/jpeg'),
+                    ],
+                  ),
+                  child: const Text('Open report'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      responses: _responses(posts: _feedPosts()),
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    await tester.tap(find.text('Open report'));
+    await _settle(tester);
+
+    expect(find.byType(ModerationSheet), findsOneWidget);
+    final BuildContext sheetContext = tester.element(
+      find.byType(ModerationSheet),
+    );
+    final Material? surface = sheetContext
+        .findAncestorWidgetOfExactType<Material>();
+    expect(surface?.color, HyfaeTokens.surface);
+    await _capture(tester, 'report_sheet_over_media');
+  });
+
+  testWidgets('account screen: local deletion confirmation', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(780, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final control = _DeleteAccountControl();
+    await pumpLocalizedApp(
+      tester,
+      const AccountScreen(),
+      responses: <String, Map<String, Object?>>{
+        ..._responses(),
+        'identity.state': <String, Object?>{
+          'pubkey': _selfPubkey,
+          'npub': _selfNpub,
+          'custody': 'local',
+          'revealable': true,
+        },
+      },
+      appTheme: true,
+      overrides: <Override>[appControlProvider.overrideWithValue(control)],
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    await tester.dragUntilVisible(
+      find.text('Delete account'),
+      find.byType(ListView),
+      const Offset(0, -240),
+    );
+    await _settle(tester);
+    expect(find.text('Delete account'), findsOneWidget);
+    await tester.tap(find.text('Delete account'));
+    await _settle(tester);
+
+    expect(find.text('Delete account from this device?'), findsOneWidget);
+    expect(find.textContaining('sealed key, local database'), findsOneWidget);
+    expect(control.deleted, isEmpty);
+    await _capture(tester, 'account_delete_confirm');
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete account'));
+    await _settle(tester);
+    expect(control.deleted, <String>[_selfPubkey]);
+  });
+
+  testWidgets('account picker: local deletion confirmation', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(780, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const slot = AccountSlot(
+      pubkey8: 'a4311d4f',
+      pubkey: _authorPubkey,
+      mode: 'local',
+      displayName: _authorName,
+    );
+    await pumpLocalizedApp(
+      tester,
+      AccountGate(
+        failure: EngineInitException(
+          stage: 'identity',
+          reason: AccountReasons.chooseAccount,
+          message: 'choose an account',
+        ),
+        onBoot: (_) => Future<bool>.value(true),
+      ),
+      appTheme: true,
+      overrides: <Override>[
+        accountSlotsProvider.overrideWith(
+          (Ref ref) => Future<List<AccountSlot>>.value(<AccountSlot>[slot]),
+        ),
+      ],
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    expect(find.text(_authorName), findsOneWidget);
+    await tester.tap(find.byTooltip('Delete account'));
+    await _settle(tester);
+
+    expect(find.text('Delete account from this device?'), findsOneWidget);
+    expect(find.textContaining('$_authorName will be removed'), findsOneWidget);
+    await _capture(tester, 'account_picker_delete_confirm');
   });
 }

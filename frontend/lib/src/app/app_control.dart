@@ -21,6 +21,10 @@ abstract interface class AppControl {
   /// account, which is the thing this whole ticket exists to make impossible.
   Future<void> logOut();
 
+  /// Deletes [pubkey]'s local account data after stopping the running engine.
+  /// This is local-device deletion only: published events are not retracted.
+  Future<void> deleteAccount(String pubkey);
+
   /// The answer outside the running app; see [UnwiredAppControl].
   static const AppControl unwired = UnwiredAppControl();
 }
@@ -51,6 +55,12 @@ class UnwiredAppControl implements AppControl {
 
   @override
   Future<void> logOut() => throw UnsupportedError(
+    'appControlProvider is not wired: this tree was built without HyfaeApp, '
+    'so nothing owns an engine to shut down.',
+  );
+
+  @override
+  Future<void> deleteAccount(String pubkey) => throw UnsupportedError(
     'appControlProvider is not wired: this tree was built without HyfaeApp, '
     'so nothing owns an engine to shut down.',
   );

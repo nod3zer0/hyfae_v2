@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -318,4 +319,101 @@ func cacheSlotProfile(dataDir, pubkey, name, avatarURL string) {
 	record.AvatarURL = avatarURL
 	// Silence errs the same way for the same reason: the cache is advisory.
 	_ = store.writeRecord(p8, record)
+}
+
+// hy_delete_account_json: remove one local account's storage from this device.
+// Like hy_demo_seed, a free-standing function over a data dir rather than an
+// engine op: the caller has just logged out (or is deleting from the picker),
+// and the whole point is that the account stops existing afterwards - no
+// engine should be booted for it, and the picker lists whatever slots survive.
+// Follows the same JSON-answer contract: never a C failure, the error travels
+// inside the answer.
+//
+// The slot directory is the whole storage an account has (the envelope, the
+// record, the database), so deleting it deletes the account; the legacy root
+// plaintext and every other slot are deliberately left alone - the legacy file
+// predates slots and this build neither reads nor overwrites it, so a deletion
+// that swept it up would be erasing a key no slot ever held.
+type deleteAccountRequest struct {
+	DataDir string `json:"dataDir"`
+	Pubkey  string `json:"pubkey"`
+}
+
+type deleteAccountResponse struct {
+	Ok    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
+}
+
+func deleteAccountFail(format string, args ...any) string {
+	out, _ := json.Marshal(deleteAccountResponse{Error: fmt.Sprintf(format, args...)})
+	return string(out)
+}
+
+// validFullPubkey admits exactly a full 64-lowercase-hex pubkey: anything
+// shorter, longer, upper-case or non-hex is a caller bug or a tampered
+// request, and neither may name a slot - slotKey would happily derive a
+// directory name from garbage.
+func validFullPubkey(pubkey string) bool {
+	if len(pubkey) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(pubkey)
+	return err == nil
+}
+
+// deleteAccountJSON is the implementation behind the //export in main.go:
+// validate the request, refuse while the account is open, and remove exactly
+// that account's slot directory.
+func deleteAccountJSON(requestJSON string) (result string) {
+	fail := deleteAccountFail
+
+	var req deleteAccountRequest
+	if err := json.Unmarshal([]byte(requestJSON), &req); err != nil {
+		return fail("hyfae: cannot parse the delete request: %v", err)
+	}
+	if req.DataDir == "" {
+		return fail("hyfae: the delete needs a dataDir")
+	}
+	if !validFullPubkey(req.Pubkey) {
+		return fail("hyfae: the delete needs a full 64-hex pubkey")
+	}
+	p8 := slotKey(req.Pubkey)
+
+	// The lifecycle lock is what makes the refusal honest rather than
+	// advisory: InitEngine and shutdownLocked hold it across their whole
+	// work, so between this check and the RemoveAll no boot can open the
+	// account whose files are about to vanish under it. Checking the
+	// pointer needs the same lock the writers use - accountSnapshot is
+	// deliberately lock-free for request threads, which is the wrong
+	// convention here, where the answer gates a destructive write.
+	lifecycleMu.Lock()
+	if acc := currentAccountPtr.Load(); acc != nil && acc.Identity != nil &&
+		slotKey(acc.Identity.Signer.Pubkey()) == p8 {
+		lifecycleMu.Unlock()
+		return fail("hyfae: cannot delete the account that is currently open; log out first")
+	}
+	lifecycleMu.Unlock()
+
+	store := newFileKeyStore(req.DataDir).(*fileKeyStore)
+	slotDir := store.slotDir(p8)
+	record, err := store.readRecord(p8)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fail("hyfae: no account in slot %s", p8)
+		}
+		return fail("hyfae: cannot read the slot record: %v", err)
+	}
+	// The eight-hex directory name is a prefix of the pubkey, not the pubkey:
+	// verify the record's full key before touching anything, so a prefix
+	// collision can never delete another account's slot. A slot with no
+	// readable record is refused above for the same reason - the demo seed's
+	// emptyNativePartialSlot draws the same line from the other side.
+	if record.Pubkey != req.Pubkey {
+		return fail("hyfae: slot %s holds a different account than the one requested", p8)
+	}
+	if err := os.RemoveAll(slotDir); err != nil {
+		return fail("hyfae: cannot remove the slot: %v", err)
+	}
+	out, _ := json.Marshal(deleteAccountResponse{Ok: true})
+	return string(out)
 }

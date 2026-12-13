@@ -539,7 +539,9 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
           if (id == 'self') {
             return KeyedSubtree(
               key: _selfNodeKey,
-              child: _SelfNode(label: AppLocalizations.of(context).networkMapYou),
+              child: _SelfNode(
+                label: AppLocalizations.of(context).networkMapYou,
+              ),
             );
           }
           if (id.startsWith('selfRelay:')) {
@@ -566,37 +568,27 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
               ? l10n.networkMapNotFollowed
               : l10n.networkMapFollowedVia(parents.join(', '));
           return _PersonNode(
-              person: person,
-              relationship: relationship,
-              participation: widget.participations[person.pubkey],
-            );
+            person: person,
+            relationship: relationship,
+            participation: widget.participations[person.pubkey],
+          );
         },
       ),
     );
   }
 
-  /// Puts self at the viewport's center, once. GraphView runs the
-  /// algorithm in its own first pass, which can land after this
-  /// widget's first post-frame callback — so a miss retries next
-  /// frame, a few frames at most, and giving up just means the map
-  /// opens top-left as it always did (pan still works); it is never
-  /// a spin.
+  /// Centers the opening viewport on self using canvas-local coordinates.
+  /// GraphView positions nodes by their top-left, so the measured half-size
+  /// belongs in the translation. Retries only while the first layout is
+  /// pending; after this, pan/zoom and data changes own the viewport.
   void _centerSelfOnOpen() {
     if (!mounted || _openingCentered) {
       return;
     }
-    // Two-pass fit (the live test's contract: self opens near the
-    // viewport CENTER, and the people ring is the interactive area in
-    // view): the first paint is identity, so the self node's global
-    // position IS its canvas position — measured, never assumed from
-    // the algorithm's coordinates (the radius assumption put the right
-    // edge off-screen; box-centering moved self off-center because the
-    // canvas is asymmetric — measured self position, ring scale).
-    // The relay ring stays one pan away either way, the map's honest
-    // answer to showing everything at once.
     final BuildContext? selfContext = _selfNodeKey.currentContext;
     final RenderObject? selfBox = selfContext?.findRenderObject();
-    if (selfBox is! RenderBox || !selfBox.hasSize) {
+    final Offset? selfTopLeft = _algorithm.selfPosition;
+    if (selfTopLeft == null || selfBox is! RenderBox || !selfBox.hasSize) {
       if (_centeringAttempts++ < 4) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _centerSelfOnOpen();
@@ -606,33 +598,26 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
       }
       return;
     }
-    final Offset selfInCanvas = selfBox.localToGlobal(Offset.zero);
     final Size? viewport = context.size;
     if (viewport == null || viewport.isEmpty) {
       _openingCentered = true;
       return;
     }
-    // The scale fits the PEOPLE RING AS LAID OUT — the algorithm's
-    // own `personRingUsed`, which grows with the person count (120
-    // people push the ring past 2500). Two earlier fits failed:
-    // the 220 CONSTANT showed only the glyph band while every person
-    // chip sat far off-view (the owner's "shows this until I move it,
-    // then it's totally empty" — people-on-screen measured 0 at
-    // open), and the canvas EXTENT over-fit small graphs (the layout
-    // pad dominates, Alice landed past the right edge on a 400dp
-    // surface). The used radius + chip room is the extent the map's
-    // subject needs; the glyph band stays one pan away — the map's
-    // honest answer to showing everything at once.
-    final double s = ((min(viewport.width, viewport.height) - 2 * 96) /
-            (2 * (_algorithm.personRingUsed + 70)))
-        .clamp(0.2, 1.0)
-        .toDouble();
+    final Offset selfCenter =
+        selfTopLeft + Offset(selfBox.size.width / 2, selfBox.size.height / 2);
+    // Fit the people ring, including chip room, inside the smaller viewport
+    // dimension. Relay rings remain reachable by panning.
+    final double s =
+        ((min(viewport.width, viewport.height) - 2 * 24) /
+                (2 * (_algorithm.personRingUsed + 70)))
+            .clamp(0.2, 1.0)
+            .toDouble();
     _openingCentered = true;
     _viewController.value = Matrix4.identity()
       ..setEntry(0, 0, s)
       ..setEntry(1, 1, s)
-      ..setEntry(0, 3, viewport.width / 2 - selfInCanvas.dx * s)
-      ..setEntry(1, 3, viewport.height / 2 - selfInCanvas.dy * s);
+      ..setEntry(0, 3, viewport.width / 2 - selfCenter.dx * s)
+      ..setEntry(1, 3, viewport.height / 2 - selfCenter.dy * s);
   }
 
   final GlobalKey _selfNodeKey = GlobalKey();
@@ -674,7 +659,7 @@ class _RadialLayoutAlgorithm extends Algorithm {
   // grows with the person count (see the run loop) so the chips keep
   // their spacing; the viewport's opening transform measures the laid
   // out canvas rather than assuming this constant.
-  static const double personRingRadius = 220;
+  static const double personRingRadius = 120;
   static const double _relayRadiusBase = 420;
 
   /// The relay ring base for [personRingRadiusUsed]: relays sit one
@@ -751,7 +736,10 @@ class _RadialLayoutAlgorithm extends Algorithm {
     personRingUsed = ringRadius;
     for (int i = 0; i < people.length; i++) {
       final double angle = (2 * pi * i) / people.length;
-      people[i].position = Offset(cos(angle) * ringRadius, sin(angle) * ringRadius);
+      people[i].position = Offset(
+        cos(angle) * ringRadius,
+        sin(angle) * ringRadius,
+      );
     }
 
     // Each relay at the angular mid-point of its users on the graph
@@ -847,14 +835,12 @@ class _RadialLayoutAlgorithm extends Algorithm {
   static List<double> _relayRadii(int count, double personRingUsed) {
     if (count <= 0) return const <double>[];
     final double base = relayRadiusFor(personRingUsed);
-    final int firstRingCapacity =
-        (2 * pi * base / _minRelaySpacing).floor();
+    final int firstRingCapacity = (2 * pi * base / _minRelaySpacing).floor();
     final int rings = count <= firstRingCapacity
         ? 1
         : ((count / firstRingCapacity).ceil());
     return <double>[
-      for (int ring = 0; ring < rings; ring++)
-        base + ring * _relayRingPitch,
+      for (int ring = 0; ring < rings; ring++) base + ring * _relayRingPitch,
     ];
   }
 
@@ -1238,10 +1224,7 @@ class _ParticipationGlyph extends StatelessWidget {
     final (IconData icon, String label) = switch (classification) {
       'seed' => (Icons.north_east, l10n.diagnosticsNetworkClassificationSeed),
       'leech' => (Icons.south_east, l10n.diagnosticsNetworkClassificationLeech),
-      _ => (
-        Icons.sync_alt,
-        l10n.diagnosticsNetworkClassificationBalanced,
-      ),
+      _ => (Icons.sync_alt, l10n.diagnosticsNetworkClassificationBalanced),
     };
     return Semantics(
       label: label,

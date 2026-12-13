@@ -16,7 +16,21 @@ import '../core/ffi/account_store_seam.dart';
 /// account: a plain provider would still be holding yesterday's answer when
 /// the gate next mounts after logging out of an account it created this
 /// session.
-final accountSlotsProvider =
-    FutureProvider.autoDispose<List<AccountSlot>>((Ref ref) {
-      return listAccountSlots();
-    });
+final accountSlotsProvider = FutureProvider.autoDispose<List<AccountSlot>>((
+  Ref ref,
+) {
+  return listAccountSlots();
+});
+
+/// Whether the most recent deletion failed before the account left the list.
+/// Kept beside the picker data so active-account deletion can report the
+/// outcome after the app has returned to the locked gate.
+class AccountDeletionFailed extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setFailed(bool value) => state = value;
+}
+
+final accountDeletionFailedProvider =
+    NotifierProvider<AccountDeletionFailed, bool>(AccountDeletionFailed.new);

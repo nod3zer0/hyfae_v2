@@ -107,10 +107,16 @@ Future<void> _tapChange(WidgetTester tester, AppLocalizations l10n) async {
 
 class _RecordingControl implements AppControl {
   int logOuts = 0;
+  final List<String> deleted = <String>[];
 
   @override
   Future<void> logOut() async {
     logOuts++;
+  }
+
+  @override
+  Future<void> deleteAccount(String pubkey) async {
+    deleted.add(pubkey);
   }
 }
 
@@ -391,6 +397,30 @@ void main() {
           .onPressed,
       isNotNull,
     );
+  });
+
+  testWidgets('account deletion confirms before naming the active pubkey', (
+    WidgetTester tester,
+  ) async {
+    final _RecordingControl control = _RecordingControl();
+    await pumpAccount(tester, responses: _identity(), control: control);
+
+    final Finder delete = find.text(l10n.accountDeleteRow);
+    await _revealRow(tester, delete);
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.accountDeleteConfirmTitle), findsOneWidget);
+    expect(control.deleted, isEmpty);
+
+    await tester.tap(find.text(l10n.commonCancel));
+    await tester.pumpAndSettle();
+    expect(control.deleted, isEmpty);
+
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, l10n.accountDeleteRow));
+    await tester.pumpAndSettle();
+    expect(control.deleted, <String>['a' * 64]);
   });
 
   testWidgets(

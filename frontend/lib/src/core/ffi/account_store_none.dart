@@ -123,3 +123,26 @@ Future<DemoSeedOutcome?> seedDemoAccount({bool force = false}) async {
     return const DemoSeedOutcome.failed('the seed call itself failed');
   }
 }
+
+/// Deletes [pubkey]'s native slot through the same free-standing engine call
+/// used by the picker. The caller owns shutdown of a running account; the Go
+/// side refuses to remove a slot that is still open.
+Future<void> deleteAccountSlot(String pubkey) async {
+  final dir = await getApplicationDocumentsDirectory();
+  final HyfaeBindings bindings = HyfaeBindings(
+    const HyfaeLibraryLoader().load(),
+  );
+  final String answer = bindings.deleteAccount(
+    jsonEncode(<String, Object?>{'dataDir': dir.path, 'pubkey': pubkey}),
+  );
+  final Object? decoded = jsonDecode(answer);
+  if (decoded is! Map) {
+    throw StateError('native account deletion returned an unreadable answer');
+  }
+  final Map<String, Object?> result = decoded.cast<String, Object?>();
+  if (result['ok'] != true) {
+    throw StateError(
+      (result['error'] as String?) ?? 'native account deletion was refused',
+    );
+  }
+}

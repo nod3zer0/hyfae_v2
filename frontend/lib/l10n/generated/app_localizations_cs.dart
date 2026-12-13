@@ -5088,6 +5088,24 @@ class AppLocalizationsCs extends AppLocalizations {
   String get accountLoggingOut => 'Zavírám uzel';
 
   @override
+  String get accountDeleteRow => 'Smazat účet';
+
+  @override
+  String get accountDeleteConfirmTitle => 'Smazat účet z tohohle zařízení?';
+
+  @override
+  String accountDeleteConfirmBody(String account) {
+    return '$account se z tohohle zařízení odebere. Jeho uzamčený klíč, místní databáze, média v mezipaměti a uložené přihlášení se smažou. Zveřejněné události a klíč v rozšíření prohlížeče se nezmění. Bez záchranné fráze nebo zálohy tu účet nepůjde obnovit.';
+  }
+
+  @override
+  String get accountDeleteWorking => 'Mažu účet…';
+
+  @override
+  String get accountDeleteFailed =>
+      'Mazání účtu se nedokončilo. Zkontroluj přístup k úložišti a zkus to znovu.';
+
+  @override
   String get accountLegacyRow => 'Prohlížeč pořád drží nezamčený klíč';
 
   @override

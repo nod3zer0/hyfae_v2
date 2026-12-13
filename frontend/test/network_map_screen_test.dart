@@ -258,32 +258,26 @@ void main() {
     );
     await tester.pumpAndSettle(const Duration(seconds: 1));
 
-    // Self opens at the viewport's center: an InteractiveViewer
-    // with no transformation controller opens the ~900dp canvas
-    // top-left-aligned, which put self at the EDGE with half the
-    // graph off-screen (the harness frame that proved the defect).
-    // The tolerance is 100: the scale now fits the canvas's measured
-    // extent (the ring radius is a function of the person count), and
-    // the canvas's asymmetric padding shifts the center by a few dp —
-    // 80 was the constant-based fit's number.
+    final Rect viewport = tester.getRect(find.byType(InteractiveViewer));
     final Offset you = tester.getCenter(find.text('You'));
     expect(
-      (you - const Offset(200, 300)).distance,
-      lessThan(100),
-      reason: 'self must open near the viewport center',
+      you.dx,
+      closeTo(viewport.center.dx, 1),
+      reason: 'self must open at the viewport\'s horizontal center',
+    );
+    expect(
+      you.dy,
+      closeTo(viewport.center.dy, 1),
+      reason: 'self must open at the viewport\'s vertical center',
     );
 
-    // And the people ring scales INTO view: a flat 1.0 zoom lands
-    // the nearest neighbour 220dp from center — past the right edge
-    // on a 400dp surface.
+    // The people ring scales into view, including the whole chip rather
+    // than merely its center or an offstage widget entry.
     final Rect alice = tester.getRect(find.text('Alice'));
     expect(
-      alice.center.dx > 0 &&
-          alice.center.dx < 400 &&
-          alice.center.dy > 0 &&
-          alice.center.dy < 600,
+      viewport.contains(alice.topLeft) && viewport.contains(alice.bottomRight),
       isTrue,
-      reason: 'the people ring must open inside the viewport',
+      reason: 'the people ring must open fully inside the viewport',
     );
   });
 

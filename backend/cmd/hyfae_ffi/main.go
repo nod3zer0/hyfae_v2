@@ -110,6 +110,18 @@ func hy_demo_seed(request_json *C.char) *C.char {
 	return C.CString(demoSeedJSON(C.GoString(request_json)))
 }
 
+// hy_delete_account_json deletes one local account's slot storage:
+// {"dataDir": "...", "pubkey": "<full 64-hex pubkey>"}, answered
+// {"ok": true} or {"ok": false, "error": "..."}. Refuses while that
+// account is open, and verifies the slot record's full pubkey before
+// removing anything. The caller frees the answer with hy_free_string,
+// like every other string this ABI hands out.
+//
+//export hy_delete_account_json
+func hy_delete_account_json(request_json *C.char) *C.char {
+	return C.CString(deleteAccountJSON(C.GoString(request_json)))
+}
+
 //export hy_shutdown
 func hy_shutdown() C.int {
 	log.Println("Hyfae engine shutting down")

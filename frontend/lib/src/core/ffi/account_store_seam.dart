@@ -16,6 +16,7 @@
 // applicable here". Two files that differ because their storage differs is the
 // same shape ADR 0037 gives the Go side (keyStore, installSealedKey).
 import 'account_slot.dart';
+import 'account_store_session.dart';
 import 'account_store_none.dart'
     if (dart.library.js_interop) 'account_store_web.dart'
     as impl;
@@ -120,3 +121,16 @@ bool? lastBootKeyPersisted(String pubkey) => impl.lastBootKeyPersisted(pubkey);
 /// degrades to the bare passphrase gate rather than crashing on the one
 /// question it cannot re-ask while locked.
 Future<List<AccountSlot>> listAccountSlots() => impl.listAccountSlots();
+
+/// Deletes [pubkey] and its local data from this device, never from Nostr.
+/// The browser bridge shuts its worker down before touching OPFS; native
+/// callers shut an active engine down first and the native ABI refuses a live
+/// account. The saved sign-in is revoked only after storage deletion succeeds.
+Future<void> _deleteAccountSlot(String pubkey) async {
+  await impl.deleteAccountSlot(pubkey);
+  final String pubkey8 = pubkey.length >= 8 ? pubkey.substring(0, 8) : pubkey;
+  await forgetResume(pubkey8);
+}
+
+/// Assignable for widget tests, matching [seedDemoAccount] and [takeResumeNote].
+Future<void> Function(String pubkey) deleteAccountSlot = _deleteAccountSlot;
