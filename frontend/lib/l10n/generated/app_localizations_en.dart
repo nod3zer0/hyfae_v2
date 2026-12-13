@@ -4958,6 +4958,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'Account deletion did not complete. Check storage access and try again.';
 
   @override
+  String threadHiddenReplies(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count replies are hidden by your moderation filters',
+      one: '1 reply is hidden by your moderation filters',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get accountLegacyRow => 'This browser still holds an unsealed key';
 
   @override

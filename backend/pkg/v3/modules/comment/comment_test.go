@@ -52,6 +52,32 @@ type user struct {
 	engine *engine.Engine
 }
 
+func newUserWithModules(t *testing.T, net *enginetest.FakeNetwork, modules map[string]module.ModuleInfo) *user {
+	t.Helper()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("identity.Generate: %v", err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+
+	e, err := engine.New(modules,
+		engine.WithSigner(id.Signer),
+		engine.WithPublisher(net),
+		engine.WithStore(store),
+	)
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	net.Register(e)
+
+	return &user{id: id, store: store, engine: e}
+}
+
 func newUser(t *testing.T, net *enginetest.FakeNetwork) *user {
 	t.Helper()
 	id, err := identity.Generate()
@@ -724,6 +750,52 @@ func newUserWithBackfill(t *testing.T, net *enginetest.FakeNetwork) (*user, *net
 	net.Register(e)
 
 	return &user{id: id, store: store, engine: e}, backfill, published
+}
+
+func TestComment_TrustSortDirectionsAndStableRecency(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	reader := newUser(t, net)
+	var root post.CreateResponse
+	alice.handle(t, "post", "create", post.CreateRequest{Content: "sort this thread", Tags: []string{"golang"}}, &root)
+
+	var first, second comment.CreateResponse
+	bob.handle(t, "comment", "create", comment.CreateRequest{
+		RootID: root.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "bob first",
+	}, &first)
+	carol.handle(t, "comment", "create", comment.CreateRequest{
+		RootID: root.Note.ID, Agreement: new(0.8), Quality: new(0.5), Content: "carol second",
+	}, &second)
+
+	// Explicit positive and negative quality evidence produces different trust
+	// scores for the same two authors, including the root's inherited tag.
+	reader.handle(t, "rating", "rate", rating.RateRequest{PostID: first.Comment.ID, Agreement: 1, Quality: 1}, nil)
+	reader.handle(t, "rating", "rate", rating.RateRequest{PostID: second.Comment.ID, Agreement: 1, Quality: 0}, nil)
+	var bobTrust, carolTrust rating.TrustResponse
+	reader.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: bob.pubkey()}, &bobTrust)
+	reader.handle(t, "rating", "trust", rating.TrustRequest{Tag: "golang", Person: carol.pubkey()}, &carolTrust)
+	t.Logf("trust scores: bob=%f carol=%f", bobTrust.Score, carolTrust.Score)
+	require.Greater(t, bobTrust.Score, carolTrust.Score, "fixture must establish distinct trust scores")
+
+	var trusted comment.ListResponse
+	reader.handle(t, "comment", "list", comment.ListRequest{RootID: root.Note.ID, Sort: "trust"}, &trusted)
+	require.Len(t, trusted.Comments, 2)
+	require.Equal(t, first.Comment.ID, trusted.Comments[0].ID, "higher-trust Bob must lead")
+	require.Equal(t, second.Comment.ID, trusted.Comments[1].ID)
+
+	var ascending comment.ListResponse
+	reader.handle(t, "comment", "list", comment.ListRequest{RootID: root.Note.ID, Sort: "trustAsc"}, &ascending)
+	require.Equal(t, second.Comment.Author.Node.Pubkey, ascending.Comments[0].Author.Node.Pubkey, "lower-trust Carol must lead ascending")
+	require.Equal(t, first.Comment.Author.Node.Pubkey, ascending.Comments[1].Author.Node.Pubkey)
+	require.Equal(t, second.Comment.ID, ascending.Comments[0].ID, "lower-trust Carol must lead ascending")
+	require.Equal(t, first.Comment.ID, ascending.Comments[1].ID)
+
+	var recency comment.ListResponse
+	reader.handle(t, "comment", "list", comment.ListRequest{RootID: root.Note.ID}, &recency)
+	require.Equal(t, first.Comment.ID, recency.Comments[0].ID, "neutral stays oldest first")
+	require.Equal(t, second.Comment.ID, recency.Comments[1].ID)
 }
 
 // TestComment_AskNetworkFiresRequestRepliesAndTracksPending is the public

@@ -220,13 +220,14 @@ type ListRequest struct {
 	RootID string `json:"rootId"`
 	// Sort picks the thread's curation: "recency" (the default — the
 	// existing oldest-first contract, unchanged), "trust" (the viewer's
-	// trust in each commenter, highest first), "agreement" (the parent's
-	// mean agreement, highest first), or "flags" (moderation applied
-	// first: the applied tier hides the comment for this viewer, the
-	// prompt tier renders with the marker, the badge tier badged — the
-	// same tier vocabulary the post feed applies; off-topic on a comment
-	// is a badge, there is no tag feed for it to detach from). Ordering
-	// happens after the read; ListByRoot keeps its ASC contract.
+	// trust in each commenter, highest first), "trustAsc" (lowest first),
+	// "agreement" (the parent's mean agreement, highest first), or "flags"
+	// (the same moderation filtering every mode applies: the applied tier
+	// hides the comment for this viewer, the prompt tier renders with the
+	// marker, the badge tier badged — the same tier vocabulary the post
+	// feed applies; off-topic on a comment is a badge, there is no tag feed
+	// for it to detach from). Ordering happens after moderation filtering;
+	// ListByRoot keeps its ASC contract.
 	Sort string `json:"sort,omitempty"`
 	// AskNetwork fires an on-demand want-list ask (relays-as-trackers
 	// ticket 21) for replies to RootID this node may be missing — the
@@ -449,24 +450,23 @@ func (c *Comment) handleList(ctx context.Context, req ListRequest) (ListResponse
 		}
 	}
 
-	// The thread curation (comment-thread-curation.md): the sort selects
-	// which input dominates. recency keeps the read's own order; trust
-	// and agreement reorder in place; flags asks the moderation seam for
-	// the thread's per-comment verdicts and applies the tiers here. One
-	// trust rehydrate per thread read drives both the trust sort and the
-	// flag weights — the rehydrate lives behind the seam (the tally's
-	// own engine input), so the comment module pays it only through
-	// moderation's batched path.
-	hidden := 0
+	// The thread curation (comment-thread-curation.md): moderation always
+	// applies, matching the feed's own never-optional stance. The sort then
+	// selects which input dominates. recency keeps the read's own order;
+	// trust and agreement reorder in place; flags is recency plus the same
+	// filtering (kept as the existing explicit name). One trust rehydrate
+	// per thread read drives both trust directions and the flag weights —
+	// the rehydrate lives behind the moderation seam's batched path.
+	hidden := c.applyFlagTiers(ctx, comments)
 	switch strings.ToLower(strings.TrimSpace(req.Sort)) {
-	case "", "recency":
+	case "", "recency", "flags":
 		// The existing contract, unchanged.
 	case "trust":
-		c.sortByTrust(ctx, comments)
+		c.sortByTrust(ctx, comments, false)
+	case "trustasc":
+		c.sortByTrust(ctx, comments, true)
 	case "agreement":
 		c.sortByAgreement(comments, agreementMeans, agreements)
-	case "flags":
-		hidden = c.applyFlagTiers(ctx, comments)
 	}
 
 	// The on-demand ask (ticket 21): fired only when the caller taps it
@@ -492,10 +492,11 @@ func (c *Comment) handleList(ctx context.Context, req ListRequest) (ListResponse
 	}, nil
 }
 
-// sortByTrust orders the thread by the viewer's trust in each commenter,
-// highest first. One rehydrate per thread read; ties keep the read's own
-// order (the stable sort's guarantee).
-func (c *Comment) sortByTrust(ctx context.Context, comments []network.Note) {
+// sortByTrust orders the thread by the viewer's trust in each commenter.
+// Highest first is the default; ascending reverses that direction for the
+// UI's below-neutral trust dial. Unknown authors stay below known ones in
+// both directions; ties keep the read's own order (the stable guarantee).
+func (c *Comment) sortByTrust(ctx context.Context, comments []network.Note, ascending bool) {
 	if c.wotStore == nil {
 		return
 	}
@@ -512,7 +513,10 @@ func (c *Comment) sortByTrust(ctx context.Context, comments []network.Note) {
 		if _, seen := trust[pk]; seen {
 			continue
 		}
-		score, _, known := engine.GetOpinion("", pk)
+		// A thread has no single trust tag: the root may carry several, and
+		// OverallOpinion is the WoT engine's explicit no-tag-context read.
+		// GetOpinion("", pk) incorrectly made every rated commenter unknown.
+		score, known := engine.OverallOpinion(pk)
 		if !known {
 			trust[pk] = -1 // unknown sorts under every known commenter
 			continue
@@ -520,7 +524,14 @@ func (c *Comment) sortByTrust(ctx context.Context, comments []network.Note) {
 		trust[pk] = score
 	}
 	sort.SliceStable(comments, func(i, j int) bool {
-		return trust[comments[i].Author.Node.Pubkey] > trust[comments[j].Author.Node.Pubkey]
+		left, right := comments[i].Author.Node.Pubkey, comments[j].Author.Node.Pubkey
+		if ascending {
+			if trust[left] == -1 || trust[right] == -1 {
+				return trust[left] != -1 && trust[right] == -1
+			}
+			return trust[left] < trust[right]
+		}
+		return trust[left] > trust[right]
 	})
 }
 

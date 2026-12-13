@@ -6360,6 +6360,15 @@
   "@accountDeleteFailed": {
     "description": "Retryable storage failure shown when the deletion operation does not complete; it does not claim that partial artifacts are impossible."
   },
+  "threadHiddenReplies": "{count, plural, =1{1 reply is hidden by your moderation filters} other{{count} replies are hidden by your moderation filters}}",
+  "@threadHiddenReplies": {
+    "description": "Shown below a thread when moderation hid one or more replies, so an empty or shorter thread is not mistaken for a loading failure.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "accountLegacyRow": "This browser still holds an unsealed key",
   "@accountLegacyRow": {
     "description": "Row on the account screen naming the pre-ticket-05 plaintext key that is still on the device. Reported until it is gone, which is the reader's call and never this build's."

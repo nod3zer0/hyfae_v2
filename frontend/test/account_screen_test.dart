@@ -140,6 +140,9 @@ void main() {
       // have, are both absent.
       expect(find.text(l10n.accountCustodyExtension), findsNothing);
       expect(find.text(l10n.accountLegacyRow), findsNothing);
+      // Deletion is visible immediately in the app bar, not only below the
+      // fold. The bottom row remains as a second, explicit entry point.
+      expect(find.byTooltip(l10n.accountDeleteRow), findsOneWidget);
       // The way out, once scrolled to.
       await _revealRow(tester, find.text(l10n.accountLogOutRow));
       expect(find.text(l10n.accountLogOutRow), findsOneWidget);
@@ -160,6 +163,9 @@ void main() {
       // the two missing rows do not read as a bug.
       expect(find.text(l10n.accountRecoveryRow), findsNothing);
       expect(find.text(l10n.accountChangeTitle), findsNothing);
+      // Local data deletion is equally visible for an extension identity;
+      // the extension's own key is outside this device's deletion scope.
+      expect(find.byTooltip(l10n.accountDeleteRow), findsOneWidget);
       // Closing the session is still a thing an extension account can do.
       expect(find.text(l10n.accountLogOutRow), findsOneWidget);
     },
@@ -405,8 +411,7 @@ void main() {
     final _RecordingControl control = _RecordingControl();
     await pumpAccount(tester, responses: _identity(), control: control);
 
-    final Finder delete = find.text(l10n.accountDeleteRow);
-    await _revealRow(tester, delete);
+    final Finder delete = find.byTooltip(l10n.accountDeleteRow);
     await tester.tap(delete);
     await tester.pumpAndSettle();
     expect(find.text(l10n.accountDeleteConfirmTitle), findsOneWidget);

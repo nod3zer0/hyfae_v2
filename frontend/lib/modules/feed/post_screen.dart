@@ -31,6 +31,8 @@ import 'widgets/friend_split_badge.dart';
 import 'widgets/tag_repair_sheet.dart';
 import 'widgets/post_card.dart';
 import 'feed_provider.dart';
+import 'feed_filter_provider.dart';
+import 'widgets/feed_filter_sheet.dart';
 
 /// How far (in nesting levels) reply indentation grows visually before it's capped —
 /// deep threads stay readable instead of marching off-screen. Purely cosmetic; the
@@ -45,6 +47,40 @@ Map<String, double> _readAgreementMap(Object? raw) {
       if (entry.value is num)
         entry.key.toString(): (entry.value as num).toDouble(),
   };
+}
+
+/// Orders a thread into root reply subtrees. The backend has already curated
+/// the root comments by trust; each subtree stays in its moderated chronological
+/// order and can never precede its own parent.
+List<Post> orderThreadRepliesForTrust(List<Post> replies, String rootId) {
+  final children = <String, List<Post>>{};
+  final nested = <Post>[];
+  for (final reply in replies) {
+    final parent = reply.parentId;
+    if (parent == null || parent == rootId) {
+      children.putIfAbsent(rootId, () => <Post>[]).add(reply);
+    } else {
+      children.putIfAbsent(parent, () => <Post>[]).add(reply);
+      nested.add(reply);
+    }
+  }
+  final result = <Post>[];
+  final visited = <String>{};
+  void appendSubtree(Post parent) {
+    if (!visited.add(parent.id)) return;
+    result.add(parent);
+    for (final child in children[parent.id] ?? const <Post>[]) {
+      appendSubtree(child);
+    }
+  }
+
+  for (final root in children[rootId] ?? const <Post>[]) {
+    appendSubtree(root);
+  }
+  for (final orphan in nested) {
+    if (!visited.contains(orphan.id)) result.add(orphan);
+  }
+  return result;
 }
 
 class PostScreen extends ConsumerStatefulWidget {
@@ -111,6 +147,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   double _intentY = 0.0;
   Map<String, double> _commentAgreements = const <String, double>{};
   Map<String, double> _agreementMeans = const <String, double>{};
+  int _hiddenReplyCount = 0;
 
   Object? _error;
 
@@ -125,6 +162,24 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   /// shape, pinned_tags_provider's rule).
   int _pollFailures = 0;
   static const int _contextPollMaxFailures = 5;
+  String _requestedCommentSort = '';
+
+  /// The shared feed filter's trust axis, mapped onto the comment module's
+  /// existing curation. Quality/agreement/recency are feed-composition dials,
+  /// not thread-order claims, so the thread does not pretend to honor them.
+  static String _commentSort(FeedFilter filter) {
+    if (filter.trust > 0.5) return 'trust';
+    if (filter.trust < 0.5) return 'trustAsc';
+    return 'recency';
+  }
+
+  void _openCommentFilter() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const FeedFilterSheet(),
+    );
+  }
 
   /// The blocked tag behind this thread's dead reference (wayfinder
   /// ticket 03): set when post.get failed but the tombstone named a
@@ -144,6 +199,13 @@ class _PostScreenState extends ConsumerState<PostScreen> {
       backfillStatusProvider,
       (_, next) => _observeRequestStatus(next),
     );
+    ref.listenManual<FeedFilterState>(feedFilterProvider, (_, next) {
+      final String sort = _commentSort(next.filter);
+      if (sort == _requestedCommentSort) return;
+      _requestedCommentSort = sort;
+      _fetchPostAndReplies();
+    });
+    _requestedCommentSort = _commentSort(ref.read(feedFilterProvider).filter);
     _fetchPostAndReplies();
     _standContextLeg();
     _replyFocusNode.addListener(_onComposerFocus);
@@ -415,6 +477,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
             // ticket 21): omitted on every ordinary open, so a thread
             // never auto-asks — only an explicit tap does.
             if (askNetwork) 'askNetwork': true,
+            'sort': _requestedCommentSort,
           },
           retries: 2,
         ),
@@ -441,6 +504,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
           _replies = PostSerializer.fromNoteList(
             repliesPayload['comments'] as List,
           );
+          _hiddenReplyCount = (repliesPayload['hidden'] as num?)?.toInt() ?? 0;
           _commentAgreements = _readAgreementMap(repliesPayload['agreements']);
           _agreementMeans = _readAgreementMap(repliesPayload['agreementMeans']);
         }
@@ -667,7 +731,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   Map<String, List<Post>> _childrenOf(List<Post> replies) {
     final map = <String, List<Post>>{};
     for (final r in replies) {
-      map.putIfAbsent(r.parentId ?? '', () => []).add(r);
+      map.putIfAbsent(r.parentId ?? widget.postId, () => []).add(r);
     }
     return map;
   }
@@ -829,10 +893,23 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final Map<String, List<Post>> childrenOf = _childrenOf(_replies);
+    final orderedReplies = orderThreadRepliesForTrust(_replies, widget.postId);
+    final Map<String, List<Post>> childrenOf = _childrenOf(orderedReplies);
+    final bool filterActive = !ref.watch(feedFilterProvider).filter.isNeutral;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.threadTitle)),
+      appBar: AppBar(
+        title: Text(l10n.threadTitle),
+        actions: <Widget>[
+          IconButton(
+            tooltip: filterActive
+                ? l10n.feedFilteredTooltip
+                : l10n.feedFilterTooltip,
+            onPressed: _openCommentFilter,
+            icon: Icon(filterActive ? Icons.filter_alt : Icons.tune),
+          ),
+        ],
+      ),
       resizeToAvoidBottomInset: true,
       body: Column(
         children: <Widget>[
@@ -1245,7 +1322,18 @@ class _PostScreenState extends ConsumerState<PostScreen> {
                       // and the row is the only watch control on the
                       // surface - no join buttons sprinkled per reply.
                       _ThreadWatchRow(rootId: widget.postId),
-                      if (_replies.isEmpty)
+                      if (_replies.isEmpty && _hiddenReplyCount > 0)
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(HyfaeTokens.space3),
+                            child: Text(
+                              l10n.threadHiddenReplies(_hiddenReplyCount),
+                              style: HyfaeText.caption,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        )
+                      else if (_replies.isEmpty)
                         Center(
                           child: Padding(
                             padding: const EdgeInsets.all(16),
@@ -1277,8 +1365,18 @@ class _PostScreenState extends ConsumerState<PostScreen> {
                                   ),
                           ),
                         )
-                      else
+                      else ...<Widget>[
                         ..._buildReplyTree(widget.postId, childrenOf, 1),
+                        if (_hiddenReplyCount > 0)
+                          Padding(
+                            padding: const EdgeInsets.all(HyfaeTokens.space3),
+                            child: Text(
+                              l10n.threadHiddenReplies(_hiddenReplyCount),
+                              style: HyfaeText.caption,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                      ],
                       _retrievalControls(l10n),
                     ],
                   ),

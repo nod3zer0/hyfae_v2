@@ -1666,6 +1666,7 @@ void main() {
           'comments': <Object>[reply],
           'agreements': <String, Object?>{'reply-agreement': 0.6},
           'agreementMeans': <String, Object?>{'p1': 0.6},
+          'hidden': 1,
         },
         'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
       });
@@ -1690,16 +1691,33 @@ void main() {
       responses: responses,
     );
     await _settle(tester);
+    expect(find.byTooltip('Filter feed'), findsOneWidget);
+    expect(
+      find.text('1 reply is hidden by your moderation filters'),
+      findsOneWidget,
+    );
     expect(find.text('agrees with parent'), findsOneWidget);
     expect(find.text('mean reply agreement: 0.60'), findsOneWidget);
     // The compass renders only once the composer is active (focused or
     // non-empty) — the same gate the widget tests pin. Focus the reply
     // field the way a reader starts a reply, then judge the panel.
-    await tester.tap(find.byType(TextField).first);
+    await tester.enterText(find.byType(TextField).last, 'reply');
     await tester.pump(const Duration(milliseconds: 120));
     await _settle(tester);
     expect(find.byType(CompassGrid), findsOneWidget);
     await _capture(tester, 'thread_agreement_and_mean');
+
+    // Prove the curation sentence itself, not only its presence in the tree:
+    // it sits below the composer in the scroll surface. Scroll first so the
+    // lazy list builds it; ensureVisible on an off-stage Text has no element.
+    await tester.drag(find.byType(ListView), const Offset(0, -700));
+    await _settle(tester);
+    expect(
+      find.text('1 reply is hidden by your moderation filters'),
+      findsOneWidget,
+    );
+    await _capture(tester, 'thread_moderation_hidden_count');
+
     await tester.tap(find.byTooltip('Mention someone'));
     await _settle(tester);
     await tester.enterText(

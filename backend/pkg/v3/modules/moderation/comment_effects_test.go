@@ -71,4 +71,11 @@ func TestCommentFlags_FlagsSortHidesForTheTrustingViewer(t *testing.T) {
 		}
 	}
 	require.True(t, found, "the badge-only reply stays in the thread")
+
+	var recency comment.ListResponse
+	alice.handle(t, "comment", "list", comment.ListRequest{RootID: root.Note.ID}, &recency)
+	require.Equal(t, 1, recency.Hidden, "moderation is not opt-in to the flags sort: recency filters too")
+	for _, c := range recency.Comments {
+		require.NotEqual(t, first.Comment.ID, c.ID, "the applied reply is hidden under recency as well")
+	}
 }

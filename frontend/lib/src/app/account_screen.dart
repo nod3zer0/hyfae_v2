@@ -39,7 +39,13 @@ class AccountScreen extends ConsumerWidget {
     final AsyncValue<AccountState> account = ref.watch(accountStateProvider);
     return Scaffold(
       backgroundColor: HyfaeTokens.bg,
-      appBar: AppBar(title: Text(l10n.accountTitle)),
+      appBar: AppBar(
+        title: Text(l10n.accountTitle),
+        actions: <Widget>[
+          if (account.value != null)
+            _DeleteAccountAppBarAction(state: account.value!),
+        ],
+      ),
       body: SafeArea(
         child: account.when(
           loading: () => Center(
@@ -88,42 +94,6 @@ class _AccountBody extends ConsumerStatefulWidget {
 class _AccountBodyState extends ConsumerState<_AccountBody> {
   bool _loggingOut = false;
   bool _deleting = false;
-
-  Future<void> _confirmDelete() async {
-    final AppControl control = ref.appControl;
-    final NavigatorState navigator = Navigator.of(context);
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        title: Text(l10n.accountDeleteConfirmTitle),
-        content: Text(
-          l10n.accountDeleteConfirmBody(shortPubkey(widget.state.pubkey)),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: HyfaeTokens.red,
-              foregroundColor: HyfaeTokens.textPrimary,
-            ),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.accountDeleteRow),
-          ),
-        ],
-      ),
-    );
-    if (!(confirmed ?? false) || !mounted) return;
-    setState(() => _deleting = true);
-    try {
-      await deleteSessionAccount(control, navigator, widget.state.pubkey);
-    } on Object {
-      if (mounted) setState(() => _deleting = false);
-    }
-  }
 
   Future<void> _confirmLogOut() async {
     // Both of these are this side of the first await on purpose: the asking
@@ -240,7 +210,14 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
-            onPressed: _loggingOut || _deleting ? null : _confirmDelete,
+            onPressed: _loggingOut || _deleting
+                ? null
+                : () => confirmAccountDeletion(
+                    ref,
+                    context,
+                    widget.state.pubkey,
+                    onBusy: (busy) => setState(() => _deleting = busy),
+                  ),
             icon: const Icon(
               Icons.delete_outline,
               size: 16,
@@ -253,6 +230,79 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// One visible, confirmed local-deletion flow for both the app bar and the
+/// bottom action row. The caller owns only its busy indicator; the shared
+/// helper owns the warning, navigation lifetime, and app-control call.
+Future<void> confirmAccountDeletion(
+  WidgetRef ref,
+  BuildContext context,
+  String pubkey, {
+  ValueChanged<bool>? onBusy,
+}) async {
+  final AppControl control = ref.appControl;
+  final NavigatorState navigator = Navigator.of(context);
+  final AppLocalizations l10n = AppLocalizations.of(context);
+  final bool? confirmed = await showDialog<bool>(
+    context: context,
+    builder: (BuildContext dialogContext) => AlertDialog(
+      title: Text(l10n.accountDeleteConfirmTitle),
+      content: Text(l10n.accountDeleteConfirmBody(shortPubkey(pubkey))),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(l10n.commonCancel),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: HyfaeTokens.red,
+            foregroundColor: HyfaeTokens.textPrimary,
+          ),
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(l10n.accountDeleteRow),
+        ),
+      ],
+    ),
+  );
+  if (!(confirmed ?? false) || !context.mounted) return;
+  onBusy?.call(true);
+  try {
+    await deleteSessionAccount(control, navigator, pubkey);
+  } on Object {
+    onBusy?.call(false);
+  }
+}
+
+class _DeleteAccountAppBarAction extends ConsumerStatefulWidget {
+  const _DeleteAccountAppBarAction({required this.state});
+
+  final AccountState state;
+
+  @override
+  ConsumerState<_DeleteAccountAppBarAction> createState() =>
+      _DeleteAccountAppBarActionState();
+}
+
+class _DeleteAccountAppBarActionState
+    extends ConsumerState<_DeleteAccountAppBarAction> {
+  bool _deleting = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: AppLocalizations.of(context).accountDeleteRow,
+      onPressed: _deleting
+          ? null
+          : () => confirmAccountDeletion(
+              ref,
+              context,
+              widget.state.pubkey,
+              onBusy: (busy) => setState(() => _deleting = busy),
+            ),
+      icon: const Icon(Icons.delete_outline, color: HyfaeTokens.red),
     );
   }
 }

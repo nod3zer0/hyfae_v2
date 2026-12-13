@@ -1600,6 +1600,7 @@
   "accountDeleteConfirmBody": "{account} se z tohohle zařízení odebere. Jeho uzamčený klíč, místní databáze, média v mezipaměti a uložené přihlášení se smažou. Zveřejněné události a klíč v rozšíření prohlížeče se nezmění. Bez záchranné fráze nebo zálohy tu účet nepůjde obnovit.",
   "accountDeleteWorking": "Mažu účet…",
   "accountDeleteFailed": "Mazání účtu se nedokončilo. Zkontroluj přístup k úložišti a zkus to znovu.",
+  "threadHiddenReplies": "{count, plural, =1{1 odpověď je skrytá vašimi filtry moderace} few{{count} odpovědi jsou skryté vašimi filtry moderace} many{{count} odpovědí je skryto vašimi filtry moderace} other{{count} odpovědí je skryto vašimi filtry moderace}}",
   "accountLegacyRow": "Prohlížeč pořád drží nezamčený klíč",
   "accountLegacyRowBody": "Klíč v {store} je starší než zamčené účty a pořád tam leží jako prostý text. Tahle verze za něj podepisovat nebude a nemaže ho: až budeš mít záchrannou frázi uloženou, smažeš ho jen ty.",
   "firstRunTourSkip": "Přeskočit",

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/shared/models/post.dart';
+import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/shared/widgets/compass_grid.dart';
+import 'package:frontend/modules/feed/feed_filter_provider.dart';
 import 'package:frontend/modules/feed/post_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
@@ -10,8 +14,84 @@ const _mentionedPubkey =
     'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
 void main() {
+  test('root trust curation preserves each parent before its children', () {
+    final ordered = orderThreadRepliesForTrust(<Post>[
+      _orderedReplyForTest('high-trust parent', 'root'),
+      _orderedReplyForTest('child of high-trust parent', 'high-trust parent'),
+      _orderedReplyForTest('second high-trust parent', null),
+      _orderedReplyForTest('low-trust parent', 'root'),
+      _orderedReplyForTest('child of low-trust parent', 'low-trust parent'),
+    ], 'root');
+    // The backend's trust-descending root order is preserved; each child
+    // stays behind its own parent, including a null-parent root comment.
+    expect(ordered.map((post) => post.id).toList(), <String>[
+      'high-trust parent',
+      'child of high-trust parent',
+      'second high-trust parent',
+      'low-trust parent',
+      'child of low-trust parent',
+    ]);
+  });
+
   setUp(() => WidgetController.hitTestWarningShouldBeFatal = true);
   tearDown(() => WidgetController.hitTestWarningShouldBeFatal = false);
+
+  testWidgets(
+    'the thread reuses the feed trust filter and shows hidden replies',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(600, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final requests = <EngineRequest>[];
+      await pumpLocalizedApp(
+        tester,
+        const PostScreen(postId: 'root'),
+        responses: <String, Map<String, Object?>>{
+          'identity.whoami': <String, Object?>{
+            'pubkey': 'signed-in',
+            'npub': 'npub1signedin',
+          },
+          'post.get': <String, Object?>{'note': _note('root', null)},
+          'comment.list': <String, Object?>{
+            'comments': <Object>[_note('visible-reply', 'root')],
+            'hidden': 2,
+          },
+          'post.tombstone': <String, Object?>{'found': false},
+          'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
+        },
+        onSend: (request) {
+          if (request.module == 'comment' && request.operation == 'list') {
+            requests.add(request);
+          }
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(requests.last.payload['sort'], 'recency');
+      expect(
+        find.text('2 replies are hidden by your moderation filters'),
+        findsOneWidget,
+      );
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PostScreen)),
+      );
+      container
+          .read(feedFilterProvider.notifier)
+          .setFilter(const FeedFilter(trust: 0.9));
+      await tester.pumpAndSettle();
+      expect(requests.last.payload['sort'], 'trust');
+
+      container
+          .read(feedFilterProvider.notifier)
+          .setFilter(const FeedFilter(trust: 0.1));
+      await tester.pumpAndSettle();
+      expect(requests.last.payload['sort'], 'trustAsc');
+
+      container.read(feedFilterProvider.notifier).reset();
+      await tester.pumpAndSettle();
+      expect(requests.last.payload['sort'], 'recency');
+      expect(find.byTooltip('Filter feed'), findsOneWidget);
+    },
+  );
 
   testWidgets('a thread keeps its held replies through ask, readiness and retry', (
     WidgetTester tester,
@@ -217,25 +297,37 @@ void main() {
     // pass), so the poll adds passes 2..6 — after the 6th failure
     // (5 counted) the poll stands down.
     await tester.pump(const Duration(seconds: 2));
-    expect(find.textContaining('forced failure'), findsOneWidget,
-        reason: 'the failing read surfaces its sentence');
+    expect(
+      find.textContaining('forced failure'),
+      findsOneWidget,
+      reason: 'the failing read surfaces its sentence',
+    );
     // 16s of starvation: ticks at 3s intervals, passes stack no more
     // than one per tick (in-flight guard), failures count up.
     for (var i = 0; i < 16; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
     final int sendsAtStandstill = rootSends.length;
-    expect(sendsAtStandstill, greaterThanOrEqualTo(3),
-        reason: 'the poll re-read while the root read was failing');
-    expect(find.textContaining('forced failure'), findsOneWidget,
-        reason: 'a poll pass must not wipe the previous error');
+    expect(
+      sendsAtStandstill,
+      greaterThanOrEqualTo(3),
+      reason: 'the poll re-read while the root read was failing',
+    );
+    expect(
+      find.textContaining('forced failure'),
+      findsOneWidget,
+      reason: 'a poll pass must not wipe the previous error',
+    );
     // Once the budget is spent the poll stands down: more time, no
     // more sends, the sentence still on screen with its Retry.
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(seconds: 1));
     }
-    expect(rootSends.length, sendsAtStandstill,
-        reason: 'the budgeted poll stopped re-asking');
+    expect(
+      rootSends.length,
+      sendsAtStandstill,
+      reason: 'the budgeted poll stopped re-asking',
+    );
     expect(find.textContaining('forced failure'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
 
@@ -250,8 +342,11 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 300));
     }
-    expect(find.text('The root post.'), findsOneWidget,
-        reason: 'the retried root read answers');
+    expect(
+      find.text('The root post.'),
+      findsOneWidget,
+      reason: 'the retried root read answers',
+    );
     expect(find.text('A held reply.'), findsOneWidget);
   });
 
@@ -352,6 +447,14 @@ void main() {
     );
   });
 }
+
+Post _orderedReplyForTest(String id, String? parentId) => Post(
+  id: id,
+  author: const Profile(pubkey: 'author', nickname: 'author'),
+  content: id,
+  timestamp: DateTime.utc(2026),
+  parentId: parentId,
+);
 
 Map<String, Object?> _note(String id, String? parentId) => <String, Object?>{
   'ID': id,

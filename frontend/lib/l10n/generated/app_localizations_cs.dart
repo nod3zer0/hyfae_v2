@@ -5106,6 +5106,19 @@ class AppLocalizationsCs extends AppLocalizations {
       'Mazání účtu se nedokončilo. Zkontroluj přístup k úložišti a zkus to znovu.';
 
   @override
+  String threadHiddenReplies(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count odpovědí je skryto vašimi filtry moderace',
+      many: '$count odpovědí je skryto vašimi filtry moderace',
+      few: '$count odpovědi jsou skryté vašimi filtry moderace',
+      one: '1 odpověď je skrytá vašimi filtry moderace',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get accountLegacyRow => 'Prohlížeč pořád drží nezamčený klíč';
 
   @override

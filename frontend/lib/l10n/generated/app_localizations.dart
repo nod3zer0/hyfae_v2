@@ -7801,6 +7801,12 @@ abstract class AppLocalizations {
   /// **'Account deletion did not complete. Check storage access and try again.'**
   String get accountDeleteFailed;
 
+  /// Shown below a thread when moderation hid one or more replies, so an empty or shorter thread is not mistaken for a loading failure.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 reply is hidden by your moderation filters} other{{count} replies are hidden by your moderation filters}}'**
+  String threadHiddenReplies(int count);
+
   /// Row on the account screen naming the pre-ticket-05 plaintext key that is still on the device. Reported until it is gone, which is the reader's call and never this build's.
   ///
   /// In en, this message translates to:
