@@ -197,12 +197,18 @@ func TestNoticeForwardingScaleStudy(t *testing.T) {
 // minted claims, the posts plan, the control plan after the trim
 // (captured at trim time), and the delivered notice rows.
 type planRecord struct {
-	Name          string `json:"name"`
-	Role          string `json:"role"`
-	ControlBefore int    `json:"controlBefore"`
-	Posts         int    `json:"posts"`
-	ControlAfter  int    `json:"controlAfter"`
-	NoticeRows    int    `json:"noticeRows"`
+	Name                string   `json:"name"`
+	Role                string   `json:"role"`
+	ControlBefore       int      `json:"controlBefore"`
+	ControlAfter        int      `json:"controlAfter"`
+	ControlBeforeRelays []string `json:"controlBeforeRelays"`
+	ControlAfterRelays  []string `json:"controlAfterRelays"`
+	PostsBefore         int      `json:"postsBefore"`
+	Posts               int      `json:"posts"`
+	PostsBeforeRelays   []string `json:"postsBeforeRelays"`
+	PostsAfterRelays    []string `json:"postsAfterRelays"`
+	NoticeRelays        []string `json:"noticeRelays"`
+	NoticeRows          int      `json:"noticeRows"`
 }
 
 // replanGently polls cond, re-kicking convergence and re-standing the
@@ -308,13 +314,19 @@ func runNoticeScaleWorld(t *testing.T, spec noticeScaleSpec) {
 	for _, m := range cast {
 		roleOf[m.name] = m.role
 	}
+	relayIDs := func(ids []string) []string {
+		out := append([]string(nil), ids...)
+		sort.Strings(out)
+		return out
+	}
 	record := func() []planRecord {
 		out := make([]planRecord, 0, len(cast))
 		for _, m := range cast {
 			p := byName[m.name]
 			control, posts := p.stack.plan()
 			out = append(out, planRecord{Name: m.name, Role: m.role,
-				ControlBefore: len(control), Posts: len(posts)})
+				ControlBefore: len(control), ControlBeforeRelays: relayIDs(control),
+				PostsBefore: len(posts), PostsBeforeRelays: relayIDs(posts)})
 		}
 		return out
 	}
@@ -390,11 +402,20 @@ func runNoticeScaleWorld(t *testing.T, spec noticeScaleSpec) {
 	// post-trim plans are captured HERE, at trim time: the delivery phase
 	// that follows runs probe posts and shortfall replans whose stands
 	// are not the savings measurement.
-	afterPlan := func(p *Persona) int {
-		control, _ := p.stack.plan()
-		return len(control)
+	type trimPlan struct {
+		control []string
+		posts   []string
+		notice  []string
 	}
-	afterControl := map[string]int{}
+	trimPlans := map[string]trimPlan{}
+	capturePlan := func(p *Persona) {
+		control, posts := p.stack.plan()
+		var notice []string
+		if claimants := coveredClaimants(p, author.Pubkey()); len(claimants) > 0 {
+			notice = p.stack.conn.StandRelays(network.Filter{Kinds: []int{network.KindPostNotice}, Authors: claimants})
+		}
+		trimPlans[p.Name] = trimPlan{control: relayIDs(control), posts: relayIDs(posts), notice: relayIDs(notice)}
+	}
 	for _, subscriber := range subscriberPs {
 		if !replanGently(subscriber, 30*time.Second, func() bool {
 			control, _ := subscriber.stack.plan()
@@ -402,7 +423,7 @@ func runNoticeScaleWorld(t *testing.T, spec noticeScaleSpec) {
 		}) {
 			t.Fatalf("%s never saw two qualifying claimants", subscriber.Name)
 		}
-		afterControl[subscriber.Name] = afterPlan(subscriber)
+		capturePlan(subscriber)
 		control, _ := subscriber.stack.plan()
 		t.Logf("[trim] %s: control=%v posts=%v", subscriber.Name, control, postsOf(subscriber))
 	}
@@ -423,20 +444,27 @@ func runNoticeScaleWorld(t *testing.T, spec noticeScaleSpec) {
 		}) {
 			t.Fatalf("%s never saw two qualifying claimants", follower.Name)
 		}
-		afterControl[follower.Name] = afterPlan(follower)
+		capturePlan(follower)
 		control, _ := follower.stack.plan()
 		t.Logf("[trim] %s: control=%v posts=%v", follower.Name, control, postsOf(follower))
 	}
 	// The author and the claimants keep the author's hub (the claimants
 	// MUST — a forwarder that trimmed its own served relay would cut
 	// itself out of a job); their post-trim plans are the baseline's.
-	afterControl[author.Name] = afterPlan(author)
+	capturePlan(author)
 	for _, claimant := range claimantPs {
-		afterControl[claimant.Name] = afterPlan(claimant)
+		capturePlan(claimant)
 	}
 
-	// Delivery timing: one more post, per-subscriber notice latency.
+	// Delivery timing: one more post, per-subscriber notice latency. Count
+	// the probe's postId explicitly: sampling a total-row baseline after the
+	// post lands would already include successful early deliveries and make
+	// the later base+1 condition unsatisfiable.
 	deliveryStart := time.Now()
+	baseRows := map[string]int{}
+	for _, subscriber := range subscriberPs {
+		_, baseRows[subscriber.Name] = noticeRows(t, subscriber)
+	}
 	post2 := posted(t, author, "scale study: the delivery probe post")
 	latencies := map[string]float64{}
 	deliveryObs := map[string]map[string]int{}
@@ -444,11 +472,8 @@ func runNoticeScaleWorld(t *testing.T, spec noticeScaleSpec) {
 		if !waitFor(60*time.Second, func() bool { return holdsPost(t, subscriber, post2) }) {
 			t.Fatalf("%s never held the probe post", subscriber.Name)
 		}
-		_, base := noticeRows(t, subscriber)
-		start := time.Now()
 		if !waitFor(45*time.Second, func() bool {
-			_, n := noticeRows(t, subscriber)
-			return n >= base+1
+			return noticeProbeForwarders(t, subscriber, post2) >= 1
 		}) {
 			// Measure-and-report: a shortfall at scale is a finding, not
 			// a gate — the emission half is checked directly (did the
@@ -468,8 +493,8 @@ func runNoticeScaleWorld(t *testing.T, spec noticeScaleSpec) {
 			}
 			// The subscriber's home hub: the pin-leg REQ reads THIS hub's
 			// store — if the probe editions never landed here, the
-			// propagation (mirror/notice leg) is the missing link, not the
-			// pump REQ.
+			// propagation (mirror/notice leg) is the missing link, not
+			// the pump REQ.
 			var homeFresh int
 			for _, h := range w.fabric.live {
 				if h.URL != subscriber.home.ID {
@@ -482,9 +507,11 @@ func runNoticeScaleWorld(t *testing.T, spec noticeScaleSpec) {
 					}
 				}
 			}
+			base := baseRows[subscriber.Name]
 			_, got := noticeRows(t, subscriber)
-			t.Logf("DELIVERY-SHORTFALL %s: rows %d (base %d), claimants emitting fresh probe notices: %d/%d, probe editions on subscriber's home hub: %d",
-				subscriber.Name, got, base, emitted, len(claimantPs), homeFresh)
+			probeGot := noticeProbeForwarders(t, subscriber, post2)
+			t.Logf("DELIVERY-SHORTFALL %s: probe forwarders %d, rows %d (base %d), claimants emitting fresh probe notices: %d/%d, probe editions on subscriber's home hub: %d",
+				subscriber.Name, probeGot, got, base, emitted, len(claimantPs), homeFresh)
 			// The decisive probe: one fresh replan re-stands the notice
 			// REQ with a Since that backfills the hub's stored edition —
 			// if the row appears now, the pre-replan REQ was dead, not
@@ -494,35 +521,33 @@ func runNoticeScaleWorld(t *testing.T, spec noticeScaleSpec) {
 			}
 			time.Sleep(3 * time.Second)
 			_, revived := noticeRows(t, subscriber)
-			t.Logf("DELIVERY-SHORTFALL %s: after one fresh replan rows=%d (was %d) — revived=%v",
-				subscriber.Name, revived, got, revived > got)
+			probeAfter := noticeProbeForwarders(t, subscriber, post2)
+			t.Logf("DELIVERY-SHORTFALL %s: after one fresh replan probe forwarders=%d (was %d), rows=%d (was %d) — revived=%v",
+				subscriber.Name, probeAfter, probeGot, revived, got, probeAfter > probeGot)
 			latencies[subscriber.Name] = -1
 			deliveryObs[subscriber.Name] = map[string]int{
-				"base": base, "got": got, "emitted": emitted, "homeHub": homeFresh,
+				"base": base, "got": got, "probe": probeGot, "probeAfter": probeAfter, "emitted": emitted, "homeHub": homeFresh,
 			}
 			continue
 		}
-		latencies[subscriber.Name] = time.Since(start).Seconds()
+		latencies[subscriber.Name] = time.Since(deliveryStart).Seconds()
 	}
 	deliverySeconds := time.Since(deliveryStart).Seconds()
 
 	// Final plan record: the before plans are the pre-coverage baseline;
 	// the after plans were captured AT TRIM TIME (the delivery phase's
 	// probe/shortfall replans are not the savings measurement).
-	plansAfter := record()
-	afterByName := map[string]planRecord{}
-	for _, r := range plansAfter {
-		afterByName[r.Name] = r
-	}
 	var finalRows []planRecord
 	for _, before := range plans {
-		after := afterByName[before.Name]
+		trim := trimPlans[before.Name]
 		_, noticeN := noticeRows(t, byName[before.Name])
-		controlAfter := afterControl[before.Name]
 		finalRows = append(finalRows, planRecord{
 			Name: before.Name, Role: before.Role,
-			ControlBefore: before.ControlBefore, Posts: after.Posts,
-			ControlAfter: controlAfter, NoticeRows: noticeN,
+			ControlBefore: before.ControlBefore, ControlAfter: len(trim.control),
+			ControlBeforeRelays: before.ControlBeforeRelays, ControlAfterRelays: trim.control,
+			PostsBefore: before.PostsBefore, Posts: len(trim.posts),
+			PostsBeforeRelays: before.PostsBeforeRelays, PostsAfterRelays: trim.posts,
+			NoticeRelays: trim.notice, NoticeRows: noticeN,
 		})
 	}
 

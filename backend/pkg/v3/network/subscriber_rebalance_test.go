@@ -56,6 +56,54 @@ func TestSubscriber_ReplanRetriesFailedCoordinationSubscribe(t *testing.T) {
 	assert.Nil(t, pending, "a successful retry clears the pending filter")
 }
 
+func TestSubscriber_ReplanKeepsLiveCoordinationOnReplacementFailure(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.PinRelay(relayA("home", RelayOutbox))
+	peer := &fakeConn{}
+	conn := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	conn.RegisterDialer(&addressAwareDialer{
+		transport: TransportWSS,
+		byAddr:    map[string]Conn{"wss://home": peer},
+	})
+	subscriber := NewSubscriber(conn)
+	require.NoError(t, subscriber.Start())
+	defer subscriber.Stop()
+
+	firstSub, err := subscriber.Subscribe(CoordinationFilter())
+	require.NoError(t, err)
+	peer.mu.Lock()
+	peer.subErr = assert.AnError
+	peer.mu.Unlock()
+
+	subscriber.ReplanCoordination()
+	subscriber.mu.Lock()
+	registered := append([]*Subscription(nil), subscriber.subs...)
+	pending := subscriber.pendingCoordination
+	subscriber.mu.Unlock()
+	require.Len(t, registered, 1, "a failed replacement must leave the live leg registered")
+	assert.Same(t, firstSub, registered[0])
+	assert.Nil(t, pending, "a live leg must not also queue a duplicate pending retry")
+
+	peer.mu.Lock()
+	peer.subErr = nil
+	peer.mu.Unlock()
+	subscriber.ReplanCoordination()
+	subscriber.mu.Lock()
+	registered = append([]*Subscription(nil), subscriber.subs...)
+	subscriber.mu.Unlock()
+	require.Len(t, registered, 1)
+	assert.NotSame(t, firstSub, registered[0])
+	assert.Eventually(t, func() bool {
+		select {
+		case _, alive := <-firstSub.Notes:
+			return !alive
+		default:
+			return false
+		}
+	}, time.Second, 5*time.Millisecond, "the old leg closes only after its replacement stands")
+}
+
 func TestSubscriber_IgnoresOwnFetchEcho(t *testing.T) {
 	view := NewNetworkView()
 	view.SetTransportUsable(TransportWSS, true)

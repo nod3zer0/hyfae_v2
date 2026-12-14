@@ -191,11 +191,16 @@ func (b *Backfill) RequestAuthorReconciliation(author, peer string) {
 	if b.reconciliations == nil {
 		b.reconciliations = map[string]*pendingReconciliation{}
 	}
+	held := b.store
+	if b.heldSource != nil {
+		held = b.heldSource
+	}
+	vec := authorSet(held, author)
 	p := &pendingReconciliation{
 		handle: b.newHandle(),
 		author: author,
 		peer:   peer,
-		neg:    negentropy.New(authorSet(b.store, author), reconciliationFrameLimit),
+		neg:    negentropy.New(vec, reconciliationFrameLimit),
 	}
 	b.reconciliations[p.handle] = p
 	b.mu.Unlock()
@@ -220,7 +225,7 @@ func (b *Backfill) RequestAuthorReconciliation(author, peer string) {
 					return
 				}
 				b.mu.Lock()
-				if !b.store.Has(id) {
+				if !b.held(id) {
 					b.wanted[id] = b.now()
 				}
 				b.mu.Unlock()
@@ -285,6 +290,9 @@ func (b *Backfill) RecordReconciliationFrame(note Note) {
 	f, ok := ParseReconciliationFrame(note)
 	if !ok || f.From == b.self.Node.Pubkey {
 		return // malformed, or our own frame echoing back on a shared relay
+	}
+	if !b.reconciliationDedup.firstTime(note.ID) {
+		return // the response broker and coordination REQ delivered one frame twice
 	}
 
 	b.mu.Lock()
@@ -365,7 +373,7 @@ func (b *Backfill) RecordReconciliationFrame(note Note) {
 		b.mu.Lock()
 		now := b.now()
 		for _, id := range ids {
-			if !b.store.Has(id) {
+			if !b.held(id) {
 				b.wanted[id] = now
 			}
 		}

@@ -401,10 +401,11 @@ func (c *relayFaultConn) Subscribe(filter network.Filter) (<-chan network.Note, 
 		return nil, nil, err
 	}
 	out := make(chan network.Note)
+	subDone := make(chan struct{})
 	var cancelOnce sync.Once
 	cancel := func() {
 		cancelOnce.Do(func() {
-			c.closeOnce.Do(func() { close(c.done) })
+			close(subDone)
 			cancelInner()
 		})
 	}
@@ -412,6 +413,8 @@ func (c *relayFaultConn) Subscribe(filter network.Filter) (<-chan network.Note, 
 		defer close(out)
 		for {
 			select {
+			case <-subDone:
+				return
 			case <-c.done:
 				return
 			case <-c.faults.done:
@@ -428,6 +431,8 @@ func (c *relayFaultConn) Subscribe(filter network.Filter) (<-chan network.Note, 
 				}
 				select {
 				case out <- note:
+				case <-subDone:
+					return
 				case <-c.done:
 					return
 				case <-c.faults.done:

@@ -299,6 +299,13 @@ type Backfill struct {
 	// deliver the same Have to this requester, and a duplicate must not
 	// re-spend the sender's intake budget.
 	haveDedup *consumerDedup
+	// ackDedup is the same consumer boundary for subscription acks: the
+	// response broker and coordination subscriber can deliver one edition,
+	// and neither intake budget nor the pump-replan hook should see it twice.
+	ackDedup *consumerDedup
+	// reconciliationDedup keeps one response frame from being reconciled
+	// twice when the response broker and general coordination REQ both deliver it.
+	reconciliationDedup *consumerDedup
 
 	// relayRank is the relay-usefulness sink (relays-as-trackers ticket 03):
 	// when this node had to go and dig for a note, the relays that actually
@@ -512,8 +519,10 @@ type Backfill struct {
 	done chan struct{}
 
 	// inFlight marks an early sweep (sweepNow) currently running, so a
-	// burst of Have answers collapses into one fetch round.
-	inFlight bool
+	// burst of Have answers collapses into one fetch round. sweepPending
+	// records work that arrived after that round already drained wanted.
+	inFlight     bool
+	sweepPending bool
 }
 
 // fetchState is one outstanding FetchRequest: the ids it asked for and the
@@ -587,8 +596,6 @@ type RequestHistoryStore interface {
 	ListRequestHistory(ctx context.Context, limit int) ([]CompletedRequest, error)
 }
 
-
-
 // NewBackfill creates a backfiller that fills store's gaps over conn,
 // landing relay-fetched notes in sink, publishing requests through queue
 // as self. store and sink are ordinarily the same *NoteStore (which
@@ -613,6 +620,8 @@ func NewBackfill(conn *ConnectionManager, store ContentSource, sink NoteSink, se
 		authorGapFloors:        make(map[string]time.Time),
 		intake:                 NewIntakeLimiter(BudgetIntakePerSenderMinute, 1024),
 		haveDedup:              newConsumerDedup(1024),
+		ackDedup:               newConsumerDedup(1024),
+		reconciliationDedup:    newConsumerDedup(1024),
 		wantTargetPending:      make(map[string]struct{}),
 		searchWants:            make(map[string]searchWant),
 		wanted:                 make(map[string]time.Time),
@@ -1008,7 +1017,6 @@ func (b *Backfill) SetTagSource(src func() []string) {
 	b.tagSource = src
 	b.mu.Unlock()
 }
-
 
 // SetRequestHistory wires the persistent completion ledger. Nil keeps the
 // pre-ticket-23 behavior: pending requests work normally but no history exists.
@@ -1408,28 +1416,33 @@ func (b *Backfill) RecordHave(note Note) {
 	}
 }
 
-// sweepNow runs one sweep on a fresh goroutine, skipping another if an
-// early sweep is still running. Not the Loop's tick path: Loop owns the
-// periodic cadence, this owns the Have-triggered fast path, and the
-// inFlight flag is what keeps a flood of Have answers from stacking
-// sweeps (each sweep's own fetchWanted drains the wanted set, so a
-// skipped call's ids are picked up by whichever sweep is already
-// running — the next tick reclaims anything raced between them).
+// sweepNow runs one sweep on a fresh goroutine, coalescing calls while it
+// runs. A call that arrives after the running sweep already drained wanted
+// sets sweepPending: the same worker runs one more pass before becoming idle,
+// so manual/Have-driven recovery does not depend on a periodic tick to reclaim
+// that race.
 func (b *Backfill) sweepNow() {
 	b.mu.Lock()
 	if b.inFlight {
+		b.sweepPending = true
 		b.mu.Unlock()
 		return
 	}
 	b.inFlight = true
+	b.sweepPending = false
 	b.mu.Unlock()
 	go func() {
-		defer func() {
+		for {
+			b.sweep()
 			b.mu.Lock()
-			b.inFlight = false
+			if !b.sweepPending {
+				b.inFlight = false
+				b.mu.Unlock()
+				return
+			}
+			b.sweepPending = false
 			b.mu.Unlock()
-		}()
-		b.sweep()
+		}
 	}()
 }
 

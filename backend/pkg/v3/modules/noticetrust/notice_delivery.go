@@ -151,14 +151,16 @@ func (n *NoticeTrust) resolveNoticePost(ctx context.Context, postID string) {
 	resolve := n.resolve
 	n.mu.Unlock()
 	resolved := false
+	found := false
 	defer func() {
 		d.mu.Lock()
 		delete(d.inflight, postID)
 		d.mu.Unlock()
 		d.wg.Done()
-		if resolved {
+		if resolved && found {
 			// A newer forwarder may have joined after the result snapshot.
-			// Only that newly pending remainder needs another pass.
+			// Only a found result can finish that remainder immediately;
+			// empty results stay pending for the post-arrival/audit retry.
 			n.retryNoticeDelivery(ctx, postID)
 		}
 	}()
@@ -195,12 +197,20 @@ func (n *NoticeTrust) offerNoticeResolution(ctx context.Context, postID string, 
 	d.mu.Lock()
 	waiting := append([]noticeWait(nil), d.waiting[postID]...)
 	d.mu.Unlock()
+	processed := make([]noticeWait, 0, len(waiting))
 	for _, w := range waiting {
 		signer := ""
 		if found {
 			signer = note.Author.Node.Pubkey
 		}
-		_, _, _ = n.applyAudit(w.ctx, w.data, found, signer, w.at)
+		verdict, _, _ := n.applyAudit(w.ctx, w.data, found, signer, w.at)
+		if !found && verdict == verdictPending {
+			// An answered-empty lookup is inconclusive until NoticeAuditTTL,
+			// not completion. Keep the waiter so noticeArrived can retry when
+			// the referenced post reaches the ordinary pump.
+			continue
+		}
+		processed = append(processed, w)
 		if !found || signer != w.data.Author {
 			continue
 		}
@@ -227,7 +237,7 @@ func (n *NoticeTrust) offerNoticeResolution(ctx context.Context, postID string, 
 			})
 		}
 	}
-	d.finishResolvedPost(postID, waiting)
+	d.finishResolvedPost(postID, processed)
 }
 
 // finishResolvedPost removes exactly the snapshotted waiters after an

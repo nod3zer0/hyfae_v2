@@ -3449,6 +3449,7 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// not required here.
 	if netView != nil {
 		b.SetNoticeAckSink(netView.RecordNoticeAck)
+		netView.SetOnNoticeAcksChanged(replanNetPump)
 	}
 	// The ack ingest gate's trust half: the same overall WoT projection
 	// the trust oracle reads, classified through ClassifyTrust — a

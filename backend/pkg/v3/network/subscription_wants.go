@@ -423,6 +423,9 @@ func (b *Backfill) RecordSubscriptionAck(note Note, ack SubscriptionAck) {
 	if ack.Subscriber != b.self.Node.Pubkey {
 		return // addressed to someone else: not our coverage evidence
 	}
+	if !b.ackDedup.firstTime(note.ID) {
+		return // one edition can arrive through the broker and coordination REQ
+	}
 	verdict := VerdictUnknown
 	if b.noticeAckTrust != nil {
 		b.mu.Lock()
@@ -459,7 +462,12 @@ func (b *Backfill) RecordSubscriptionAck(note Note, ack SubscriptionAck) {
 		byClaimant = make(map[string]time.Time)
 		b.noticeAcks[key] = byClaimant
 	}
-	if _, seen := byClaimant[ack.From]; !seen && b.noticeAckEntriesLocked() >= noticeAckBound {
+	previous, seen := byClaimant[ack.From]
+	if seen && at.Before(previous) {
+		b.mu.Unlock()
+		return // a late replaceable edition must not make a fresh claimant stale
+	}
+	if !seen && b.noticeAckEntriesLocked() >= noticeAckBound {
 		b.evictOldestNoticeAckLocked()
 	}
 	byClaimant[ack.From] = at

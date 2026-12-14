@@ -257,6 +257,13 @@ func TestHoldCollapsesEditions(t *testing.T) {
 	if entry := n.held["fwd\x00carol"]; entry.notice.PostID != "post-2" || entry.verdict != verdictPending {
 		t.Fatalf("new edition = (%s, %v), want (post-2, pending)", entry.notice.PostID, entry.verdict)
 	}
+
+	// Relay legs can replay an older replaceable edition after the newer
+	// one. It must not move the worklist back to the old post.
+	n.Hold(network.PostNotice{From: "fwd", Author: "carol", PostID: "post-1"}, fixedNow.Add(time.Minute))
+	if entry := n.held["fwd\x00carol"]; entry.notice.PostID != "post-2" || entry.noticedAt != fixedNow.Add(2*time.Minute) {
+		t.Fatalf("older replay = (%s, %v), want latest (post-2, %v) preserved", entry.notice.PostID, entry.noticedAt, fixedNow.Add(2*time.Minute))
+	}
 }
 
 // TestSweepSamplesAndAudits pins the sampler: a low-rate random minority

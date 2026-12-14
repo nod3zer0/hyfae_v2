@@ -252,9 +252,17 @@ func (s *Subscriber) SetNoticeWantObserver(o NoticeWantObserver) {
 // handle. Notes matching it are forwarded into Loop for ingest; the subscription
 // is kept alive until Cancel (or Stop).
 func (s *Subscriber) Subscribe(filter Filter) (*Subscription, error) {
+	return s.subscribe(filter, true)
+}
+
+// subscribe registers one standing subscription. Replacement subscriptions use
+// trackPending=false: their predecessor remains live on failure, so queuing a
+// second pending retry would duplicate the next replan instead of recovering a
+// missing leg.
+func (s *Subscriber) subscribe(filter Filter, trackPending bool) (*Subscription, error) {
 	sub, err := s.conn.Subscribe(filter)
 	if err != nil {
-		if coordinationOnlyKinds(filter.Kinds) {
+		if trackPending && coordinationOnlyKinds(filter.Kinds) {
 			s.mu.Lock()
 			s.pendingCoordination = &filter
 			s.mu.Unlock()
@@ -319,14 +327,19 @@ func (s *Subscriber) ReplanCoordination() {
 	}
 	s.mu.Unlock()
 	for _, sub := range replan {
-		s.Cancel(sub)
 		f := CoordinationFilter()
 		if !since.IsZero() {
 			f.Since = since
 		}
-		if _, err := s.Subscribe(f); err != nil {
+		// Stand the replacement before cancelling its predecessor. Have and
+		// other ephemeral events cannot be replayed from a watermark, so the
+		// old cancel-first order lost anything published between the two calls.
+		// Overlapping delivery is safe: forward's replaySeen dedups the band.
+		if _, err := s.subscribe(f, false); err != nil {
 			log.Printf("network: subscriber: coordination replan: %v", err)
+			continue
 		}
+		s.Cancel(sub)
 	}
 }
 

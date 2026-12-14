@@ -147,18 +147,21 @@ func (v *NetworkView) RecordNoticeAck(subject NoticeSubject, claimant string, at
 		byClaimant = make(map[string]time.Time)
 		v.forwarderAcks[key] = byClaimant
 	}
+	previous, exists := byClaimant[claimant]
+	if exists && !at.After(previous) {
+		return // duplicate or late replaceable edition: evidence is unchanged
+	}
+	wasQualified := exists && v.ackQualifiesLocked(claimant, key, v.clock())
 	byClaimant[claimant] = at
 	if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
 		log.Printf("ack-trace: recorded ack claimant=%.8s subject=%.8s acks=%d claims=%d",
 			claimant[:8], subject.ID[:8], len(v.forwarderAcks[key]), len(v.forwarderClaims[key]))
 	}
-	// The ack arrival can CLOSE the covered set (the second qualifying
-	// ack lands) — the notice REQ leg's Authors read the covered set at
-	// every pump stand, and a stand that saw an empty set leaves the leg
-	// skipped until some other replan fires. Unlike the forwarder's own
-	// claims, an inbound ack has no natural replan hook, so the view
-	// carries one: the composition root wires it to the pump replan.
-	if v.onNoticeAcksChanged != nil {
+	// Replan for a new claimant or a stale claimant revived by a re-ack.
+	// A routine refresh of an already-qualified claimant changes neither the
+	// REQ's Authors nor its endpoints, so tearing down every pump leg then
+	// only creates delivery gaps and replay churn.
+	if v.onNoticeAcksChanged != nil && (!exists || (!wasQualified && v.ackQualifiesLocked(claimant, key, v.clock()))) {
 		go v.onNoticeAcksChanged()
 	}
 }

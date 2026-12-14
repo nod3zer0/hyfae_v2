@@ -285,6 +285,32 @@ func TestNoticeCoverage_AckFreshnessIsReceiptTimeOnly(t *testing.T) {
 		"the renegotiation's re-ack refreshes the freshness — the claimant stays qualified")
 }
 
+func TestNoticeCoverage_AckRefreshDoesNotForceReplan(t *testing.T) {
+	f := newNoticeTrustFixture(t)
+	f.trust["fwd-a"] = ServingTrustLine
+	changes := make(chan struct{}, 8)
+	f.view.SetOnNoticeAcksChanged(func() { changes <- struct{}{} })
+	base := f.now
+	subject := ackSubject()
+
+	f.view.RecordNoticeAck(subject, "fwd-a", base)
+	require.Eventually(t, func() bool { return len(changes) == 1 }, time.Second, 5*time.Millisecond,
+		"a new claimant replans the notice leg")
+
+	f.view.RecordNoticeAck(subject, "fwd-a", base)
+	f.view.RecordNoticeAck(subject, "fwd-a", base.Add(time.Second))
+	f.view.RecordNoticeAck(subject, "fwd-a", base.Add(-time.Second))
+	assert.Never(t, func() bool { return len(changes) > 1 }, 100*time.Millisecond, 5*time.Millisecond,
+		"duplicate, routine-refresh and stale editions do not tear down the live notice leg")
+	ages := f.view.NoticeAckAges(subject, base.Add(2*time.Second))
+	assert.Equal(t, time.Second, ages["fwd-a"], "the late older edition cannot regress freshness")
+
+	f.now = base.Add(AckFreshnessWindow + time.Second)
+	f.view.RecordNoticeAck(subject, "fwd-a", f.now)
+	require.Eventually(t, func() bool { return len(changes) == 2 }, time.Second, 5*time.Millisecond,
+		"a re-ack that revives expired evidence does replan")
+}
+
 func TestNoticeCoverage_DeliveryCountOrdersSeedsFirst(t *testing.T) {
 	f := newNoticeTrustFixture(t)
 	f.seedAckClaimant(t, "fwd-seed")

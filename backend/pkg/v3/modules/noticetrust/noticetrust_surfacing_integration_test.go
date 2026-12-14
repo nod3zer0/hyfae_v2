@@ -24,7 +24,10 @@ import (
 // storedPostResolver supplies the sibling seam with posts that are already
 // ingested, the resolverHost found=true contract. It deliberately has no
 // network fallback: the unit surface tests exercise request/dedup behavior.
-type storedPostResolver struct{ store *sqlstore.SQLStore }
+type storedPostResolver struct {
+	store   *sqlstore.SQLStore
+	missing chan<- string
+}
 
 func (r storedPostResolver) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{ID: "relayhost", New: func() module.Module { return r }}
@@ -33,6 +36,9 @@ func (r storedPostResolver) HyfaeModule() module.ModuleInfo {
 func (r storedPostResolver) ResolvePost(ctx context.Context, author, postID string) (network.Note, bool, error) {
 	note, err := r.store.Notes().Get(ctx, postID)
 	if err != nil {
+		if r.missing != nil {
+			r.missing <- postID
+		}
 		return network.Note{}, false, nil
 	}
 	return note, true, nil
@@ -135,4 +141,83 @@ func TestNoticeTrust_SurfacesSubscribedSubjectNotices(t *testing.T) {
 			"only subscribed subjects surface")
 	}
 	assert.Equal(t, 2, matched)
+}
+
+func TestNoticeTrust_NoticeBeforeContentStaysPending(t *testing.T) {
+	viewer, err := identity.Generate()
+	require.NoError(t, err)
+	store, err := sqlstore.NewStore(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	missing := make(chan string, 1)
+	resolver := storedPostResolver{store: store, missing: missing}
+	notifier := &module.MemoryNotifier{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"noticetrust": (&noticetrust.NoticeTrust{}).HyfaeModule(),
+		"retention":   (&retention.Retention{}).HyfaeModule(),
+		"relayhost":   resolver.HyfaeModule(),
+	},
+		engine.WithSigner(viewer.Signer),
+		engine.WithStore(store),
+		engine.WithPublisher(enginetest.NewRecordingNet()),
+		engine.WithNotifier(notifier),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+
+	alice, err := identity.Generate()
+	require.NoError(t, err)
+	subscription, err := json.Marshal(map[string]any{"subject": "person", "value": alice.Signer.Pubkey()})
+	require.NoError(t, err)
+	_, err = e.Handle(context.Background(), "retention", "subscription.set", subscription)
+	require.NoError(t, err)
+
+	// Construct the signed post without delivering it. The notice reaches the
+	// subscriber first and its initial local resolution returns empty.
+	post, err := network.SignNote(alice.Signer, network.Note{
+		Kind: 1, Author: social.Contact{Node: social.NewNode(alice.Signer.Pubkey(), "")},
+		Content: "notice arrives before content", Timestamp: time.Now(),
+	})
+	require.NoError(t, err)
+	bob, err := identity.Generate()
+	require.NoError(t, err)
+	notice, err := network.SignNote(bob.Signer, (network.PostNotice{
+		From: bob.Signer.Pubkey(), Author: alice.Signer.Pubkey(), PostID: post.ID,
+	}).ToNote(social.Contact{Node: social.NewNode(bob.Signer.Pubkey(), "")}))
+	require.NoError(t, err)
+	var noticeEvent nostr.Event
+	require.NoError(t, json.Unmarshal(notice.Raw, &noticeEvent))
+	e.DeliverEvent(&noticeEvent)
+	select {
+	case got := <-missing:
+		require.Equal(t, post.ID, got)
+	case <-time.After(2 * time.Second):
+		t.Fatal("initial notice resolution did not run")
+	}
+	// Let the empty result finish its waiter bookkeeping before content lands.
+	time.Sleep(20 * time.Millisecond)
+
+	var postEvent nostr.Event
+	require.NoError(t, json.Unmarshal(post.Raw, &postEvent))
+	require.NoError(t, store.Notes().Save(context.Background(), network.NoteFromEvent(postEvent)))
+	e.DeliverEvent(&postEvent)
+	assert.Eventually(t, func() bool {
+		for _, n := range notifier.All() {
+			if n.Type == "notice.post" {
+				return true
+			}
+		}
+		return false
+	}, 2*time.Second, 10*time.Millisecond,
+		"an inconclusive empty resolution must remain retryable when content arrives")
+
+	e.DeliverEvent(&noticeEvent)
+	time.Sleep(20 * time.Millisecond)
+	count := 0
+	for _, n := range notifier.All() {
+		if n.Type == "notice.post" {
+			count++
+		}
+	}
+	assert.Equal(t, 1, count, "post-arrival retry and replay notify once")
 }

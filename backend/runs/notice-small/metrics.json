@@ -1,0 +1,225 @@
+{
+  "boot_seconds": 0.164402587,
+  "claimants": 2,
+  "covered_claimants": [
+    "7903ea6155a86806b28bfb66e5631df949bebf4ae536bf6ab6211f9420f166eb",
+    "acbcd2438fedc440f10d688266c906a08cfe52624408ddc04633da088dd4d638",
+    "880ad413185f22d370b7dd9b7ce2f0961610cb5ffb765bd0062328f329a3b21f"
+  ],
+  "delivery_observed": {},
+  "delivery_seconds": 0.10365613,
+  "mem_alloc_mb": 1.8035125732421875,
+  "name": "small",
+  "notice_latency_seconds": {
+    "s0": 0.103128442,
+    "s1": 0.103655929
+  },
+  "personas": 7,
+  "plans": [
+    {
+      "name": "author",
+      "role": "author",
+      "controlBefore": 1,
+      "controlAfter": 1,
+      "controlBeforeRelays": [
+        "ws://127.0.0.1:35485"
+      ],
+      "controlAfterRelays": [
+        "ws://127.0.0.1:35485"
+      ],
+      "postsBefore": 1,
+      "posts": 1,
+      "postsBeforeRelays": [
+        "ws://127.0.0.1:35485"
+      ],
+      "postsAfterRelays": [
+        "ws://127.0.0.1:35485"
+      ],
+      "noticeRelays": null,
+      "noticeRows": 0
+    },
+    {
+      "name": "c0",
+      "role": "claimant",
+      "controlBefore": 3,
+      "controlAfter": 3,
+      "controlBeforeRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125"
+      ],
+      "controlAfterRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125"
+      ],
+      "postsBefore": 2,
+      "posts": 3,
+      "postsBeforeRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:44125"
+      ],
+      "postsAfterRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125"
+      ],
+      "noticeRelays": null,
+      "noticeRows": 0
+    },
+    {
+      "name": "c1",
+      "role": "claimant",
+      "controlBefore": 3,
+      "controlAfter": 3,
+      "controlBeforeRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125"
+      ],
+      "controlAfterRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125"
+      ],
+      "postsBefore": 2,
+      "posts": 3,
+      "postsBeforeRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:42171"
+      ],
+      "postsAfterRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125"
+      ],
+      "noticeRelays": null,
+      "noticeRows": 0
+    },
+    {
+      "name": "s0",
+      "role": "subscriber",
+      "controlBefore": 2,
+      "controlAfter": 2,
+      "controlBeforeRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:44125"
+      ],
+      "controlAfterRelays": [
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125"
+      ],
+      "postsBefore": 2,
+      "posts": 3,
+      "postsBeforeRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:44125"
+      ],
+      "postsAfterRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125"
+      ],
+      "noticeRelays": [
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125"
+      ],
+      "noticeRows": 5
+    },
+    {
+      "name": "s1",
+      "role": "subscriber",
+      "controlBefore": 2,
+      "controlAfter": 2,
+      "controlBeforeRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:42171"
+      ],
+      "controlAfterRelays": [
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125"
+      ],
+      "postsBefore": 2,
+      "posts": 3,
+      "postsBeforeRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:42171"
+      ],
+      "postsAfterRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125"
+      ],
+      "noticeRelays": [
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125"
+      ],
+      "noticeRows": 6
+    },
+    {
+      "name": "f0",
+      "role": "follower",
+      "controlBefore": 3,
+      "controlAfter": 3,
+      "controlBeforeRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:44125",
+        "ws://127.0.0.1:45717"
+      ],
+      "controlAfterRelays": [
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125",
+        "ws://127.0.0.1:45717"
+      ],
+      "postsBefore": 2,
+      "posts": 4,
+      "postsBeforeRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:45717"
+      ],
+      "postsAfterRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125",
+        "ws://127.0.0.1:45717"
+      ],
+      "noticeRelays": [
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125"
+      ],
+      "noticeRows": 0
+    },
+    {
+      "name": "f1",
+      "role": "follower",
+      "controlBefore": 1,
+      "controlAfter": 3,
+      "controlBeforeRelays": [
+        "ws://127.0.0.1:45717"
+      ],
+      "controlAfterRelays": [
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125",
+        "ws://127.0.0.1:45717"
+      ],
+      "postsBefore": 1,
+      "posts": 4,
+      "postsBeforeRelays": [
+        "ws://127.0.0.1:45717"
+      ],
+      "postsAfterRelays": [
+        "ws://127.0.0.1:35485",
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125",
+        "ws://127.0.0.1:45717"
+      ],
+      "noticeRelays": [
+        "ws://127.0.0.1:42171",
+        "ws://127.0.0.1:44125"
+      ],
+      "noticeRows": 0
+    }
+  ],
+  "relays": 4,
+  "run_seconds": 2.000844691
+}

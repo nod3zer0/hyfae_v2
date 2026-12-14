@@ -1,10 +1,13 @@
 package network
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/nbd-wtf/go-nostr/nip77/negentropy"
+	"github.com/nbd-wtf/go-nostr/nip77/negentropy/storage/vector"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -69,6 +72,21 @@ func TestReconciliation_MissingCapabilityNeverAttempts(t *testing.T) {
 	_ = alice
 }
 
+func TestReconciliation_RequesterSetUsesDurableHeldSource(t *testing.T) {
+	var published []Note
+	b := newSubscriptionBackfill(t, &published, newFakeSubscriptionLedger())
+	b.sink.Put(Note{ID: hexID(1), Kind: 1, Author: contact("carol"), Timestamp: time.Now()})
+	b.SetHeldSource(NewNoteStore(8)) // cached note is not durably held
+	b.conn.view.SetPeerCapabilities("alice", map[string]bool{CapNegentropy: true})
+
+	b.RequestAuthorReconciliation("carol", "alice")
+	require.Len(t, published, 1)
+	opening, ok := ParseReconciliationFrame(published[0])
+	require.True(t, ok)
+	expected := negentropy.New(vector.New(), reconciliationFrameLimit).Start()
+	assert.Equal(t, expected, opening.Frame, "a cache-only note must not make the requester's durable set look complete")
+}
+
 // TestReconciliation_CapablePeerClosesTheGapInFrames is the ticket's
 // scripted scenario: bob follows carol and misses five of her notes alice
 // holds; alice publishes her capabilities; bob's reconciliation computes
@@ -128,6 +146,40 @@ func TestReconciliation_CapablePeerClosesTheGapInFrames(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, n.Raw, got.Raw, "delivered verbatim, as every fetch is")
 	}
+}
+
+func TestReconciliation_DuplicateResponseFrameReconcilesOnce(t *testing.T) {
+	var published []Note
+	b := newSubscriptionBackfill(t, &published, newFakeSubscriptionLedger())
+	responderStore := NewNoteStore(512)
+	for i := range 500 {
+		n := Note{ID: fmt.Sprintf("%064x", i+1), Kind: 1, Author: contact("carol"), Timestamp: time.Unix(int64(1700000000+i), 0)}
+		responderStore.Put(n)
+		if i < 5 {
+			b.sink.Put(n)
+		}
+	}
+	b.conn.view.SetPeerCapabilities("alice", map[string]bool{CapNegentropy: true})
+	b.RequestAuthorReconciliation("carol", "alice")
+	require.Len(t, published, 1)
+	opening, ok := ParseReconciliationFrame(published[0])
+	require.True(t, ok)
+
+	responder := negentropy.New(authorSet(responderStore, "carol"), reconciliationFrameLimit)
+	output, err := responder.Reconcile(opening.Frame)
+	require.NoError(t, err)
+	require.NotEmpty(t, output, "this set shape must require another requester round")
+	response := ReconciliationFrame{Handle: opening.Handle, Author: "carol", Frame: output}.ToNote(contact("alice"))
+	response.ID = "duplicate-response-frame"
+
+	b.RecordReconciliationFrame(response)
+	require.Len(t, published, 2, "the first delivery emits the next round")
+	b.RecordReconciliationFrame(response)
+	assert.Len(t, published, 2, "the broker/subscriber duplicate emits nothing")
+	b.mu.Lock()
+	pending := len(b.reconciliations)
+	b.mu.Unlock()
+	assert.Equal(t, 1, pending, "the duplicate cannot conclude or fail the active session")
 }
 
 // TestReconciliation_IncapableRequesterGetsNoFrames: the serve gate and

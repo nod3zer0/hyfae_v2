@@ -224,6 +224,37 @@ func ackFor(from, subjectType, subjectID string) (Note, SubscriptionAck) {
 		SubscriptionAck{From: from, SubjectType: subjectType, SubjectID: subjectID, Subscriber: "self"}
 }
 
+func TestBackfill_RecordSubscriptionAckDeduplicatesAndRejectsStaleEditions(t *testing.T) {
+	var published []Note
+	b := newSubscriptionBackfill(t, &published, newFakeSubscriptionLedger())
+	base := time.Now()
+	sinkCalls := 0
+	b.SetNoticeAckSink(func(NoticeSubject, string, time.Time) { sinkCalls++ })
+
+	note, ack := ackFor("fwd-a", ClaimSubjectAuthor, "alice")
+	note.ID = "ack-edition-1"
+	note.Timestamp = base
+	b.RecordSubscriptionAck(note, ack)
+	b.RecordSubscriptionAck(note, ack)
+	assert.Equal(t, 1, sinkCalls, "the broker/subscriber duplicate is recorded once")
+
+	fresh := note
+	fresh.ID = "ack-edition-2"
+	fresh.Timestamp = base.Add(time.Second)
+	b.RecordSubscriptionAck(fresh, ack)
+	assert.Equal(t, 2, sinkCalls)
+
+	stale := note
+	stale.ID = "ack-edition-3"
+	stale.Timestamp = base.Add(-time.Second)
+	b.RecordSubscriptionAck(stale, ack)
+	assert.Equal(t, 2, sinkCalls, "a late older edition is not new evidence")
+	b.mu.Lock()
+	got := b.noticeAcks[ClaimDTag(ClaimSubjectAuthor, "alice")]["fwd-a"]
+	b.mu.Unlock()
+	assert.Equal(t, fresh.Timestamp, got, "a stale edition cannot move freshness backwards")
+}
+
 // TestBackfill_RenegotiationOncePerWindow pins the renegotiation loop's
 // budget: a subject whose designated set fell short rotates its want at a
 // fresh handle exactly once per RenegotiationWindow — the ledger's

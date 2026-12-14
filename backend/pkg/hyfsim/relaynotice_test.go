@@ -39,6 +39,7 @@ package hyfsim
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -324,6 +325,33 @@ func noticeRows(t *testing.T, p *Persona) (total, noticePosts int) {
 	return len(resp.Items), noticePosts
 }
 
+// noticeProbeForwarders counts distinct forwarders whose visible notification
+// names this exact post. Unlike a total-row delta sampled after the post lands,
+// it cannot mistake an already-delivered probe for a shortfall.
+func noticeProbeForwarders(t *testing.T, p *Persona, postID string) int {
+	t.Helper()
+	var resp struct {
+		Items []struct {
+			Module  string `json:"module"`
+			Type    string `json:"type"`
+			Payload struct {
+				PostID    string `json:"postId"`
+				Forwarder string `json:"forwarder"`
+			} `json:"payload"`
+		} `json:"items"`
+	}
+	if err := p.ActJSON(context.Background(), "notification", "list", map[string]any{"limit": 500}, &resp); err != nil {
+		t.Fatalf("%s notification.list: %v", p.Name, err)
+	}
+	forwarders := map[string]struct{}{}
+	for _, item := range resp.Items {
+		if item.Module == "noticetrust" && item.Type == "notice.post" && item.Payload.PostID == postID {
+			forwarders[item.Payload.Forwarder] = struct{}{}
+		}
+	}
+	return len(forwarders)
+}
+
 // waitForNoticePosts polls until the persona holds at least prev+min
 // post-notice rows and returns the wall-clock latency since since.
 func waitForNoticePosts(t *testing.T, p *Persona, min, prev int, since time.Time) time.Duration {
@@ -534,6 +562,94 @@ func killPersona(p *Persona) {
 }
 
 // ─── scenario 1: forwarder churn ────────────────────────────────────────────
+
+// TestNoticeAckReplayKeepsLiveDelivery proves a duplicate ack edition does
+// not rebuild an already-qualified subscriber's pump, and that the next
+// fresh notice still arrives through the existing wire path with no manual
+// replan.
+func TestNoticeAckReplayKeepsLiveDelivery(t *testing.T) {
+	shrinkForwardingCadences(t)
+	personas, pins := noticeForwardingCast()
+	w, err := NewWorld(&Config{
+		Net: "relay", Relays: 4, RelayPins: pins,
+		BackfillSweep: 200 * time.Millisecond, Personas: personas,
+	}, t.TempDir())
+	if err != nil {
+		t.Fatalf("NewWorld: %v", err)
+	}
+	defer w.Shutdown()
+	ctx := context.Background()
+	aria, noor, petra, sana, _, _, _ := wireNoticeForwardingGraph(t, w)
+
+	for _, claimant := range []*Persona{noor, petra} {
+		if !waitFor(15*time.Second, func() bool { return inPlan(postsOf(claimant), aria.home.ID) }) {
+			t.Fatalf("%s never dialed the author's hub", claimant.Name)
+		}
+		if !waitFor(15*time.Second, func() bool {
+			at, ok := sana.stack.view.ForwarderPresenceAt(claimant.Pubkey())
+			return ok && time.Since(at) < network.PresenceFreshnessWindow
+		}) {
+			t.Fatalf("sana never saw %s's presence", claimant.Name)
+		}
+	}
+	if _, err := sana.Act(ctx, "retention", "subscription.set", jsonBytes(t, map[string]any{
+		"subject": "person", "value": aria.Pubkey(),
+	})); err != nil {
+		t.Fatalf("subscription.set: %v", err)
+	}
+	claimPublished(t, w, noor, aria)
+	claimPublished(t, w, petra, aria)
+	post1 := posted(t, aria, "ack replay regression: bootstrap")
+	if !waitFor(20*time.Second, func() bool { return holdsPost(t, sana, post1) }) {
+		t.Fatal("sana never held the bootstrap post")
+	}
+	waitForNoticePosts(t, sana, 2, 0, time.Now())
+	for _, claimant := range []*Persona{noor, petra} {
+		if verdict := verifyNotice(t, sana, claimant, aria, post1); verdict != "verified" {
+			t.Fatalf("bootstrap audit read %q", verdict)
+		}
+	}
+	if !waitFor(20*time.Second, func() bool {
+		return len(coveredClaimants(sana, aria.Pubkey())) >= network.NoticeDesignatedForwarders
+	}) {
+		t.Fatal("sana never gained two qualifying claimants")
+	}
+	waitForControlPlan(t, sana, func(plan []string) bool { return !inPlan(plan, aria.home.ID) })
+
+	var replans atomic.Int32
+	originalReplan := sana.stack.replanPump
+	sana.stack.replanPump = func() {
+		replans.Add(1)
+		originalReplan()
+	}
+	ackNote := network.SubscriptionAck{
+		From: noor.Pubkey(), SubjectType: network.ClaimSubjectAuthor,
+		SubjectID: aria.Pubkey(), Subscriber: sana.Pubkey(),
+	}.ToNote(contactOf(noor))
+	ack, ok := network.ParseSubscriptionAck(ackNote)
+	if !ok {
+		t.Fatal("constructed ack does not parse")
+	}
+	ackNote.ID = "ack-replay-live-delivery"
+	ackNote.Timestamp = time.Now()
+	sana.catchup.backfill.RecordSubscriptionAck(ackNote, ack)
+	time.Sleep(100 * time.Millisecond)
+	afterFirst := replans.Load()
+	sana.catchup.backfill.RecordSubscriptionAck(ackNote, ack)
+	time.Sleep(100 * time.Millisecond)
+	if got := replans.Load(); got != afterFirst {
+		t.Fatalf("duplicate ack edition rebuilt the pump: replans %d -> %d", afterFirst, got)
+	}
+
+	_, base := noticeRows(t, sana)
+	posted(t, aria, "ack replay regression: fresh live notice")
+	if !waitFor(20*time.Second, func() bool {
+		_, got := noticeRows(t, sana)
+		return got >= base+1
+	}) {
+		t.Fatal("fresh notice did not arrive through the existing live notice REQ")
+	}
+}
 
 // TestNoticeForwarderChurnCoversAndHeals is the K=2 contract at world
 // scale, phase by phase:

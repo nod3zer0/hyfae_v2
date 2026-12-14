@@ -500,6 +500,9 @@ func (n *NoticeTrust) Hold(notice network.PostNotice, at time.Time) {
 	defer n.mu.Unlock()
 	key := notice.From + "\x00" + notice.Author
 	entry := n.held[key]
+	if entry != nil && at.Before(entry.noticedAt) {
+		return // a replayed older edition cannot supersede the latest claim
+	}
 	if entry != nil && entry.notice.PostID == notice.PostID {
 		entry.notice = notice
 		entry.noticedAt = at
