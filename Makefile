@@ -27,9 +27,11 @@ DEFINE := --dart-define=BUILD_STAMP=$(STAMP)
 # frontend/linux for the desktop bundle, frontend/web for the browser),
 # and the ticket's core complaint was artifacts older than engine.go.
 engines:
-	# Recursive makes must not re-read jj's moving working-copy commit ID:
-	# an unrelated edit during a long build would otherwise mix engine and
-	# Flutter stamps. The backend's STAMP ?= deliberately accepts this pin.
+	# Recursive and CMake-driven engine builds must not re-read jj's moving
+	# working-copy commit ID: an unrelated edit during a long build would
+	# otherwise mix engine and Flutter stamps. The backend's STAMP ?=
+	# deliberately accepts this pin; HYFAE_BUILD_STAMP forwards it through
+	# the Linux Flutter/CMake build as well.
 	$(MAKE) -C backend all STAMP=$(STAMP)
 	$(MAKE) -C backend android STAMP=$(STAMP)
 	$(MAKE) -C backend wasm STAMP=$(STAMP)
@@ -41,7 +43,7 @@ testbuild: engines
 	# targets here, rather than through ndk.abiFilters, avoids Gradle's
 	# conflicting-filter error and excludes the unsupported armeabi-v7a APK.
 	cd frontend && flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 $(DEFINE)
-	cd frontend && flutter build linux --release $(DEFINE)
+	cd frontend && HYFAE_BUILD_STAMP=$(STAMP) flutter build linux --release $(DEFINE)
 	cd frontend && flutter build web --wasm $(DEFINE)
 	mkdir -p $(OUT)
 	cp frontend/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \

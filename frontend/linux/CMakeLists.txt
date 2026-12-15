@@ -64,11 +64,15 @@ add_subdirectory("runner")
 # reruns the backend Makefile whenever any Go source, go.mod or the
 # backend Makefile is newer than the bundled library.
 find_program(HYFAE_MAKE_PROGRAM NAMES make gmake REQUIRED)
+set(HYFAE_BUILD_STAMP_ARG "")
+if(DEFINED ENV{HYFAE_BUILD_STAMP})
+  set(HYFAE_BUILD_STAMP_ARG "STAMP=$ENV{HYFAE_BUILD_STAMP}")
+endif()
 file(GLOB_RECURSE HYFAE_GO_SOURCES CONFIGURE_DEPENDS
   "${CMAKE_SOURCE_DIR}/../../backend/**/*.go")
 add_custom_command(
   OUTPUT "${CMAKE_SOURCE_DIR}/libhyfae.so"
-  COMMAND "${HYFAE_MAKE_PROGRAM}" all
+  COMMAND "${HYFAE_MAKE_PROGRAM}" all ${HYFAE_BUILD_STAMP_ARG}
   DEPENDS ${HYFAE_GO_SOURCES}
           "${CMAKE_SOURCE_DIR}/../../backend/go.mod"
           "${CMAKE_SOURCE_DIR}/../../backend/Makefile"
