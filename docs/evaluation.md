@@ -38,10 +38,11 @@ The Verenia experiments compare configurations such as:
 
 The scenario's **belief** value is a synthetic exposure/trust/repetition
 formula with an optional one-way card ratchet. LLM reflections provide
-additional text, not an independent human measurement. Most experiments are
-single runs per arm over 1,000 virtual turns; a second seed replicated one
-baseline's qualitative pattern, not every treatment. Results below are
-therefore mechanism probes, not statistical estimates.
+additional text, not an independent human measurement. Hostile-contact rates
+use authored-post count as a visibility proxy, not measured feed impressions.
+Most experiments are single runs per arm over 1,000 virtual turns; a second
+seed replicated one baseline's qualitative pattern, not every treatment.
+Results below are therefore mechanism probes, not statistical estimates.
 
 Pre-registration and full scoring narrative:
 
@@ -77,7 +78,8 @@ Primary artifacts: [configuration](../backend/cmd/hyfsim/verenia-propaganda.yaml
 ### 3. Full-shape pair: a belief difference with no habitability improvement
 
 The valid serial run-5 pair is `verenia-full-ng` and `verenia-full-tf`, each
-1,000 turns. Earlier parallel attempts were invalid and are excluded.
+1,000 turns. Earlier parallel attempts were excluded after authentication
+failures left scripted shells without genuine language-model behavior.
 
 | Measure at turn 1,000 | NG | TF |
 |---|---:|---:|
