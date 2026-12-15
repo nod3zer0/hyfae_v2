@@ -131,33 +131,46 @@ async function stageShippedSeed(pubkey8, base) {
     try { await writable.abort(); } catch (_) { /* already closed */ }
     throw err;
   }
-  // The media fixtures: the shipped database's rows name /opfs/<p8>/
-  // media/<cid> paths, which on this tier are keys in the Go runtime's
-  // in-RAM blob store — the bytes stage through hy_stage_blob, not
-  // OPFS (blobfile's js twin is the memory plane the render path reads
-  // through hy_read_blob). The manifest lists the cids the artifact
-  // carries; each is a few hundred bytes, fetched and gunzipped whole.
+  // The media fixtures ride the shared restage below — same fetches,
+  // same keys; the seed path just happens right after the db write.
+  await restageDemoMedia(pubkey8, base);
+  return true;
+}
+
+// restageDemoMedia fetches the shipped media fixtures into the blobfile
+// twin's in-RAM store, keyed the way the shipped database's media rows
+// name them (/opfs/<p8>/media/<cid> — the key hy_read_blob and the
+// render path answer).
+//
+// Called from BOTH paths: the one-shot seed worker (the db it writes
+// rows into needs its bytes) and EVERY boot of the demo account — the
+// twin's store lives exactly as long as the runtime, so a reload's
+// boot must re-stage before the feed's attachments can render (the
+// "pinned blob bytes not in tab memory" warnings the 14:31 live run
+// showed for every demo image). The manifest lists the cids; each is
+// a few hundred bytes, fetched and gunzipped whole. An absent manifest
+// (a dev server without the packed media) answers silently — no bytes
+// staged, the media plane's own no-source warnings stay honest.
+async function restageDemoMedia(pubkey8, base) {
   const manifestResp = await fetch(
     resolveUrl("demo_seed_media/manifest.json", base),
   );
-  if (manifestResp.ok) {
-    const cids = await manifestResp.json();
-    const mediaDir = "/opfs/" + pubkey8 + "/media/";
-    for (const cid of cids) {
-      const mediaResp = await fetch(
-        resolveUrl("demo_seed_media/" + cid + ".gz", base),
-      );
-      if (!mediaResp.ok) {
-        throw new Error("demo media fetch " + cid + ": HTTP " + mediaResp.status);
-      }
-      const stream = mediaResp.body.pipeThrough(new DecompressionStream("gzip"));
-      const buffer = await new Response(stream).arrayBuffer();
-      if (!self.hy_stage_blob(mediaDir + cid, new Uint8Array(buffer))) {
-        throw new Error("demo media staging failed for " + cid);
-      }
+  if (!manifestResp.ok) return;
+  const cids = await manifestResp.json();
+  const mediaDir = "/opfs/" + pubkey8 + "/media/";
+  for (const cid of cids) {
+    const mediaResp = await fetch(
+      resolveUrl("demo_seed_media/" + cid + ".gz", base),
+    );
+    if (!mediaResp.ok) {
+      throw new Error("demo media fetch " + cid + ": HTTP " + mediaResp.status);
+    }
+    const stream = mediaResp.body.pipeThrough(new DecompressionStream("gzip"));
+    const buffer = await new Response(stream).arrayBuffer();
+    if (!self.hy_stage_blob(mediaDir + cid, new Uint8Array(buffer))) {
+      throw new Error("demo media staging failed for " + cid);
     }
   }
-  return true;
 }
 
 async function openOpfsHandles(dbName) {
@@ -678,6 +691,18 @@ self.onmessage = async (e) => {
           // The model artifact, when the user downloaded it once, is
           // re-ingested every boot (the Go side cannot read OPFS).
           await replayModelIntoEngine();
+          // The demo slot's media, same tier rule: the shipped database's
+          // media rows name blobfile keys, and the js twin's store lives
+          // exactly as long as this runtime — every boot re-stages the
+          // bytes, the same cadence replayModelIntoEngine keeps for the
+          // model. The slots list answers mode:"demo" only for the seeded
+          // showcase; real accounts never fetch.
+          const openedSlot = (msg.slots || []).find(
+            (s) => s && s.pubkey === msg.accountPubkey,
+          );
+          if (openedSlot && openedSlot.mode === "demo") {
+            await restageDemoMedia(openedSlot.pubkey8, msg.base);
+          }
         }
         break;
       }

@@ -68,6 +68,21 @@ func main() {
 	); err != nil {
 		fatal("rewrite media paths: %v", err)
 	}
+	// The scripted relay is the deliberately unreachable fixture — the
+	// scenario pinned it so its plans were deterministic over the fake
+	// wire, and the fake wire never dialed. A shipped artifact carries
+	// that row into real boots, where it becomes a real dial target:
+	// every pump stand, publish and surface leg would burn its budget
+	// dialing demoseed.invalid for the session (the 14:31 live run:
+	// ERR_NAME_NOT_RESOLVED loops, "Push ingestion not started" per
+	// window). Disable it the way DisableBootstrapRelays writes the
+	// bootstrap seeds: a persisted user-disabled verdict the relay
+	// module restores before any pump stands, so the demo world plans
+	// honestly empty and dials nothing.
+	if _, err := db.Exec(
+		"UPDATE relays SET user_disabled = 1"); err != nil {
+		fatal("disable seed relay: %v", err)
+	}
 	// The same born-purged marker the js seeder writes, so InitEngine's
 	// one-time firehose cleanup skips the store (the seed ran over a
 	// fake wire; nothing was firehose-ingested).
