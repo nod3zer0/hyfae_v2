@@ -501,7 +501,36 @@ func (r *Rendezvous) GetPublishRelays(note Note) []Endpoint {
 		}
 		fmt.Fprintf(os.Stderr, "plan-trace: kind=%d self=%.8s assembled=%v\n", note.Kind, r.self[:8], ids)
 	}
-	return r.rankEndpoints(kept)
+	endpoints := r.rankEndpoints(kept)
+	// A degraded self-outbox is a recovery target, not an optional
+	// fallback. Otherwise the first post after a reconnect can succeed to a
+	// healthy temporary route and never retry the author's own archive —
+	// the delivery queue considers that publish complete and the restarted
+	// hub misses the note permanently.
+	seen := make(map[string]struct{}, len(endpoints))
+	for _, ep := range endpoints {
+		seen[ep.Relay.ID] = struct{}{}
+	}
+	publishable := make(map[string]struct{}, len(kept))
+	for _, relay := range kept {
+		publishable[relay.ID] = struct{}{}
+	}
+	for _, relay := range ownOutbox {
+		if !r.view.Health(relay.ID).Degraded {
+			continue
+		}
+		if _, allowed := publishable[relay.ID]; !allowed {
+			continue
+		}
+		if _, present := seen[relay.ID]; present || r.view.IsUserDisabled(relay.ID) {
+			continue
+		}
+		if ep, ok := r.bestEndpoint(relay); ok {
+			endpoints = append(endpoints, ep)
+			seen[relay.ID] = struct{}{}
+		}
+	}
+	return endpoints
 }
 
 // GetMirrorRelays returns where to copy a trusted note so more of the network

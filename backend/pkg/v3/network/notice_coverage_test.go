@@ -336,6 +336,28 @@ func TestNoticeCoverage_DeliveryCountOrdersSeedsFirst(t *testing.T) {
 		"the aged-out claimant's counter is pruned with its evidence")
 }
 
+func TestNoticeCoverage_TrustPenaltyExpiresHysteresisUnderPolling(t *testing.T) {
+	f := newNoticeTrustFixture(t)
+	f.view.SetRelayList("pk-author", []Relay{relayA("r-author", RelayOutbox)})
+	f.seedClaimant(t, "fwd-a", "r-author")
+	f.seedClaimant(t, "fwd-b", "r-author")
+	subject := NoticeSubject{Type: ClaimSubjectAuthor, ID: "pk-author"}
+	require.Len(t, f.view.NoticeClaimants(f.now)[subject], 2)
+
+	f.trust["fwd-b"] = ServingTrustLine - 0.01
+	step := RenegotiationWindow / 4
+	for elapsed := step; elapsed <= 2*RenegotiationWindow; elapsed += step {
+		f.now = f.now.Add(step)
+		got := f.view.NoticeClaimants(f.now)[subject]
+		if elapsed < RenegotiationWindow {
+			require.Len(t, got, 2, "the last-good set bridges the renegotiation window")
+			continue
+		}
+		require.Empty(t, got,
+			"polling the held set must not refresh its grace after a trust penalty")
+	}
+}
+
 func TestNoticeCoverage_HysteresisHoldsThroughTheDip(t *testing.T) {
 	f := newNoticeTrustFixture(t)
 	f.view.SetRelayList("pk-author", []Relay{relayA("r-author", RelayOutbox)})

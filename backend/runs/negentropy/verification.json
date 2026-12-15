@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-15T17:15:04+01:00",
+  "generated": "2026-12-15T21:00:28+01:00",
   "steps": [
     {
       "step": "topology",
@@ -67,14 +67,14 @@
         "reader_gap_verified": true,
         "recovered": 50,
         "tag_watch_count": 50,
-        "wall_ms": 7860,
+        "wall_ms": 3326,
         "wire_by_kind": {
           "21001": 3,
           "21003": 1,
           "21004": 6,
           "30008": 2
         },
-        "wire_bytes": 14922,
+        "wire_bytes": 15267,
         "wire_events": 12
       }
     },
@@ -145,14 +145,14 @@
         "reader_gap_verified": true,
         "recovered": 500,
         "tag_watch_count": 500,
-        "wall_ms": 11218,
+        "wall_ms": 9716,
         "wire_by_kind": {
           "21001": 17,
           "21003": 8,
           "21004": 34,
           "30008": 16
         },
-        "wire_bytes": 127029,
+        "wire_bytes": 126339,
         "wire_events": 75
       }
     },
@@ -215,13 +215,13 @@
         "reader_gap_verified": true,
         "recovered": 50,
         "tag_watch_count": 50,
-        "wall_ms": 4856,
+        "wall_ms": 3237,
         "wire_by_kind": {
           "21001": 2,
           "21004": 4,
           "21009": 3
         },
-        "wire_bytes": 13582,
+        "wire_bytes": 13380,
         "wire_events": 9
       }
     },
@@ -284,7 +284,7 @@
         "reader_gap_verified": true,
         "recovered": 500,
         "tag_watch_count": 500,
-        "wall_ms": 4744,
+        "wall_ms": 4965,
         "wire_by_kind": {
           "21001": 16,
           "21004": 32,
@@ -363,7 +363,7 @@
         "reader_gap_verified": true,
         "recovered": 50,
         "tag_watch_count": 50,
-        "wall_ms": 7758,
+        "wall_ms": 3335,
         "wire_by_kind": {
           "21001": 3,
           "21003": 1,

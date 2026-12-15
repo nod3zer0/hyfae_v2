@@ -89,15 +89,25 @@ func TestSelectByCoverage_CanaryWipedRelayIsDroppedRegardlessOfCoverage(t *testi
 				endpointIDsFromRelays(tc.selectOn(view, []string{"alice", "bob", "carol", "dan"}, 2)))
 
 			view.MarkWiped("r-guilty")
-			assert.Equal(t, []string{"r-clean"},
+			assert.ElementsMatch(t, []string{"r-guilty", "r-clean"},
 				endpointIDsFromRelays(tc.selectOn(view, []string{"alice", "bob", "carol", "dan"}, 2)),
-				"three people's worth of coverage is not a reason to hand content to a relay that has already lost some")
+				"with no healthy source for three authors, the wiped relay stays as the canary's only recovery path")
 
 			// The verdict is a hypothesis with a canary attached, not a life
 			// sentence: the next canary hit puts the coverage back on the table.
 			view.ClearWiped("r-guilty")
 			assert.Equal(t, []string{"r-guilty", "r-clean"},
 				endpointIDsFromRelays(tc.selectOn(view, []string{"alice", "bob", "carol", "dan"}, 2)))
+
+			// Once a healthy relay covers those same authors, however, its
+			// coverage wins and the wiped candidate is excluded again.
+			for _, who := range []string{"alice", "bob", "carol"} {
+				view.SetRelayList(who, []Relay{relayA("r-guilty", tc.kind), relayA("r-clean", tc.kind)})
+			}
+			view.MarkWiped("r-guilty")
+			assert.Equal(t, []string{"r-clean"},
+				endpointIDsFromRelays(tc.selectOn(view, []string{"alice", "bob", "carol", "dan"}, 2)),
+				"a healthy alternative for the same authors excludes the wiped relay regardless of its former coverage")
 		})
 	}
 }

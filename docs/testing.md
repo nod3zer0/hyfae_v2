@@ -37,11 +37,12 @@ when behavior changes, especially transport and retired-feature claims.
 
 ```sh
 cd backend
-go test -tags sqlite_fts5 -p 1 ./...
+go test -tags sqlite_fts5 -p 1 -timeout 30m ./...
 ```
 
 - `sqlite_fts5` enables the FTS5 module required by the pure-Go store.
 - `-p 1` avoids parallel-package shared-state SQLite races.
+- `-timeout 30m` gives the serial real-engine simulator package room to finish; Go's default 10-minute timeout can kill a suite that is still making progress.
 
 Useful package scopes:
 
@@ -49,7 +50,7 @@ Useful package scopes:
 go test -tags sqlite_fts5 -p 1 ./pkg/v3/modules/post ./pkg/v3/modules/comment
 go test -tags sqlite_fts5 -p 1 ./pkg/v3/network
 go test -tags sqlite_fts5 -p 1 ./pkg/v3/repository/...
-go test -tags sqlite_fts5 -p 1 ./pkg/hyfsim/
+go test -tags sqlite_fts5 -p 1 -timeout 30m ./pkg/hyfsim/
 ```
 
 The backend suites cover module behavior and wire contracts, migrations and

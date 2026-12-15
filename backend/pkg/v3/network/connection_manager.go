@@ -1341,8 +1341,9 @@ func (c *ConnectionManager) SetHomeAnchors(relays []Relay) error {
 // it before Disconnect: an unpin removes the user's Home claim, but a query
 // already running keeps its own lease until that work finishes.
 func (c *ConnectionManager) ReleaseHomeAnchor(relayID string) {
-	c.homePlanMu.Lock()
-	defer c.homePlanMu.Unlock()
+	// Deliberately no homePlanMu: SetHomeAnchors holds that lock across
+	// replacement dials. Taking it here would make relay removal wait for a
+	// wedged dial instead of advancing the epoch that cancels the old plan.
 	c.homeMu.Lock()
 	lease := c.home[relayID]
 	if lease == nil {
@@ -1374,6 +1375,14 @@ func (c *ConnectionManager) Connect(relay Relay) error {
 // no connection is pooled.
 func (c *ConnectionManager) Disconnect(relayID string) error {
 	return c.disconnect(relayID, false)
+}
+
+// DisconnectForce closes and removes a pooled connection even while role or
+// query leases protect it. It is reserved for transport-failure injection and
+// teardown, where the connection is gone regardless of the work it carried;
+// ordinary relay removal must use Disconnect so live leases remain authoritative.
+func (c *ConnectionManager) DisconnectForce(relayID string) error {
+	return c.disconnect(relayID, true)
 }
 
 func (c *ConnectionManager) disconnect(relayID string, force bool) error {

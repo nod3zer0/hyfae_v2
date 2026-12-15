@@ -71,8 +71,9 @@ ci:
 	# which modernc's pure-Go driver builds only under that build tag —
 	# the very flag the store's own failure message points at. -p 1:
 	# the sqlite suites share temp-state and race under parallel package
-	# execution.
-	cd backend && go build ./... && go vet ./... && go test -tags sqlite_fts5 -p 1 ./...
+	# execution. -timeout 30m is per package: hyfsim's serial real-engine
+	# scenarios exceed go test's default 10m even when they make progress.
+	cd backend && go build ./... && go vet ./... && go test -tags sqlite_fts5 -p 1 -timeout 30m ./...
 	# Browser-tier gates: the js build constraints must keep compiling
 	# (vet catches dead code the linker would drop), and the packages
 	# whose js twins ARE the browser contract run under the wasm

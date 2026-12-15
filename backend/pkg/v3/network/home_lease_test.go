@@ -2,7 +2,9 @@ package network
 
 import (
 	"fmt"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,6 +27,21 @@ func (d *homeDialer) Dial(addr Address) (Conn, error) {
 	}
 	id := addr.Addr
 	return newScriptedConn(Endpoint{Relay: Relay{ID: id, Addresses: []Address{addr}}}), nil
+}
+
+type gatedHomeDialer struct {
+	*homeDialer
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (d *gatedHomeDialer) Dial(addr Address) (Conn, error) {
+	if addr.Addr == "home-b" {
+		d.once.Do(func() { close(d.entered) })
+		<-d.release
+	}
+	return d.homeDialer.Dial(addr)
 }
 
 func homeRelay(id string) Relay {
@@ -86,6 +103,44 @@ func TestReadPlanUsesHealthyPooledRelayWhenSelectedHomeDegrades(t *testing.T) {
 	ids := endpointIDs(cm.readPlan(Filter{GraphScoped: true}))
 	assert.Contains(t, ids, healthy.ID,
 		"a healthy pooled route joins the subscription plan when the selected Home is degraded")
+}
+
+func TestReleaseHomeAnchorSupersedesBlockedReplacement(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.SetRelayList("alice", []Relay{homeRelay("home-a")})
+	dialer := &gatedHomeDialer{
+		homeDialer: newHomeDialer(),
+		entered:    make(chan struct{}),
+		release:    make(chan struct{}),
+	}
+	cm := NewConnectionManager(NewRendezvous(view, "alice", social.NewFollowGraph()), view)
+	cm.RegisterDialer(dialer)
+	require.NoError(t, cm.EnsureHomeAnchors("alice"))
+
+	view.SetRelayList("alice", []Relay{homeRelay("home-b")})
+	planned := make(chan error, 1)
+	go func() { planned <- cm.EnsureHomeAnchors("alice") }()
+	select {
+	case <-dialer.entered:
+	case <-time.After(time.Second):
+		t.Fatal("replacement never reached the gated dial")
+	}
+
+	removed := make(chan struct{})
+	go func() {
+		cm.ReleaseHomeAnchor("home-a")
+		close(removed)
+	}()
+	select {
+	case <-removed:
+	case <-time.After(time.Second):
+		t.Fatal("relay removal blocked behind the in-flight replacement dial")
+	}
+	close(dialer.release)
+	require.ErrorContains(t, <-planned, "home anchors changed while connecting")
+	assert.Nil(t, cm.home["home-a"], "the removed incumbent stays removed")
+	assert.Nil(t, cm.home["home-b"], "the superseded replacement is not committed")
 }
 
 func TestHomeReplacementKeepsIncumbentWhenSuccessorFails(t *testing.T) {

@@ -225,7 +225,9 @@ func (w *World) ApplyRelayCommand(cmd RelayCommand) error {
 			from := f.hubIndex(p.home.ID)
 			for to, relay := range f.relays {
 				if f.blocked(from, to) {
-					_ = p.stack.conn.Disconnect(relay.ID)
+					// A fault severs the socket even when a Home or query lease
+					// would protect it from an ordinary topology disconnect.
+					_ = p.stack.conn.DisconnectForce(relay.ID)
 				}
 			}
 		}

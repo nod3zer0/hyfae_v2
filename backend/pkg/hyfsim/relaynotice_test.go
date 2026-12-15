@@ -467,7 +467,7 @@ func plantNote(t *testing.T, p *Persona, hub *localrelay.LocalRelay, note networ
 		}) {
 			return
 		}
-		_ = p.stack.conn.Disconnect(p.home.ID)
+		_ = p.stack.conn.DisconnectForce(p.home.ID)
 		t.Logf("PLANT-RETRY %s: attempt %d of kind-%d note not stored on %s — conn evicted, re-enqueueing",
 			p.Name, attempt, note.Kind, p.home.ID)
 	}

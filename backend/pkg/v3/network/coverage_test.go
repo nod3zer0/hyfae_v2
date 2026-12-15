@@ -111,6 +111,23 @@ func TestGetOptimalRelays_TemporaryFallbackJoinsReadPlan(t *testing.T) {
 		"the live fallback carries subscriptions, not only outbound publishes")
 }
 
+func TestGetPublishRelays_DegradedOwnOutboxRemainsRecoveryTarget(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	home := relayA("r-home", RelayOutbox)
+	view.SetRelayList("self", []Relay{home})
+	fallback := relayA("r-fallback", RelayTemp)
+	view.SetRelayList("holder", []Relay{fallback})
+	view.SetTemporary(fallback.ID, true)
+	view.SetDegraded(home.ID, true)
+
+	r := NewRendezvous(view, "self", social.NewFollowGraph())
+	ids := endpointIDs(r.GetPublishRelays(Note{Kind: KindTextNote}))
+	require.NotEmpty(t, ids)
+	assert.Equal(t, fallback.ID, ids[0], "the healthy fallback stays preferred")
+	assert.Contains(t, ids, home.ID, "the first post after recovery still retries the author's own outbox")
+}
+
 func TestSelectByCoverageOutbox_WipedRelayIsLastResort(t *testing.T) {
 	view := NewNetworkView()
 	view.SetRelayList("alice", []Relay{relayA("r-wiped", RelayOutbox)})

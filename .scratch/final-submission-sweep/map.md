@@ -34,7 +34,7 @@ Goal: verify the user-facing application, backend correctness, generated and han
 - [x] Interactive scheduler documented in `docs/request-scheduler.md`
 - [x] Root/developer docs checked against current behavior and counts
 - [x] Rendered integration scenarios run and screenshots reviewed
-- [x] Linux and web releases built and stamp-verified; Android signing prerequisite explicitly recorded below
+- [x] Signed Android APKs (arm64-v8a and x86_64), Linux and web releases built and stamp-verified
 - [x] Final jj change description and remaining limitations
 
 ## Decisions and final evidence
@@ -54,13 +54,15 @@ Goal: verify the user-facing application, backend correctness, generated and han
 - Real-WASM interactions pass: two accounts, follow delivery, comment, rating, repost, quote/raw event, own-profile reads and person flagging.
 - Delayed-feed profile: 300 seeded posts, 100ms relay delay; 30 visible posts, 324 frames, p50 16.7ms, p95/p99 16.8ms, one 50.1ms frame and one 58ms long task. The browser screenshot was reviewed.
 - Android toolchain: NDK `28.2.13676358` cross-compiled both engine ABIs. Gradle 8.14, AGP 8.11.1 and Kotlin 2.2.20 are the coherent minimum set accepted by the installed Flutter; `flutter analyze --suggestions` reports them compatible.
-- Stamped artifacts: `dist/testbuild-rtsxmlrx+aa7f9edc/` contains Linux and web bundles whose compiled snapshots pass `tool/verify_stamp.sh` for `rtsxmlrx+aa7f9edc`.
-- APK limitation: release packaging stops at the intentional `android/key.properties` requirement. No signing key was generated and validation was not bypassed. Full `make testbuild` therefore remains blocked at APK packaging, after all three engines build.
+- Stamped artifacts: `dist/testbuild-vwzqylwk+ebfa735b/` contains signed arm64-v8a and x86_64 APKs plus Linux and web bundles. All four Flutter snapshots pass `tool/verify_stamp.sh`; both APK signatures and every native/WASM engine's embedded stamp were also verified.
+- Relay resilience: `TestRelayResilienceVerificationRun` passes after degraded transitions were wired to standing-subscription replans and healthy pooled fallbacks were admitted to degraded read plans.
+- Removal/reconnect: releasing a Home anchor now cancels an in-flight replacement instead of waiting on its dial; ten mid-dial removal runs passed. Degraded self-outboxes remain publish recovery targets, and twenty repeated stop/restart plus dead-home runs passed after the full network package went green.
+- Notice verification: the interactive scenario now isolates its churn and adversary subjects from legitimate replacement claimants; the full K=2 lifecycle passes with the original coverage-close assertions intact.
 - Agents: all delegated reviews failed at the service rate limit before producing findings; the sweep was completed by the primary agent.
 
 ## Fog / claims not to make without more evidence
 
-- Android/iOS runtime behavior is not verified by Linux widget tests, engine cross-compilation or browser E2E; no signed APK was produced.
+- Android/iOS runtime behavior is not verified by Linux widget tests, engine cross-compilation or browser E2E. Signed Android APKs were produced and signature-verified, but not installed or run on a device.
 - Provider tests alone do not prove rendered controls; this sweep also ran rendered scenarios, reviewed screenshots and exercised real WASM.
 - Green package shards and hermetic relay flows do not prove every external relay is currently reachable.
 - The thesis is owner-edited and excluded; this sweep makes no thesis readiness claim.

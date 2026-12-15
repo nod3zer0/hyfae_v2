@@ -47,12 +47,14 @@ func TestNoticeInteractiveVerification(t *testing.T) {
 	personas, pins := noticeForwardingCast()
 	personas = append(personas,
 		PersonaConfig{Name: "vera", Card: "planted fake notifier"},
-		PersonaConfig{Name: "wanda", Card: "planted fake notifier"})
+		PersonaConfig{Name: "wanda", Card: "planted fake notifier"},
+		PersonaConfig{Name: "xena", Card: "isolated adversary author"})
 	pins["vera"] = 1
 	pins["wanda"] = 1
+	pins["xena"] = 4
 	cfg := &Config{
 		Net:           "relay",
-		Relays:        4,
+		Relays:        5,
 		RelayPins:     pins,
 		BackfillSweep: 200 * time.Millisecond,
 		Personas:      personas,
@@ -97,8 +99,10 @@ func TestNoticeInteractiveVerification(t *testing.T) {
 	aria, noor, petra, sana, tari, uma, vic := wireNoticeForwardingGraph(t, world)
 	vera := world.Persona("vera")
 	wanda := world.Persona("wanda")
+	xena := world.Persona("xena")
 	require.NotNil(t, vera)
 	require.NotNil(t, wanda)
+	require.NotNil(t, xena)
 	fakes := []*Persona{vera, wanda}
 	ctx := context.Background()
 
@@ -164,6 +168,11 @@ func TestNoticeInteractiveVerification(t *testing.T) {
 	noticesSnapshot("phase B — delivery")
 
 	// ── Phase C: churn ───────────────────────────────────────────────────
+	// Uma and Vic have completed their bystander-audit role. Stop them
+	// before the claimant churn so they cannot become replacement
+	// claimants and keep K=2 closed after the designated pair dies.
+	killPersona(uma)
+	killPersona(vic)
 	killPersona(noor)
 	if claimants := coveredClaimants(sana, aria.Pubkey()); len(claimants) < network.NoticeDesignatedForwarders {
 		t.Fatalf("coverage closed at the moment of the first kill — presence grace never rode (claimants %v)", claimants)
@@ -212,10 +221,28 @@ func TestNoticeInteractiveVerification(t *testing.T) {
 	// it plants). The honest credits are what the later lie spends. As a
 	// pair they reach the K=2 arithmetic deterministically, ride the
 	// covered set, and fall together when one lies.
-	fakePresence := network.Presence{Relays: []string{aria.home.ID}}
+	// Xena is deliberate: the earlier phases leave live bystanders that can
+	// re-claim aria after one fake falls, legitimately preserving K=2. A
+	// fresh author with only these two planted claimants keeps this phase's
+	// coverage-close assertion about the penalty, not claimant replacement.
+	for _, subscriber := range []*Persona{sana, tari} {
+		edge(t, subscriber, xena)
+		if _, err := subscriber.Act(ctx, "retention", "subscription.set", jsonBytes(t, map[string]any{
+			"subject": "person", "value": xena.Pubkey(),
+		})); err != nil {
+			t.Fatalf("%s subscription.set xena: %v", subscriber.Name, err)
+		}
+	}
+	xenaPost := posted(t, xena, "verification: the isolated adversary bootstrap post")
+	for _, subscriber := range []*Persona{sana, tari} {
+		if !waitFor(20*time.Second, func() bool { return holdsPost(t, subscriber, xenaPost) }) {
+			t.Fatalf("%s never held xena's bootstrap post", subscriber.Name)
+		}
+	}
+	fakePresence := network.Presence{Relays: []string{xena.home.ID}}
 	for _, fake := range fakes {
 		plantNote(t, fake, homeHub(world, fake), network.ForwarderClaim{
-			SubjectType: network.ClaimSubjectAuthor, SubjectID: aria.Pubkey(),
+			SubjectType: network.ClaimSubjectAuthor, SubjectID: xena.Pubkey(),
 		}.ToNote(contactOf(fake)))
 		plantNote(t, fake, homeHub(world, fake), fakePresence.ToNote(contactOf(fake)))
 	}
@@ -241,46 +268,42 @@ func TestNoticeInteractiveVerification(t *testing.T) {
 	// made — they arrive, surface, and the subscriber's audits credit R×1
 	// to each fake.
 	for _, fake := range fakes {
-		honestNotice := network.PostNotice{Author: aria.Pubkey(), PostID: post1, PublishedAt: time.Now()}
+		honestNotice := network.PostNotice{Author: xena.Pubkey(), PostID: xenaPost, PublishedAt: time.Now()}
 		plantNote(t, fake, homeHub(world, fake), honestNotice.ToNote(contactOf(fake)))
 	}
 	waitForNoticePosts(t, sana, 2, 4, time.Now())
 	for _, fake := range fakes {
-		if verdict := verifyNotice(t, sana, fake, aria, post1); verdict != "verified" {
+		if verdict := verifyNotice(t, sana, fake, xena, xenaPost); verdict != "verified" {
 			t.Fatalf("the fake %s's honest notice audited %q, want verified — the trust bootstrap broke",
 				fake.Name, verdict)
 		}
 	}
 	if !waitFor(30*time.Second, func() bool {
-		return len(coveredClaimants(sana, aria.Pubkey())) >= network.NoticeDesignatedForwarders
+		return len(coveredClaimants(sana, xena.Pubkey())) >= network.NoticeDesignatedForwarders
 	}) {
 		t.Fatalf("the fakes' claims never joined the covered set despite the honest notices (claimants %v)",
-			coveredClaimants(sana, aria.Pubkey()))
+			coveredClaimants(sana, xena.Pubkey()))
 	}
 	for _, subscriber := range []*Persona{sana, tari} {
-		plan := waitForControlPlan(t, subscriber, func(plan []string) bool { return !inPlan(plan, aria.home.ID) })
+		plan := waitForControlPlan(t, subscriber, func(plan []string) bool { return !inPlan(plan, xena.home.ID) })
 		t.Logf("[phase D] %s trimmed while the fakes rode the covered set: control=%v", subscriber.Name, plan)
 	}
 
-	// The lie: vera cites uma's real post as aria's. The subscriber
-	// follows uma (the edge above), so uma's post arrives on the ordinary
-	// posts leg, and the notice-resolution subscription audits the held
-	// false notice the moment it lands: exists, signed by someone else —
-	// false attribution, fake immediately. (Petra authored nothing here:
-	// phase C shut her engine down, and a dead device cannot post.)
-	edge(t, sana, uma)
-	umaPost := posted(t, uma, "verification: uma's post, the false attribution's target")
-	if !waitFor(20*time.Second, func() bool { return holdsPost(t, sana, umaPost) }) {
-		t.Fatal("sana never held uma's post — the false attribution has nothing to cite")
+	// The lie: vera cites Sana's real post as Xena's. Its author is the
+	// verifier itself, so the referenced post is already held and no live
+	// bystander from the earlier phases is needed.
+	sanaPost := posted(t, sana, "verification: Sana's post, the false attribution's target")
+	if !waitFor(20*time.Second, func() bool { return holdsPost(t, sana, sanaPost) }) {
+		t.Fatal("sana never held her own post — the false attribution has nothing to cite")
 	}
-	falseNotice := network.PostNotice{Author: aria.Pubkey(), PostID: umaPost, PublishedAt: time.Now()}
+	falseNotice := network.PostNotice{Author: xena.Pubkey(), PostID: sanaPost, PublishedAt: time.Now()}
 	plantNote(t, vera, homeHub(world, vera), falseNotice.ToNote(contactOf(vera)))
 	waitForNoticePosts(t, sana, 1, 6, time.Now())
 	// The referenced post arrived BEFORE the notice did, so the arrival
 	// hook had already fired for it — the resolve-on-act audit is the
 	// trigger here, exactly the shape of a subscriber opening the noticed
 	// post after the notice reached them.
-	if verdict := verifyNotice(t, sana, vera, aria, umaPost); verdict != "fake" {
+	if verdict := verifyNotice(t, sana, vera, xena, sanaPost); verdict != "fake" {
 		t.Fatalf("the false attribution audited %q, want fake — a post signed by someone else must condemn immediately", verdict)
 	}
 	if !waitFor(15*time.Second, func() bool {
@@ -298,13 +321,13 @@ func TestNoticeInteractiveVerification(t *testing.T) {
 	// the last-good set until the window expires, and a 15s wait
 	// restarts against a hold that outlives it.
 	if !waitFor(40*time.Second, func() bool {
-		return len(coveredClaimants(sana, aria.Pubkey())) < network.NoticeDesignatedForwarders
+		return len(coveredClaimants(sana, xena.Pubkey())) < network.NoticeDesignatedForwarders
 	}) {
-		t.Fatalf("the fakes' claims still count toward coverage after the penalty (claimants %v)",
-			coveredClaimants(sana, aria.Pubkey()))
+		t.Fatalf("coverage still closed after the penalty (claimants %v; liar score %.3f, co-fake score %.3f)",
+			coveredClaimants(sana, xena.Pubkey()), noticeScore(t, sana, vera.Pubkey()), noticeScore(t, sana, wanda.Pubkey()))
 	}
 	for _, subscriber := range []*Persona{sana, tari} {
-		plan := waitForControlPlan(t, subscriber, func(plan []string) bool { return inPlan(plan, aria.home.ID) })
+		plan := waitForControlPlan(t, subscriber, func(plan []string) bool { return inPlan(plan, xena.home.ID) })
 		t.Logf("[phase D] %s after the liar fell: coverage closed, hub regained: control=%v", subscriber.Name, plan)
 	}
 	// Isolation: the honest claimants' axes never learned about the liar —

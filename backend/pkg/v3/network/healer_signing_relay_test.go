@@ -50,7 +50,9 @@ func captureKinds(t *testing.T, hub *localrelay.LocalRelay, kinds []int) func() 
 	var mu sync.Mutex
 	var got []nostr.Event
 	done := make(chan struct{})
+	captureExited := make(chan struct{})
 	go func() {
+		defer close(captureExited)
 		for {
 			select {
 			case <-done:
@@ -67,10 +69,11 @@ func captureKinds(t *testing.T, hub *localrelay.LocalRelay, kinds []int) func() 
 	}()
 	t.Cleanup(func() {
 		close(done)
-		// The library's Close races its own connect/pong goroutines (the
-		// detector's finding inside go-nostr v0.52), so give the drain a
-		// beat to exit before tearing the socket down.
-		<-relay.Context().Done()
+		// Wait for the capture goroutine itself before closing the relay:
+		// relay.Context().Done() is closed BY relay.Close, so waiting for
+		// it first can never return and takes the whole package down at
+		// go test's timeout.
+		<-captureExited
 		_ = relay.Close()
 	})
 	return func() []nostr.Event {

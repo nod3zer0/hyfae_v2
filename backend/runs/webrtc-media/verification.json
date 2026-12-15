@@ -1,11 +1,11 @@
 {
-  "generated": "2026-12-15T16:12:47+01:00",
+  "generated": "2026-12-15T20:59:58+01:00",
   "steps": [
     {
       "step": "corruption_attempt",
       "detail": {
         "candidates": [
-          "88f69abce714d62fa541325760942aae605ee2d4b6f6e60dd85e1f6f3a5df17d"
+          "dec10e8f9607b90bdf960680b38162c5899f539eda29b8f4780222076c2b1e4a"
         ],
         "corrupt_leaf": 3,
         "corrupt_offset": 49159,
@@ -13,7 +13,7 @@
         "note": "one leaf served with a flipped byte; the requester rejected the transfer and the ladder walked on",
         "rejected": true,
         "reported_source": "",
-        "wall_ms": 61
+        "wall_ms": 60
       }
     },
     {
@@ -21,7 +21,7 @@
       "detail": {
         "blob_bytes": 4194304,
         "candidates": [
-          "f2b5ceaac342e92b522cb981c9e568cf1ff6911063c29ce76fe6ef3225a9fedb"
+          "134877beaec007b4d458cecd3a4906ab9647ffbc944db7e6f0d569731dffae2c"
         ],
         "chunk_size": 16384,
         "data_channel_bytes": 4194304,
@@ -29,9 +29,9 @@
         "extra_round_trip": "attempt 1 (rejection) + attempt 2 (clean) is the corruption's cost; both walls recorded",
         "leaf_count": 0,
         "note": "holder on hub 0, fetcher on hub 1: every negotiation step crosses a relay",
-        "sha256": "eab90af7a39f8571c75db400d59d7ff86e80f0dd80db21e8e578e304ae1a10ac",
+        "sha256": "5a590a2a3964ca17c8cf7818131747e28650ea83586c32ac8ae4cbbaaf44f122",
         "sha256_verified": true,
-        "wall_ms": 128
+        "wall_ms": 215
       }
     },
     {
@@ -39,15 +39,15 @@
       "detail": {
         "answer_at": null,
         "answer_to_ice_ms": null,
-        "choose_at": 1797347567579,
+        "choose_at": 1797364798861,
         "choose_to_offer_ms": null,
-        "have_at": 1797347567578,
+        "have_at": 1797364798860,
         "have_to_choose_ms": 1,
         "ice_at": null,
         "offer_at": null,
         "offer_to_answer_ms": null,
-        "who_has_at": 1797347567504,
-        "who_has_to_have_ms": 74
+        "who_has_at": 1797364798703,
+        "who_has_to_have_ms": 157
       }
     },
     {

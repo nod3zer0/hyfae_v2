@@ -209,6 +209,9 @@ const unreachableRelayID = "wss://hyfsim.invalid/relay"
 // reads, never a hot path.
 type simNoticeTrustReader struct {
 	store repository.Store
+	// computeScore is the cache test's deterministic store stand-in. Nil is
+	// the production rehydrate path below.
+	computeScore func(pubkey string) float64
 
 	// cacheMu guards cache, the score cache. The reader runs inside the
 	// covered-set gate, which holds the view's write lock — and the
@@ -222,8 +225,9 @@ type simNoticeTrustReader struct {
 }
 
 type simTrustEntry struct {
-	score float64
-	at    time.Time
+	score      float64
+	at         time.Time
+	refreshing bool
 }
 
 // simTrustCacheTTL bounds the score cache. Short by design: a verdict
@@ -234,21 +238,20 @@ func (w *simNoticeTrustReader) NoticeTrust(pubkey string) float64 {
 	now := time.Now()
 	w.cacheMu.Lock()
 	hit, ok := w.cache[pubkey]
+	if ok && now.Sub(hit.at) >= simTrustCacheTTL && !hit.refreshing {
+		// Serve the cached score immediately — even stale — and allow one
+		// background rehydrate per claimant. Without the in-flight mark,
+		// every gate poll starts another full WoT read; older refreshes can
+		// then finish after a newer penalty and overwrite it with the old
+		// high score. The caller sits INSIDE the covered-set gate holding
+		// the view's write lock, so synchronous refresh here would stall
+		// every view operation behind the store read.
+		hit.refreshing = true
+		w.cache[pubkey] = hit
+		go w.refresh(pubkey)
+	}
 	w.cacheMu.Unlock()
 	if ok {
-		// Serve the cached score immediately — even stale. A refresh
-		// runs in the background: the caller sits INSIDE the covered-set
-		// gate holding the view's write lock, and a synchronous rehydrate
-		// (a full WoT SQL read per TTL expiry) stalled every view
-		// operation behind it — the slow-ingest trace showed the
-		// subscriber's ingest loop averaging ~200ms/event against that
-		// contention, which is the rate the whole coordination drain
-		// runs at. Scores change on audit verdicts (seconds apart at the
-		// fastest); serving one TTL-window-stale score is within the
-		// gate's own freshness tolerances.
-		if now.Sub(hit.at) >= simTrustCacheTTL {
-			go w.refresh(pubkey)
-		}
 		return hit.score
 	}
 	// First-ever read for this pubkey: compute synchronously. The graph
@@ -276,6 +279,9 @@ func (w *simNoticeTrustReader) refreshSync(pubkey string) float64 {
 }
 
 func (w *simNoticeTrustReader) compute(pubkey string) float64 {
+	if w.computeScore != nil {
+		return w.computeScore(pubkey)
+	}
 	engine, err := wot.Rehydrate(context.Background(), w.store.WoT())
 	if err != nil {
 		return 0
