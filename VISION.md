@@ -44,7 +44,7 @@ FFI and browser WASM. There is no HTTP server between UI and engine.
 
 ## The least-viable product
 
-**Target:** a build a small group can test on mobile, desktop, and browser:
+**Target:** a build that a small group can test on mobile, desktop, and browser:
 account creation and recovery, multiple account slots and local deletion,
 posting, tagging, commenting, rating, moderation, and media transfer under
 relay failures.

@@ -16,8 +16,8 @@ For protocol, privacy, and correctness boundaries see
 Select **Try the demo** at the account gate. Hyfae creates a separate
 scripted local account with seeded posts, tags, ratings, moderation, media,
 conversations, and notifications. Bootstrap relays are disabled, so this is a
-deterministic way to inspect local behavior without creating keys or relying
-on public infrastructure.
+deterministic way to inspect local behavior without supplying your own keys or
+relying on public infrastructure.
 
 The demo does not prove live delivery between devices. Resetting or deleting
 its slot does not affect another account.

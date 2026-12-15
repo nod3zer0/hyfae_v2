@@ -12,7 +12,7 @@ This is the canonical diagram index. Open the **[static rendered gallery](../bac
 | [../backend/docs/ERD.svg](../backend/docs/ERD.svg) | Readable domain-level schema overview | Generated with Mermaid CLI from the canonical `.mmd` after regeneration |
 | [../backend/docs/ERD-full.svg](../backend/docs/ERD-full.svg) | Exhaustive 74-table ERD for zoomed reference | Same renderer; kept separate so the overview stays readable |
 | [../backend/docs/ERD-notes.md](../backend/docs/ERD-notes.md) and [domain ERDs](../backend/docs/rendered.md#erd-domains) | Entity semantics, groups, soft references, legacy-table status | Reviewed with schema changes and copied into the generated diagram; nine readable domain SVGs are rendered by `make docs` |
-| [ERD.mmd](ERD.mmd) | Convenience copy of the canonical backend ERD | Compared byte-for-byte with `backend/docs/ERD.mmd` after generation |
+| [ERD.mmd](ERD.mmd) | Convenience copy of the canonical backend ERD | Refresh with `cp backend/docs/ERD.mmd docs/ERD.mmd`; the automated freshness test covers the canonical backend file |
 | [nips/content-requests.md](nips/content-requests.md) | Current two-phase discovery/fetch sequence | Manually aligned with `network/events.go`, `fulfiller.go`, and protocol tests |
 | [nips/coordination.md](nips/coordination.md) | Current notice-forwarding sequence and protocol families | Manually aligned with forwarding/coordination source and tests |
 
