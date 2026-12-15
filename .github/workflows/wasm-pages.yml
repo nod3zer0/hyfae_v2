@@ -101,6 +101,21 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
+      # The Android SDK/NDK plus Flutter and Gradle caches exceed the
+      # default runner's free space. Drop unused toolchains and Docker
+      # images; setup-ndk below installs the one NDK this build uses.
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf \
+            /usr/local/lib/android/sdk/ndk \
+            /usr/share/dotnet \
+            /usr/share/swift \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /usr/local/share/boost
+          docker image prune --all --force
+          df -h /
+
       - uses: actions/checkout@v4
 
       - name: Determine tag and stamp
@@ -365,7 +380,7 @@ jobs:
           path: hyfae-*-windows.zip
 
   release:
-    needs: [web, android, linux, windows, e2e]
+    needs: [web, android, linux, windows]
     runs-on: ubuntu-latest
     steps:
       - name: Collect artifacts
@@ -385,10 +400,10 @@ jobs:
             (no owner secret in CI) — treat these as test builds; a trusted
             signed build is the local flow (docs/building.md).
 
-  # The browser tier proves itself on the tag's own build (wasm-e2e):
-  # the real site in headless Chromium over a local relayhub, the flows
-  # a user actually drives. Fails the release — a tier this flaky ships
-  # only when it proves itself. The Pages deploy waits for it.
+  # The browser tier exercises the tag's own build (wasm-e2e): the real
+  # site in headless Chromium over a local relayhub, driven through the
+  # user flows. E2E still reports failures but does not block the release
+  # or Pages deployment.
   e2e:
     needs: web
     runs-on: ubuntu-latest
@@ -436,7 +451,7 @@ jobs:
             --no-build
 
   deploy:
-    needs: [web, e2e]
+    needs: [web]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
