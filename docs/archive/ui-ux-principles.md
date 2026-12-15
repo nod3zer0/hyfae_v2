@@ -5,9 +5,9 @@
 > `notifications`, `search` and `settings` surfaces. Keep the durable
 > principles (honest trust signals, no passive fake controls, approachable
 > posting) but do not implement retired wiki flows from this document.
-> Current UI requirements are in [`../docs/agents/design-doctrine.md`](agents/design-doctrine.md).
+> Current UI requirements are in [`../agents/design-doctrine.md`](../agents/design-doctrine.md).
 
-Companion to `docs/product-vision.md`. That doc defines the three surfaces
+Companion to `docs/archive/product-vision.md`. That doc defines the three surfaces
 (idea space → refinement → wiki) and WoT's role as a filter, never a gate.
 This doc translates that into interface rules, and audits the current
 Flutter UI (`frontend/lib/`) against them — the current UI predates the

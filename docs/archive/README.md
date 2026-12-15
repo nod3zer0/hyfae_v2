@@ -1,15 +1,31 @@
 # Historical archive
 
-This directory contains superseded design notes and feature plans. Nothing
-here is a current implementation guide, API contract, or submission roadmap.
-Retired wiki, Reddit, market and bazaar references are preserved for design
-history only.
+Nothing in this directory is a current implementation guide, API contract,
+release roadmap, or verified feature claim. These documents preserve design
+rationale and earlier evaluations for readers who need the history.
 
-Current sources of truth:
+## Superseded design studies
 
-- [`../../VISION.md`](../../VISION.md) — shipped product scope and rationale
-- [`../architecture.md`](../architecture.md) — current engine/frontend layout
-- [`../developing.md`](../developing.md) — current development conventions
-- [`../testing.md`](../testing.md) — current verification commands
-- [`../using.md`](../using.md) — current user-facing behavior
-- [`../adr/`](../adr/) — decisions and their superseding history
+- [product-vision.md](product-vision.md) — retired wiki/fact-check and
+  market/bazaar escalation vision.
+- [topic-graph-architecture.md](topic-graph-architecture.md) — unimplemented
+  generic node/edge graph and node-backed gateway proposal.
+- [swot-analysis.md](swot-analysis.md) — analysis of the retired three-tier
+  product, not the current feed/DM prototype.
+- [ui-ux-principles.md](ui-ux-principles.md) — old UI audit and durable
+  honesty principles; code references and wiki flows are historical.
+- [store-and-forward-design.md](store-and-forward-design.md) — unimplemented
+  proposal that assumes the retired native Yggdrasil/libp2p swarm.
+- [design_notes.md](design_notes.md) and [features/](features/) — older design
+  and feature tracking material.
+
+## Current sources of truth
+
+- [../../VISION.md](../../VISION.md) — current research scope and rationale
+- [../reviewer-guide.md](../reviewer-guide.md) — reviewer path and source tour
+- [../architecture.md](../architecture.md) — effective engine/frontend layout
+- [../evaluation.md](../evaluation.md) — recorded results and limitations
+- [../using.md](../using.md) — current user-facing behavior
+- [../developing.md](../developing.md) — current development conventions
+- [../testing.md](../testing.md) — current verification commands
+- [../adr/README.md](../adr/README.md) — decisions and superseding history

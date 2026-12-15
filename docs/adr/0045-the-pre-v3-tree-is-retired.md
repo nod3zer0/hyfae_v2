@@ -104,7 +104,7 @@ reasoning with a pointer here.
   schema); the ERD-swarm diagram, its notes and renders are deleted
   with the schema they described. The `pkg/erddoc` freshness gate and
   the Makefile's `erd`/`docs` targets collapsed to one diagram.
-- `docs/product-vision.md` and `docs/topic-graph-architecture.md` now
+- `docs/archive/product-vision.md` and `docs/archive/topic-graph-architecture.md` now
   name v3 paths (or mark deleted ones as pre-v3 history) instead of
   pointing readers at `pkg/{wiki,network,rendezvous,twitter,reddit,comment}`.
 - What a reader must not do: cite ADR 0001's "exception" as current

@@ -1,120 +1,110 @@
 # Hyfae
 
-Experimental decentralized social network built on [Nostr](https://github.com/nostr-protocol/nips),
-whose core thesis is **voluntary resource sharing**: a Web of Trust
-replaces payment as the anti-free-rider mechanism — peers who serve
-content accrue trust, and trust decides who gets served.
+Hyfae is an experimental decentralized social-network prototype built on
+[Nostr](https://github.com/nostr-protocol/nips). Its research question is
+whether a **topic-scoped Web of Trust and voluntary resource sharing** can
+improve discovery and moderation without a platform operator or payments.
+The implementation is a thesis prototype, not a production-ready network or
+a claim that the social hypothesis has been proven.
 
-- **Frontend**: Flutter/Dart (mobile + browser)
-- **Backend**: Go library compiled as an FFI binary (no sockets — the
-  engine links directly into the host app; the browser tier runs the
-  same Go code compiled to WASM)
-- **Storage**: per-device SQLite (pure-Go `modernc` driver; FTS5
-  full-text search)
-- **Protocols**: Nostr relays for events, relay-signaled WebRTC for
-  media bytes, Blossom (BUD-02) for HTTP media mirrors, IPFS/UnixFS
-  chunking for content addressing
+> **Reviewing the thesis implementation? Start with the
+> [reviewer guide](docs/reviewer-guide.md).** It gives a demo walkthrough,
+> source map, evidence guide, and explicit limitations. The account gate's
+> **Try the demo** action needs no keys or public relays.
 
-Licensed under **GNU AGPL v3.0** — see [LICENSE](LICENSE).
+## Current implementation
 
-## Repository layout
+- **Client:** Flutter/Dart, with Riverpod and English/Czech localization.
+- **Shared engine:** Go, linked through a native C FFI or compiled to WASM;
+  the UI and engine communicate through JSON messages, not a local server.
+- **Local data:** per-account SQLite with FTS5 search; native files or
+  browser OPFS, with sealed identity keys and multiple account slots.
+- **Event network:** Nostr relays, relay discovery/convergence, and a
+  two-phase want/fetch backfill protocol.
+- **Media:** content-addressed local chunks, relay-signaled WebRTC, then
+  HTTP/Blossom fallback. The old native Yggdrasil/libp2p/Bitswap transport
+  is retired; `pkg/rtc`'s “swarm” names refer to multi-source WebRTC fetch.
+- **Product surfaces:** tagged feeds, NIP-22 comments, two-axis ratings,
+  viewer-local moderation, gift-wrapped direct messages, profiles, local
+  search, notifications, and network/storage diagnostics.
 
-```
-backend/               Go engine (FFI library + wasm build)
-  cmd/hyfae_ffi/       FFI entry point, composition roots (engine.go)
-  pkg/v3/              the engine: modules, network plane, repository
-  pkg/rtc/             WebRTC media sessions (pion, native + js)
-  pkg/chunking/        UnixFS DAG chunking shared by Bitswap + WebRTC
-frontend/              Flutter app
-  lib/modules/         feature modules (feed, chat, settings, …)
-  BACKEND_API.md       generated engine contract (do not edit by hand)
-docs/
-  nips/                Hyfae's cooperation-protocol specs (NIP-HR etc.)
-  adr/                 architecture decision records
-  architecture.md      how the system is put together
-  developing.md        developer guide: extend & maintain
-  building.md          build, test, ship (stamp regime)
-  using.md             the user manual
-.scratch/<feature>/    per-feature ticket trackers (see docs/agents/)
-```
+Protocol and interoperability boundaries matter: comments use NIP-22 rather
+than reconstructing NIP-10 threads, and direct messages use a Hyfae-specific
+rumor rather than full NIP-17. See [limitations](docs/limitations.md).
 
-## Building
+## Run the demo
 
-The backend is a cgo-free Go module (`modernc.org/sqlite` — no C
-toolchain needed for the desktop/web tiers; Android cross-builds use
-the NDK only for Flutter's runner).
+Install the [prerequisites](docs/building.md#prerequisites), then choose one
+tier. Android and Windows are not needed for the review walkthrough.
 
 ```sh
-# Desktop library (produces libhyfae.so / .dylib / .dll)
-cd backend && make build
-
-# Browser tier (WASM + nop2p: no libp2p in the browser)
-cd backend && make wasm
-
-# Android (override NDK_ROOT when the installed NDK differs from the default)
-cd backend && make android
+# Browser: build the Go engine as WASM, then start Flutter.
+make -C backend wasm
+cd frontend && flutter pub get && flutter run -d chrome
 ```
-
-Notes the Makefiles encode but a fresh machine trips on:
-
-- **FTS5**: the repository layer requires SQLite's FTS5 module, which
-  the pure-Go driver builds only under `-tags sqlite_fts5`. Every test
-  invocation that touches the store needs it — `make ci` passes it.
-- **`-tags nop2p`**: the browser tier compiles without the
-  libp2p/Yggdrasil swarm; native builds include it but start it only
-  when `swarm.enabled=true` in the engine config.
-- **`BACKEND_API.md` / `frontend/BACKEND_API.md`** are generated
-  (`go run ./cmd/apidocgen`); a test-enforced freshness gate keeps
-  them in sync with the module registry.
-- **Engine binaries are gitignored and exist only where the last
-  `make engines` left them** — run it after any backend change before
-  trusting frontend tests (the ffi suites load the built `.so`).
-
-## Running the app
 
 ```sh
-cd frontend && flutter pub get && flutter run          # desktop/mobile
-cd frontend && flutter run -d chrome                    # browser (wasm)
+# Linux desktop: build the native engine, then start Flutter.
+make -C backend all
+cd frontend && flutter pub get && flutter run -d linux
 ```
 
-The engine initializes from a JSON config (see `engineConfigSpec` in
-`backend/cmd/hyfae_ffi/engine.go`): `dataDir`, optional `dbDsn`, a
-blossom mirror (`blossomServer`), media-WebRTC settings
-(`mediaWebrtc.stunUrls` / `turnUrls`), and the trust gate.
+At the account gate, select **Try the demo**. This creates a separate,
+deterministic local account with seeded feeds, tags, trust evidence,
+moderation, media, and notifications. Bootstrap relays are disabled for this
+account. It demonstrates local behavior, not live delivery between devices.
 
-## Tests
+## Verify the source
+
+From the repository root:
 
 ```sh
-make ci          # the full local gate: build, vet, native suite (fts5), wasm suite, analyze
+make -C backend all                 # native library used by Flutter FFI tests
+cd frontend && flutter pub get && cd ..
+make ci
 ```
 
-Known caveats, deliberate:
+`make ci` runs Go build/vet/tests, JS/WASM contract tests under Node, Flutter
+analysis, and Flutter unit/widget tests. It does not build release packages
+or replace device/browser end-to-end tests. See [testing](docs/testing.md)
+and [evaluation](docs/evaluation.md) for those layers and their limits.
 
-- `go test -race` is blocked upstream in go-nostr v0.52.3 (all reports
-  inside the library's `ConnectWithTLS` vs `Relay.close`) — the tree
-  is race-run clean where the library permits.
-- `TestRelayModuleFfiRoundTrip` has a known ~1-in-3 ghost-connection
-  teardown flake (teardown design, ticketed); everything else is
-  deterministic.
-- The tree is **not** formatter-clean by policy (`CLAUDE.md`): format
-  only files you edit — whole-tree `gofmt`/`dart format` runs bury
-  review diffs under whitespace noise.
+`make testbuild` creates stamped Android, Linux, and web artifacts under
+`dist/`; it additionally requires the Android NDK and a local release key.
+`dist/`, engine binaries, and the full generated screenshot set are ignored
+build artifacts, not tracked submission files.
 
-## Documentation map
+## Repository map
 
-| Read… | for… |
+```text
+backend/
+  cmd/hyfae_ffi/       native/WASM composition root and C ABI
+  cmd/hyfsim/          simulator CLI and scenario configurations
+  pkg/v3/              engine, modules, network, trust, SQLite repository
+  pkg/rtc/             WebRTC media sessions (native and browser)
+  pkg/chunking/        UnixFS-compatible content addressing
+  docs/                type diagrams and generated schema documentation
+frontend/
+  lib/modules/         feed, chat, profile, search, settings, trust, …
+  lib/shared/engine/   engine request/provider conventions
+  integration_test/    real-engine and rendered Linux scenarios
+  BACKEND_API.md       generated operation contract; do not hand-edit
+docs/                  current guides, protocols, ADRs, and historical archive
+tool/e2e/              real Chromium + local-relay browser harness
+backend/runs/          preserved simulation reports and selected raw evidence
+```
+
+## Documentation
+
+| Read | Purpose |
 |---|---|
-| [OVERVIEW.md](OVERVIEW.md) | the one-page project map |
-| [VISION.md](VISION.md) | the thesis in plain words |
-| [CONTEXT.md](CONTEXT.md) | the domain language |
-| [docs/architecture.md](docs/architecture.md) | how the system is put together |
-| [docs/request-scheduler.md](docs/request-scheduler.md) | interactive reads, feed priority, cancellation and admission |
-| [docs/developing.md](docs/developing.md) | conventions, extending, maintaining |
-| [docs/building.md](docs/building.md) | build, test, ship, stamp |
-| [docs/testing.md](docs/testing.md) | what the suites pin and how to run them |
-| [docs/hyfsim.md](docs/hyfsim.md) | the social simulator and campaigns |
-| [docs/using.md](docs/using.md) | the user manual |
-| [docs/adr/](docs/adr/) | every hard decision, with rejected alternatives |
-| [docs/nips/](docs/nips/) | the cooperation protocols on top of Nostr |
-| `backend/docs/` | ERD notes + class diagrams (test-anchored to source) |
-| `.scratch/<feature>/` | per-feature spec + ticket history (`docs/agents/issue-tracker.md`) |
+| **[Reviewer guide](docs/reviewer-guide.md)** | Thesis-oriented tour and reading order |
+| [Vision](VISION.md) and [glossary](CONTEXT.md) | Research motivation and precise vocabulary |
+| [Architecture](docs/architecture.md) | Current implementation boundaries and data flow |
+| [Evaluation](docs/evaluation.md) | Test, browser, simulation, and performance evidence |
+| [Limitations](docs/limitations.md) | Correctness, interoperability, privacy, and validation boundaries |
+| [Using](docs/using.md) | User-facing behavior |
+| [Building](docs/building.md) and [Testing](docs/testing.md) | Reproduction commands |
+| [Documentation index](docs/README.md) | Current, generated, protocol, and historical material |
+
+Licensed under **GNU AGPL v3.0**; see [LICENSE](LICENSE).

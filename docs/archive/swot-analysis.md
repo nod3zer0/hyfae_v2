@@ -3,9 +3,9 @@
 > **Historical design study.** This analysis assumes the retired wiki,
 > refinement and commerce tiers. It is preserved for rationale, not as a
 > submission roadmap or a description of the current app. Current scope and
-> limitations are in [`../VISION.md`](../VISION.md) and [`using.md`](using.md).
+> limitations are in [`../../VISION.md`](../../VISION.md) and [`../using.md`](../using.md).
 
-Companion to `docs/product-vision.md` and `docs/ui-ux-principles.md`. Analyzed
+Companion to `docs/archive/product-vision.md` and `docs/archive/ui-ux-principles.md`. Analyzed
 against the closest existing precedents: LessWrong, Kialo, Wikipedia
 (article + talk page/RfC), Reddit's r/changemyview, Stack Exchange, and
 Community Notes on X. Each of those platforms solved part of the

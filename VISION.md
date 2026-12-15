@@ -2,38 +2,90 @@
 
 ## What Hyfae is
 
-Hyfae is a decentralized social network on Nostr where **every tag is a global topic-community** — a subreddit with no admins, moderated by **per-tag distributed Web of Trust** instead of a moderation team. Users post, discuss, rate, and flag content, while voluntary resource sharing decides who serves it.
+Hyfae is an experimental decentralized social-network prototype on Nostr
+where **every tag is a global, ownerless topic-community**. Users post,
+discuss, rate, and flag content while a **per-tag distributed Web of Trust**
+and voluntary resource sharing shape what each reader sees and serves.
 
-**Why**: centralized platforms make moderation and availability depend on an operator. Hyfae instead keeps trust, reading, storage and serving decisions on each reader's device. The original wiki/fact-check escalation design was evaluated and retired; the shipped system is a feed and DM client with trust-ranked comments and moderation, not a federated wiki.
+**Why:** centralized platforms make moderation and availability depend on an
+operator. Hyfae instead keeps trust, reading, storage, and serving decisions
+on each reader's device. The original wiki/fact-check escalation design was
+evaluated and retired; the current prototype is a feed and DM client with
+trust-aware comments and moderation, not a federated wiki.
 
-**What, concretely**: a traction-ranked feed, NIP-22 comment threads with trust and moderation curation, gift-wrapped DMs, local search, relay/media plumbing and a network map. Trust is per-tag and two-axis: quality propagates with damping, while agreement is only displayed as the rater's stated opinion. Voluntary sharing is the anti-free-rider mechanism, not payment or zaps.
+**What, concretely:** traction-aware feeds, NIP-22 comment threads,
+two-axis ratings, gift-wrapped DMs, local search, relay/media plumbing, and
+network/storage diagnostics. Trust has two distinct inputs: Quality can
+propagate as damped evidence, while Agreement is only a rater's stated
+opinion. Voluntary sharing is the proposed anti-free-rider mechanism, not
+payment or zaps.
 
-WoT filters and ranks. It never gates which tier content may move between, and it never fabricates an opinion on your behalf — real ideas eroded by imagined consensus is the failure mode this vision is built to avoid.
+WoT filters and ranks. It does not appoint a global moderator, establish
+objective truth, or fabricate consensus on a reader's behalf. The simulation
+results include failure modes and negative results; the vision is a research
+hypothesis, not a claim of demonstrated social success.
 
-## Where the backend actually is
+## Where the backend is
 
-One engine tree: `backend/pkg/v3` — the bottom-up rewrite that fixed the
-first-generation backend's unusable substrate (rendezvous never converged,
-WoT computed nothing, multi-relay handling broken). It grew upward module by
-module — friendship, twitter/post, comment, wiki, dm, relay, media — until
-it covered the whole feature surface, and the pre-v3 tree was then retired
-(`docs/adr/0045`). What the first pass got right is kept, not rewritten:
-the Yggdrasil/libp2p/Bitswap swarm remains the most mature subsystem in the
-codebase, wired into the v3 substrate behind a config flag rather than
-replaced by a new P2P layer.
+One engine tree: `backend/pkg/v3`. The rewrite replaced the first-generation
+backend's broken substrate and grew through module contracts for identity,
+posts, comments, ratings, moderation, DMs, relays, media, retention, search,
+and storage. The pre-v3 tree is retired (ADR 0045).
+
+The effective network boundary is now explicit (ADR 0051): **relays carry
+all events; WebRTC carries media blob bytes only**. Event backfill uses relay
+want/fetch messages. Media resolution uses local verified chunks, relay-
+signaled WebRTC, then HTTP/Blossom. The old native Yggdrasil/libp2p/Bitswap
+host and dual-key identity plane were retired on 2026-11-16; local UnixFS/CID
+chunking remains and is not a native swarm.
+
+Flutter is a presentation/platform tier over the same Go engine on native
+FFI and browser WASM. There is no HTTP server between UI and engine.
 
 ## The least-viable product
 
-**Target**: a build a small group can test on mobile, desktop and browser — account creation and recovery, multiple account slots and local deletion, posting, tagging, commenting, rating, moderation and media transfer over real relay failures.
+**Target:** a build a small group can test on mobile, desktop, and browser:
+account creation and recovery, multiple account slots and local deletion,
+posting, tagging, commenting, rating, moderation, and media transfer under
+relay failures.
 
-**In scope**: per-tag trust, tag-based posting and discovery, comments unified by NIP-22, relay convergence and topic→relay discovery, want-list backfill, the module contract, in-app notifications, one trust-weighted flagging mechanism, account lifecycle, localization, and documented release artifacts.
+**Implemented in the prototype:** per-tag trust, tag-based posting and
+discovery, NIP-22 comments, relay convergence and topic→relay discovery,
+want-list backfill, the module contract, in-app notifications, trust-aware
+flagging, account lifecycle, localization, a deterministic demo, and stamped
+build tooling.
 
-**Out for now**: wiki and fact-checking (retired), Reddit, market, bazaar, stories, private circles, cross-transport FriendBridge, NIP-HR's anti-amplification apparatus, multi-device signing delegation and a DHT. These are future options, not claims about the current app.
+**Out of scope or retired:** wiki and fact-checking, Reddit, market, bazaar,
+stories, private circles, cross-transport FriendBridge, native
+Yggdrasil/libp2p/Bitswap, multi-device signing delegation, and a DHT.
+NIP-10-complete thread interoperability and full NIP-17 DM semantics are also
+not current capabilities.
 
-**Standing principle**: the ambition is a scalable network, not a 10-person demo — the LVP is a milestone. Decisions favor seams that let later growth be additive (adding terms to a formula, adding a second engine instance, adding a transport) over anything that would need tearing out once real scale arrives.
+**Validation boundary:** Linux and Chromium have the strongest recorded
+runtime evidence. Android/iOS runtime behavior, public-relay availability,
+production scale, and effects on real human beliefs remain unproven. See
+[docs/evaluation.md](docs/evaluation.md) and
+[docs/limitations.md](docs/limitations.md).
+
+**Standing principle:** the ambition is a scalable network, not only a small
+demo. The prototype is a milestone. Decisions favor seams that let later
+growth be additive—new ranking terms, another engine instance, or another
+transport—over changes that would require replacing the module and storage
+contracts.
 
 ## Reading the rest
 
-- `CONTEXT.md` — the glossary. Canonical vocabulary; terms here should read as opinionated, not descriptive.
-- `docs/adr/` — the decisions, one per file, each hard to reverse, surprising without context, or the result of a real trade-off. Several correct or supersede earlier drafts made in the same design pass — that history is worth reading in the ADRs themselves, not just the conclusions, since more than one "obviously out of scope" call turned out to be wrong once a fact changed.
-- `.scratch/common-vision/map.md` — the full working record this document and the ADRs were compiled from: every question asked, every fact that changed an answer, and the fog still ahead (spaces, tag-alias UX, the source-selection scoring algorithm, `intent`, multi-device disambiguation, an IPFS-style pinning service, and more) that isn't blocking this milestone but hasn't been designed yet either.
+- [docs/reviewer-guide.md](docs/reviewer-guide.md) — guided implementation,
+  demo, source, and evidence tour.
+- [CONTEXT.md](CONTEXT.md) — current canonical vocabulary; retired and
+  deferred terms are explicitly separated.
+- [docs/architecture.md](docs/architecture.md) — effective system boundaries.
+- [docs/evaluation.md](docs/evaluation.md) — measured results, including
+  unsuccessful criteria and alternative explanations.
+- [docs/adr/README.md](docs/adr/README.md) — decision history with a short
+  current-decision reading list and a complete index.
+- [docs/archive/README.md](docs/archive/README.md) — superseded product and
+  transport studies, retained only for rationale.
+- `.scratch/common-vision/map.md` — the older working record from which parts
+  of the vision and ADRs were compiled. It is working history, not a current
+  implementation guide.

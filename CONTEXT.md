@@ -1,63 +1,182 @@
-# The gopls MCP server
+# Hyfae domain vocabulary
 
-These instructions describe how to efficiently work in the Go programming language using the gopls MCP server. You can load this file directly into a session where the gopls MCP server is connected.
+Hyfae is an experimental decentralized social-network prototype built on
+Nostr. Its research hypothesis is that voluntary resource sharing and a
+topic-scoped Web of Trust can improve availability and moderation without
+payments or a central operator.
 
-## Detecting a Go workspace
+This file defines **current** vocabulary. Historical design terms are listed
+separately so old ADRs and tickets do not silently change the present model.
 
-At the start of every session, you MUST use the `go_workspace` tool to learn about the Go workspace. ONLY if you are in a Go workspace, you MUST run `go_vulncheck` immediately afterwards to identify any existing security risks. The rest of these instructions apply whenever that tool indicates that the user is in a Go workspace.
+## Content and identity
 
-## Go programming workflows
+**Note** — the engine's normalized representation of a signed Nostr event.
+Posts and comments are distinguished by event kind and module behavior, not
+by an inheritance hierarchy.
 
-These guidelines MUST be followed whenever working in a Go workspace. There are two workflows described below: the 'Read Workflow' must be followed when the user asks a question about a Go workspace. The 'Edit Workflow' must be followed when the user edits a Go workspace.
+**Post** — a kind-1 microblog note carrying at least one tag. It may contain
+text, media references, quotes, language metadata, and person/post mentions.
 
-You may re-do parts of each workflow as necessary to recover from errors. However, you must not skip any steps.
+**Comment** — a NIP-22 kind-1111 event discussing a post or another comment.
+The implementation does not reconstruct ordinary NIP-10 kind-1 replies into
+the same thread model.
 
-### Read workflow
+**Identity** — a Nostr secp256k1 keypair. Multiple devices can restore the
+same identity, but cross-device synchronization and NIP-46 signing delegation
+are not implemented. The retired dual-key Yggdrasil identity is not part of
+the current architecture.
 
-The goal of the read workflow is to understand the codebase.
+**Account slot** — one device's local custody and storage record for an
+identity. Slots support multiple accounts and local deletion; they do not
+represent server-side accounts.
 
-1. **Understand the workspace layout**: Start by using `go_workspace` to understand the overall structure of the workspace, such as whether it's a module, a workspace, or a GOPATH project.
+**Signer** — a capability interface for signing and encryption, not an API
+that exports private key material. Native builds use a sealed local key; the
+browser can also use a NIP-07 extension.
 
-2. **Find relevant symbols**: If you're looking for a specific type, function, or variable, use `go_search`. This is a fuzzy search that will help you locate symbols even if you don't know the exact name or location.
-   EXAMPLE: search for the 'Server' type: `go_search({"query":"server"})`
+**Demo account** — a separate deterministic local account populated through
+real engine modules over an in-memory fake network. It is for inspection and
+testing, not evidence of live network delivery.
 
-3. **Understand a file and its intra-package dependencies**: When you have a file path and want to understand its contents and how it connects to other files *in the same package*, use `go_file_context`. This tool will show you a summary of the declarations from other files in the same package that are used by the current file. `go_file_context` MUST be used immediately after reading any Go file for the first time, and MAY be re-used if dependencies have changed.
-   EXAMPLE: to understand `server.go`'s dependencies on other files in its package: `go_file_context({"file":"/path/to/server.go"})`
+## Ratings and trust
 
-4. **Understand a package's public API**: When you need to understand what a package provides to external code (i.e., its public API), use `go_package_api`. This is especially useful for understanding third-party dependencies or other packages in the same monorepo.
-   EXAMPLE: to see the API of the `storage` package: `go_package_api({"packagePaths":["example.com/internal/storage"]})`
+**Rating** — a user's direct judgment of a post on two independent axes:
+Agreement and Quality.
 
-### Editing workflow
+**Agreement** — the rater's stated position on a claim. It is first-person:
+the engine never derives, propagates, or blends somebody else's Agreement
+into a synthetic personal stance.
 
-The editing workflow is iterative. You should cycle through these steps until the task is complete.
+**Quality** — the rater's judgment of how well-made content is, independently
+of whether the rater agrees. Quality evidence contributes to person trust.
 
-1. **Read first**: Before making any edits, follow the Read Workflow to understand the user's request and the relevant code.
+**Trust / WoT (Web of Trust)** — a viewer-specific assessment of a person in
+a topic context. Trust is represented as positive/negative evidence counts,
+with uncertainty, decay, and bounded damped propagation. Derived opinions
+are views over that evidence, not global reputation scores.
 
-2. **Find references**: Before modifying the definition of any symbol, use the `go_symbol_references` tool to find all references to that identifier. This is critical for understanding the impact of your change. Read the files containing references to evaluate if any further edits are required.
-   EXAMPLE: `go_symbol_references({"file":"/path/to/server.go","symbol":"Server.Run"})`
+**Trust share** — a public signed event carrying a sender's raw quality
+evidence cells. Partial slices publish changes; a verified complete refresh
+also authorizes retraction of cells absent from the sender's vector.
 
-3. **Make edits**: Make the required edits, including edits to references you identified in the previous step. Don't proceed to the next step until all planned edits are complete.
+**Follow** — a one-way public NIP-02 kind-3 declaration of interest in a
+person. It is distinct from a content Subscription and from the retired
+Friendship protocol.
 
-4. **Check for errors**: After every code modification, you MUST call the `go_diagnostics` tool. Pass the paths of the files you have edited. This tool will report any build or analysis errors.
-   EXAMPLE: `go_diagnostics({"files":["/path/to/server.go"]})`
+**Traction** — feed-ordering evidence derived from engagement and read/impression
+state. It is not a global truth score and does not convert Agreement into
+fact.
 
-5. **Fix errors**: If `go_diagnostics` reports any errors, fix them. The tool may provide suggested quick fixes in the form of diffs. You should review these diffs and apply them if they are correct. Once you've applied a fix, re-run `go_diagnostics` to confirm that the issue is resolved. It is OK to ignore 'hint' or 'info' diagnostics if they are not relevant to the current task. Note that Go diagnostic messages may contain a summary of the source code, which may not match its exact text.
+## Moderation
 
-6. **Check for vulnerabilities**: If your edits involved adding or updating dependencies in the go.mod file, you MUST run a vulnerability check on the entire workspace. This ensures that the new dependencies do not introduce any security risks. This step should be performed after all build errors are resolved. EXAMPLE: `go_vulncheck({"pattern":"./..."})`
+**Flag / Label** — a signed proposal about content, a person, media, or an
+object. Flags do not delete content for everybody. Each viewer's trust walk
+and settings determine whether a flag is displayed, prompts action, blurs,
+hides, or has another local effect.
 
-7. **Run tests**: Once `go_diagnostics` reports no errors (and ONLY once there are no errors), run the tests for the packages you have changed. You can do this with `go test [packagePath...]`. Don't run `go test ./...` unless the user explicitly requests it, as doing so may slow down the iteration loop.
+**Vote** — a response supporting or dissenting from a flag. It contributes
+moderation evidence; it is not the same thing as a content Rating.
 
+**Block** — the heavy local verdict tier. Depending on its scope, it can
+refuse future ingest and purge currently held matching records on that
+device.
 
+**Mute** — the lighter local verdict tier. It excludes matching records from
+reads without the block tier's destructive purge semantics.
 
----
+**Hidden content log** — a local record of moderation effects applied to the
+viewer's own surfaces. It is evidence of local filtering, not a network-wide
+deletion log.
 
-# hyfae domain pointers (restored; the gopls section above is tooling)
+**Moderation standing** — evidence about a person's behavior or role used in
+moderation decisions. It includes structural observations and explicit vouch
+or flagging-skill signals; it is not a platform-appointed moderator role.
 
-Single-context domain docs live beside this file: `docs/adr/` carries the
-architecture decisions (latest: ADR 0056, subscription-liveness planes over
-shared leases; ADR 0052's two-verdict-tier model sits behind the post options' block/mute sheet), `docs/agents/` carries the agent-facing
-conventions (issue tracker, design doctrine), and per-feature specs and
-tickets live under `.scratch/<feature-slug>/`. Frontend design rules are
-enforced by `frontend/test/design_doctrine_guard_test.dart` and
-`frontend/test/theme_contrast_test.dart`; see
-`docs/agents/design-doctrine.md` before any UI work.
+## Tags and subscriptions
+
+**Tag** — a flat, global topic identifier. Tags act as topic communities but
+have no owners or hierarchy. Relatedness comes from co-occurrence or accepted
+alias declarations.
+
+**Alias declaration** — an author's signed statement that two tag spellings
+name the same community.
+
+**Accepted alias group** — a reader-local, reversible grouping formed from
+accepted alias declarations. It does not rewrite signed events or create a
+global canonical spelling.
+
+**Subscription** — a standing interest in content such as a tag or thread,
+distinct from following a person. Subscriptions affect retention, relay
+wants, notification scopes, and backfill.
+
+## Network and storage
+
+**Engine** — the Go composition root and module runtime linked into the
+Flutter process through native FFI or compiled to WASM. There is no HTTP
+server between the UI and engine.
+
+**Module** — a registered unit of engine capability. Modules may expose
+operations, declare subscriptions, run supervised workers, validate config,
+and receive narrow host interfaces.
+
+**Operation** — one typed `(module, operation, payload)` request/response
+pair. The generated `frontend/BACKEND_API.md` is the canonical list.
+
+**Relay convergence** — ongoing relay selection as the client learns about
+followed people and topic activity. It is not a one-time static relay-list
+choice.
+
+**Pinned relay** — a manually retained relay that automatic convergence must
+keep in its target set.
+
+**Backfill** — retrieval of events missing from the local store. The current
+protocol discovers held event IDs and fetches originals through relays;
+direct WebRTC event transfer is retired.
+
+**SeenOn** — relay provenance observed by the responder itself. It is the
+relay-mode delivery anchor for want/fetch responses, not a requester-supplied
+destination.
+
+**Media blob** — content-addressed bytes referenced by an event. Blob bytes
+do not travel inside Nostr events. Retrieval is local, then relay-signaled
+WebRTC, then HTTP/Blossom; signaling and metadata still use relays.
+
+**Content-addressed chunk store** — the local UnixFS/CID-compatible chunk
+representation used by media. Some schema and code identifiers retain the
+prefix `p2p_`; this does not mean the retired native libp2p transport still
+runs.
+
+**Refetchable cache** — foreign content and rebuildable artifacts that may
+be discarded locally and requested again later. Rediscovery is not guaranteed.
+
+**Protected local state** — identity/device state, authored history, curated
+choices, read/navigation state, and explicitly retained media that generic
+cache purges must preserve.
+
+**Retention scope** — a global or person/tag/group-specific policy governing
+refetchable cache. Multiple admitting scopes preserve an object; physical
+disk usage need not fall immediately after a logical purge.
+
+## Retired or deferred vocabulary
+
+- **Wiki, Fact check, Escalation, Refinement** — retired product surfaces and
+  their associated escalation model. Historical documents preserve them;
+  current feed and comment behavior does not include them.
+- **Friend / Friendship** — retired symmetric relationship protocol. Use
+  Follow, Trust share, or the legacy field name only when reading old APIs.
+- **FriendBridge, SharedCircle, PersonalLens, Space, DeviceLink** — deferred
+  or unbuilt concepts, not current features.
+- **Yggdrasil identity, native Swarm, Bitswap exchange** — retired native
+  transport and identity plane. Local content addressing remains.
+- **RemoteSigner (NIP-46)** — deferred. Do not confuse it with the working
+  browser NIP-07 extension signer.
+
+## Deeper sources
+
+- [docs/architecture.md](docs/architecture.md) — effective system boundaries.
+- [docs/adr/README.md](docs/adr/README.md) — decisions and their history.
+- [docs/agents/domain.md](docs/agents/domain.md) — documentation conventions.
+- [docs/agents/go-tooling.md](docs/agents/go-tooling.md) — optional gopls
+  automation guidance; not domain vocabulary.
+- `.scratch/<feature-slug>/` — working feature records, subordinate to current
+  source and guides.

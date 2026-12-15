@@ -4,7 +4,7 @@ erDiagram
     %% key and foreign key below is that DDL, and each entity's prose is the
     %% schema's own comment copied through verbatim. Regenerate (from backend/):
     %%
-    %%   go run ./cmd/erddocgen -schema pkg/v3/repository/sql/schema.sql -notes docs/ERD-notes.md -out ../docs/ERD.mmd
+    %%   go run ./cmd/erddocgen -schema pkg/v3/repository/sql/schema.sql -notes docs/ERD-notes.md -out docs/ERD.mmd
     %%
     %% Gate: TestERD_IsUpToDate in pkg/erddoc/freshness_test.go fails the suite
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
@@ -13,13 +13,13 @@ erDiagram
     %% 74 tables, 6 enforced foreign keys, 17 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
-    %% This is the only database the engine has now. It was one of two until
-    %% v2-retirement tickets 03/04: ticket 03 moved the libp2p swarm plane's
-    %% eight p2p_* tables in, MigrateLegacyP2P read the legacy swarm store
-    %% (hyfae.db, the old pkg/store/sql/schema.sql) exactly once to carry its
-    %% rows across on first boot, and ticket 04 then deleted that schema along
-    %% with its own ERD-swarm diagram. The two files never shared foreign keys,
-    %% so they were never one diagram; now there is nothing left to separate.
+    %% Each account slot has one engine database. The `p2p_*` names are historical:
+    %% the pre-v3 swarm tables moved into this schema before the native
+    %% Yggdrasil/libp2p/Bitswap transport was retired on 2026-11-16 (ADR 0051).
+    %% `p2p_block` still backs the active local content-addressed chunk store;
+    %% identity and peer/routing records belong to the retired transport. The
+    %% `MigrateLegacyP2P` reader remains only to carry the owner's existing records
+    %% forward; its presence does not mean a native swarm runs.
     %% What the lines mean. A solid edge is a REFERENCES clause SQLite enforces,
     %% labelled with the column carrying it; the schema deliberately enforces few
     %% of these. A dashed edge is a reference the schema declines to enforce,
@@ -1063,13 +1063,12 @@ erDiagram
         int last_seen
     }
 
-    %% === P2P swarm ===
+    %% === Content-addressed chunks and legacy peer records ===
     %% Persistent libp2p peer identity (singleton)
     %%
-    %% The row the whole migration exists for (repository.P2PRepository): the libp2p and Yggdrasil
-    %% private keys, one singleton row. Rotating them on upgrade would re-address the node out of
-    %% the swarm, so MigrateLegacyP2P adopts the legacy row only into an empty slot and never
-    %% overwrites it.
+    %% Legacy singleton containing the retired libp2p/Yggdrasil private keys. MigrateLegacyP2P
+    %% adopts it only into an empty slot and never overwrites it so an owner-device migration
+    %% cannot silently discard custody; no current native swarm transport reads it.
 
     P2pIdentity {
         int id PK

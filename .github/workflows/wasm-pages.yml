@@ -365,7 +365,7 @@ jobs:
           path: hyfae-*-windows.zip
 
   release:
-    needs: [web, android, linux, windows]
+    needs: [web, android, linux, windows, e2e]
     runs-on: ubuntu-latest
     steps:
       - name: Collect artifacts
@@ -390,7 +390,7 @@ jobs:
   # a user actually drives. Fails the release — a tier this flaky ships
   # only when it proves itself. The Pages deploy waits for it.
   e2e:
-    needs: build
+    needs: web
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -406,8 +406,10 @@ jobs:
           cd frontend/build/web-e2e
           unzip -q "hyfae-${{ github.ref_name }}-web.zip" -d extracted
           rm "hyfae-${{ github.ref_name }}-web.zip"
-          mv extracted/* .
-          rmdir extracted
+          # The release zip contains one top-level web/ directory; the E2E
+          # harness serves build/web-e2e itself, not build/web-e2e/web.
+          mv extracted/web/* .
+          rm -rf extracted
 
       - uses: actions/setup-go@v5
         with:
@@ -415,7 +417,8 @@ jobs:
           cache-dependency-path: backend/go.sum
 
       - name: Build the relay hub
-        run: go build -o backend/bin/relayhub ./cmd/relayhub
+        working-directory: backend
+        run: go build -o bin/relayhub ./cmd/relayhub
 
       - uses: dart-lang/setup-dart@v1
         with:

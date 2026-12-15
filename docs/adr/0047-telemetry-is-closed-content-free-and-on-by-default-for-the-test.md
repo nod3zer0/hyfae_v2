@@ -1,5 +1,16 @@
 # Telemetry is closed, content-free, and on-by-default for the closed test
 
+> **Privacy correction (2026-12-15):** the original “content-free by
+> construction” claim is too strong. The fixed schema and collector allowlist
+> still block arbitrary payload fields, but diagnostic `message` and `detail`
+> values can contain dynamic errors, URLs, event identifiers, paths, or
+> user-influenced text. Operation/screen names, timestamps, latency, bytes,
+> and a random install ID are behavioral metadata. With no compiled
+> `TELEMETRY_URL` the client sends nothing; with an endpoint, closed-test
+> sharing remains on by default with an opt-out. The exposed collector still
+> needs deployment authentication, rate limits, and retention controls. See
+> `docs/limitations.md`.
+
 User-testing ticket 08 added a telemetry client (`frontend/lib/shared/telemetry/telemetry_service.dart`) that batches the same screen/diagnostic events the on-device Diagnostics screen shows and POSTs them to a collector the project owner hosts (`backend/cmd/hyfcollect`). It ships **on by default**, with an off switch on the Diagnostics screen, rather than opt-in.
 
 This is a deliberate choice for the current closed test, not an oversight: the testers are a small, known group recruited for this purpose, feedback quality depends on not losing silent failures nobody would otherwise report, and the data collected cannot carry content by construction — `TelemetryEvent` is a closed class with a fixed field set (no payload, no search term, no post body), and the collector re-keys every line through its own allowlist, so the no-content rule survives even a client bug. Identity is a random per-install id, never the npub, specifically so the usage log cannot be joined against the public relay record of the same person.

@@ -1,13 +1,13 @@
 # ERD: the v3 engine's database (hyfae_v3.db)
 
 Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
-This is the only database the engine has now. It was one of two until
-v2-retirement tickets 03/04: ticket 03 moved the libp2p swarm plane's
-eight p2p_* tables in, MigrateLegacyP2P read the legacy swarm store
-(hyfae.db, the old pkg/store/sql/schema.sql) exactly once to carry its
-rows across on first boot, and ticket 04 then deleted that schema along
-with its own ERD-swarm diagram. The two files never shared foreign keys,
-so they were never one diagram; now there is nothing left to separate.
+Each account slot has one engine database. The `p2p_*` names are historical:
+the pre-v3 swarm tables moved into this schema before the native
+Yggdrasil/libp2p/Bitswap transport was retired on 2026-11-16 (ADR 0051).
+`p2p_block` still backs the active local content-addressed chunk store;
+identity and peer/routing records belong to the retired transport. The
+`MigrateLegacyP2P` reader remains only to carry the owner's existing records
+forward; its presence does not mean a native swarm runs.
 
 What the lines mean. A solid edge is a REFERENCES clause SQLite enforces,
 labelled with the column carrying it; the schema deliberately enforces few
@@ -134,9 +134,9 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table tag_activity
 @note tag_activity The durable topic-activity atlas (network-resilience ticket 02): which relays - and, for the people-discovery follow-up, which peers - each tag is observed on, with raw observation counts and a last-seen stamp. The view flushes deltas in on the healer's minute and seeds its map back at boot, so a restart does not forget where a topic lives.
 
-@group P2P swarm
+@group Content-addressed chunks and legacy peer records
 @table p2p_identity
-@note p2p_identity The row the whole migration exists for (repository.P2PRepository): the libp2p and Yggdrasil private keys, one singleton row. Rotating them on upgrade would re-address the node out of the swarm, so MigrateLegacyP2P adopts the legacy row only into an empty slot and never overwrites it.
+@note p2p_identity Legacy singleton containing the retired libp2p/Yggdrasil private keys. MigrateLegacyP2P adopts it only into an empty slot and never overwrites it so an owner-device migration cannot silently discard custody; no current native swarm transport reads it.
 @table p2p_block
 @note p2p_block Per-block by design where media_blobs is per-file: PutFileChunked's DAG leaves are each a row here, and unifying the two granularities is its own ticket.
 @table p2p_peer

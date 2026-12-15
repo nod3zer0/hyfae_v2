@@ -2271,12 +2271,12 @@ type P2PPeerAddr struct {
 	ExpiresAt   int64
 }
 
-// P2PRepository is the libp2p swarm plane's storage (v2-retirement
-// ticket 03), ported from the legacy pkg/store p2p_* queries. Two notes
-// carried over from that census: the ledger reads are a zombie (no
-// writer is wired; see P2PLedger), and the follow-edge filtering the
-// legacy address lookups did in SQL is now the call sites' job over
-// ListPeerAddrsLive plus the follow edges.
+// P2PRepository stores local content-addressed chunks plus legacy peer
+// records under the historical p2p_* schema names. The block methods back the
+// active media chunk store; the native libp2p/Yggdrasil transport that used
+// the identity, peer, route, and reputation methods was retired on 2026-11-16.
+// Those legacy records remain for owner-device migration and accounting, not
+// for a running swarm.
 type P2PRepository interface {
 	// PutBlock records a block (upsert by CID, all identity columns
 	// refreshed — the chunked-file fix-up relies on overwriting the
@@ -2292,8 +2292,8 @@ type P2PRepository interface {
 	// CountBlocks is the blockstore's held count (the stats op used to
 	// list-and-len up to 10k rows for this).
 	CountBlocks(ctx context.Context) (int64, error)
-	// ListBlocksPage pages the whole index in CID order — the
-	// AllKeysChan walk behind Bitswap's want-matching.
+	// ListBlocksPage pages the whole local chunk index in CID order for
+	// inventory, migration, and storage maintenance.
 	ListBlocksPage(ctx context.Context, limit, offset int64) ([]P2PBlock, error)
 	// ListCachedBlocks returns file-indexable blocks (SHA256 non-empty),
 	// newest first — the "media.cached" op's half of the retired

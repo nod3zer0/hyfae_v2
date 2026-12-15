@@ -10,11 +10,9 @@
 // instead of surviving as a confident-looking box, and so does a module that
 // gains a Worker or drops a Validator.
 //
-// The !nop2p tag is apidoc_freshness_test.go's reason, unchanged: the census
-// describes the DEFAULT build's registry, and under nop2p the swarm module is
-// the announcing stub (swarm_stub.go), a different type carrying different
-// capabilities. Comparing the doc against that registry would fail the doc for
-// describing the build the doc is written about.
+// The !nop2p constraint matches apidoc_freshness_test.go: the census describes
+// the DEFAULT build's registry, and the repository maintains one architecture
+// document for that build rather than a second census for JS-specific twins.
 package v3_test
 
 import (

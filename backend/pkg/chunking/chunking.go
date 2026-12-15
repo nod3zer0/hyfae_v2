@@ -1,22 +1,16 @@
 // Package chunking is the app's one answer to "which CID are these bytes
 // addressable by".
 //
-// It exists because two components put the same bytes into two different
-// stores and peers resolve them by CID. pkg/swarm's blockstore chunks a file
-// into a UnixFS DAG and serves those blocks over Bitswap; the v3 media module
-// keeps whole files in its own content-addressed store and names each one by
-// the CID that goes into a post's imeta tag. When those two CIDs differ, the
-// peer is handed an address the bytes were never stored under: the uploader's
-// own view works (it reads its disk, not the CID) and every other node gets a
-// miss. That was media ticket 04, and the disagreement was only possible
-// because the two sides each held their own copy of the layout recipe.
+// The media module keeps whole files and multi-block content in local
+// content-addressed stores, while events name those bytes by CID and SHA-256.
+// Every caller must therefore share one UnixFS layout recipe: the same
+// splitter, link cap, raw leaves, and balanced DAG. Otherwise a receiver can
+// be handed an address under which no peer ever stored the bytes.
 //
-// So the recipe lives here, once, and both callers reach the same root by
-// calling the same function: same splitter, same link cap, same raw leaves,
-// same balanced layout. Nothing in this package touches the network — it is
-// hashing and protobuf, which is what lets the v3 media module use it on the
-// browser tier, where there is no swarm to seed into and the CID still has to
-// mean what it means everywhere else.
+// Nothing here touches the network. The retired native Bitswap exchange used
+// the same recipe, but current transfer is relay-signaled WebRTC or
+// HTTP/Blossom; this package remains only the shared hashing/protobuf boundary
+// and works identically in native and browser builds.
 package chunking
 
 import (

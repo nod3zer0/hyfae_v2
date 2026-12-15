@@ -2,10 +2,9 @@
 
 // The freshness contract compares the committed docs against the module
 // registry of the DEFAULT build — the docs ship from that build's
-// `go run ./cmd/apidocgen`. Under nop2p the registry legitimately
-// differs (the announcing swarm stub doesn't carry media.cached), so the
-// comparison is skipped there rather than pinning a second doc set that
-// no build ever publishes.
+// `go run ./cmd/apidocgen`. The !nop2p constraint deliberately limits the
+// check to that documented registry rather than maintaining a second API
+// contract for JS-specific module twins.
 
 package v3_test
 

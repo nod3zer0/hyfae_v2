@@ -6,7 +6,7 @@ GATES must be translated. This file is the translation; it is what an agent
 should load before any UI work here, alongside the kit's own
 `design-doctrine` skill.
 
-Also binding, and older than this file: `docs/ui-ux-principles.md` — the
+Also binding, and older than this file: `docs/archive/ui-ux-principles.md` — the
 product-level rules (WoT is signal not gate, the UI must not lie about
 behavior, idea space stays approachable). Where the kit speaks to craft,
 that doc speaks to honesty; both hold.

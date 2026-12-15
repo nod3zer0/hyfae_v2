@@ -3,8 +3,8 @@
 > **Historical design study.** The wiki, community and bazaar packages named
 > here no longer exist, and the generic edge table/Graph Gateway was not
 > implemented. Do not use this as an implementation guide. Current tag and
-> comment behavior is documented in [`architecture.md`](architecture.md) and
-> the ADRs; the shipped product scope is in [`../VISION.md`](../VISION.md).
+> comment behavior is documented in [`../architecture.md`](../architecture.md) and
+> the ADRs; the current product scope is in [`../../VISION.md`](../../VISION.md).
 
 ## Goal
 

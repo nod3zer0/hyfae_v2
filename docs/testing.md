@@ -1,102 +1,147 @@
 # Testing Hyfae
 
-What the suites are, what each one pins, and how to run them. The one
-command that runs everything is `make ci` (details in
-[`building.md`](building.md)); this page is the map underneath it.
+Use the layer that exercises the changed behavior. `make ci` is the broad
+local gate, not a substitute for rendered or real-browser tests. Evaluation
+results and their limits are in [evaluation.md](evaluation.md).
 
-## The load-bearing idea
+## Fresh-checkout setup
 
-Tests here mostly pin **contracts**, not implementation: wire shapes, the
-module registry, doc-freshness, design rules. Several "documents" are
-test-enforced — a doc that drifts from the code fails the suite:
+```sh
+make -C backend all
+cd frontend && flutter pub get && cd ..
+make ci
+```
 
-| Gate | Where | What fails |
+The native engine build is required because Flutter FFI suites open
+`frontend/linux/libhyfae.so`. Rebuild it after backend changes. `make engines`
+also works but unnecessarily requires the Android NDK when only the local
+test gate is wanted.
+
+## Contract and documentation gates
+
+| Gate | Location | Failure it detects |
 |---|---|---|
-| API freshness | `backend/pkg/v3/apidoc_freshness_test.go` | `API.md` / `frontend/BACKEND_API.md` no longer match the module registry |
-| Frontend↔backend conformance | `frontend/test/backend_contract_conformance_test.dart` | a `(module, operation)` pair the frontend sends is absent from the generated manifest |
-| Unused-ops | `backend/pkg/v3/unused_ops_test.go` | registered ops nothing calls |
-| Archdoc anchors | `backend/pkg/v3/archdoc_test.go` | a `%% @src` anchor in `backend/docs/v3-class-diagrams.md` names a missing file/symbol |
-| ERD freshness | `pkg/erddoc` `TestERD_IsUpToDate` | committed ERD `.mmd` behind `schema.sql` (rerun `make -C backend erd` after a migration) |
-| Design doctrine | `frontend/test/design_doctrine_guard_test.dart` | raw colors, emoji-as-icon, one-sided borders, fontSize ratchet |
-| Theme contrast | `frontend/test/theme_contrast_test.dart` | WCAG ratios over the real token values |
-| Build stamp | `frontend/test/build_stamp_test.dart` | stamp plumbing in `app_stamp.dart` |
+| API freshness | `backend/pkg/v3/apidoc_freshness_test.go` | Generated Markdown/JSON differs from the standard module registry |
+| Frontend↔backend conformance | `frontend/test/backend_contract_conformance_test.dart` | Flutter sends an operation absent from the generated manifest |
+| Unused operations | `backend/pkg/v3/unused_ops_test.go` | Registered operation has no consumer under the test's rules |
+| Architecture anchors/census | `backend/pkg/v3/archdoc_test.go` | Diagram source symbol/file disappears or module capabilities drift |
+| ERD freshness | `backend/pkg/erddoc/` | Generated ERD differs from schema and reviewed notes |
+| Design doctrine | `frontend/test/design_doctrine_guard_test.dart` | Raw colors, emoji-as-icon, prohibited borders/font sizes |
+| Theme contrast | `frontend/test/theme_contrast_test.dart` | Theme-token WCAG contrast regression |
+| Build stamp plumbing | `frontend/test/build_stamp_test.dart` | About screen and `dev` fallback drift |
 
-## Backend (Go, native tier)
+Source-anchor tests do not prove prose semantics. Review hand-written guides
+when behavior changes, especially transport and retired-feature claims.
 
-`go test -tags sqlite_fts5 -p 1 ./...` — 300+ test files across the engine.
-Two flags are mandatory, not stylistic:
-
-- `-tags sqlite_fts5`: the store's full-text search builds only under this
-  tag with the pure-Go `modernc` driver.
-- `-p 1`: the sqlite suites share temp state and race under parallel
-  package execution.
-
-Areas worth knowing:
-
-- `pkg/v3/modules/*` — per-module behavior and wire contracts.
-- `pkg/v3/repository` — store behavior, migrations, compaction, retention.
-- `pkg/v3/network` — relay pool, backfill, convergence.
-- `pkg/hyfsim/*_test.go` — the simulator's own suite (adversarial relay
-  scenarios, replay, oversight) doubles as end-to-end tests: each scenario
-  boots real engine instances.
-- `cmd/hyfae_ffi` — FFI round-trip (`TestRelayModuleFfiRoundTrip`, the
-  known ~1-in-3 teardown flake), boot contract, extension signer.
-
-Known limitation, deliberate: `go test -race` is blocked upstream in
-go-nostr v0.52.3 (reports inside the library's `ConnectWithTLS` vs
-`Relay.close`). The tree is race-run clean where the library permits.
-
-## Backend (Go, browser tier)
-
-The js-contract packages must keep compiling **and behave identically**
-under the wasm runtime, so their tests run under Node, not `go test`:
+## Native backend
 
 ```sh
-cd backend && make wasmtest
+cd backend
+go test -tags sqlite_fts5 -p 1 ./...
 ```
 
-This compiles each package's tests with `GOOS=js GOARCH=wasm -tags nop2p`
-(`-c` into `build/wasmtest/`) and executes them with `wasm_exec_node.js` —
-because `go test` cannot run the js build constraint directly. The packages
-whose js twins ARE the browser contract: `pkg/blobfile`, `pkg/rtc`,
-`pkg/v3/modules/media`, `pkg/browsercheck`; plus the extension-signer and
-identity tests in `cmd/hyfae_ffi` (`TestExtensionSigner`,
-`TestEncryptRoundTripDropsNothing`, `TestAccountFor_`).
+- `sqlite_fts5` enables the FTS5 module required by the pure-Go store.
+- `-p 1` avoids parallel-package shared-state SQLite races.
 
-`make ci` also runs `GOOS=js GOARCH=wasm go vet` on these packages — vet
-catches dead code the linker would silently drop.
-
-## Frontend (Flutter)
+Useful package scopes:
 
 ```sh
-cd frontend && flutter test                       # 184 unit/widget test files
-flutter test integration_test                     # on a device/emulator
+go test -tags sqlite_fts5 -p 1 ./pkg/v3/modules/post ./pkg/v3/modules/comment
+go test -tags sqlite_fts5 -p 1 ./pkg/v3/network
+go test -tags sqlite_fts5 -p 1 ./pkg/v3/repository/...
+go test -tags sqlite_fts5 -p 1 ./pkg/hyfsim/
+```
+
+The backend suites cover module behavior and wire contracts, migrations and
+retention, relay/backfill/convergence behavior, WebRTC/media logic, crypto,
+and simulator scenarios. Some simulator tests boot real engines; they are
+not all small unit tests.
+
+`go test -race` has a known upstream go-nostr v0.52.3 limitation around
+`ConnectWithTLS`/`Relay.close`. Do not describe the entire repository as
+race-tested or as free of every flaky test. `TestRelayModuleFfiRoundTrip` has
+a documented teardown-flake history; record the actual failure and revision
+rather than hiding it behind a blanket “everything else is deterministic”
+claim.
+
+## JS/WASM backend
+
+```sh
+make -C backend wasmtest
+```
+
+This compiles tests with `GOOS=js GOARCH=wasm -tags nop2p` and runs them under
+Node through Go's `wasm_exec_node.js`. It covers `pkg/blobfile`, `pkg/rtc`,
+`pkg/v3/modules/media`, `pkg/browsercheck`, selected repository mirror/
+checkpoint contracts, and extension-signer/identity tests in `cmd/hyfae_ffi`.
+
+Node executes the WASM semantics but supplies host-like facilities. It does
+not prove real browser OPFS behavior, worker lifecycle, IndexedDB, CORS,
+WebRTC browser policy, or rendering. Use the Chromium harness for those.
+
+`make ci` additionally runs JS vet and compiles the browser engine.
+
+## Flutter unit and widget tests
+
+```sh
+cd frontend
 flutter analyze lib test integration_test --no-fatal-infos
+flutter test
 ```
 
-- `test/` — widget and provider tests per surface, plus the contract gates
-  above. The ffi suites open `frontend/linux/libhyfae.so` directly, so run
-  `make engines` (repo root) after any backend change first — a stale
-  engine behind green tests is the exact bug the stamp regime kills.
-- `integration_test/` — `relay_media_test.dart` (full app against a real
-  engine: relay + media flow) and `screenshot_test.dart` (rendered UI
-  verification on the desktop Flutter embed; new/changed screens need a
-  reviewed screenshot, not just a provider test).
-- `--no-fatal-infos`: analyzer INFO findings are non-fatal. Errors and
-  warnings stay fatal.
+Analyzer INFO findings are non-fatal; warnings and errors remain fatal.
+Tests cover providers, widgets, operation conformance, account flows,
+localization, theme/design rules, and platform seams. FFI tests require the
+fresh native library described above.
 
-## When you change…
+## Rendered and real-engine integration tests
 
-| Change | Must run |
+```sh
+make -C backend all
+cd frontend
+flutter test integration_test -d linux
+```
+
+- `demo_walk_test.dart` seeds the demo and exercises real engine operations:
+  identity, feed, post/comment/rating writes, content warnings, vouching, and
+  blocking. It does not render every widget.
+- `screenshot_test.dart` drives scenarios on the Linux embed with real fonts
+  and rasterization. Review changed images; a completed test alone is not a
+  visual design review.
+- `relay_media_test.dart` is an Android-oriented diagnostic requiring a
+  separately prepared holder and `RELAYRUN_*` inputs. It logs
+  `MEDIA OUTCOME` rather than asserting success. Do not count its zero exit
+  code alone as proof of a media transfer.
+
+## Real Chromium E2E
+
+The browser harness builds the real web app, starts a local relay and Blossom
+fixture, and drives actual browser pages:
+
+```sh
+cd backend && go build -o bin/relayhub ./cmd/relayhub && cd ..
+cd tool/e2e
+dart pub get
+dart run bin/wasm_e2e.dart \
+  --flow transport_defaults,unlock_twice,compose_image,avatar_reload
+```
+
+See [../tool/e2e/README.md](../tool/e2e/README.md) for all flows, environment
+overrides, and two-tab media/performance scenarios. It is Chromium-only and
+uses deterministic local infrastructure, not public relays.
+
+## What to run after a change
+
+| Change | Required focused evidence |
 |---|---|
-| Any backend code | `make engines` before any `flutter test` |
-| Schema or sqlc queries | `make -C backend erd`, commit the diagram in the same change |
-| Module ops / wire shapes | `go run ./cmd/apidocgen`, freshness tests green |
-| UI | design-doctrine tests + screenshot gate |
-| Ranking / ingest / moderation | hyfsim campaigns, not just unit tests — see [`hyfsim.md`](hyfsim.md) |
+| Backend behavior | Changed packages plus directly affected callers; rebuild native engine before Flutter FFI tests |
+| Schema or queries | Repository tests, `make -C backend erd`, ERD freshness test |
+| Module operations or wire structs | Regenerate both API outputs; API freshness + Dart conformance tests |
+| Browser-specific Go code | `make -C backend wasmtest`; relevant Chromium flow for browser integration |
+| UI | Focused widget tests, design/contrast tests, and reviewed Linux screenshot |
+| Ranking/ingest/moderation/notices | Focused behavior tests plus an appropriate pre-registered hyfsim scenario |
+| Release configuration | Local `make ci`, artifact build/stamp verification, and relevant tagged-workflow logic |
 
-## Running the simulator's tests
-
-`go test -tags sqlite_fts5 -p 1 ./pkg/hyfsim/` covers the harness itself
-(scenario configs, replay determinism, relay fault injection). The
-end-to-end evidence, though, is a real campaign run — [`hyfsim.md`](hyfsim.md).
+Keep failed or negative findings visible. Do not narrow an assertion, remove
+an adversarial case, or retune a simulation criterion merely to obtain a
+green submission record.

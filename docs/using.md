@@ -1,159 +1,202 @@
 # Using Hyfae
 
-The user-facing manual. Hyfae is a decentralized social network on Nostr
-where **every tag is a topic-community** moderated by a distributed Web of
-Trust, with local-first storage and voluntary resource sharing.
+Hyfae is an experimental decentralized social-network prototype on Nostr.
+Tags act as topic communities, while a per-tag Web of Trust shapes feed
+composition and moderation on each device. Terms in **bold** are defined in
+[../CONTEXT.md](../CONTEXT.md).
 
-Terms in **bold** are the app's own vocabulary (`CONTEXT.md`).
+For a guided thesis walkthrough use [reviewer-guide.md](reviewer-guide.md).
+For protocol, privacy, and correctness boundaries see
+[limitations.md](limitations.md).
 
 ## Starting out
 
-**First launch**: the account gate creates your identity. Hyfae generates a
-**recovery phrase** (a NIP-06 mnemonic) — this is your account; write it
-down, it is the only way back into the account. Your key is sealed with a
-**passphrase**, which the app asks for when it boots.
+### Try the demo
 
-**Accounts**: the app supports multiple account slots; switch or add
-accounts from the account screen. **Stay signed in** keeps the passphrase
-wrapped in a browser-only key so the engine can boot without retyping it
-(weaker than retyping every boot — your call, per device).
+Select **Try the demo** at the account gate. Hyfae creates a separate
+scripted local account with seeded posts, tags, ratings, moderation, media,
+conversations, and notifications. Bootstrap relays are disabled, so this is a
+deterministic way to inspect local behavior without creating keys or relying
+on public infrastructure.
 
-**Delete account** (Account screen, or the delete icon on an account-picker
-row) removes that account's sealed key, local database, cached media and
-saved sign-in after a confirmation. Other accounts stay intact. Published
-events and a key held by a browser extension are not deleted; a recovery
-phrase or backup is required to restore a deleted local account elsewhere.
+The demo does not prove live delivery between devices. Resetting or deleting
+its slot does not affect another account.
 
-**The engine boots** before the UI does — the boot screen is the Go engine
-opening its local database and connecting to relays. If it fails, the error
-screen shows why (usually a data-directory or relay problem).
+### Create or restore an identity
 
-**First-run tour**: a short walkthrough of the core concepts; replayable
-from Settings → About.
+The account gate also supports creating an identity, restoring a NIP-06
+**recovery phrase**, importing a NIP-49 encrypted key backup, and—on the
+browser—using a compatible NIP-07 extension.
 
-## The feed
+Write the recovery phrase down and keep it private. It is the primary way to
+restore the identity; an encrypted backup is another supported custody path.
+Neither reconstructs every piece of local content. In particular, the current
+DM design has no sender-side relay copy, so sent-message history depends on
+the sender's local database.
 
-The main tab. Posts are ranked by **traction** — how much real engagement a
-post earned within your Web of Trust — and read posts are resurfaced, not
-buried forever.
+A local **passphrase** seals the native key. The app supports multiple
+**account slots** and per-slot deletion. Deletion removes that slot's sealed
+key, database, cached media, and saved sign-in after confirmation; it does
+not retract events already published or delete a key held by a browser
+extension.
 
-- **Tags are communities.** Every post carries at least one tag; there is
-  no global untagged stream. Open the **Tags** screen (drawer) to browse
-  your subscribed and trending tags; a tag's feed is that community.
-- **Compose**: write a post, pick at least one tag (the composer stops you
-  before the engine has to reject it), and optionally attach media. Tag
-  suggestions come from the local embedding model as you type.
-- **Languages**: a post carries a language chip; a *translation* of someone
-  else's post is a new post linked to the original, deliberately defaulting
-  to a different language.
-- **Saved**: save posts to read later — the drawer's Saved list.
+**Stay signed in** is a browser-only arrangement that wraps the passphrase
+under a non-exportable browser key. It trades repeated entry for more
+convenient access within that browser profile.
 
-## Discussing
+The engine initializes before the main UI. A boot failure is shown rather
+than silently replacing the real engine with demo data.
 
-Open a post to read its **comment thread**. Comments work the same on
-posts and on other comments. A comment carries two judgments you may
-attach: **agreement** (do you agree with the claim) and **quality** (is it
-well-made). You can **quote** a post or comment to add your own commentary
-around it; quotes and context notes appear beneath the thing quoted.
+## Feeds and tags
 
-**Mentions** notify people; the mention panel shows who was mentioned and
-what answered them.
+The main surface contains Home, Friends, Discover, and Subscription feeds.
+Default ordering uses **traction**, trust-aware composition, and local
+read/impression state; read posts may resurface.
 
-## Trust: rating people and content
+- **Tags are communities.** Every post needs at least one tag. Tags are flat
+  and global, not owned subreddits or a hierarchy.
+- **Browse and subscribe:** the Tags surfaces show subscribed and trending
+  tags. A Subscription concerns content; a Follow concerns a person.
+- **Compose:** write a post, choose at least one tag, and optionally attach
+  media, a language, or a translation relationship. Local tag suggestions are
+  available when the optional embedding-model artifact is installed.
+- **Aliases:** accepted alias groups let one reader treat equivalent tag
+  spellings together without rewriting signed events or creating a global
+  canonical name.
+- **Saved:** the Saved surface stores posts for later reading.
 
-Trust in Hyfae is **per-tag**: you rate someone's *science takes* separately
-from their *cooking takes*. Ratings are public — that publicity is the
-honesty mechanism; nobody performs trust anonymously.
+## Discussion and ratings
 
-- **Compass ratings**: when you rate, you place your judgment on a
-  two-axis compass (agreement and quality), optionally with a note. Your
-  rating is yours — it is never averaged into an "official" score.
-- **The feed is filtered by trust, never gated**: content from people your
-  trust graph scores low is ranked down or hidden *for you* — nobody's
-  rating deletes anything for anyone else.
-- **Trusted contacts** (Settings → Web of Trust) are the people whose
-  ratings you weigh most.
-- **WoT history** shows how your own trust graph has changed over time.
+Open a post for its **comment thread**. Hyfae comments use NIP-22; replies to
+posts and other comments share one thread model. Social replies ask for two
+judgments:
 
-## Moderation: flags, not deletion
+- **Agreement:** whether you agree with the claim;
+- **Quality:** whether the content is well-made, independently of agreement.
 
-There are no moderators. When content is bad, you **flag** it — a flag is a
-public proposal carrying your trust with it. What each flag does to *your*
-view is decided by *your* trust thresholds (Settings → Web of Trust →
-thresholds): content enough people you trust flagged gets hidden from your
-feed, and you can always look behind the hiding.
+You can also rate directly through the two-axis compass and quote content
+with your own commentary. Agreement remains a real stated position; the
+engine does not invent a personal opinion by averaging other people's
+positions.
 
-The **post options sheet** separates two verdict tiers:
+External Nostr clients using NIP-10 kind-1 replies may not present the same
+thread. This is an interoperability limitation, not a claim that every Nostr
+conversation is unified.
 
-- **Block / delete** — the heavy tier, for the worst content;
-- **Mute / hide** — the light tier, for noise.
+## Trust
 
-Hidden content is logged, not disappeared: Settings → Hidden content log
-shows everything your own verdicts removed from your view, and the
-**flagger roster** shows who flagged what, so you can weigh the flaggers
-themselves.
+Trust is **per-tag and viewer-specific**: a person's cooking evidence need
+not imply anything about their science evidence.
 
-## People
+- Quality ratings become positive/negative evidence with uncertainty and
+  decay. Bounded, damped propagation lets a reader weigh some evidence from
+  their network.
+- Trust shares are public signed evidence, not anonymous endorsements.
+- **Trusted contacts** and the Web of Trust settings let you inspect and
+  adjust how your own graph affects presentation.
+- Trust breakdown and WoT history surfaces expose aspects of the local graph
+  and its changes. They do not show a global reputation score.
 
-- **Follow** people to see their posts in your circles feed; follows are
-  public graph edges, and the **network map** (profile) draws your graph.
-- Profiles carry **expertise areas** you claim; the network expertise
-  matrix shows who is trusted on what.
-- There are no "friendships" in the symmetric, gated sense — trust shares
-  replaced them.
-- **Search** finds posts, people, and tags; FTS5 full-text search runs
-  locally over everything you have cached.
+Trust can rank or hide content **for you**. It does not establish objective
+truth or delete content from the network.
+
+## Moderation
+
+There are no platform-appointed moderators. Users publish **flags** and votes;
+each reader's trust walk and thresholds determine their local effect.
+
+The post options/report surfaces distinguish:
+
+- **Block / delete:** the heavy local verdict, which can refuse future ingest
+  and purge matching held records;
+- **Mute / hide:** the lighter verdict, which excludes content from local
+  reads without the same purge semantics.
+
+Flags can target a post, author, media, or another supported object and may
+carry content warnings or open-vocabulary labels. The Hidden content log and
+flagger roster make local effects and their sources inspectable. A hidden or
+blocked item is not deleted for everybody else.
+
+## People and search
+
+- **Follow** people through public kind-3 graph edges.
+- Profiles show activity, expertise claims, person-level actions, and trust
+  or moderation information where available.
+- The **Network map** displays follow and resource-sharing relations; the
+  expertise view summarizes topic-scoped evidence.
+- **Search** queries locally cached posts, people, and tags through SQLite
+  FTS5. It is not a complete search of every Nostr event.
 
 ## Chat
 
-The second tab. Direct messages are **gift-wrapped**: only you and the
-recipient can read them — not relays. Chat is per-contact threads with
-notifications in the notification center.
+The Chat surface lists per-contact direct-message conversations. Messages use
+NIP-44/59 gift-wrap encryption, so relays are not meant to read message
+bodies; relays and recipients can still observe routing and timing metadata.
+
+The current implementation is Hyfae-specific rather than full NIP-17. It has
+known duplicate-ID and delivery-state limitations, no sender-side relay copy,
+and plaintext message bodies in the local SQLite cache. Read the DM sections
+of [limitations.md](limitations.md) before treating chat as a finished,
+recoverable, or interoperable private messenger.
 
 ## Media
 
-Attachments (images, video, voice) never travel through relays:
+Attachments are referenced by events; the blob bytes themselves use:
 
-- **WebRTC**: peers serve media bytes peer-to-peer, signaled through the
-  relay;
-- **Blossom mirrors**: HTTP fallback servers;
-- **Caching**: viewed media is cached locally (Settings → Media → cached
-  media shows and clears the cache; media transport configures STUN/TURN).
+1. local verified content-addressed storage;
+2. relay-signaled **WebRTC** peers;
+3. **HTTP/Blossom** fallback.
 
-## Relays and the network
+The mirror can also receive uploads. Settings → Media exposes cached media,
+storage, upload outbox, and transport controls. A default public Blossom
+mirror and public TURN configuration are provided; these are third-party
+services. Setting the mirror to `off` disables mirror upload/fallback but does
+not remove the other network metadata inherent in relays or WebRTC.
 
-Relays carry events — and double as the discovery layer for peers.
+Incoming attachments may be prefetched. Hash verification checks content
+integrity, not privacy or aggregate bandwidth.
 
-- Settings → Network → **Relays & peers**: your relay list, connection
-  state, per-relay participation.
-- **Relay map** and **network diagnostics** show what the engine is
-  actually doing on the wire; **node status** shows the engine's own state
-  (ingest, backfill, budget).
-- **Backfill**: when you follow a new topic or person, Hyfae asks the
-  network for history you missed; **standing requests** shows what is being
-  fetched in the background. Content arrives when a peer who has it serves
-  it — patience is part of the model.
+## Relays and network diagnostics
 
-## Storage and keys
+Relays carry events and provide discovery/coordination.
 
-- Settings → Media → **Storage**: what is on disk and how much;
-  **storage scope** controls how far back local history reaches.
-- Settings → Identity → **Keys & security**: reveal your recovery phrase
-  (passphrase required), re-seal, rotate. The key lives sealed in the
-  platform vault; the passphrase is asked at boot, not stored in the cloud.
+- **Relays & peers** shows the relay list, connection state, and
+  participation evidence.
+- **Relay map**, **network diagnostics**, and **node status** expose current
+  engine/network state.
+- **Backfill** requests missing history. **Standing requests** shows active
+  and completed request evidence; an open request is not proof that content
+  will be found.
+- Manually **pinned relays** remain in the automatic convergence set.
+
+## Storage, keys, and diagnostics
+
+Settings surfaces cover physical storage, retention scope, cache purge,
+media budgets, identity keys, and diagnostics. Logical deletion does not
+necessarily shrink SQLite files immediately; compaction and reusable pages
+are separate from object counts.
+
+The recovery phrase and encrypted backup can be protected by the passphrase,
+but the content database is not application-layer encrypted. Use device-disk
+protection for cached private history.
+
+Telemetry sends nothing unless an endpoint was compiled into the build. If
+one is configured, closed-test behavioral telemetry defaults on and can be
+disabled in Diagnostics. It is not accurate to assume that every diagnostic
+string is free of identifiers or user-influenced text.
 
 ## What is not here
 
-- **Wiki and fact-checks are discontinued** (owner decision, 2026-11): the
-  modules are absent from the engine, their surfaces hidden. Older
-  screenshots and docs may show them.
-- No payments, no zaps, no marketplace: Hyfae's resource economy is
-  **voluntary sharing scored by trust** — peers who serve content to others
-  accrue trust, and trust decides who gets served.
+- Wiki/fact-check escalation, Reddit, market/bazaar, stories, private circles,
+  and the Friendship protocol are retired or out of scope.
+- Native Yggdrasil/libp2p/Bitswap transport is retired; local content
+  addressing is not a native swarm.
+- Full NIP-10/NIP-17 interoperability, cross-device content sync, NIP-46
+  delegation, anonymous routing, and production-hardened remote retrieval are
+  not current features.
+- No payments, zaps, or marketplace are used to solve resource allocation.
 
-## Reading "which build is this?"
+## Which build is this?
 
-Settings → About shows the **build stamp** under the version line — a
-change-id + commit-id pair naming exactly which tree the binary was built
-from. When reporting anything, include it; `dev` means an unstamped
-developer build.
+Settings → About shows the **build stamp** below the version. Include it and
+the platform tier in bug reports. `dev` means an unstamped development build.

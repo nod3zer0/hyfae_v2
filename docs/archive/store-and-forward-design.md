@@ -1,7 +1,9 @@
 # Store-and-Forward Design
 
-**Status: Future design — not implemented.** This document scopes a feature for a later
-implementation session. No schema migrations, gossip changes, or code from this doc exist yet.
+**Status: Historical, unimplemented design.** This document scopes a feature that was
+never implemented. It also assumes the native Yggdrasil/libp2p swarm retired by
+ADR 0051. Preserve it only as design rationale; do not use its paths, schema
+sketches, or transport defaults as current implementation guidance.
 
 ## Motivation
 

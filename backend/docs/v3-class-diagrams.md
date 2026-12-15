@@ -701,9 +701,6 @@ classDiagram
     class postModule {
         <<module>>
     }
-    class wikiModule {
-        <<module>>
-    }
     class profileModule {
         <<module>>
     }
@@ -713,7 +710,6 @@ classDiagram
     followModule ..> relayHost : Follows, hard-fail if absent
     topicModule ..> relayHost : View Conn
     postModule ..> relayHost : optional assert
-    wikiModule ..> relayHost : optional assert
     profileModule ..> relayHost : optional assert
 ```
 
@@ -721,15 +717,15 @@ The seam is one struct in the composition root with four getters and no
 operations, injected as the pseudo-module `relayhost` (diagram 2). Each consumer
 declares its *own* narrowed `Host` interface: `follow` asks only for the graph,
 `rendezvous` asks for all four, `relay` and `topic` ask for the view and the
-connection pool — so widening `relayhost` never widens what a module is allowed
-to call. The ID they resolve is a string convention rather than one shared
-constant: `relay` and `topic` each declare their own `HostID = "relayhost"`, and
-the other five import `relay.HostID`. `post`, `wiki` and `profile` reach it the
-other way, an optional type assertion in `Provision` that leaves them
-store-only when it is absent. Nothing else in `pkg/v3/modules` holds a network
-type; the modules that import the package at all (`comment`, `rating`,
-`retention`, `search`, `community`) import value types like `Note` and
-`AnchorFromEvent`.
+connection pool, and `noticeforward` asks for its own outbound/claim subset —
+so widening `relayhost` never widens what a module is allowed to call. The ID
+they resolve is a string convention rather than one shared constant: `relay`
+and `topic` declare their own `HostID = "relayhost"`, while other direct
+consumers import `relay.HostID`. `post` and `profile` reach it through an
+optional type assertion in `Provision` that leaves them store-only when it is
+absent. Modules such as `comment`, `rating`, `retention`, and `search` import
+network value types like `Note` and `AnchorFromEvent`, not the host's live
+connection plane.
 
 That is also why the media module is absent from these diagrams, which surprises
 people: `pkg/v3/modules/media` uses `pkg/v3/network` for exactly one function,
@@ -738,12 +734,10 @@ outside — `startWebrtcTier` passes `Conn: netConn` into `relayleg.Deps`, and t
 leg calls `Subscribe` and `Fulfill` on it. The media module no longer uses a
 native Bitswap swarm.
 
-One remaining historical gap:
-
-- **Serving was not trust-gated when this diagram was written.** `NewFulfiller` takes a
-  `TrustOracle` and a minimum trust, and the composition root passes `nil, 0`.
-  The mechanism exists and is exercised in tests; the running engine answers
-  every fetch from anyone.
+The current composition root installs a WoT-backed trust oracle on the
+`NetworkView`. `trustGating` defaults on and applies to resource serving; an
+explicit `{"trustGating":{"enabled":false}}` boot config disables that serving
+policy. It does not disable ordinary relay subscriptions or event sync.
 
 Teardown mirrors construction in reverse, which is the only reason the
 goroutines are safe to stop: pump first (and wait on its `done` channel), then
