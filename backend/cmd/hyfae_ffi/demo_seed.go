@@ -32,16 +32,17 @@ type demoSeedRequest struct {
 	Force   bool   `json:"force"`
 }
 
-// demoSeedVersion stamps the showcase content's shape. Bump it when the
-// scenario changes in a way an old slot cannot grow into (removed
-// modules, retired content): a slot whose marker is missing or old is
-// rewritten on the next tap of the picker row.
-const demoSeedVersion = 3
+// demoSeedVersion stamps the showcase content's shape (demoseed's
+// SeedVersion — this file and the ship tool both stamp it). Bump it
+// when the scenario changes in a way an old slot cannot grow into
+// (removed modules, retired content): a slot whose marker is missing
+// or old is rewritten on the next tap of the picker row.
+const demoSeedVersion = demoseed.SeedVersion
 
 // demoSeedCurrent reads the slot's seed marker: true when the slot was
 // written by this seed version.
 func demoSeedCurrent(slotDir string) bool {
-	raw, err := os.ReadFile(filepath.Join(slotDir, "hyfae-demo-seed"))
+	raw, err := os.ReadFile(filepath.Join(slotDir, demoseed.SeedMarkerName))
 	return err == nil && strings.TrimSpace(string(raw)) == fmt.Sprint(demoSeedVersion)
 }
 
@@ -196,7 +197,7 @@ func demoSeedJSON(requestJSON string) (result string) {
 	// Stamp the seed version so the next build with a reshaped scenario
 	// can recognize this slot as stale and rewrite it on tap.
 	if err := os.WriteFile(
-		filepath.Join(slotDir, "hyfae-demo-seed"),
+		filepath.Join(slotDir, demoseed.SeedMarkerName),
 		[]byte(fmt.Sprint(demoSeedVersion)), 0o600,
 	); err != nil {
 		return fail("hyfae: cannot stamp the demo seed: %v", err)

@@ -64,6 +64,102 @@ function resolveUrl(name, base) {
   return new URL(name, base || location.href).href;
 }
 
+// stageShippedSeed writes the demoseed-ship artifact into OPFS: the
+// scenario replayed once on the build machine, shipped as
+// hyfae_demo_seed.db.gz + demo_seed_media/<cid>.gz beside the wasm.
+// One fetch per file, gunzip through the stream API, one OPFS write
+// per file. The seed-version stamp rides the prepared packet's check
+// in hy_demo_seed_prepare (the version constant is in both the wasm
+// and the artifact), so a stale artifact is refused there and the
+// caller falls back to the in-wasm seeder.
+//
+// Answers true when the database (and every media blob) staged; false
+// when the artifact is simply absent (404 — a dev server without the
+// packed files), which is the caller's signal to seed in-wasm. A THROW
+// is a real failure (network refused mid-copy, OPFS write failed) and
+// propagates: half a staged store must not read as "not shipped".
+async function stageShippedSeed(pubkey8, base) {
+  const root = await navigator.storage.getDirectory();
+  // The seed-version stamp ships beside the artifact AND is compiled
+  // into the wasm (demoseed.SeedVersion — both sides cut from one
+  // build). A mismatch means the served artifact is stale (a service
+  // worker's cached .gz while the wasm updated, most plausibly): stage
+  // nothing, answer false, and the caller seeds in-wasm — a slow boot
+  // with correct content beats a fast one with the wrong world.
+  try {
+    const versionResp = await fetch(resolveUrl("hyfae_demo_seed.version", base));
+    if (!versionResp.ok) return false;
+    const shippedVersion = (await versionResp.text()).trim();
+    const preparedVersion = self.hy_demo_seed_version
+      ? String(self.hy_demo_seed_version())
+      : null;
+    if (preparedVersion === null || shippedVersion !== preparedVersion) {
+      console.warn(
+        "[hyfae] demo seed artifact version mismatch: shipped",
+        shippedVersion, "wasm wants", preparedVersion,
+      );
+      return false;
+    }
+  } catch (err) {
+    console.warn("[hyfae] demo seed version check failed, seeding in-wasm:", err);
+    return false;
+  }
+  // The mirror snapshot file: the js tier's boot restores the live
+  // database FROM <dbName>-mirror (mirror_js.go's restore), so the
+  // staged bytes land there — writing the bare <dbName> instead would
+  // be read by nothing and the first boot would open empty. The bare
+  // name's handles are pre-registered by openOpfsHandles below in the
+  // ordinary boot flow; the staged snapshot is what the VFS's
+  // Restore-from side reads. Writing the SNAPSHOT (not the live db)
+  // also keeps the shape the mirror's own checkpoints produce, so the
+  // first boot after staging behaves exactly like the boot after a
+  // checkpoint: restore, schema-verify, run.
+  const dbNameSuffix = "-mirror";
+  const snapName = dbNameFor(pubkey8) + dbNameSuffix;
+  const dbResp = await fetch(resolveUrl("hyfae_demo_seed.db.gz", base));
+  if (dbResp.status === 404) return false;
+  if (!dbResp.ok) {
+    throw new Error("demo seed artifact fetch: HTTP " + dbResp.status);
+  }
+  const fh = await root.getFileHandle(snapName, { create: true });
+  const writable = await fh.createWritable();
+  try {
+    await dbResp.body
+      .pipeThrough(new DecompressionStream("gzip"))
+      .pipeTo(writable);
+  } catch (err) {
+    try { await writable.abort(); } catch (_) { /* already closed */ }
+    throw err;
+  }
+  // The media fixtures: the shipped database's rows name /opfs/<p8>/
+  // media/<cid> paths, which on this tier are keys in the Go runtime's
+  // in-RAM blob store — the bytes stage through hy_stage_blob, not
+  // OPFS (blobfile's js twin is the memory plane the render path reads
+  // through hy_read_blob). The manifest lists the cids the artifact
+  // carries; each is a few hundred bytes, fetched and gunzipped whole.
+  const manifestResp = await fetch(
+    resolveUrl("demo_seed_media/manifest.json", base),
+  );
+  if (manifestResp.ok) {
+    const cids = await manifestResp.json();
+    const mediaDir = "/opfs/" + pubkey8 + "/media/";
+    for (const cid of cids) {
+      const mediaResp = await fetch(
+        resolveUrl("demo_seed_media/" + cid + ".gz", base),
+      );
+      if (!mediaResp.ok) {
+        throw new Error("demo media fetch " + cid + ": HTTP " + mediaResp.status);
+      }
+      const stream = mediaResp.body.pipeThrough(new DecompressionStream("gzip"));
+      const buffer = await new Response(stream).arrayBuffer();
+      if (!self.hy_stage_blob(mediaDir + cid, new Uint8Array(buffer))) {
+        throw new Error("demo media staging failed for " + cid);
+      }
+    }
+  }
+  return true;
+}
+
 async function openOpfsHandles(dbName) {
   const root = await navigator.storage.getDirectory();
   const handles = {};
@@ -653,34 +749,56 @@ self.onmessage = async (e) => {
             }
           }
         }
+        // The shipped artifact first (demoseed-ship): the scenario
+        // replayed once on the build machine, gzipped beside the wasm.
+        // Staging is fetch + gunzip + one OPFS write per file — seconds
+        // of network instead of seconds of single-threaded replay, and
+        // the reply arrives with no counters because nothing ran here.
+        // Falls back to the in-wasm seeder when the artifact is absent
+        // (a dev server without the packed files, a stale bridge): the
+        // old path stays the contract for every tier that cannot fetch.
+        let staged = false;
+        let runCounters = null;
+        try {
+          staged = await stageShippedSeed(prepared.pubkey8, msg.base);
+        } catch (err) {
+          console.warn("[hyfae] demo artifact staging failed, seeding in-wasm:", err);
+          staged = false;
+        }
         const handles = await openOpfsHandles(dbName);
         // Before hy_demo_seed_run, never after: the VFS blocks its Open
         // on the initReady channel, and while Go parks on it the worker
         // thread waits for this call to return — run-then-init would
-        // deadlock the single thread.
+        // deadlock the single thread. When the artifact staged, the run
+        // call only marks the store (the marker and stamp already rode
+        // the staged files), so it stays the single authority on what
+        // "seeded" means.
         self._opfs_init(handles);
-        const runJson = self.hy_demo_seed_run(
-          JSON.stringify({ pubkey8: prepared.pubkey8 }),
-        );
-        let run = null;
-        try {
-          run = JSON.parse(runJson);
-        } catch (err) {
-          seedFail("the seed run answered unparseably: " + err);
-          break;
-        }
-        if (!run.ok) {
-          seedFail(run.error || "the seed failed without a reason");
-          break;
+        if (!staged) {
+          const runJson = self.hy_demo_seed_run(
+            JSON.stringify({ pubkey8: prepared.pubkey8 }),
+          );
+          let run = null;
+          try {
+            run = JSON.parse(runJson);
+          } catch (err) {
+            seedFail("the seed run answered unparseably: " + err);
+            break;
+          }
+          if (!run.ok) {
+            seedFail(run.error || "the seed failed without a reason");
+            break;
+          }
+          runCounters = run.counters || null;
         }
         postMessage({
           t: "demoSeeded",
           ok: true,
-          pubkey: run.pubkey,
-          pubkey8: run.pubkey8,
+          pubkey: prepared.pubkey,
+          pubkey8: prepared.pubkey8,
           reseeded: !!prepared.reseeded,
           packet: prepared.packet,
-          counters: run.counters || null,
+          counters: runCounters,
         });
         break;
       }

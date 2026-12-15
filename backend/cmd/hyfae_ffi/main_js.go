@@ -23,6 +23,7 @@ import (
 	"syscall/js"
 
 	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/demoseed"
 )
 
 // eventQueue is the poll-side event buffer. Bounded: the frontend
@@ -184,6 +185,14 @@ func init() {
 		// GC owns strings on this build; kept for ABI symmetry.
 		return nil
 	}))
+	// hy_demo_seed_version answers the seed content version this build
+	// seeds with (demoseed.SeedVersion) — the shipped artifact's own
+	// stamp is compared against it before staging, so a cached stale
+	// .gz falls back to the in-wasm seeder instead of booting outdated
+	// demo content with a current engine.
+	global.Set("hy_demo_seed_version", js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		return js.ValueOf(demoseed.SeedVersion)
+	}))
 	global.Set("hy_shutdown", js.FuncOf(func(_ js.Value, _ []js.Value) any {
 		log.Println("Hyfae engine shutting down")
 		ShutdownEngine()
@@ -208,6 +217,27 @@ func init() {
 		u8 := js.Global().Get("Uint8Array").New(len(b))
 		js.CopyBytesToJS(u8, b)
 		return u8
+	}))
+	// hy_stage_blob is the staging door (demoseed-ship's consumer): the
+	// shippable demo artifact's media bytes land in the blobfile twin's
+	// in-RAM store under the paths the shipped database's rows name, so
+	// the seeded posts' attachments resolve the same boot they render.
+	// The mirror of hy_read_blob — a path plus bytes in, an ok bool out
+	// — and the ONLY writer the JS side gets: blobfile's store is Go
+	// state, and a staged byte set must land through the same seam the
+	// seeder itself used to be the sole writer of.
+	global.Set("hy_stage_blob", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if len(args) != 2 {
+			return js.ValueOf(false)
+		}
+		path := args[0].String()
+		length := args[1].Get("length").Int()
+		bytes := make([]byte, length)
+		js.CopyBytesToGo(bytes, args[1])
+		if err := blobfile.WriteFile(path, bytes); err != nil {
+			return js.ValueOf(false)
+		}
+		return js.ValueOf(true)
 	}))
 }
 

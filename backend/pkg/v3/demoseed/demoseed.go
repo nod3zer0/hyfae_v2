@@ -454,3 +454,16 @@ func workdirStores(workDir string) ([]string, error) {
 	}
 	return names, nil
 }
+
+// SeedVersion stamps the showcase content's shape — the same constant
+// the FFI seeder stamps beside the born-purged marker and reads to
+// answer "is this slot current for this build". It lives here because
+// two writers own it: the in-app seeders (native and js) and the
+// demoseed-ship build tool that produces the shippable artifact. Bump
+// it when the scenario changes in a way an old slot cannot grow into
+// (removed modules, retired content): a slot whose marker is missing
+// or old is rewritten on the next tap of the picker row.
+const SeedVersion = 3
+
+// SeedMarkerName is the slot file carrying SeedVersion.
+const SeedMarkerName = "hyfae-demo-seed"

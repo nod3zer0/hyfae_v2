@@ -71,10 +71,36 @@ windows-engine:
 # the ncruces+OPFS SQLite driver (driver_js.go). Delivered next to the
 # Flutter web build's other assets; wasm_exec.js is Go's own JS
 # runtime shim, copied from the toolchain so the versions always match.
-wasm:
+# (The wasm target itself moved below the demo-seed artifact, whose
+# file it copies into frontend/web/.)
+
+# The demo account's shippable database (demoseed-ship): the scenario
+# replayed ONCE here, on this machine, instead of on every user's
+# worker thread. The artifact packs to a single compressed file the
+# bridge fetches and stages into OPFS the first time the demo boots;
+# a browser that already holds the staged slot skips the fetch (the
+# staged-restore contract, demo_seed_js.go). Rebuild it whenever the
+# scenario or the schema changes — the seed-version stamp inside makes
+# a stale artifact re-run the seeder in-app rather than boot stale
+# content.
+demo-seed: build/demo-seed/hyfae_v3.db
+
+build/demo-seed/hyfae_v3.db: $(shell ls pkg/v3/demoseed/*.go pkg/v3/demoseed/**/*.go 2>/dev/null) cmd/demoseedship/main.go
+	go run -tags sqlite_fts5 ./cmd/demoseedship -out build/demo-seed
+	@gzip -kf build/demo-seed/hyfae_v3.db
+	@for f in build/demo-seed/media/*; do gzip -kf "$$f"; done
+	@echo "demo seed artifact: build/demo-seed (db + media, gzipped siblings)"
+
+wasm: demo-seed
 	GOOS=js GOARCH=wasm go build -tags nop2p -trimpath -ldflags "-s -w $(LDFLAGS_STAMP)" \
 		-o ../frontend/web/hyfae.wasm ./cmd/hyfae_ffi
 	cp $$(go env GOROOT)/lib/wasm/wasm_exec.js ../frontend/web/wasm_exec.js
+	cp build/demo-seed/hyfae_v3.db.gz ../frontend/web/hyfae_demo_seed.db.gz
+	cp build/demo-seed/hyfae-demo-seed ../frontend/web/hyfae_demo_seed.version
+	rm -rf ../frontend/web/demo_seed_media
+	@mkdir -p ../frontend/web/demo_seed_media
+	@cp build/demo-seed/media/manifest.json ../frontend/web/demo_seed_media/
+	@for f in build/demo-seed/media/*.gz; do cp "$$f" ../frontend/web/demo_seed_media/; done
 
 # === Browser-tier tests (wasmtest) ===
 
