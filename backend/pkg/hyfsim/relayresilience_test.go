@@ -360,14 +360,16 @@ func TestRelayResilienceVerificationRun(t *testing.T) {
 		homeDead, fallbackUp := false, false
 		for _, r := range snap.Reading.Relays {
 			if r.ID == alice.home.ID {
-				homeDead = r.Degraded && !r.Connected
+				// Home anchors are persistent reconnect targets: the dead
+				// relay may stay connected while its replacement carries
+				// the live subscriptions. Degraded is the verdict; the
+				// fallback's active read leg is the recovery.
+				homeDead = r.Degraded
 			}
-			// The fallback's mark varies with how many successful uses
-			// the re-stands spent: temporary while proving, promoted
-			// after, or a quiet probe-pass route with no mark at all —
-			// a live route to a hub that is not the dead pin is the
-			// recovery.
-			if r.ID != alice.home.ID && r.Connected && r.Alive {
+			// A socket alone is not read failover. Require a live fallback
+			// with at least one subscription so the old Home's reads have
+			// actually moved rather than merely having a route available.
+			if r.ID != alice.home.ID && r.Connected && r.Alive && r.Subscriptions > 0 {
 				fallbackUp = true
 			}
 		}
@@ -387,9 +389,9 @@ func TestRelayResilienceVerificationRun(t *testing.T) {
 	// ── Step 5: relay-list discovery after the target died. ──
 	// The fallback entered the route table through the ladder's peer-list
 	// rung, so its provenance is "discovered" and its status is the
-	// temporary-fallback shape — never a pin. The dead home is still
-	// listed by net.state (the view knows it), flagged degraded and
-	// disconnected: the ticket 08 acceptance sentence, asserted.
+	// temporary-fallback shape — never a pin. The dead Home remains listed
+	// by net.state, flagged degraded; it may stay connected as a reconnect
+	// target while the fallback owns the active subscriptions.
 	discovery := map[string]any{}
 	for _, r := range afterFailover.Reading.Relays {
 		if r.ID == carol.home.ID {
@@ -404,17 +406,15 @@ func TestRelayResilienceVerificationRun(t *testing.T) {
 		}
 	}
 	// The node-status list rides the same verdict: the fallback lists as
-	// connected, the dead home is absent from the connected-only list
-	// (net.state is the read that keeps the dead relay visible). The
-	// fallback's temporary flag varies with how many uses the re-stands
-	// spent (the same variance the recovered beats document) — the dead
-	// home's shape is the hard pin here.
+	// connected and subscribed. The degraded Home can remain visible as a
+	// reconnect target; the hard assertion above is that it no longer owns
+	// the only read leg. The fallback's temporary flag varies with how many
+	// uses the re-stands spent.
 	if discovery["fallback_connected"] != true || discovery["home_degraded"] != true {
 		t.Fatalf("discovery shape wrong: %v", discovery)
 	}
-	// The node-status list rides the same verdict: the fallback lists as
-	// connected, the dead home is absent from the connected-only list
-	// (net.state is the read that keeps the dead relay visible).
+	// Record the node-status rows alongside net.state's degraded-and-
+	// fallback health view.
 	discovery["relay_list_rows"] = relayList(alice)
 	rec("relay_list_discovery_after_death", discovery)
 

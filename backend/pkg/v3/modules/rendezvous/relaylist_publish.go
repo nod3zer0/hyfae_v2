@@ -121,25 +121,24 @@ func (r *Rendezvous) ownAdvertisedRelays(ctx context.Context) ([]repository.Adve
 	if err != nil {
 		return nil, fmt.Errorf("rendezvous: read own relay set: %w", err)
 	}
-	// The view's own inbox relays join the repo rows: the relay-added
-	// served hubs (a forwarder's NIP-65 inbox entries) live in the view
-	// via syncOwnRelayListView, but the relayRepo's List can lag the
-	// relay-adds under churn (the static-overlay study's repoRows=1
-	// fingerprint). The union ensures the edition always includes every
-	// hub this node actually listens on, which is what NIP-65 promises.
+	// The view's CURRENT pins join the repo rows: relay-added served hubs
+	// can reach the view before the repository catches up under churn. Read
+	// the pins, not self's previously composed inbox list — after an inbox
+	// pin is removed, that old list would re-add the deleted row here and
+	// EnsureHomeAnchors would immediately re-dial the removed relay.
 	if r.view != nil {
-		for _, inboxRelay := range r.view.InboxRelays(r.self) {
+		for _, pin := range r.view.PinnedRelays() {
 			found := false
 			for _, row := range rows {
-				if nostr.NormalizeURL(row.URL) == inboxRelay.ID {
+				if nostr.NormalizeURL(row.URL) == pin.ID {
 					found = true
 					break
 				}
 			}
 			if !found {
 				rows = append(rows, repository.RelayConfig{
-					URL:       inboxRelay.ID,
-					RelayType: network.RelayInbox,
+					URL:       pin.ID,
+					RelayType: pin.Type,
 				})
 			}
 		}

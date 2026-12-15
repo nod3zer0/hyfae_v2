@@ -431,6 +431,23 @@ func TestConvergence_WholePlanFailureRunsFallbackLadder(t *testing.T) {
 	}
 }
 
+func TestConvergence_StableFallbackRemainsTemporaryForReads(t *testing.T) {
+	conv, mgr, view, f, dialer, _ := failoverConvergenceSetup(t)
+	f.promote("r-friend")
+	conv.converge()
+
+	_ = mgr.Disconnect("r-home")
+	_ = mgr.Disconnect("r-cov")
+	dialer.failAddr["wss://r-home"] = true
+	dialer.failAddr["wss://r-cov"] = true
+	conv.converge()
+
+	assert.True(t, f.IsStableAutomatic("r-friend"))
+	assert.True(t, view.IsTemporary("r-friend"),
+		"advertised stability does not remove the relay's current fallback read route")
+	assert.Contains(t, mgr.ConnectedRelayIDs(), "r-friend")
+}
+
 func TestConvergence_PartialFailureKeepsHealthyPlan(t *testing.T) {
 	conv, mgr, view, _, dialer, gained := failoverConvergenceSetup(t)
 

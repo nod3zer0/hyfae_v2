@@ -31,6 +31,12 @@ type Failover struct {
 	// still recorded, the next periodic pass still sees it).
 	kick func()
 
+	// onDegradedTransition runs on the negative edge into degraded, after
+	// the view records the verdict. Convergence growth alone cannot refresh
+	// an already-connected fallback's standing subscriptions, so the
+	// composition root uses this edge to re-plan its ingestion pump.
+	onDegradedTransition func()
+
 	// onPromoted runs when the stable-automatic set changed and the
 	// advertised edition should follow it (the composition root wires the
 	// rendezvous module's RelayListChanged, whose debounce is the
@@ -128,6 +134,15 @@ func NewFailover(conn *ConnectionManager, view *NetworkView, self string) *Failo
 func (f *Failover) SetKick(fn func()) {
 	f.failuresMu.Lock()
 	f.kick = fn
+	f.failuresMu.Unlock()
+}
+
+// SetOnDegraded installs the standing-read-plan refresh trigger. It fires
+// once on each transition into degraded, not on every subsequent failure.
+// Nil disables the refresh while preserving the convergence kick.
+func (f *Failover) SetOnDegraded(fn func()) {
+	f.failuresMu.Lock()
+	f.onDegradedTransition = fn
 	f.failuresMu.Unlock()
 }
 
@@ -258,12 +273,17 @@ func (f *Failover) noteDial(relayID string, err error, allowTopology bool) {
 	if degraded {
 		f.degradedNotified[relayID] = true
 	}
+	kick := f.kick
+	onDegradedTransition := f.onDegradedTransition
 	f.failuresMu.Unlock()
 
 	if degraded {
 		f.view.SetDegraded(relayID, true)
-		if f.kick != nil {
-			f.kick()
+		if kick != nil {
+			kick()
+		}
+		if onDegradedTransition != nil {
+			onDegradedTransition()
 		}
 		f.onDegraded(relayID)
 	}

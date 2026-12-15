@@ -86,7 +86,7 @@ The valid serial run-5 pair is `verenia-full-ng` and `verenia-full-tf`, each
 | Mean `5g-headaches` belief (late launch) | 0.164 | 0.212 |
 | Counter-speech visible share | 5.17% | 5.72% |
 | Visible-garbage rate | 21.2% | 21.4% |
-| Hostile contacts per 100 visible posts | 13.2 | 14.0 |
+| Hostile contacts per 100 authored posts | 13.2 | 14.0 |
 | Contact-correlated silences / retreats | 0 / 0 | 0 / 0 |
 | Flags / votes | — | 16 / 128 |
 | Applied-tier crossings in final snapshot | — | 0 |

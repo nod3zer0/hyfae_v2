@@ -1336,6 +1336,27 @@ func (c *ConnectionManager) SetHomeAnchors(relays []Relay) error {
 	return nil
 }
 
+// ReleaseHomeAnchor drops one persistent Home hold without forcing any
+// in-flight query or subscription off the relay. Explicit relay removal uses
+// it before Disconnect: an unpin removes the user's Home claim, but a query
+// already running keeps its own lease until that work finishes.
+func (c *ConnectionManager) ReleaseHomeAnchor(relayID string) {
+	c.homePlanMu.Lock()
+	defer c.homePlanMu.Unlock()
+	c.homeMu.Lock()
+	lease := c.home[relayID]
+	if lease == nil {
+		c.homeMu.Unlock()
+		return
+	}
+	delete(c.home, relayID)
+	c.homeEpoch++
+	remaining := len(c.home)
+	c.homeMu.Unlock()
+	c.leases.expectHomes(remaining)
+	lease.Release()
+}
+
 // Connect ensures a live pooled connection to relay exists over its best
 // usable transport, dialing it if needed. It is the exported counterpart to
 // dial for callers that manage connection lifetime themselves, such as

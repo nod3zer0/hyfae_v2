@@ -99,6 +99,39 @@ func TestSelectByCoverageOutbox_CoversWherePeopleWeFollowPublish(t *testing.T) {
 	assert.ElementsMatch(t, []string{"r1", "r2"}, got)
 }
 
+func TestGetOptimalRelays_TemporaryFallbackJoinsReadPlan(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.SetRelayList("holder", []Relay{relayA("r-fallback", RelayTemp)})
+	view.SetTemporary("r-fallback", true)
+
+	r := NewRendezvous(view, "self", social.NewFollowGraph())
+	ids := endpointIDs(r.GetOptimalRelays(Filter{GraphScoped: true}))
+	assert.Contains(t, ids, "r-fallback",
+		"the live fallback carries subscriptions, not only outbound publishes")
+}
+
+func TestSelectByCoverageOutbox_WipedRelayIsLastResort(t *testing.T) {
+	view := NewNetworkView()
+	view.SetRelayList("alice", []Relay{relayA("r-wiped", RelayOutbox)})
+	view.SetRelayList("bob", []Relay{relayA("r-healthy", RelayOutbox)})
+	view.MarkWiped("r-wiped")
+
+	// The healthy relay cannot cover alice, so the recovery pass must admit
+	// the wiped one instead of removing the only path that can clear it.
+	got := endpointIDsFromRelays(view.SelectByCoverageOutbox([]string{"alice", "bob"}, 4, nil))
+	assert.ElementsMatch(t, []string{"r-wiped", "r-healthy"}, got)
+
+	// Once a healthy relay covers the same person, the first pass covers
+	// everyone and the wiped candidate is never admitted.
+	view.SetRelayList("alice", []Relay{
+		relayA("r-wiped", RelayOutbox), relayA("r-healthy", RelayOutbox),
+	})
+	got = endpointIDsFromRelays(view.SelectByCoverageOutbox([]string{"alice", "bob"}, 4, nil))
+	assert.NotContains(t, got, "r-wiped")
+	assert.Contains(t, got, "r-healthy")
+}
+
 func TestSelectByCoverageOutbox_EmptyAudienceReturnsNothing(t *testing.T) {
 	view := NewNetworkView()
 	view.SetRelayList("alice", []Relay{relayA("r1", RelayOutbox)})

@@ -206,6 +206,22 @@ func TestRemoveUnpinsAndDisconnectsWhenNoLiveSubscription(t *testing.T) {
 		"removal must be visible in relay.list immediately, not on the next convergence tick")
 }
 
+func TestRemoveReleasesHomeLeaseBeforeDisconnect(t *testing.T) {
+	host, e := newSetup(t)
+	invoke(t, e, "relay", "add", map[string]any{"url": "wss://a.example"})
+	home := network.Relay{
+		ID:        "wss://a.example",
+		Addresses: []network.Address{{Transport: network.TransportWSS, Addr: "wss://a.example"}},
+		Type:      network.RelayOutbox,
+	}
+	require.NoError(t, host.conn.SetHomeAnchors([]network.Relay{home}))
+
+	invoke(t, e, "relay", "remove", map[string]any{"url": "wss://a.example"})
+	assert.Empty(t, host.view.PinnedRelays())
+	assert.NotContains(t, host.conn.ConnectedRelayIDs(), "wss://a.example",
+		"unpinning releases the persistent Home hold instead of leaving a connected ghost")
+}
+
 func TestSetTypeChangesTypeWithoutDisconnect(t *testing.T) {
 	host, e := newSetup(t)
 	invoke(t, e, "relay", "add", map[string]any{"url": "wss://x.example"})
@@ -403,10 +419,10 @@ func TestStateReadsBackRunningServices(t *testing.T) {
 	conn := network.NewConnectionManager(network.NewRendezvous(view, "self", nil), view)
 	conn.RegisterDialer(&fakeDialer{transport: network.TransportWSS})
 	host := &relayhost{
-		view:      view,
-		conn:      conn,
-		failover:  network.NewFailover(conn, view, "self"),
-		queue:     network.NewServeQueue(nil, network.BudgetServeQueueCapacity),
+		view:     view,
+		conn:     conn,
+		failover: network.NewFailover(conn, view, "self"),
+		queue:    network.NewServeQueue(nil, network.BudgetServeQueueCapacity),
 	}
 	e, err := engine.New(map[string]module.ModuleInfo{
 		"relayhost": host.HyfaeModule(),

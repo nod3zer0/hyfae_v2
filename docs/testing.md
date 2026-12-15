@@ -59,10 +59,7 @@ not all small unit tests.
 
 `go test -race` has a known upstream go-nostr v0.52.3 limitation around
 `ConnectWithTLS`/`Relay.close`. Do not describe the entire repository as
-race-tested or as free of every flaky test. `TestRelayModuleFfiRoundTrip` has
-a documented teardown-flake history; record the actual failure and revision
-rather than hiding it behind a blanket “everything else is deterministic”
-claim.
+race-tested or as free of every flaky test.
 
 ## JS/WASM backend
 

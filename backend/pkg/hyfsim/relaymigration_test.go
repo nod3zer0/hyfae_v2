@@ -98,7 +98,19 @@ func TestRelayMigrationReplicatesHistorySelectively(t *testing.T) {
 	}, &feed); err != nil {
 		t.Fatalf("bob historical author feed: %v", err)
 	}
-	if !hasID(feed.ConsultedRelays, w.fabric.relays[1].ID) {
+	// Author widen deliberately runs off the read goroutine. The first
+	// response starts the work; LastConsulted is reported by a later read
+	// after the queued fetch has run. Poll that reporting contract instead
+	// of requiring the first response to name relays it has not contacted.
+	if !waitFor(15*time.Second, func() bool {
+		feed.ConsultedRelays = nil
+		if err := bob.ActJSON(ctx, "post", "feed", map[string]any{
+			"authors": []string{alice.Pubkey()}, "limit": 10,
+		}, &feed); err != nil {
+			return false
+		}
+		return hasID(feed.ConsultedRelays, w.fabric.relays[1].ID)
+	}) {
 		t.Fatalf("historical read consulted %v, want destination %s", feed.ConsultedRelays, w.fabric.relays[1].ID)
 	}
 	if hasID(feed.ConsultedRelays, w.fabric.relays[0].ID) {

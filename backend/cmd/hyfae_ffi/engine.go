@@ -1137,12 +1137,13 @@ func InitEngine(configJSON string) error {
 	if restartWebrtcTier != nil {
 		mediaRestart := restartWebrtcTier
 		relayMod.OnPinsChanged(func() {
-			// firePinsChanged runs listeners synchronously; the leg's
-			// Stop/stand is quick (one Subscribe with the by-then-live
-			// relay set), but the pump's own replan is already running
-			// against the same conn. Serialize through a goroutine —
-			// the leg's stand dials inside Subscribe anyway.
-			go mediaRestart()
+			// handleRemove's post-replan SubCount check depends on this
+			// Stop having run: an asynchronous restart leaves the old media
+			// subscription alive, skips the final Disconnect, and keeps the
+			// removed relay pooled forever. The leg's Stop/stand is one
+			// quick Subscribe against the already-replanned connection set,
+			// so it rides the same synchronous listener pass as the pump.
+			mediaRestart()
 		})
 	}
 	// The pump's follow hook: the posts sub's authors set is read at
@@ -1261,7 +1262,12 @@ func InitEngine(configJSON string) error {
 	// relays on consecutive passes (a kick after a canary verdict, a
 	// batch of relay lists landing at once), and each replan tears down
 	// three subscriptions and re-dials their whole plan.
-	convergence.OnConverged((&pumpReplanDebouncer{done: done}).schedule)
+	pumpReplan := &pumpReplanDebouncer{done: done}
+	convergence.OnConverged(pumpReplan.schedule)
+	// A degraded route must also re-plan the standing subscriptions. The
+	// fallback may already be connected, in which case OnConverged reports
+	// no growth and would otherwise leave every REQ on the failed relay.
+	netFailover.SetOnDegraded(pumpReplan.schedule)
 	// ... and a follow change is also a retention scope change: the
 	// newly followed author's cache is unbudgeted until a pass runs.
 	// The startup pass below carries no subscribed tags (the pinned-tag

@@ -739,11 +739,19 @@ func (r *Relay) handleRemove(ctx context.Context, req RemoveRequest) (RemoveResp
 			return RemoveResponse{}, fmt.Errorf("relay: forget %s: %w", url, err)
 		}
 	}
-	// Re-plan BEFORE the disconnect decision: a host listener (the FFI
-	// pump) tears its standing subscriptions down synchronously here, so
-	// the SubCount check below sees the post-replan count — otherwise the
-	// pump's own subscription on this very relay would pin the wire open
-	// and the removed relay would linger in the connected list forever.
+	// End the persistent Home claim before disconnecting: otherwise the
+	// lease itself refuses the close. When no subscription blocks removal,
+	// disconnect BEFORE the host replan — a full pump rebuild can take
+	// seconds, and delaying this close behind it leaves a connected ghost
+	// in relay.list even though the pin is already gone.
+	r.conn.ReleaseHomeAnchor(url)
+	if r.view.Health(url).SubCount == 0 {
+		_ = r.conn.Disconnect(url)
+	}
+	// A host listener (the FFI pump and the media tier) tears any standing
+	// subscriptions down synchronously here. Recheck afterwards so their
+	// relay is removed too; the first close above keeps the common
+	// no-subscription case immediate.
 	r.firePinsChanged()
 	if r.view.Health(url).SubCount == 0 {
 		// Best-effort: a relay already gone is a successful removal.

@@ -577,6 +577,10 @@ func startSimPump(eng *engine.Engine, stack *relayStack, store repository.Store,
 		})
 	}
 	unhookConvergence := stack.convergence.OnConverged(debouncedReplan)
+	// Growth is not the only read-plan change: when the selected relay
+	// degrades, an already-pooled fallback has no convergence growth to
+	// report, but the standing REQs still need to move onto it.
+	stack.failover.SetOnDegraded(debouncedReplan)
 	// The harness seam (see relayStack.replanPump): the covered-set trim
 	// is a shrinking plan change, and OnConverged fires on growth only —
 	// scenarios and the claims-changed hook re-stand the pump through
@@ -586,6 +590,7 @@ func startSimPump(eng *engine.Engine, stack *relayStack, store repository.Store,
 	return ingest, func() {
 		once.Do(func() {
 			stack.replanPump = nil
+			stack.failover.SetOnDegraded(nil)
 			unhook()
 			unhookPins()
 			retentionUnhook()

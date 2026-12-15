@@ -51,6 +51,43 @@ func TestEnsureHomeAnchorsIsIdempotentAndReconnects(t *testing.T) {
 	assert.Equal(t, 2, dialer.calls["home-a"], "the persistent Home lease provides an explicit reconnect target")
 }
 
+func TestReadPlanIncludesCurrentHomeAnchors(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	view.SetRelayList("someone-else", []Relay{homeRelay("home-fallback")})
+	dialer := newHomeDialer()
+	cm := NewConnectionManager(NewRendezvous(view, "alice", social.NewFollowGraph()), view)
+	cm.RegisterDialer(dialer)
+	require.NoError(t, cm.SetHomeAnchors([]Relay{homeRelay("home-fallback")}))
+
+	ids := endpointIDs(cm.readPlan(Filter{GraphScoped: true}))
+	assert.Contains(t, ids, "home-fallback",
+		"a Home anchor is a subscription target even when the graph plan does not name it")
+}
+
+func TestReadPlanUsesHealthyPooledRelayWhenSelectedHomeDegrades(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	dead := homeRelay("home-dead")
+	view.SetRelayList("alice", []Relay{dead})
+	view.PinRelay(dead)
+	view.SetDegraded(dead.ID, true)
+	dialer := newHomeDialer()
+	cm := NewConnectionManager(NewRendezvous(view, "alice", social.NewFollowGraph()), view)
+	cm.RegisterDialer(dialer)
+	healthy := homeRelay("home-healthy")
+	view.SetRelayList("someone-else", []Relay{healthy})
+	require.NoError(t, cm.Connect(healthy))
+	// A later failed operation can make Alive false while the pooled
+	// connection itself remains healthy. The read fallback uses the live
+	// connection, not this later snapshot alone.
+	view.RecordDial(Endpoint{Relay: healthy}, fmt.Errorf("incidental read failure"))
+
+	ids := endpointIDs(cm.readPlan(Filter{GraphScoped: true}))
+	assert.Contains(t, ids, healthy.ID,
+		"a healthy pooled route joins the subscription plan when the selected Home is degraded")
+}
+
 func TestHomeReplacementKeepsIncumbentWhenSuccessorFails(t *testing.T) {
 	view := NewNetworkView()
 	view.SetTransportUsable(TransportWSS, true)

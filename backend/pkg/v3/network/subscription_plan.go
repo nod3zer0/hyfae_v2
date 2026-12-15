@@ -34,6 +34,58 @@ func (c *ConnectionManager) readPlan(filter Filter) []Endpoint {
 
 func (c *ConnectionManager) readPlanDetailed(filter Filter) ([]Endpoint, bool) {
 	endpoints := c.rendezvous.GetOptimalRelays(filter)
+	// Home holds are read anchors, not only reconnect targets. Merge them
+	// even when Rendezvous already selected a plan: otherwise a fallback
+	// promoted into Home can be connected and still carry no subscription,
+	// leaving the degraded anchor as the only read leg.
+	if anchors := c.homeRelays(); len(anchors) > 0 {
+		seen := make(map[string]struct{}, len(endpoints)+len(anchors))
+		for _, ep := range endpoints {
+			seen[ep.Relay.ID] = struct{}{}
+		}
+		for _, relay := range anchors {
+			if _, duplicate := seen[relay.ID]; duplicate {
+				continue
+			}
+			if ep, ok := c.rendezvous.bestEndpoint(relay); ok {
+				endpoints = append(endpoints, ep)
+				seen[relay.ID] = struct{}{}
+			}
+		}
+	}
+	// A degraded plan may use any healthy connection the node already
+	// holds as a read fallback. The route need not be temporary, Home, or
+	// stable-automatic: a live pooled relay is a working alternative, and
+	// leaving it unsubscribed keeps the dead plan as the only read leg.
+	degradedPlan := false
+	for _, ep := range endpoints {
+		if c.view.Health(ep.Relay.ID).Degraded {
+			degradedPlan = true
+			break
+		}
+	}
+	if degradedPlan {
+		seen := make(map[string]struct{}, len(endpoints))
+		for _, ep := range endpoints {
+			seen[ep.Relay.ID] = struct{}{}
+		}
+		for id, conn := range c.pooledByRelay() {
+			if _, duplicate := seen[id]; duplicate {
+				continue
+			}
+			if c.view.Health(id).Degraded || !conn.Healthy() {
+				continue
+			}
+			relay, ok := c.view.RelayByID(id)
+			if !ok {
+				continue
+			}
+			if ep, ok := c.rendezvous.bestEndpoint(relay); ok {
+				endpoints = append(endpoints, ep)
+				seen[id] = struct{}{}
+			}
+		}
+	}
 	if len(endpoints) > 0 {
 		return endpoints, false
 	}

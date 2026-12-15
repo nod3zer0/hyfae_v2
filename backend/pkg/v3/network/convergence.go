@@ -334,14 +334,13 @@ func (c *Convergence) failoverFallback(target []Relay) {
 		if err := c.conn.Connect(r); err != nil {
 			continue
 		}
-		// The dial this Connect just ran may be the very dial whose third
-		// success promoted the relay (NoteDial fires inside dial, before
-		// this line runs). A promoted relay is an advertised route, not a
-		// fallback — mark temporary only when the promotion has not
-		// already claimed it.
-		if !c.failover.IsStableAutomatic(r.ID) {
-			c.view.SetTemporary(r.ID, true)
-		}
+		// Temporary marks the relay's current fallback READ route, while
+		// stable-automatic marks its advertised promotion. They are not
+		// mutually exclusive: an already-promoted fallback still has to
+		// carry subscriptions while the ordinary plan is down. Keeping the
+		// temporary mark lets the read and convergence plans include it;
+		// promotion alone would leave it connected but unread.
+		c.view.SetTemporary(r.ID, true)
 		connected = append(connected, r)
 		// One working route restores reachability, and the ladder's rungs
 		// are sequential by construction: the first success ends the
@@ -491,6 +490,19 @@ func (c *Convergence) targetRelaysFor(pinned []Relay) []Relay {
 		}
 		seen[r.ID] = struct{}{}
 		out = append(out, r)
+	}
+	// Keep the live fallback in the read target as well as the publish
+	// plan. Without it the dead Home keeps every subscription while the
+	// fallback sits connected-but-unused, and no growth ever tells the
+	// pump to move its reads across.
+	for _, id := range c.view.TemporaryRelays() {
+		if _, dup := seen[id]; dup || c.view.Health(id).Degraded {
+			continue
+		}
+		if relay, ok := c.view.RelayByID(id); ok {
+			seen[id] = struct{}{}
+			out = append(out, relay)
+		}
 	}
 	return out
 }

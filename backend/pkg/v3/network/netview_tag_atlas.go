@@ -257,35 +257,38 @@ func (v *NetworkView) SelectByCoverageOutbox(audience []string, max int, weight 
 	return v.selectByCoverageLocked(audience, max, weight, RelayOutbox)
 }
 
-// selectByCoverageLocked is the shared greedy set-cover core behind
-// SelectByCoverage and SelectByCoverageOutbox. Callers hold at least the read
-// lock.
+// selectByCoverageLocked prefers relays without a wiped verdict. A second
+// pass admits wiped relays only when the first cannot cover the audience:
+// their canary clears on a hit, and permanently excluding them removes the
+// very read path that can prove recovery (the covered-set trim's deadlock).
+// Callers hold at least the read lock.
 func (v *NetworkView) selectByCoverageLocked(audience []string, max int, weight func(pubkey string) float64, relayType RelayType) []Relay {
 	if len(audience) == 0 || max == 0 {
 		return nil
 	}
+	chosen, covered := v.selectByCoverageCandidatesLocked(audience, max, weight, relayType, false)
+	if covered == len(audience) {
+		return chosen
+	}
+	chosen, _ = v.selectByCoverageCandidatesLocked(audience, max, weight, relayType, true)
+	return chosen
+}
 
+// selectByCoverageCandidatesLocked runs one greedy pass. allowWiped is true
+// only for the recovery pass above; healthy candidates still win through the
+// existing relay-preference rank whenever they offer equivalent coverage.
+func (v *NetworkView) selectByCoverageCandidatesLocked(audience []string, max int, weight func(pubkey string) float64, relayType RelayType, allowWiped bool) ([]Relay, int) {
 	// coverage[relayID] = set of audience members reachable through it.
-	//
-	// A relay the canary convicted of losing our content is not a candidate at
-	// all, however much it covers (relays-as-trackers ticket 03: "a canary-wiped
-	// relay is dropped from scoring regardless of coverage"). The verdict is a
-	// statement that bytes we put there disappeared, so the bigger the set-cover
-	// bought from it, the bigger the bet on the same failure. Two things sit
-	// outside this on purpose: a pin is the user's fiat and is added before any
-	// coverage plan runs (Convergence.targetRelaysFor), and the verdict is not
-	// permanent — the canary clears it on its next hit, so a relay that had one
-	// bad week comes back with nobody editing a setting.
-	// Congested relays likewise stay out while any healthy candidate remains.
-	// They are all admitted when that is the only coverage available; returning
-	// no source would otherwise discard even congested-but-present delivery.
+	// Congested relays stay out while any healthy candidate remains. They
+	// are admitted when that is the only coverage available; returning no
+	// source would otherwise discard even congested-but-present delivery.
 	coverage := make(map[string]map[string]struct{})
 	for _, member := range audience {
 		for _, r := range v.relayLists[member] {
 			if r.Type != relayType {
 				continue
 			}
-			if v.liveness[r.ID].WipedForMe {
+			if !allowWiped && v.liveness[r.ID].WipedForMe {
 				continue
 			}
 			set := coverage[r.ID]
@@ -297,7 +300,7 @@ func (v *NetworkView) selectByCoverageLocked(audience []string, max int, weight 
 		}
 	}
 	if len(coverage) == 0 {
-		return nil
+		return nil, 0
 	}
 	healthy := false
 	now := time.Now()
@@ -371,7 +374,7 @@ func (v *NetworkView) selectByCoverageLocked(audience []string, max int, weight 
 		chosen = append(chosen, v.relayByID(bestID))
 		delete(coverage, bestID)
 	}
-	return chosen
+	return chosen, len(covered)
 }
 
 // SetDiscoveredRelays replaces the per-tag relay set adopted from trusted

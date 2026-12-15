@@ -59,6 +59,23 @@ func TestFailover_TwoFailuresInsideWindowMarkDegraded(t *testing.T) {
 	assert.Equal(t, 1, kicks, "degradation already reported; further failures stay quiet")
 }
 
+func TestFailover_DegradedTransitionReplansStandingSubscriptions(t *testing.T) {
+	f, view, _, _, _ := failoverSetup(t)
+	replans := 0
+	f.SetOnDegraded(func() { replans++ })
+
+	f.NoteDial("r-dead", assertErr("dial refused"))
+	f.NoteDial("r-dead", assertErr("dial refused"))
+	assert.Equal(t, 1, replans, "the degraded verdict refreshes the standing read plan")
+	f.NoteDial("r-dead", assertErr("dial refused"))
+	assert.Equal(t, 1, replans, "continued failures do not rebuild the pump per dial")
+
+	view.RecordDial(Endpoint{Relay: Relay{ID: "r-dead"}}, nil)
+	f.NoteDial("r-dead", assertErr("dial refused"))
+	f.NoteDial("r-dead", assertErr("dial refused"))
+	assert.Equal(t, 2, replans, "a fresh degradation after recovery re-plans again")
+}
+
 func TestFailover_FailuresOutsideWindowDoNotAccumulate(t *testing.T) {
 	f, view, _, _, clock := failoverSetup(t)
 	f.NoteDial("r-flaky", assertErr("dial refused"))

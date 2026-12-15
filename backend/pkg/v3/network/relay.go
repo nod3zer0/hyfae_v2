@@ -199,6 +199,19 @@ func (r *Rendezvous) GetOptimalRelays(filter Filter) []Endpoint {
 	// the live legs) gets no further standing subscription from this plan —
 	// the relay would silently ignore it. Pins are exempt (the user's
 	// choice is not a budget question) and unknown facts never drop a relay.
+	// A failover fallback is a read route too, not only a publish route:
+	// when the ordinary plan degrades, its subscriptions must move onto
+	// the live temporary relay rather than staying subscribed to the dead
+	// Home anchor. Healthy temporary relays join every read plan; the
+	// endpoint dedupe below folds any that coverage already selected.
+	for _, id := range r.view.TemporaryRelays() {
+		if r.view.Health(id).Degraded {
+			continue
+		}
+		if relay, ok := r.view.RelayByID(id); ok {
+			relays = append(relays, relay)
+		}
+	}
 	eps := r.rankEndpoints(r.view.WithinSubCap(relays, r.view.PinnedRelayIDs()))
 	// Post-notice forwarding (ticket 07): the notice reception leg's plan
 	// caps at BudgetNoticeLegRelays. The leg substitutes for the coverage
