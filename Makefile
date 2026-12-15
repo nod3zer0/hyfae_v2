@@ -27,18 +27,20 @@ DEFINE := --dart-define=BUILD_STAMP=$(STAMP)
 # frontend/linux for the desktop bundle, frontend/web for the browser),
 # and the ticket's core complaint was artifacts older than engine.go.
 engines:
-	$(MAKE) -C backend all
-	$(MAKE) -C backend android
-	$(MAKE) -C backend wasm
+	# Recursive makes must not re-read jj's moving working-copy commit ID:
+	# an unrelated edit during a long build would otherwise mix engine and
+	# Flutter stamps. The backend's STAMP ?= deliberately accepts this pin.
+	$(MAKE) -C backend all STAMP=$(STAMP)
+	$(MAKE) -C backend android STAMP=$(STAMP)
+	$(MAKE) -C backend wasm STAMP=$(STAMP)
 
 testbuild: engines
 	@echo "==> building all tiers as $(STAMP)"
-	# --split-per-abi: one APK per ABI instead of one APK carrying both
-	# native libs (build.gradle.kts's abiFilters caps this at the two
-	# ABIs backend/Makefile actually cross-compiles for, arm64-v8a and
-	# x86_64 — no armeabi-v7a split is produced, since one would ship
-	# with no native library inside it).
-	cd frontend && flutter build apk --release --split-per-abi $(DEFINE)
+	# --split-per-abi with an explicit target list: one APK per ABI for the
+	# two native libraries backend/Makefile cross-compiles. Selecting the
+	# targets here, rather than through ndk.abiFilters, avoids Gradle's
+	# conflicting-filter error and excludes the unsupported armeabi-v7a APK.
+	cd frontend && flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64 $(DEFINE)
 	cd frontend && flutter build linux --release $(DEFINE)
 	cd frontend && flutter build web --wasm $(DEFINE)
 	mkdir -p $(OUT)
