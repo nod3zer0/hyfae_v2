@@ -41,7 +41,7 @@ hyfsim gennet [--red N] [--blue N] [--bridges N] [--m M] [--homophily F] [--seed
 Run through Go from `backend/`, for example:
 
 ```sh
-go run ./cmd/hyfsim run cmd/hyfsim/example.yaml
+go run -tags sqlite_fts5 ./cmd/hyfsim run cmd/hyfsim/example.yaml
 ```
 
 - **run** starts a fresh world.
@@ -98,14 +98,14 @@ The flagship pre-registration and full results are linked from
 cd backend
 
 # Short scripted smoke; writes a new explicit run directory.
-go run ./cmd/hyfsim run cmd/hyfsim/example.yaml --rundir runs/reviewer-smoke
+go run -tags sqlite_fts5 ./cmd/hyfsim run cmd/hyfsim/example.yaml --rundir runs/reviewer-smoke
 
 # Harness tests, including scenario/config/replay behavior.
 go test -tags sqlite_fts5 -p 1 ./pkg/hyfsim/
 
 # Inspect an existing run.
-go run ./cmd/hyfsim trace runs/reviewer-smoke
-go run ./cmd/hyfsim annotations runs/reviewer-smoke
+go run -tags sqlite_fts5 ./cmd/hyfsim trace runs/reviewer-smoke
+go run -tags sqlite_fts5 ./cmd/hyfsim annotations runs/reviewer-smoke
 ```
 
 Full Verenia runs use external model calls, hours of wall time, and large

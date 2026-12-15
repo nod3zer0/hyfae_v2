@@ -151,7 +151,7 @@ Start with the short scripted simulator, which needs no LLM credential:
 
 ```sh
 cd backend
-go run ./cmd/hyfsim run cmd/hyfsim/example.yaml --rundir runs/reviewer-smoke
+go run -tags sqlite_fts5 ./cmd/hyfsim run cmd/hyfsim/example.yaml --rundir runs/reviewer-smoke
 go test -tags sqlite_fts5 -p 1 ./pkg/hyfsim/
 ```
 
