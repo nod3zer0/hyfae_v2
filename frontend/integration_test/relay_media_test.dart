@@ -124,5 +124,13 @@ void main() {
     await sub.cancel();
     await engine.shutdown();
     debugPrint('=== DONE ===');
-  }, timeout: const Timeout(Duration(minutes: 8)));
+  },
+    // This harness exists to exercise the Android app UID. On every other
+    // tier its default, deliberately unprovisioned holder produces a
+    // meaningless MEDIA OUTCOME failure and can keep the next integration
+    // process from attaching. The documented Linux directory run skips it;
+    // Android runs still require the holder and RELAYRUN_* inputs above.
+    skip: !Platform.isAndroid,
+    timeout: const Timeout(Duration(minutes: 8)),
+  );
 }

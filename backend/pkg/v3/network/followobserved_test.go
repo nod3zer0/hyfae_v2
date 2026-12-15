@@ -103,17 +103,20 @@ func TestFollowObserved_CountsWindowAndWeeks(t *testing.T) {
 	now := clock.now()
 	// Three kinds this week, one kind last week, one event older than the
 	// two-week window (counted nowhere, but Latest still advances only on
-	// the newest).
+	// the newest). Seven days lands in the previous ISO week on every date;
+	// the old nine-day offset crossed into two ISO weeks back around week
+	// boundaries and was correctly pruned before the assertion read it.
+	lastWeek := now.AddDate(0, 0, -7)
 	v.RecordFollowObserved("carol", now, 1)
 	v.RecordFollowObserved("carol", now, 1)
 	v.RecordFollowObserved("carol", now, 1111)
-	v.RecordFollowObserved("carol", now.AddDate(0, 0, -9), 1)
+	v.RecordFollowObserved("carol", lastWeek, 1)
 	v.RecordFollowObserved("carol", now.AddDate(0, 0, -20), 1)
 
 	stamp, ok := v.FollowObserved("carol")
 	require.True(t, ok)
 	currentWeek := stampWeekOf(now)
-	previousWeek := stampWeekOf(now.AddDate(0, 0, -7))
+	previousWeek := stampWeekOf(lastWeek)
 	assert.Equal(t, int64(2), stamp.Counts[currentWeek+"|1"], "this week's kind-1 count")
 	assert.Equal(t, int64(1), stamp.Counts[currentWeek+"|1111"], "this week's other-kind count")
 	assert.Equal(t, int64(1), stamp.Counts[previousWeek+"|1"], "last week's kind-1 count")

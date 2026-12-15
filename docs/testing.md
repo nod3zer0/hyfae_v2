@@ -114,10 +114,10 @@ flutter test integration_test -d linux
 - `screenshot_test.dart` drives scenarios on the Linux embed with real fonts
   and rasterization. Review changed images; a completed test alone is not a
   visual design review.
-- `relay_media_test.dart` is an Android-oriented diagnostic requiring a
-  separately prepared holder and `RELAYRUN_*` inputs. It logs
-  `MEDIA OUTCOME` rather than asserting success. Do not count its zero exit
-  code alone as proof of a media transfer.
+- `relay_media_test.dart` is an Android-only diagnostic requiring a
+  separately prepared holder and `RELAYRUN_*` inputs; other platforms skip it
+  during the directory run. It logs `MEDIA OUTCOME` rather than asserting
+  success. Do not count its zero exit code alone as proof of a media transfer.
 
 ## Real Chromium E2E
 
