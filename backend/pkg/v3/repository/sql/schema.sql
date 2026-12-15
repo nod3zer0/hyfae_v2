@@ -496,14 +496,14 @@ CREATE TABLE IF NOT EXISTS media_labels (
 
 CREATE INDEX IF NOT EXISTS idx_media_labels_labeler ON media_labels(labeler_pubkey);
 
--- Check votes (ADR 0034): one voter's current verdict on whether ONE
--- fact-check article belongs to ONE post (target is always
--- 'attachment' - community notes, kind 30005, were retired, ticket
--- 11). check_author is the article's author, attacher + d_tag
--- complete the coordinates. One row per (post, voter, check): a
--- re-vote replaces, guarded on created_at so a stale replay cannot
--- flip a newer verdict back. FK-less - a vote can arrive before its
--- post or check.
+-- Legacy check votes (retired ADR 0034 product surface): one voter's verdict
+-- on whether one fact-check article belonged to one post. The community/
+-- fact-check module and UI are deleted; these rows remain only so existing
+-- owner data stays inspectable. check_author is the article's author;
+-- attacher + d_tag complete the coordinates. One row per (post, voter,
+-- check): a re-vote replaces, guarded on created_at so a stale replay cannot
+-- flip a newer verdict back. FK-less - a vote can arrive before its post or
+-- check. This is not a current feature contract.
 CREATE TABLE IF NOT EXISTS check_votes (
     post_id      TEXT NOT NULL,
     voter_pubkey TEXT NOT NULL,

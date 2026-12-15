@@ -51,7 +51,10 @@ Future<PingResult> pingUrl(String url, {Duration timeout = const Duration(second
     );
   }
   final controller = web.AbortController();
-  final timer = Timer(timeout, controller.abort.toJS.toDart);
+  // A closure, not a tear-off: dart2wasm refuses tear-offs of external
+  // extension-type members ("Tear-offs of external extension type
+  // interop member 'abort' are disallowed").
+  final timer = Timer(timeout, () => controller.abort());
   try {
     // mode:'no-cors' is the point: the question is "does a host answer",
     // not "will this page read the response". An opaque response (or a

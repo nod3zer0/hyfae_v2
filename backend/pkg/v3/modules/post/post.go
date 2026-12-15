@@ -45,14 +45,10 @@ const Kind = 1
 // to kind:1 targets, which is exactly this module's own Kind.
 const KindRepost = 6
 
-// KindContextAttach is the parameterized replaceable kind one attached
-// wiki context rides (NIP-33, ADR 0023's registry, ADR 0035): the d tag
-// is the annotated post's id, so (kind, attacher, post) addresses one
-// attacher's current context on one post — which is exactly the store's
-// latest-per-(post, attacher) PK, put on the wire. An attacher
-// re-attaching a different article replaces their previous attachment by
-// address — the same NIP-33 shape kind:30005 community notes used
-// before ticket 11 retired them.
+// KindContextAttach is the legacy parameterized-replaceable kind formerly used
+// for wiki-context attachments (ADR 0035). The wiki/fact-check product surface
+// is retired; the constant remains for legacy fixtures and diagnostic reads,
+// not as a current producer or feature contract.
 const KindContextAttach = 30007
 
 // Ticket 20's thin-feed routing reports tag-activity relays capped at
