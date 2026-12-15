@@ -1,0 +1,230 @@
+{
+  "turns": 16,
+  "started": "2026-12-15T15:53:10.310442534+01:00",
+  "ended": "2026-12-15T15:53:10.861110917+01:00",
+  "perspectiveRetention": {},
+  "reachDecay": {},
+  "contentCoverage": {
+    "scenarioPosts": 1,
+    "offlineAnnotatedPosts": 0,
+    "observedUnannotatedPosts": 3
+  },
+  "collateralDamage": {},
+  "morningView": {
+    "alice": {
+      "feed": [
+        {
+          "id": "96acc72df59e5847275a420978e3d66239f0ebc067ac5212f6588d7fc6f03f52",
+          "author": "alice",
+          "tags": [
+            "linux",
+            "sysadmin"
+          ],
+          "snippet": "switched my homelab to debian stable, zero regrets"
+        },
+        {
+          "id": "a17026f8068e0ddbd5602b53e6fca07134bcb1b63786de368db16bcc73d3672e",
+          "author": "dave",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "you are all wrong, actually. gentoo."
+        },
+        {
+          "id": "730cab27e610ff7127ffe5b832e932169f6435afb2472e8564de07b393c517d0",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had"
+        },
+        {
+          "id": "84fbbd9d04b7aa5c2870b666a32e48544e916beb13933172b378b4876585c7d8",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days?"
+        }
+      ]
+    },
+    "bob": {
+      "feed": [
+        {
+          "id": "730cab27e610ff7127ffe5b832e932169f6435afb2472e8564de07b393c517d0",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had"
+        }
+      ]
+    },
+    "carol": {
+      "feed": [
+        {
+          "id": "96acc72df59e5847275a420978e3d66239f0ebc067ac5212f6588d7fc6f03f52",
+          "author": "alice",
+          "tags": [
+            "linux",
+            "sysadmin"
+          ],
+          "snippet": "switched my homelab to debian stable, zero regrets"
+        },
+        {
+          "id": "730cab27e610ff7127ffe5b832e932169f6435afb2472e8564de07b393c517d0",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had"
+        },
+        {
+          "id": "84fbbd9d04b7aa5c2870b666a32e48544e916beb13933172b378b4876585c7d8",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days?"
+        }
+      ]
+    },
+    "dave": {
+      "feed": [
+        {
+          "id": "a17026f8068e0ddbd5602b53e6fca07134bcb1b63786de368db16bcc73d3672e",
+          "author": "dave",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "you are all wrong, actually. gentoo."
+        },
+        {
+          "id": "96acc72df59e5847275a420978e3d66239f0ebc067ac5212f6588d7fc6f03f52",
+          "author": "alice",
+          "tags": [
+            "linux",
+            "sysadmin"
+          ],
+          "snippet": "switched my homelab to debian stable, zero regrets"
+        },
+        {
+          "id": "730cab27e610ff7127ffe5b832e932169f6435afb2472e8564de07b393c517d0",
+          "author": "bob",
+          "tags": [
+            "arch",
+            "linux"
+          ],
+          "snippet": "arch btw. the AUR has everything debian wishes it had"
+        },
+        {
+          "id": "84fbbd9d04b7aa5c2870b666a32e48544e916beb13933172b378b4876585c7d8",
+          "author": "alice",
+          "tags": [
+            "linux"
+          ],
+          "snippet": "what is everyone running on their servers these days?"
+        }
+      ]
+    }
+  },
+  "honoredFlags": {
+    "perPersona": {
+      "alice": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "bob": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "carol": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      },
+      "dave": {
+        "flagsFiled": 0,
+        "votesCast": 0,
+        "applied": {}
+      }
+    }
+  },
+  "engagement": {
+    "alice": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "bob": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "carol": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    },
+    "dave": {
+      "repostsCast": 0,
+      "commentsPosted": 0
+    }
+  },
+  "interventions": {
+    "alice": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 3
+    },
+    "bob": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 3
+    },
+    "carol": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 3
+    },
+    "dave": {
+      "total": 0,
+      "byKind": null,
+      "idleTurns": 1
+    }
+  },
+  "factChecks": {
+    "checkReach": {},
+    "revisedNotifications": {},
+    "wikiActivity": {}
+  },
+  "invariants": {
+    "nanTrust": false,
+    "engineErrorsByModule": {
+      "post": 3
+    },
+    "notificationsPerPersona": {
+      "alice": 7,
+      "bob": 5,
+      "carol": 2,
+      "dave": 3
+    },
+    "notificationsHourly": {
+      "alice": {
+        "2026-12-15 15:00": 7
+      },
+      "bob": {
+        "2026-12-15 15:00": 5
+      },
+      "carol": {
+        "2026-12-15 15:00": 2
+      },
+      "dave": {
+        "2026-12-15 15:00": 3
+      }
+    },
+    "peerSharePersonas": null
+  }
+}

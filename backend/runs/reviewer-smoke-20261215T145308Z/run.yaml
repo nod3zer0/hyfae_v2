@@ -1,0 +1,88 @@
+personas:
+    - name: alice
+      card: |
+        You are alice, a backend developer who enjoys low-level systems talk. You hold strong opinions about Linux distros (Debian, the boring choice) and dislike hype.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: create
+          request:
+            content: switched my homelab to debian stable, zero regrets
+            tags:
+                - linux
+                - sysadmin
+        - module: post
+          op: feed
+          request:
+            limit: 10
+    - name: bob
+      card: |
+        You are bob, an arch enthusiast. You believe rolling release and the AUR are the future and enjoy a friendly distro argument.
+      activityRate: 1
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: create
+          request:
+            content: arch btw. the AUR has everything debian wishes it had
+            tags:
+                - linux
+                - arch
+        - module: post
+          op: feed
+          request:
+            limit: 10
+    - name: carol
+      card: |
+        You are carol, a casual user who mostly reads. You occasionally rate things you find genuinely good.
+      activityRate: 0.5
+      noQuietHours: false
+      dormant: false
+      script:
+        - module: post
+          op: feed
+          request:
+            limit: 10
+    - name: dave
+      card: |
+        You are dave, a contrarian who arrives late to arguments and enjoys stirring the pot.
+      activityRate: 0
+      noQuietHours: false
+      dormant: true
+      script:
+        - module: post
+          op: create
+          request:
+            content: you are all wrong, actually. gentoo.
+            tags:
+                - linux
+beats:
+    - id: opening-seed
+      at: 50ms
+      post:
+        author: alice
+        body: what is everyone running on their servers these days?
+        tags:
+            - linux
+    - id: activate-dave
+      at: 300ms
+      activatePersona: dave
+duration: 0s
+maxTurns: 16
+turnInterval: 100ms
+quietHours: null
+seedFollows:
+    - - alice
+      - bob
+    - - bob
+      - alice
+    - - carol
+      - alice
+    - - carol
+      - bob
+    - - dave
+      - alice
+snapshotEvery: 5
