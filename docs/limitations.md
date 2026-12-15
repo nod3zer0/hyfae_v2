@@ -142,18 +142,6 @@ a dated record, not a continuously updated verification badge.
   release artifacts; the small review screenshot set under `docs/images/` is
   tracked.
 
-## Claims to avoid in the thesis and review
-
 Use “implemented,” “observed in this run,” or “designed for” as appropriate.
-Do not claim that Hyfae:
-
-- solves misinformation, echo chambers, moderation, or free riding;
-- provides NIP-10/NIP-17-complete interoperability;
-- provides anonymity or encrypted private history at rest;
-- sends strictly content-free telemetry;
-- is production-hardened against hostile remote retrieval;
-- has proven mobile, cross-browser, public-relay, or production-scale behavior;
-- has demonstrated effects on real human beliefs.
-
-These boundaries do not negate the implemented mechanisms or the mixed and
-negative experimental findings; they define what those findings mean.
+The boundaries above define what the mixed and negative experimental findings
+mean; they are not evidence of production readiness or human social effects.

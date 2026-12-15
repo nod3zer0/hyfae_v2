@@ -80,8 +80,7 @@ Flutter surface
 ```
 
 The generated [backend API](../frontend/BACKEND_API.md) is the standard-module
-operation contract. The [diagram guide](diagrams.md) indexes the architecture,
-class, ERD/SVG, and protocol diagrams and explains exactly how each is checked.
+operation contract. The [diagram guide](diagrams.md) indexes and verifies the architecture, class, ERD, and protocol diagrams. The [rendered gallery](../backend/docs/rendered.html) opens the schema overview, nine domain ERDs, and all eight class diagrams.
 The [protocol index](nips/README.md) covers every active custom kind and the
 upstream NIPs Hyfae reuses.
 

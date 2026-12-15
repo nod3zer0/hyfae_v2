@@ -40,11 +40,11 @@ mistaken for current behavior.
 | [../frontend/BACKEND_API.md](../frontend/BACKEND_API.md) | Standard Go module registry | `go run ./cmd/apidocgen -out ../frontend/BACKEND_API.md -ops-out ../frontend/BACKEND_API.json` from `backend/` |
 | [../frontend/BACKEND_API.json](../frontend/BACKEND_API.json) | Module/operation names | Same command; consumed by the Dart conformance test |
 | [../backend/pkg/v3/API.md](../backend/pkg/v3/API.md) | Same registry, backend copy | `go run ./cmd/apidocgen -out pkg/v3/API.md` from `backend/` |
-| [../backend/docs/ERD-notes.md](../backend/docs/ERD-notes.md), [../backend/docs/ERD.mmd](../backend/docs/ERD.mmd), and [../backend/docs/ERD.svg](../backend/docs/ERD.svg) | `repository/sql/schema.sql` plus reviewed notes | `make -C backend erd`; freshness test; SVG rendered with `make -C backend docs` |
+| [../backend/docs/ERD-notes.md](../backend/docs/ERD-notes.md), [../backend/docs/ERD.mmd](../backend/docs/ERD.mmd), [../backend/docs/ERD.svg](../backend/docs/ERD.svg), and [../backend/docs/ERD-full.svg](../backend/docs/ERD-full.svg) | `repository/sql/schema.sql` plus reviewed notes | `make -C backend erd`; freshness test; overview/full SVGs rendered with `make -C backend docs` |
 | [../backend/docs/v3-class-diagrams.md](../backend/docs/v3-class-diagrams.md) | Manually selected type seams with source anchors | `TestArchitectureDoc_*` checks anchors and module census, not prose semantics |
 
 [diagrams.md](diagrams.md) is the canonical diagram guide, including ERD
-reading rules, class-diagram verification limits, and archived drawing status.
+reading rules and verification limits. Open the [rendered gallery](../backend/docs/rendered.html) for the overview, nine domain ERDs, and all eight class diagrams.
 
 Generated files must not be hand-edited. Historical design studies are not
 API references.

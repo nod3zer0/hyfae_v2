@@ -62,9 +62,6 @@ The phase-1 comparison uses the shared turns 1–1,000 from
 | Distinct applied `(post, value)` sets | 1 | 2 | Both missed the target of 20 |
 | Mean cross-arm top-10 divergence | — | 100% | The arms produced materially different viewports |
 
-This is evidence that the mechanisms changed composition, not that they
-improved every desirable outcome.
-
 ### 2. Sustained propaganda defeated visibility-only containment
 
 In `verenia-propaganda`, eight repeated campaign waves drove mean synthetic
@@ -94,10 +91,9 @@ The valid serial run-5 pair is `verenia-full-ng` and `verenia-full-tf`, each
 | Flags / votes | — | 16 / 128 |
 | Applied-tier crossings in final snapshot | — | 0 |
 
-The 0.18 lower flagship-claim belief in TF is an observed paired-run result,
-not a general treatment estimate. Both arms suppressed the two early claims'
-reach; the late 5G claim was still rising at the horizon and is not a valid
-terminal-suppression score.
+The 0.18 lower flagship-claim belief in TF is one paired-run observation, not
+a general treatment estimate. The late 5G claim was still rising and cannot be
+scored as terminal suppression.
 
 Primary artifacts: [NG report](../backend/runs/verenia-full-ng/report.md),
 [TF report](../backend/runs/verenia-full-tf/report.md), and their adjacent
