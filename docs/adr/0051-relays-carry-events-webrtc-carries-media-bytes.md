@@ -42,3 +42,11 @@ Relay want-lists, fetch requests, serving policy, contribution accounting and
 ranking remain. Media kind 21006, the `rtc.Manager`, STUN configuration,
 transfer limits and HTTP fallback remain unchanged. Media swarming is a
 separate design and must define any additional media-only vocabulary.
+
+**Later coordination assignments:** the separate network-pooling reviews
+assigned kind 21008 to trust-gated relay-health verdicts and kind 21009 to
+author-scoped reconciliation frames; trust refresh subsequently uses 21010.
+These are new relay coordination protocols, not a revival of the retired
+kind-21008 direct event session. Kind 31007 is the stored subscription ack and
+is distinct from retired kind-21007 referrals. ADR 0023's current registry and
+`docs/nips/coordination.md` are the effective references.

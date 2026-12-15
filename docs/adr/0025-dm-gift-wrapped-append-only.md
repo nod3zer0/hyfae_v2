@@ -1,5 +1,12 @@
 # DM: gift-wrapped, append-only, client-derived
 
+> **Current status (2026-12-15):** relay gift wrap is the only active DM
+> transport; the direct Yggdrasil/libp2p alternative discussed below is retired.
+> Kind 8821 is Hyfae-specific, not full NIP-17, and sent history is local-only.
+> Identifier-collision and delivery-state limitations are recorded in
+> `docs/limitations.md`; the idempotence text below is not a claim that distinct
+> same-second messages can never collide.
+
 Direct messaging is the last surface the v3 cutover left as an honest placeholder (ticket 31 phase 1). Phase 2 settles its shape, and the three open questions all resolve toward what the platform already runs.
 
 **Transport: gift wrap over relays, through the Sealer.** A DM is a NIP-59 gift-wrapped rumor, sent and received through `messaging.Sealer`. The recipient routes by the gift wrap's p-tag, which is what NIP-65 inbox-relay routing keys on; no new delivery machinery is invented. Direct P2P (Yggdrasil/libp2p, ADR 0012's substrate) is deliberately deferred: the swarm host's lifecycle is not reachable at the composition root yet — the same not-yet-wired state ticket 21 recorded for Bitswap — and the Sealer is the seam that lets a second transport tier join later without the module changing shape. When it does, this ADR grows a transport section rather than being replaced.

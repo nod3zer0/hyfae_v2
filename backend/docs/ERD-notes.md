@@ -74,6 +74,7 @@ comment copied through verbatim, for the reason a reference stays soft.
 @table feed_asks
 @note feed_asks Serveable pool items, not notes: person-flag and alias work offered to the viewer, resolved by answering and removed at once. No foreign key is intentional: an ask names a subject or labeler by pubkey and outlives the row it points at by design.
 @table check_votes
+@note check_votes Legacy fact-check attachment votes retained for existing owner data. The fact-check/community module and its UI are retired; this table is not evidence of a current fact-check feature.
 @table pinned_notes
 @note pinned_notes pins-and-saves ticket 01: the user's bookmarks and the person-flag fan-out items. "save" is custody (owner self, value empty); "evidence" records which flag owns the pin (the retraction lookup's key). status tracks the deletion-ask lifecycle: active, kept (the author's deletion attempt the user declined), deleted (the tombstone stamp when the user honored it).
 @table pinned_deletion_asks

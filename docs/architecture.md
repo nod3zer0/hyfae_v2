@@ -105,8 +105,11 @@ engine. The standard manifest is
 
 The composition root also registers `noticeforward`, an internal subscription
 module without public operations, and host service modules `relayhost`,
-`suggesthost`, and `net`. Host services own shared network views, tag-model
-access, and coordination snapshots. They are not additional product modules.
+`suggesthost`, and `net`. `relayhost` shares network handles without operations;
+`suggesthost` exposes `storeModel`; `net` exposes coordination, introspection,
+request, and host-state operations. These host operations are intentionally
+outside the generated standard-module API. The hosts are not additional
+product modules.
 
 The generated [API contract](../frontend/BACKEND_API.md) is the canonical
 operation and field list. Regeneration commands are in

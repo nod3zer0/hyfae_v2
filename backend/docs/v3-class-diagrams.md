@@ -115,10 +115,11 @@ classDiagram
     ModuleInfo o-- Module : New constructs
     Module ..> ModuleInfo : HyfaeModule returns
 
-    %% Three real modules, chosen because they sit at opposite ends of the
-    %% opt-in design: Bazaar implements the mandatory method plus nothing else,
-    %% Post has the richest module lifecycle.
-    class Bazaar {
+    %% Two real modules with different optional lifecycles: Identity has no
+    %% subscription or worker; Post exercises every capability shown here.
+    class Identity {
+        +Provision(Context) error
+        +Validate() error
         +Operations() []Operation
     }
     class Post {
@@ -128,11 +129,13 @@ classDiagram
         +Subscriptions() []Subscription
         +Run(ctx) error
     }
-    Module <|.. Bazaar
+    Module <|.. Identity
     Module <|.. Post
+    Provisioner <|.. Identity
     Provisioner <|.. Post
+    Validator <|.. Identity
     Validator <|.. Post
-    Handler <|.. Bazaar
+    Handler <|.. Identity
     Handler <|.. Post
     Subscriber <|.. Post
     Worker <|.. Post
@@ -143,6 +146,7 @@ classDiagram
 
     %% @src pkg/v3/module/module.go Module ModuleInfo Provisioner Validator Handler Subscriber Worker CleanerUpper Operation Subscription Op
     %% @src pkg/v3/module/context.go Context Notifier NewContext ContextParams
+    %% @src pkg/v3/modules/identity/identity.go Identity Provision Validate Operations
     %% @src pkg/v3/modules/post/post.go Post Provision Validate Operations Subscriptions
 ```
 
@@ -223,11 +227,12 @@ classDiagram
 The FFI shim is the other half of this root, and it is where the registry stops
 being a pure catalogue. `InitEngine` takes `module.Registered()` and overrides
 entries with pre-made instances so that wiring can happen before the engine is
-built: two pseudo-modules the manifest cannot express (`relayhost`, which the
-relay and topic modules resolve for the live `NetworkView`, and `suggesthost`,
-the tag-suggestion model host), and pre-made instances of `identity`, `relay`,
-`follow`, `profile`, `rendezvous` and `media` — each because the composition
-root must hand that specific instance a live handle or a listener. Overriding is
+built. It adds `noticeforward` and three host modules: `relayhost` (shared
+network handles), `suggesthost` (the tag-model host and `storeModel` operation),
+and `net` (coordination, module-introspection, request, and host-state
+operations). It also overrides `identity`, `relay`, `post`, `retention`,
+`follow`, `profile`, `rendezvous`, `noticeforward`, `noticetrust`, and `media`
+when a specific instance must receive a live handle or listener. Overriding is
 a map assignment, not a hook: the engine still sees one flat `ModuleInfo` map.
 
 ```mermaid
@@ -248,6 +253,14 @@ classDiagram
     }
     class suggestHost {
         +HyfaeModule() ModuleInfo
+        +Operations() []Operation
+    }
+    class netStateHost {
+        +HyfaeModule() ModuleInfo
+        +Operations() []Operation
+    }
+    class noticeforwardModule {
+        +Subscriptions() []Subscription
     }
     class engineConfigSpec {
         <<struct>>
@@ -262,6 +275,8 @@ classDiagram
     InitEngine ..> Engine : v3engine.New(modules, opts)
     relayHost ..> Engine : injected as modules["relayhost"]
     suggestHost ..> Engine : injected as modules["suggesthost"]
+    netStateHost ..> Engine : injected as modules["net"]
+    noticeforwardModule ..> Engine : injected as modules["noticeforward"]
 ```
 
 `Shutdown` is the mirror: in-flight `Handle`/`DeliverEvent` calls are awaited
@@ -269,7 +284,8 @@ before any `Cleanup` runs, worker goroutines are waited on, and cleanup happens
 in reverse boot order — so the module that grabbed a resource last releases it
 first.
 
-<!-- @src cmd/hyfae_ffi/engine.go InitEngine relayHost newSuggestHost engineConfigSpec accountAnswer relayhost suggesthost -->
+<!-- @src cmd/hyfae_ffi/engine.go InitEngine relayHost newSuggestHost engineConfigSpec accountAnswer relayhost suggesthost noticeforwardMod -->
+<!-- @src cmd/hyfae_ffi/netstate_host.go netStateHost Operations -->
 <!-- @src pkg/v3/engine/engine.go Engine Option New Handle DeliverEvent SubscriptionFilters Restart SetSigner SetPublisher Shutdown WithSigner WithPublisher WithStore WithDataDir WithNotifier WithLogger installedSubscription beginCall -->
 <!-- @src pkg/v3/module/registry.go Register Registered -->
 <!-- @src pkg/v3/modules/standard/standard.go standard -->
@@ -279,9 +295,9 @@ first.
 ## 3. The data path
 
 One request, end to end. The load-bearing line is the realisation edge from
-`SQLStore` to `Store`: modules depend on the 18-accessor interface and the
-concrete SQLite store is a composition decision, which is what lets a test build
-an engine over an in-memory or fake store without a module noticing.
+`SQLStore` to `Store`: modules depend on the repository-accessor interface and
+the concrete SQLite store is a composition decision, which is what lets a test
+build an engine over an in-memory or fake store without a module noticing.
 
 ```mermaid
 classDiagram
@@ -301,7 +317,6 @@ classDiagram
         +Ratings() RatingRepository
         +Reposts() RepostRepository
         +Disputes() DisputeRepository
-        +Wiki() WikiRepository
         +Relay() RelayRepository
         +Media() MediaRepository
         +Follows() FollowRepository
@@ -352,7 +367,7 @@ classDiagram
 multi-statement write runs it through `withTx(ctx, pool, q, fn)`, and
 `newTxStore` — the view `SQLStore.WithTx` hands its callback — builds itself by
 handing exactly those repositories a nil pool: `sqlNoteRepo`, `sqlWoTRepo`,
-`sqlWikiRepo`, `sqlFollowRepo`, `sqlNodeRelayListRepo`, `sqlMuteRepo`,
+`sqlWikiRepo` (legacy), `sqlFollowRepo`, `sqlNodeRelayListRepo`, `sqlMuteRepo`,
 `sqlPostReadRepo`. So inside a transaction their helper sees `pool == nil`,
 means "already inside one, run straight against `q`", and returns. That single
 check is why transactions never nest and why a repository method cannot silently
@@ -372,9 +387,13 @@ second pooled connection would silently see none of the schema the first wrote.
 
 ## 4. The app seam
 
-The Go side exports seven C functions and nothing else; the Dart side has one
-abstract engine with two implementations chosen by build target, and everything
-above that seam talks to the interface. Requests and responses are correlated by
+The native C ABI exports ten functions: initialization, last error, send,
+cancellation, callback registration, string release, account slots, demo seed,
+account deletion, and shutdown. The JS tier exposes the corresponding bridge
+plus `hy_poll_event_json`. The diagram isolates the request path rather than
+repeating every export. On the Dart side, one abstract engine has two
+implementations chosen by build target, and everything above that seam talks
+to the interface. Requests and responses are correlated by
 a monotonic `requestId` — a counter, never a timestamp, because a feed refresh
 fires several `module.operation` pairs in one millisecond and two waiters
 matching the same response each consume the other's data.
@@ -485,7 +504,7 @@ no `requestId`; `EngineHelper`'s waiters filter by type and never see them, and
 the app's `events` stream is what a provider listens to for push delivery (the
 DM provider's unread badge is the live example).
 
-<!-- @src cmd/hyfae_ffi/main.go hy_init hy_send_json hy_set_event_callback hy_shutdown hy_free_string hy_last_error_json -->
+<!-- @src cmd/hyfae_ffi/main.go hy_init hy_last_error_json hy_send_json hy_cancel_request hy_set_event_callback hy_free_string hy_slots_json hy_demo_seed hy_delete_account_json hy_shutdown -->
 <!-- @src cmd/hyfae_ffi/engine.go EngineRequest EngineEvent EnqueueRequest handleRequest eventSink sinkEvent emitError -->
 <!-- @src cmd/hyfae_ffi/main_js.go hy_init hy_send_json hy_poll_event_json -->
 <!-- @src ../frontend/lib/src/core/ffi/hyfae_engine.dart HyfaeEngine BootRequest EngineInitException -->
@@ -504,9 +523,10 @@ the least interesting of them: `EnginePublisher` is a struct wrapping a
 `*ConnectionManager` so that a `nostr.Event` becomes a `network.Note` on its way
 out.
 
-The stack is the app's only egress. Notes leave through it, notes arrive through
-it, and everything the engine knows about which relay holds what lives in one
-object. The split between the three central types is the design decision worth
+The stack is the app's relay-event egress and ingress. Notes leave through it,
+notes arrive through it, and everything the engine knows about which relay
+holds what lives in one object. HTTP/Blossom media transfer has its own source
+path behind the media module. The split between the three central types is the design decision worth
 recording: `NetworkView` is mutable state that many writers push into,
 `Rendezvous` is pure ranking policy over that state which never dials, and
 `ConnectionManager` is the only thing in the package that owns a socket.
@@ -651,29 +671,27 @@ a random walk — `Rendezvous` and `Convergence` both take it at construction.
 `NoteStore`, so a fetch can be served from either without the caller choosing.
 
 Construction is not in this diagram because it is a sequence, not a shape, and
-the sequence is the part that breaks. `cmd/hyfae_ffi` builds the stack in three
-passes around the engine itself:
+the sequence is the part that breaks. `cmd/hyfae_ffi` builds the stack in
+ordered passes around the engine itself:
 
 | pass | function | what it builds | needs |
 |---|---|---|---|
-| before `v3engine.New` | `newNetworkPublisher` | view, follows, rendezvous, connection manager, queue, convergence | nothing but the pubkey |
+| before `v3engine.New` | `newNetworkPublisher` | view, follows, rendezvous, connection manager, queue, convergence | identity and store |
 | before `v3engine.New` | `startBackfill` | multi-source, dispatch sink, backfill, fulfiller, subscriber | the store, and `netNotes` |
 | after `v3engine.New` | `startRelayRobustness` | redeliverer, healer | live modules, to read current editions |
 | after `v3engine.New` | `startWebrtcTier` | the `relayleg` leg | the media module and `netConn` |
-| last | `standPump` → `startEventPump` | up to three subscriptions | `eng.SubscriptionFilters()` |
+| last | `standPump` → `startEventPump` | planned relay subscriptions | `eng.SubscriptionFilters()` and current interests |
 
 The third pass is why `startRelayRobustness` cannot run earlier: the redeliverer
 is handed a closure that reads `profileMod.CurrentMetadata()`,
 `followMod.CurrentEdition()` and `rendezvousMod.CurrentWatermark(ctx)` — three
 live module instances that only exist once the engine has provisioned them.
 
-`startEventPump` opens at most three subscriptions on one connection: discovery
-(kind 1, no watermark, because it is a sample), posts authored by self and by
-follows, and the control plane with `GraphScoped` set. Nothing polls for changes
-to that set. `relayMod.OnPinsChanged` and `followMod.OnFollowsChanged` both call
-`replanNetPump`, and so does `convergence.OnConverged` through a debouncer —
-because a first connect settles into the right relays and the initial
-subscription set was chosen before there were any relays to choose.
+`startEventPump` plans role-scoped subscriptions for discovery, self/followed
+authors, tag interests, the control plane, notices, and serve-read coverage as
+configured. Relay-pin, follow, retention-interest, notice-claim, and convergence
+hooks replan the pump as those inputs change; the initial set is not assumed to
+remain correct after new relays or interests arrive.
 
 ```mermaid
 classDiagram
@@ -704,6 +722,9 @@ classDiagram
     class profileModule {
         <<module>>
     }
+    class noticeforwardModule {
+        +Provision(ctx)
+    }
 
     relayModule ..> relayHost : View Conn
     rendezvousModule ..> relayHost : View Conn Follows Queue
@@ -711,6 +732,7 @@ classDiagram
     topicModule ..> relayHost : View Conn
     postModule ..> relayHost : optional assert
     profileModule ..> relayHost : optional assert
+    noticeforwardModule ..> relayHost : Queue Follows
 ```
 
 The seam is one struct in the composition root with four getters and no
@@ -777,15 +799,15 @@ subscriber, fulfiller, backfill, healer, queue, convergence, then
 
 ## Module census
 
-The whole running system is this table plus the two composition-root
-pseudo-modules above. `TestArchitectureDoc_ModuleCensus` builds this set from
-the live registry — every blank import in `pkg/v3/modules/standard`, `Register`
+This table covers the **18 standard modules**.
+`TestArchitectureDoc_ModuleCensus` builds the same set from the live standard
+registry — every blank import in `pkg/v3/modules/standard`, with `Register`
 panicking on a duplicate ID — and checks each capability cell against interface
-satisfaction on a freshly constructed instance, so a module that gains or drops
-a `Worker` shows up here as a test failure rather than as a quietly wrong table.
-
-The 21 IDs are also the operation namespaces in `pkg/v3/API.md`, which is
-generated from the same registry.
+satisfaction on a freshly constructed instance. The runtime composition root
+adds `noticeforward`, `relayhost`, `suggesthost`, and `net`, for **22 runtime
+IDs**. `relayhost` and `noticeforward` expose no operations; `suggesthost` and
+`net` expose host operations that are intentionally outside the generated
+standard-module API document.
 
 <!-- @module-census -->
 | ID | Provision | Validate | Operations | Subscriptions | Worker | Cleanup |
@@ -810,16 +832,18 @@ generated from the same registry.
 | topic | yes | yes | yes | yes | yes | - |
 
 `retention` is worth noticing: it provisions and exposes operations but validates
-nothing, having no signer, publisher, or store requirement. Every module exposes
-operations. (The bazaar module was removed outright - ui-redesign 2026-11-19.)
+nothing, having no signer, publisher, or store requirement. Every standard
+module in the table exposes operations; internal and host modules have different
+roles, as described above.
 
 ## What these diagrams deliberately leave out
 
-- **The stack's wire vocabulary.** The coordination notes it exchanges — kinds
-  21001 to 21005 and 11002, the want-list's 30008, the 30006 watermark, the
-  21006 media signal, each with its `ToNote`/`Parse…` pair — are a protocol, and a class diagram of ten
-  payload structs would state less than the struct definitions do. Diagram 5
-  names the objects that speak it, which is the architecture-relevant part.
+- **The stack's wire vocabulary.** The complete active custom-kind registry is
+  [ADR 0023](../../docs/adr/0023-custom-kinds-registry.md), and the protocol
+  specifications are indexed in [docs/nips](../../docs/nips/README.md). A class
+  diagram of every payload struct would state less than those wire definitions
+  and their round-trip tests do. Diagram 5 names the objects that speak the
+  protocols, which is the architecture-relevant part.
 - **The transports under `Conn`.** `WSSDialer` and its js twins, and the pion
   `Manager` behind the WebRTC leg, all sit behind the one `Dialer`/`Conn` pair
   that diagram 5 already shows as the chokepoint.

@@ -5,9 +5,11 @@ LDFLAGS_STAMP = -X main.buildStamp=$(STAMP)
 
 .PHONY: all build clean copy android android-arm64 android-x86_64 android-copy windows-engine wasm wasmtest docs erd resetdb model model-frontend
 
-# Points at the NDK this machine actually has installed (see
-# ~/Android/Sdk/ndk/); override with NDK_ROOT=... if yours differs.
-NDK_ROOT ?= $(HOME)/Android/Sdk/ndk/27.0.12077973
+# Points at the NDK this machine actually has installed. Auto-detects
+# the highest version directory under ~/Android/Sdk/ndk/ (a pinned
+# version broke with every SDK update — 27.0.12077973 vs 28.2.13676358);
+# override with NDK_ROOT=... if you need a specific one.
+NDK_ROOT ?= $(shell ls -d $(HOME)/Android/Sdk/ndk/*/ 2>/dev/null | sort -V | tail -1 | sed 's:/*$$::')
 NDK_TOOLCHAIN = $(NDK_ROOT)/toolchains/llvm/prebuilt/linux-x86_64
 ANDROID_API ?= 30
 JNILIBS = ../frontend/android/app/src/main/jniLibs
