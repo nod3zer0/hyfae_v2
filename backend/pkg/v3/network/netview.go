@@ -832,6 +832,12 @@ func (v *NetworkView) RecordDialTopology(ep Endpoint, err error, allowTopology b
 	// this relay not working", and an old reason attached to a live relay is a
 	// worse report than no reason. The error text is stored as the engine
 	// produced it — a report a developer reads, not a string a user is shown.
+	//
+	// Written into h BEFORE the record is published: the success path's
+	// clear must not be observable a caller's Health read ahead of the
+	// failed reason that caused it, or the report shows a dead relay with
+	// LastError "" (its dial just failed) and the fault snapshot loses the
+	// failure's evidence.
 	h.LastErr = ""
 	if err != nil {
 		h.LastErr = err.Error()

@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-
 func TestDetectGaps_DanglingRefsAndAuthorCursor(t *testing.T) {
 	store := NewNoteStore(8)
 	// A reply we hold pointing at a parent P we do not have, seen on home-relay.

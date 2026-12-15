@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nbd-wtf/go-nostr/nip77/negentropy"
 	"github.com/nbd-wtf/go-nostr"
+	"github.com/nbd-wtf/go-nostr/nip77/negentropy"
 	"github.com/nbd-wtf/go-nostr/nip77/negentropy/storage/vector"
 )
 
@@ -26,7 +26,7 @@ func TestNegentropyReconcileHangProbe(t *testing.T) {
 			}
 			id = id[:64]
 			v.Insert(nostr.Timestamp(1700000000+i), id)
-				}
+		}
 		return v
 	}
 

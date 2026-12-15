@@ -286,6 +286,16 @@ type relayFaultDialer struct {
 
 func (d *relayFaultDialer) Transport() network.Transport { return d.inner.Transport() }
 
+// Refuse reports whether the link's current fault would refuse a fresh
+// dial from this persona's side to addr — the pool's reuse check asks
+// before handing back a healthy connection, because a fault-refused
+// relay must reach RecordDial (liveness and the failover window) even
+// when the pool would have short-circuited the dial.
+func (d *relayFaultDialer) Refuse(ep network.Endpoint) bool {
+	to := d.faults.hubIndex(ep.Address.Addr)
+	return d.faults.blocked(d.from, to)
+}
+
 func (d *relayFaultDialer) Dial(addr network.Address) (network.Conn, error) {
 	to := d.faults.hubIndex(addr.Addr)
 	if d.faults.blocked(d.from, to) {

@@ -167,10 +167,10 @@ type WantOutcomesReadout struct {
 // user-created versus automatic split, its section on the requests screen.
 // Persisted in request_history, so these wire values are compatibility surface.
 const (
-	RequestKindID           = "id"
-	RequestKindProfile      = "profile"
-	RequestKindReplies      = "replies"
-	RequestKindWantedID     = "wantedId"
+	RequestKindID       = "id"
+	RequestKindProfile  = "profile"
+	RequestKindReplies  = "replies"
+	RequestKindWantedID = "wantedId"
 )
 
 // CompletedRequest is one successfully satisfied standing request with its full

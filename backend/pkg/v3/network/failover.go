@@ -209,13 +209,14 @@ func (f *Failover) NoteDial(relayID string, err error) {
 // NoteDialTopology clears failure history on any healthy read while allowing
 // only explicit stable connects to promote or advertise a temporary relay.
 func (f *Failover) NoteDialTopology(relayID string, err error, allowTopology bool) {
+	f.noteDial(relayID, err, allowTopology)
+}
+
+func (f *Failover) noteDial(relayID string, err error, allowTopology bool) {
 	if errors.Is(err, subStreamEnd) {
 		return
 	}
 	now := f.now()
-	promote := false
-
-	f.failuresMu.Lock()
 	if err == nil {
 		// The view's degraded mark cleared under its own lock a moment
 		// ago (RecordDial clears before notifying), so the transition
@@ -223,11 +224,10 @@ func (f *Failover) NoteDialTopology(relayID string, err error, allowTopology boo
 		// then bursts again degrades again, with its own kick. Without
 		// this the second burst would be silently swallowed by the
 		// first one's record.
+		f.failuresMu.Lock()
 		delete(f.failures, relayID)
 		delete(f.degradedNotified, relayID)
-		if allowTopology {
-			promote = f.recordTemporarySuccessLocked(relayID, now)
-		}
+		promote := allowTopology && f.recordTemporarySuccessLocked(relayID, now)
 		f.failuresMu.Unlock()
 		if promote {
 			// Promotion runs off the lock: it touches the view and fires
@@ -236,6 +236,7 @@ func (f *Failover) NoteDialTopology(relayID string, err error, allowTopology boo
 		}
 		return
 	}
+	f.failuresMu.Lock()
 	ring := append(f.failures[relayID][:0:0], f.failures[relayID]...)
 	ring = append(ring, now)
 	// Prune to the window from the old end: the ring holds only what the
@@ -248,25 +249,24 @@ func (f *Failover) NoteDialTopology(relayID string, err error, allowTopology boo
 	ring = ring[start:]
 	f.failures[relayID] = ring
 
-	if len(ring) < FailoverFailureThreshold {
-		f.failuresMu.Unlock()
-		return
+	// The window filled and no verdict stands yet: the degraded mark is
+	// the verdict, so write it (and the transition bookkeeping) BEFORE
+	// the view's liveness record publishes the failure — the mark being
+	// observable only from a later success is the "degraded after it
+	// recovered" inversion the negative-edge rules forbid.
+	degraded := len(ring) >= FailoverFailureThreshold && !f.degradedNotified[relayID]
+	if degraded {
+		f.degradedNotified[relayID] = true
 	}
-	if f.degradedNotified[relayID] {
-		f.failuresMu.Unlock()
-		return // already degraded and already kicked
-	}
-	f.degradedNotified[relayID] = true
 	f.failuresMu.Unlock()
 
-	// Everything past the lock touches the view and the injected hooks:
-	// SetDegraded takes the view's lock, the kick feeds a convergence pass
-	// that dials, and onDegraded re-enters this mutex for the stable set.
-	f.view.SetDegraded(relayID, true)
-	if f.kick != nil {
-		f.kick()
+	if degraded {
+		f.view.SetDegraded(relayID, true)
+		if f.kick != nil {
+			f.kick()
+		}
+		f.onDegraded(relayID)
 	}
-	f.onDegraded(relayID)
 }
 
 // recordTemporarySuccessLocked folds a successful dial into a temporary
@@ -340,8 +340,11 @@ func (f *Failover) onDegraded(relayID string) {
 	}
 	replacement := stable[len(stable)-1] // the freshest stable route
 	f.view.SetDemoted(relayID, f.now().Add(DemotionHorizon))
-	if f.onMigration != nil {
-		f.onMigration(relayID, f.relayFor(replacement.RelayID), replacement.Role)
+	f.failuresMu.Lock()
+	onMigration := f.onMigration
+	f.failuresMu.Unlock()
+	if onMigration != nil {
+		onMigration(relayID, f.relayFor(replacement.RelayID), replacement.Role)
 	}
 	f.firePromoted()
 }
@@ -478,7 +481,14 @@ func (f *Failover) firePromoted() {
 	fn := f.onPromoted
 	f.failuresMu.Unlock()
 	if fn != nil {
-		go fn()
+		// Synchronous, off the lock: the hook's callers run from the
+		// dial path's goroutines (RecordDialTopology's watcher callback),
+		// and a spawned goroutine writes its own locals unsynchronized —
+		// the race detector's finding on the promotion seam. The
+		// debounce the composition root arms makes the call's cost one
+		// store read of the effective set, bounded the same way the
+		// async shape was.
+		fn()
 	}
 }
 

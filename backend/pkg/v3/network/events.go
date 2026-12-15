@@ -40,7 +40,7 @@ const (
 	// audience leg of the publish planner reads — a new follow must reach
 	// the person being followed, or they never learn they have a follower.
 	// The follow module's own KindFollow aliases the same protocol number.
-	KindFollowList   = 3
+	KindFollowList = 3
 
 	// KindWantList is the discovery request (NIP-HR phase A): "which events matching
 	// this filter do you hold?" Peers answer with a Have (kind 21003) listing the

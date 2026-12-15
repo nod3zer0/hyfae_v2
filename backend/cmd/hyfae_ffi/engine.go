@@ -130,6 +130,11 @@ var (
 	// candidate prober and the set_profile op's target. Nil before the
 	// relay-robustness start runs and after shutdown.
 	netFailover *network.Failover
+	// netFailoverPtr is netFailover's atomic mirror for the readers that
+	// must not take lifecycleMu — the rendezvous publish goroutine's
+	// automatic-relay closure fires from listener goroutines that can
+	// outlive shutdown. Set alongside netFailover, nil'd with it.
+	netFailoverPtr atomic.Pointer[network.Failover]
 	// netServeQueue is this init cycle's fair serving queue
 	// (relays-as-trackers ticket 06): the set_serve_capacity op's target.
 	// Nil when the serving gate is off — the queue only exists wrapped
@@ -194,8 +199,14 @@ var (
 	// seen-dedup entry with it — a dedup entry that outlives its row
 	// makes re-fetching the deleted note impossible by construction.
 	// startEventPump sets it (its closure owns the seen map); teardown
-	// nils it with the cycle's handles.
+	// nils it with the cycle's handles. pumpForgetMu guards the function
+	// value independently of pumpMu: shutdown holds pumpMu while waiting
+	// for startEventPump to return, so that goroutine taking pumpMu to
+	// install the callback would deadlock its own teardown. Readers copy
+	// the function under the read lock and invoke it after unlocking; a
+	// copied closure remains valid even after its cycle is forgotten.
 	pumpForgetNote func(string)
+	pumpForgetMu   sync.RWMutex
 	// netSurface is this cycle's surface-legs manager: the screen-scoped
 	// REQs (the tag slice, the profile archive, the post's context) whose
 	// lifetime is the screen's, delivered through the pump's per-note
@@ -283,8 +294,11 @@ func (relayHost) ForgetIngestDedup(eventID string) {
 	if eventID == "" {
 		return
 	}
-	if pumpForgetNote != nil {
-		pumpForgetNote(eventID)
+	pumpForgetMu.RLock()
+	forget := pumpForgetNote
+	pumpForgetMu.RUnlock()
+	if forget != nil {
+		forget(eventID)
 	}
 	if netNotes != nil {
 		netNotes.Delete(eventID)
@@ -1005,7 +1019,20 @@ func InitEngine(configJSON string) error {
 		// closure rides the same OnPinsChanged listener: teardown
 		// (Stop is idempotent) then a fresh stand against the by-then-
 		// dialed set. Body lives at restartWebrtcTier (below).
+		//
+		// Pins listeners fire from module-op goroutines without the
+		// lifecycle lock. Holding lifecycleMu across the liveness check and
+		// the stop/stand pair keeps them from restarting the tier after
+		// shutdown has closed the store (the relay round-trip's nil
+		// store.Settings panic), or from interleaving two restart attempts.
+		// A fire that outlived its cycle returns; the next cycle's own boot
+		// stand owns the tier.
 		restartWebrtcTier = func() {
+			lifecycleMu.Lock()
+			defer lifecycleMu.Unlock()
+			if eng == nil || done == nil || store == nil || netConn == nil {
+				return
+			}
 			stopWebrtcTier()
 			startWebrtcTier(id.Signer, id.Signer.Pubkey(), mediaMod, webrtcSource, webrtcCandidates, config, store)
 		}
@@ -1996,8 +2023,12 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		marks.flush()
 		// The forget seam dies with the cycle: the next stand owns a
 		// fresh dedup map, and a stale closure over the old one would
-		// forget into a map nobody reads.
+		// forget into a map nobody reads. pumpForgetMu serializes this
+		// nil-out with installation and readers without taking pumpMu,
+		// which shutdown may hold while waiting for this goroutine.
+		pumpForgetMu.Lock()
 		pumpForgetNote = nil
+		pumpForgetMu.Unlock()
 	}
 
 	go func() {
@@ -2009,8 +2040,12 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 		// module's handleDelete, via pumpForgetNote) clears one dedup
 		// entry here, so a replay of a locally deleted note re-ingests
 		// instead of being skipped forever — a dedup entry that outlives
-		// its row made re-fetching impossible by construction (the
-		// relay-amnesia scenario's sim proof).
+		// its row made re-fetching the deleted note impossible by
+		// construction (the relay-amnesia scenario's sim proof). The
+		// installation uses the same dedicated lock as stopAll's nil-out;
+		// taking the lifecycle pumpMu here would deadlock shutdown's wait
+		// for this goroutine to finish.
+		pumpForgetMu.Lock()
 		pumpForgetNote = func(eventID string) {
 			if eventID == "" {
 				return
@@ -2019,6 +2054,7 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 			delete(seen, eventID)
 			mu.Unlock()
 		}
+		pumpForgetMu.Unlock()
 		var wg sync.WaitGroup
 		// The per-note body every leg shares - the standing legs and the
 		// surface legs. Extracted so the surface legs' delivery cannot
@@ -3012,6 +3048,7 @@ func newNetworkPublisher(self string, store repository.Store) network.EnginePubl
 	// transition into degraded kicks convergence, and convergence reads
 	// the service's profile budget and fallback ladder.
 	netFailover = network.NewFailover(conn, view, self)
+	netFailoverPtr.Store(netFailover)
 	view.SetDialWatcher(netFailover)
 	netFailover.SetKick(convergence.Kick)
 	convergence.SetFailover(netFailover)
@@ -3663,7 +3700,7 @@ func startRelayRobustness(self string, store repository.Store,
 			go queue.Enqueue(signed)
 		})
 		rendezvousMod.SetAutomaticRelays(func(ctx context.Context) []network.StableRoute {
-			if f := netFailover; f != nil {
+			if f := netFailoverPtr.Load(); f != nil {
 				return f.StableAutomatic()
 			}
 			return nil // shutdown took the service; the edition is pin-only
@@ -3986,7 +4023,10 @@ func shutdownLocked() {
 	netSinkPace = nil
 	// The failover service probes relays on its own minute, so it stops
 	// beside the healer — before the connection manager's dials are torn
-	// down below.
+	// down below. The atomic mirror closes first: an automatic-relay read
+	// already in flight may finish against the stopped service, but no new
+	// read can begin while teardown drops the package handles.
+	netFailoverPtr.Store(nil)
 	if netFailover != nil {
 		_ = netFailover.Stop()
 		netFailover = nil

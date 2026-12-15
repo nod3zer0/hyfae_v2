@@ -35,9 +35,14 @@ import (
 var rtcManagerFactory = rtc.New
 
 // netWebrtcLeg is this Init cycle's leg, nil'd by stopWebrtcTier on
-// shutdown or re-init (the lifecycleMu holder, shutdownLocked, owns the
-// pointer; relayleg.Leg.Stop is idempotent and race-safe against its
-// own stand, so no cycle-identity dance is needed here).
+// shutdown or re-init. Writes happen only from code paths holding
+// lifecycleMu — the composition root's boot stand, the restart
+// closure's stop/stand pair (it snapshots the cycle's liveness under
+// the same lock before touching the pointer), and shutdownLocked's
+// teardown — so the fire-and-forget stands serialized against each
+// other and against a shutdown cannot interleave into a torn-down
+// cycle. relayleg.Leg.Stop is idempotent and race-safe against its
+// own stand, so no cycle-identity dance is needed here.
 var netWebrtcLeg *relayleg.Leg
 
 // webrtcTierEnabled resolves the config's three-state answer: absent

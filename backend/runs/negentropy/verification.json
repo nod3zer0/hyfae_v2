@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-15T16:13:41+01:00",
+  "generated": "2026-12-15T16:51:02+01:00",
   "steps": [
     {
       "step": "topology",
@@ -57,25 +57,23 @@
           "received_reconciliation": 0
         },
         "reader_counters": {
-          "answered_marker": 1,
           "emitted_discovery": 1,
           "emitted_fetch": 2,
-          "emitted_marker": 1,
           "received_fetch": 1,
           "received_have": 2
         },
         "reader_gap_verified": true,
         "recovered": 50,
         "tag_watch_count": 50,
-        "wall_ms": 4745,
+        "wall_ms": 1411,
         "wire_by_kind": {
-          "21001": 3,
+          "21001": 2,
           "21003": 1,
           "21004": 6,
           "30008": 2
         },
-        "wire_bytes": 15267,
-        "wire_events": 12
+        "wire_bytes": 15046,
+        "wire_events": 11
       }
     },
     {
@@ -109,15 +107,15 @@
         "bridge_batch_verified": true,
         "bridge_counters": {
           "answered_have": 8,
-          "answered_marker": 14,
+          "answered_marker": 16,
           "emitted_fetch": 1,
           "emitted_have": 8,
-          "emitted_marker": 14,
+          "emitted_marker": 16,
           "received_discovery": 8,
-          "received_fetch": 14,
+          "received_fetch": 16,
           "received_have": 16
         },
-        "closed": false,
+        "closed": true,
         "gap": 500,
         "reader_baseline": {
           "answered_have": 0,
@@ -135,26 +133,25 @@
         },
         "reader_counters": {
           "answered_marker": 1,
-          "declined_have-intake-budget": 1,
-          "declined_marker-intake-budget": 5,
+          "declined_marker-intake-budget": 10,
           "emitted_discovery": 8,
-          "emitted_fetch": 14,
+          "emitted_fetch": 16,
           "emitted_marker": 1,
           "received_fetch": 1,
-          "received_have": 15
+          "received_have": 16
         },
         "reader_gap_verified": true,
-        "recovered": 448,
-        "tag_watch_count": 448,
-        "wall_ms": 30007,
+        "recovered": 500,
+        "tag_watch_count": 500,
+        "wall_ms": 9969,
         "wire_by_kind": {
-          "21001": 15,
+          "21001": 17,
           "21003": 8,
-          "21004": 30,
+          "21004": 34,
           "30008": 16
         },
-        "wire_bytes": 117387,
-        "wire_events": 69
+        "wire_bytes": 127029,
+        "wire_events": 75
       }
     },
     {
@@ -216,13 +213,13 @@
         "reader_gap_verified": true,
         "recovered": 50,
         "tag_watch_count": 50,
-        "wall_ms": 1515,
+        "wall_ms": 1212,
         "wire_by_kind": {
           "21001": 2,
           "21004": 4,
           "21009": 3
         },
-        "wire_bytes": 13582,
+        "wire_bytes": 13380,
         "wire_events": 9
       }
     },
@@ -285,7 +282,7 @@
         "reader_gap_verified": true,
         "recovered": 500,
         "tag_watch_count": 500,
-        "wall_ms": 5175,
+        "wall_ms": 4995,
         "wire_by_kind": {
           "21001": 16,
           "21004": 32,
@@ -364,7 +361,7 @@
         "reader_gap_verified": true,
         "recovered": 50,
         "tag_watch_count": 50,
-        "wall_ms": 7061,
+        "wall_ms": 8065,
         "wire_by_kind": {
           "21001": 3,
           "21003": 1,
@@ -372,7 +369,7 @@
           "21009": 2,
           "30008": 2
         },
-        "wire_bytes": 16352,
+        "wire_bytes": 16007,
         "wire_events": 14
       }
     },

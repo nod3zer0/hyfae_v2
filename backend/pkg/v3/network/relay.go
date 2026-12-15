@@ -43,8 +43,8 @@ type Relay struct {
 // plans.
 type Rendezvous struct {
 	view    *NetworkView
-	self    string                      // local user's pubkey; its outbox is always in the write set
-	follows *social.FollowGraph         // source of our follower audience; may be nil
+	self    string              // local user's pubkey; its outbox is always in the write set
+	follows *social.FollowGraph // source of our follower audience; may be nil
 }
 
 // NewRendezvous creates a planner reading from view. self is the local user's

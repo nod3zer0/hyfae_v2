@@ -67,6 +67,10 @@ func captureKinds(t *testing.T, hub *localrelay.LocalRelay, kinds []int) func() 
 	}()
 	t.Cleanup(func() {
 		close(done)
+		// The library's Close races its own connect/pong goroutines (the
+		// detector's finding inside go-nostr v0.52), so give the drain a
+		// beat to exit before tearing the socket down.
+		<-relay.Context().Done()
 		_ = relay.Close()
 	})
 	return func() []nostr.Event {

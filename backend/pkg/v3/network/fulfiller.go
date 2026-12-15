@@ -114,7 +114,7 @@ type Fulfiller struct {
 	// the requester starves past the clip even though the repeat path is
 	// the protocol's stated way to pull the rest. Keyed by content so a
 	// narrowed ask (Until moved) starts its own ledger.
-	announced map[string]map[string]struct{}
+	announced      map[string]map[string]struct{}
 	announcedOrder []string
 	// haves is the discovery answer's own budget ledger (ticket 07's
 	// BudgetHaveAnswersPerWantPerRelay): how many Haves one want — by

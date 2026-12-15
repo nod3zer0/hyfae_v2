@@ -307,9 +307,18 @@ func (s *Subscriber) subscribe(filter Filter, trackPending bool) (*Subscription,
 func (s *Subscriber) ReplanCoordination() {
 	s.mu.Lock()
 	pending := s.pendingCoordination
+	if pending != nil {
+		// Take the slot before attempting: the retry's own subscribe
+		// re-queues it on failure, and a success must leave the slot
+		// cleared — a slot left set across a successful stand makes the
+		// next replan queue a second stand for a leg that is already
+		// live (two REQs, doubled delivery), and a slot left set after a
+		// failure it also caused swallows the next real failure's queue.
+		s.pendingCoordination = nil
+	}
 	s.mu.Unlock()
 	if pending != nil {
-		if _, err := s.Subscribe(*pending); err != nil {
+		if _, err := s.subscribe(*pending, true); err != nil {
 			log.Printf("network: subscriber: coordination retry: %v", err)
 		}
 	}

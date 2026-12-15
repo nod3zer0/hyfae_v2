@@ -461,7 +461,11 @@ func queryOne(ep Endpoint, conn Conn, filter Filter, budget time.Duration) query
 // allowance, a success series recovers it toward the default.
 // Self-tuning by design - no configured per-relay numbers to guess.
 type relayRateState struct {
-	lim    *rate.Limiter
+	lim *rate.Limiter
+	// fails and streak are read and written from concurrent publish and
+	// query goroutines (each relay's fan-out legs run in parallel), so
+	// their accounting is mutex-guarded; lim is safe on its own.
+	mu     sync.Mutex
 	fails  int
 	streak int
 }
@@ -568,6 +572,8 @@ func (c *ConnectionManager) relayRateAllow(relayID string) bool {
 // consecutive failures halve the allowance, floored at relayRateFloor.
 func (c *ConnectionManager) relayRateFailure(relayID string) {
 	r := c.relayRateFor(relayID)
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.fails++
 	r.streak = 0
 	if r.fails >= 2 {
@@ -584,6 +590,8 @@ func (c *ConnectionManager) relayRateFailure(relayID string) {
 // clears the failure count.
 func (c *ConnectionManager) relayRateSuccess(relayID string) {
 	r := c.relayRateFor(relayID)
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.streak++
 	if r.streak >= relaySuccessRecover {
 		r.fails = 0
@@ -1610,6 +1618,17 @@ func (c *ConnectionManager) dialTopology(ep Endpoint, allowTopology bool) (Conn,
 		if healthy {
 			c.mu.Unlock()
 			dialStats.poolHits.Add(1)
+			// The fault layer's refusal is a dial attempt the caller
+			// would have paid: apply it to the pooled connection, so the
+			// refused dial reaches RecordDial (liveness and the failover
+			// window) instead of vanishing into the pool hit.
+			if refused, ok := c.dialers[ep.Address.Transport].(interface {
+				Refuse(ep Endpoint) bool
+			}); ok && refused.Refuse(ep) {
+				err := fmt.Errorf("network: relay %s refused by the link layer", ep.Relay.ID)
+				c.view.RecordDialTopology(ep, err, allowTopology)
+				return nil, err
+			}
 			return conn, nil
 		}
 		// The pool's reuse check: a pooled conn that lost its socket is
@@ -1667,4 +1686,15 @@ func (c *ConnectionManager) dialTopology(ep Endpoint, allowTopology bool) (Conn,
 	}
 	c.conns[ep.Relay.ID] = conn
 	return conn, nil
+}
+
+// Dialers exposes the registered transport dialers to the diagnostic layer:
+// a fault-posture question ("would this transport refuse the dial?") is
+// answered by the transport adapter that owns it.
+func (c *ConnectionManager) Dialers() map[Transport]Dialer {
+	out := make(map[Transport]Dialer, len(c.dialers))
+	for t, d := range c.dialers {
+		out[t] = d
+	}
+	return out
 }
