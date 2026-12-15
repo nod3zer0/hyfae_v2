@@ -176,10 +176,10 @@ clean:
 
 # model converts the Model2Vec checkpoint into the .hyfm artifact the
 # embedding golden test loads and the native tier ships in a DataDir.
-# The artifact is ~9MB of derived data: gitignored, regenerated, and
-# the test skips cleanly when it is absent. Checkpoint inputs come
-# from HuggingFace (cnmoro/multilingual-e5-small-distilled-16m); set
-# M2V_DIR to where model.safetensors + tokenizer.json live.
+# The artifact is ~9MB of derived data tracked for reproducible app/test
+# assets; the test still skips if it is deliberately removed. Checkpoint
+# inputs come from HuggingFace (cnmoro/multilingual-e5-small-distilled-16m);
+# set M2V_DIR to where model.safetensors + tokenizer.json live.
 M2V_DIR ?= /tmp/m2v
 model:
 	go run ./cmd/hyfmx \

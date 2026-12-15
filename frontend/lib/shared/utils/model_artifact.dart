@@ -35,10 +35,10 @@ Future<void> ensureModelArtifact(String dataDirPath) async {
       flush: true,
     );
   } catch (_) {
-    // Asset missing (fresh clone without `make model-frontend`) or an
-    // unwritable dir: the feature stays off — the Go side's contract
-    // turns a missing artifact into empty suggestions, never an error
-    // the app must surface. (rootBundle.load throws an Error, not an
-    // Exception, for a missing asset — hence the bare catch.)
+    // Asset deliberately omitted or an unwritable dir: the feature stays
+    // off — the Go side's contract turns a missing artifact into empty
+    // suggestions, never an error the app must surface. (rootBundle.load
+    // throws an Error, not an Exception, for a missing asset — hence the
+    // bare catch.)
   }
 }

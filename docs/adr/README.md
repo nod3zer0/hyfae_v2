@@ -35,7 +35,7 @@ has a later correction to its original “content-free” claim.
 | [0006](0006-carry-dont-transcode-serialization.md) | Carry-don't-transcode serialization |
 | [0007](0007-wot-resource-allocation-no-zaps.md) | WoT as the anti-free-rider resource-allocation layer; no zaps |
 | [0008](0008-content-and-person-trust.md) | Content and person trust: ratings, derivation, and override |
-| [0009](0009-trust-propagation.md) | Trust propagation: quality damps over two hops, agreement is never derived |
+| [0009](0009-trust-propagation.md) | Trust propagation: quality damps through peer reports, agreement is never derived |
 | [0010](0010-flat-tags-dual-representation.md) | Tags: flat, dual wire representation, no generic edge table |
 | [0011](0011-reuse-nip-by-default.md) | Reuse-a-NIP-by-default policy |
 | [0012](0012-native-transport-yggdrasil-bitswap.md) | Native transport: Yggdrasil-as-libp2p-transport, Bitswap, CID; no DHT — retired |

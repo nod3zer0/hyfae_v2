@@ -97,11 +97,10 @@ func TestLoad_RejectsMalformed(t *testing.T) {
 	}
 }
 
-// TestLoad_GoldenCheckpoint runs the real converted checkpoint when
-// it has been produced (ticket 02's converter writes
-// testdata/static-embedding.hyfm); until then it skips. It only
-// checks loadability and a non-trivial embedding, not exact values —
-// those are the converter's contract with the library, not this
+// TestLoad_GoldenCheckpoint runs the real converted checkpoint tracked in
+// testdata/static-embedding.hyfm, skipping if that artifact is deliberately
+// removed. It only checks loadability and a non-trivial embedding, not exact
+// values — those are the converter's contract with the library, not this
 // package's.
 func TestLoad_GoldenCheckpoint(t *testing.T) {
 	path := filepath.Join("testdata", "static-embedding.hyfm")

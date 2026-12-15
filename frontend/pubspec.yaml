@@ -141,11 +141,11 @@ flutter:
 
   assets:
     # The tag-suggestion model artifact (tag-suggestion ticket 02's
-    # desktop delivery): derived data, gitignored — built by
-    # `make model-frontend` in backend/, which copies the converter's
-    # output here (and to web/ for the browser tier's download). Its
-    # absence is a supported state: the Go side turns a missing
-    # artifact into empty suggestions, never an error.
+    # desktop delivery): derived data tracked for reproducible builds and
+    # tests. `make model-frontend` in backend/ copies the converter's
+    # output here (and to web/ for the browser tier's download). Runtime
+    # absence is also supported: the Go side turns a missing artifact
+    # into empty suggestions, never an error.
     - assets/models/
 
   fonts:

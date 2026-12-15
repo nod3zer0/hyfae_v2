@@ -25,9 +25,9 @@ commands see [testing.md](testing.md); for evidence and platform limits see
     libsecret-1-dev libasound2-dev libmpv-dev libepoxy-dev
   ```
 
-- **Android only:** Android SDK and an NDK. `backend/Makefile` defaults to
-  `~/Android/Sdk/ndk/27.0.12077973`; override `NDK_ROOT` for another installed
-  version. Android engine builds use cgo through the NDK clang.
+- **Android only:** Android SDK and an NDK. `backend/Makefile` auto-detects
+  the highest version under `~/Android/Sdk/ndk/`; set `NDK_ROOT` to override
+  that choice. Android engine builds use cgo through the NDK clang.
 - **Windows engine only:** MinGW-w64 (`x86_64-w64-mingw32-gcc`); the Flutter
   Windows runner itself requires Visual Studio on Windows.
 
@@ -69,9 +69,10 @@ make engines                   # native + Android + WASM, not Windows
 Engine binaries are ignored. Their presence only means a previous local build
 left them there; rebuild rather than assuming they match the source.
 
-The optional tag-suggestion model is also generated/ignored. Its absence is a
-supported state and produces empty suggestions. See `make -C backend model`
-and `model-frontend` if that artifact is needed.
+The tag-suggestion model is tracked in backend testdata and both frontend
+asset locations. Runtime absence remains supported and produces empty
+suggestions. To regenerate it from a local Model2Vec checkpoint, set
+`M2V_DIR` and run `make -C backend model model-frontend`.
 
 ## Local verification gate
 

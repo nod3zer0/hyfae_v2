@@ -20,7 +20,8 @@ needed for that local dataset.
 - `lib/shared/` — `EngineHelper`, provider conventions, theme tokens,
   diagnostics, telemetry, and shared widgets.
 - `lib/l10n/` — English/Czech sources driven by `l10n.yaml`.
-- `native/include/hyfae_api.h` — native C ABI declaration.
+- Native ABI: `../backend/cmd/hyfae_ffi/main.go` defines the ten exports;
+  the native build generates `backend/libhyfae.h` through cgo.
 
 Build artifacts are not source. `make -C backend all` places the native
 library under `linux/`; `make -C backend wasm` writes `web/hyfae.wasm` and the
