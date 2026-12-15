@@ -442,11 +442,11 @@ func (w WantList) isEmpty() bool {
 // closed reports whether the want names a satisfiable target rather than an
 // open-ended filter — the retraction rule's own distinction (relays-as-
 // trackers ticket 12): a closed want is satisfiable (every named id held, or
-// a revision at the named d-tag held, means nothing more will usefully
+// the record at the named d-tag held, means nothing more will usefully
 // answer it) and gets retracted; an open want is not and never does. A
-// d-tag-only want (relays-as-trackers ticket 19: a saved wiki article's
-// missing revision) is closed the same way an IDs want is — it names one
-// specific address, not a filter over however many events might match.
+// d-tag-only want is closed the same way an IDs want is: it names one
+// specific parameterized-replaceable address, not a filter over however many
+// events might match.
 func (w WantList) closed() bool {
 	return len(w.IDs) > 0 || w.DTag != ""
 }

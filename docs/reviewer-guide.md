@@ -79,10 +79,11 @@ Flutter surface
   → JSON result, plus asynchronous events on the callback stream
 ```
 
-The generated [backend API](../frontend/BACKEND_API.md) is the operation-level
-contract. The [class diagrams](../backend/docs/v3-class-diagrams.md) explain
-module capabilities and host interfaces; their source anchors and module
-census are checked by tests, but their prose is not generated.
+The generated [backend API](../frontend/BACKEND_API.md) is the standard-module
+operation contract. The [diagram guide](diagrams.md) indexes the architecture,
+class, ERD/SVG, and protocol diagrams and explains exactly how each is checked.
+The [protocol index](nips/README.md) covers every active custom kind and the
+upstream NIPs Hyfae reuses.
 
 ## 4. Source tour
 
@@ -94,7 +95,7 @@ census are checked by tests, but their prose is not generated.
 | How do ratings become trust? | `backend/pkg/v3/modules/rating/`, `backend/pkg/v3/wot/wot.go` | Evidence counts, decay, damped propagation, first-person Agreement |
 | How does moderation remain viewer-local? | `backend/pkg/v3/modules/moderation/`, ADR 0030/0052/0055 | Labels, votes, thresholds, block/mute scopes, standing |
 | How do comments work? | `backend/pkg/v3/modules/comment/` | NIP-22 root/parent references and required social ratings |
-| How are events found and backfilled? | `backend/pkg/v3/network/`, `docs/nips/content-requests.md` | Relay convergence, subscriptions, discovery/fetch, notices |
+| How are events found and backfilled? | `backend/pkg/v3/network/`, `docs/nips/README.md` | Relay convergence, subscriptions, discovery/fetch, notices, reconciliation |
 | How are media bytes moved? | `backend/pkg/v3/modules/media/`, `backend/pkg/rtc/`, `backend/pkg/chunking/` | Hash verification, chunk identity, WebRTC sources, HTTP fallback |
 | What is persisted? | `backend/pkg/v3/repository/sql/schema.sql`, `backend/docs/ERD-notes.md` | Per-account records, cache/protected state, legacy table names |
 | How is private messaging implemented? | `backend/pkg/v3/modules/dm/`, `backend/pkg/v3/messaging/` | NIP-44/59 sealing and the Hyfae-specific rumor boundary |

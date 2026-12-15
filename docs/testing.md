@@ -64,6 +64,12 @@ a documented teardown-flake history; record the actual failure and revision
 rather than hiding it behind a blanket “everything else is deterministic”
 claim.
 
+`TestFollowObserved_CountsWindowAndWeeks` also has a date-sensitive fixture:
+its `now.AddDate(0, 0, -9)` “last week” event can fall two ISO weeks back and
+be correctly pruned by the implementation. On those dates its expected count
+is `0`, not the fixture's `1`. This is a test-fixture defect, not evidence that
+follow-observation reconciliation is broken.
+
 ## JS/WASM backend
 
 ```sh

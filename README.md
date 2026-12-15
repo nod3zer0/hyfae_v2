@@ -101,6 +101,8 @@ backend/runs/          preserved simulation reports and selected raw evidence
 | **[Reviewer guide](docs/reviewer-guide.md)** | Thesis-oriented tour and reading order |
 | [Vision](VISION.md) and [glossary](CONTEXT.md) | Research motivation and precise vocabulary |
 | [Architecture](docs/architecture.md) | Current implementation boundaries and data flow |
+| [Diagrams and ERD](docs/diagrams.md) | Canonical diagrams, schema, and verification levels |
+| [Protocols and custom NIPs](docs/nips/README.md) | Active kinds, wire specifications, reused NIPs, retired assignments |
 | [Evaluation](docs/evaluation.md) | Test, browser, simulation, and performance evidence |
 | [Limitations](docs/limitations.md) | Correctness, interoperability, privacy, and validation boundaries |
 | [Using](docs/using.md) | User-facing behavior |

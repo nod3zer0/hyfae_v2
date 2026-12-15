@@ -1,7 +1,7 @@
 # hyfae design notes & TODO
 
 Design decisions from the architecture consultation. Each section ends with
-`TODO` checkboxes: diagram fixups (`docs/class_diag.drawio`) and follow-up docs
+`TODO` checkboxes: diagram fixups (`docs/archive/diagrams/class_diag.drawio`) and follow-up docs
 to write. Nothing here is code yet — it's the map for the redesign.
 
 ## Philosophy (the invariant everything serves)

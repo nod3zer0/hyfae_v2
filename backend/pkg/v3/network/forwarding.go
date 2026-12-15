@@ -194,8 +194,9 @@ func ParsePostNotice(note Note) (PostNotice, bool) {
 
 // SubscriptionAck is a forwarder's acknowledgment of one co-follower's
 // subscription want: "I picked up your want for Subject and will forward
-// its notices to you." Ephemeral, addressed to the subscriber via p-tag
-// so inbox-relay routing can deliver it. FulfillmentMarker cannot play
+// its notices to you." Stored parameterized-replaceable, addressed to the
+// subscriber via p-tag so inbox-relay routing can deliver it; its freshness
+// window, rather than ephemerality, ages stale coverage. FulfillmentMarker cannot play
 // this role — it asserts content delivery for a tracked fetch, and the
 // requester's arithmetic treats an unbacked marker claim as false until
 // ids arrive (see Backfill.RecordMarker).

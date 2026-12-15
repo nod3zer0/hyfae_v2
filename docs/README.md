@@ -40,26 +40,33 @@ mistaken for current behavior.
 | [../frontend/BACKEND_API.md](../frontend/BACKEND_API.md) | Standard Go module registry | `go run ./cmd/apidocgen -out ../frontend/BACKEND_API.md -ops-out ../frontend/BACKEND_API.json` from `backend/` |
 | [../frontend/BACKEND_API.json](../frontend/BACKEND_API.json) | Module/operation names | Same command; consumed by the Dart conformance test |
 | [../backend/pkg/v3/API.md](../backend/pkg/v3/API.md) | Same registry, backend copy | `go run ./cmd/apidocgen -out pkg/v3/API.md` from `backend/` |
-| [../backend/docs/ERD-notes.md](../backend/docs/ERD-notes.md) and [../backend/docs/ERD.mmd](../backend/docs/ERD.mmd) | `repository/sql/schema.sql` plus reviewed notes | `make -C backend erd`; freshness test |
+| [../backend/docs/ERD-notes.md](../backend/docs/ERD-notes.md), [../backend/docs/ERD.mmd](../backend/docs/ERD.mmd), and [../backend/docs/ERD.svg](../backend/docs/ERD.svg) | `repository/sql/schema.sql` plus reviewed notes | `make -C backend erd`; freshness test; SVG rendered with `make -C backend docs` |
 | [../backend/docs/v3-class-diagrams.md](../backend/docs/v3-class-diagrams.md) | Manually selected type seams with source anchors | `TestArchitectureDoc_*` checks anchors and module census, not prose semantics |
+
+[diagrams.md](diagrams.md) is the canonical diagram guide, including ERD
+reading rules, class-diagram verification limits, and archived drawing status.
 
 Generated files must not be hand-edited. Historical design studies are not
 API references.
 
 ## Protocol specifications
 
-These are Hyfae draft specifications layered on Nostr, not upstream NIPs.
-Read each document's implementation-status note; some retain retired transport
-alternatives for rationale.
+[nips/README.md](nips/README.md) indexes every active custom kind, the full
+wire specifications, reused upstream NIPs, and retired assignments. These are
+Hyfae draft protocols, not upstream NIPs.
 
-- [nips/content-requests.md](nips/content-requests.md) — two-phase event
-  discovery and relay fulfillment.
+- [nips/content-requests.md](nips/content-requests.md) — current two-phase
+  event discovery and relay fulfillment.
 - [nips/webrtc-signaling.md](nips/webrtc-signaling.md) — relay-signaled
   WebRTC media transfer.
 - [nips/trust-refresh.md](nips/trust-refresh.md) — sliced trust shares and
   complete-refresh retraction.
 - [nips/compromise-and-migration.md](nips/compromise-and-migration.md) —
   viewer-evaluated compromise and migration attestations.
+- [nips/coordination.md](nips/coordination.md) — relay health, capabilities,
+  notice forwarding, observation, and author reconciliation.
+- [adr/0023-custom-kinds-registry.md](adr/0023-custom-kinds-registry.md) —
+  complete active and retired kind registry.
 
 ## Architecture decisions
 

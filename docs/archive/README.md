@@ -18,6 +18,10 @@ rationale and earlier evaluations for readers who need the history.
   proposal that assumes the retired native Yggdrasil/libp2p swarm.
 - [design_notes.md](design_notes.md) and [features/](features/) — older design
   and feature tracking material.
+- [diagrams/](diagrams/) — unmaintained Draw.io/Excalidraw and native-swarm
+  Mermaid sources; not current diagrams.
+- [content-requests-draft.md](content-requests-draft.md) — superseded
+  direct-transport NIP-HR draft; use `docs/nips/content-requests.md` instead.
 
 ## Current sources of truth
 

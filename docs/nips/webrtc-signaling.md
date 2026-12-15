@@ -113,10 +113,10 @@ same fields; there is no second, Dart-side or relay-side manifest protocol.
 
 ### Fetcher
 
-1. Rank candidates: peers announcing the `webrtc` capability (kind 10094 tag
-   `["webrtc","1"]`), preferring peers with **no** yggdrasil capability —
-   for them this is the only direct path; ygg-capable peers should already
-   have answered on the event/mesh tiers.
+1. Rank candidates: peers whose kind-11004 capabilities document announces
+   `protocols["webrtc-media"] = true`, using social-graph candidates first and
+   the capability-index fallback where available. There is no native
+   Yggdrasil candidate tier.
 2. Publish `who-has` (p = candidate set, one event per candidate set,
    recipients repeatable) to the relays the fetcher's own requests use
    (outbox ∪ pins ∪ graph coverage — the standard publish plan). Wait
@@ -129,8 +129,8 @@ same fields; there is no second, Dart-side or relay-side manifest protocol.
    first-responder whole-file behavior for this attempt. Unselected claims
    age out at `SERVE_TTL`.
 4. Create each selected `RTCPeerConnection` with the configured ICE server
-   list (public STUN by default; a host that runs a TURN relay configures
-   `turnUrls` — ticket 07 amended ADR 0038's no-TURN posture: TURN serves
+   list (public STUN and TURN defaults, replaceable in settings; a host that
+   runs a TURN relay configures `turnServers` — ticket 07 amended ADR 0038's no-TURN posture: TURN serves
    only the pairs direct ICE cannot reach, and HTTP remains the final
    fallback either way).
    Publish `choose`, set local description, publish `offer`, trickle every
@@ -156,8 +156,8 @@ same fields; there is no second, Dart-side or relay-side manifest protocol.
 
 1. On `who-has` matching its `#p` subscription: check both the media store
    for `x` and the local blockstore/manifest cache for `cid`. The latter is a
-   **local-only** Bitswap blockstore read: a WebRTC request must never trigger
-   a Bitswap retrieval. One verified downloaded leaf is enough for the chunk
+   **local-only** chunk/block-store read: a WebRTC request must never trigger
+   another network retrieval on the serving side. One verified downloaded leaf is enough for the chunk
    claim; whole-file claims retain the old possession rule. Nothing held → stay silent.
 2. Jitter `random(0, JITTER_MAX)` (2 s); count `have` claims already seen
    for the handle; answer if fewer than `MAX_SERVERS` (2) have claimed —
@@ -244,11 +244,11 @@ SDP, candidates, or bytes at a third party using this protocol.
   item and byte limits can bind earlier. A chunk-backed whole-file
   compatibility response is charged once for the file, not per DATA frame.
 - **`who-has` is a probe, and probes have a face:** signed, addressed to
-  the candidate set only, and the candidates are exactly the peers the
-  fetcher already trusts enough to fetch *events* from. WoT-scaled
-  per-identity budgets (NIP-HR layers 2-4) apply to this kind unchanged —
-  and, as there, remain planned rather than coded; what ships is the
-  structural layer.
+  candidate set only, and the candidates are exactly the peers the
+  fetcher already trusts enough to fetch *events* from. The coordinated
+  `ServePolicy`, welcome/content allowances, and separate
+  event/blob plane caps apply through `relayleg.ChunkGate`; WebRTC cannot mint
+  a second allowance by opening another connection.
 
 ## Parameters (recommended defaults)
 
@@ -277,13 +277,13 @@ SDP, candidates, or bytes at a third party using this protocol.
   event kind or tag is needed.
 - `chunking.Plan` walks a **local** blockstore and returns the balanced UnixFS
   DAG's verified raw leaves and file offsets. Native composition supplies the
-  SQLite blockstore's local reads to `media.ChunkStore`; it never substitutes
-  the Bitswap exchange. Browser persistence uses the existing `blobfile`
+  SQLite chunk store's local reads to `media.ChunkStore`; there is no native
+  Bitswap exchange. Browser persistence uses the existing `blobfile`
   in-memory/OPFS abstraction, not host `os` calls.
 - Verified leaves and root manifests share the existing media cache's
   eviction release. Leaves shared by different roots survive until the last
-  referencing root is evicted. Media eviction does not delete separately
-  owned native Bitswap blocks. `On Piece Verified` runs only after persistence,
+  referencing root is evicted. A shared chunk is deleted only when no remaining
+  root references it. `On Piece Verified` runs only after persistence,
   so a partial downloader can serve a leaf before its whole file is finished.
 - `relayleg.ChunkGate` applies the coordinated content `ServePolicy` and the
   welcome meter shared with relay content, so WebRTC cannot mint a fresh
@@ -297,13 +297,13 @@ SDP, candidates, or bytes at a third party using this protocol.
   peer needed, the same path the browser tier uses); `(*media.Media).OpenServe`
   is the serve-side fact, handed to `pkg/rtc` as a `BlobOpener` at the
   composition root (`wire_webrtc.go`).
-- Candidate capability: kind 10094 `["webrtc","1"]` tag → `webrtc_cap`
-  column; the fetcher's `#p` subscription is `Filter{Kinds:[21006],
-  TagValues{"p":[self]}, GraphScoped:true}`.
-- ICE: `stunUrls` config, default public STUN list; `turnUrls` config
-  (ticket 07) appends a host-operated TURN relay for the pairs direct
-  ICE cannot serve — empty (the default) is the pre-ticket STUN-only
-  posture, and the HTTP/Blossom tier stays the final fallback.
+- Candidate capability: kind 11004 `protocols["webrtc-media"] = true` from
+  `network.NodeCapabilities`; the fetcher's `#p` subscription is
+  `Filter{Kinds:[21006], TagValues{"p":[self]}, GraphScoped:true}`.
+- ICE: `stunUrls` config supplies STUN servers; `turnServers` config supplies
+  structured `{url, username, credential}` TURN entries for pairs direct ICE
+  cannot serve. Current defaults include public TURN entries; settings can
+  replace them. HTTP/Blossom remains the final fallback.
 - The `Transport` enum gains `TransportWebRTC` ("webrtc") for the NIP-HR
   transport vocabulary; the event-path `Fulfiller` does not mark it
   servable, so a `21004` naming it correctly degrades.
@@ -312,6 +312,6 @@ SDP, candidates, or bytes at a third party using this protocol.
 
 Tickets 01–02 landed ADR 0038's native and wasm single-source transport.
 Ticket 05 adds bounded multi-source UnixFS chunk swarming on the same kind
-and sources, including native-Bitswap-only serving and whole-file backwards
-compatibility. This document is the wire contract both tiers and any future
+and sources, including multi-block chunk serving and whole-file compatibility.
+This document is the wire contract both tiers and any future
 relay-side policy implement against.

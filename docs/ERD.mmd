@@ -511,12 +511,17 @@ erDiagram
         string tag_a
         string tag_b
     }
-    %% Check votes (ADR 0034): one voter's current verdict on whether ONE fact-check article
-    %% belongs to ONE post (target is always 'attachment' - community notes, kind 30005, were
-    %% retired, ticket 11). check_author is the article's author, attacher + d_tag complete the
-    %% coordinates. One row per (post, voter, check): a re-vote replaces, guarded on created_at so
-    %% a stale replay cannot flip a newer verdict back. FK-less - a vote can arrive before its post
-    %% or check.
+    %% Legacy check votes (retired ADR 0034 product surface): one voter's verdict on whether one
+    %% fact-check article belonged to one post. The community/ fact-check module and UI are
+    %% deleted; these rows remain only so existing owner data stays inspectable. check_author is
+    %% the article's author; attacher + d_tag complete the coordinates. One row per (post, voter,
+    %% check): a re-vote replaces, guarded on created_at so a stale replay cannot flip a newer
+    %% verdict back. FK-less - a vote can arrive before its post or check. This is not a current
+    %% feature contract.
+    %%
+    %% Legacy fact-check attachment votes retained for existing owner data. The
+    %% fact-check/community module and its UI are retired; this table is not evidence of a current
+    %% fact-check feature.
 
     CheckVotes {
         string post_id PK

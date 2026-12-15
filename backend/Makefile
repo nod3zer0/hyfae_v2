@@ -133,8 +133,18 @@ erd:
 # real browser behind mermaid-cli; -w is wide because a many-table erDiagram
 # runs off a 2048px canvas.
 docs: erd
-	PUPPETEER_EXECUTABLE_PATH=$$(which google-chrome-stable || which chromium-browser || echo chrome) \
-		mmdc -i docs/ERD.mmd -o docs/ERD.svg -b white -w 4096
+	# Mermaid CLI's erDiagram parser rejects the generated provenance/entity
+	# comments. Strip full-line comments only into a disposable render input;
+	# the canonical docs/ERD.mmd and its freshness gate keep every note.
+	mkdir -p build
+	awk '!/^[[:space:]]*%%/' docs/ERD.mmd > build/ERD.render.mmd
+	PUPPETEER_EXECUTABLE_PATH=$$(which google-chrome-stable || which chromium-browser || which google-chrome || echo chrome) \
+		mmdc -i build/ERD.render.mmd -o docs/ERD.svg -b white -w 4096
+	# Keep the review artifact below jj's default 1 MiB snapshot ceiling.
+	scour -i docs/ERD.svg -o build/ERD.optimized.svg \
+		--set-precision=4 --set-c-precision=4 --enable-comment-stripping \
+		--enable-id-stripping --shorten-ids --indent=none
+	mv build/ERD.optimized.svg docs/ERD.svg
 
 # Deletes the v3 engine's database (what FfiHyfaeEngine opens under the
 # platform documents dir -- ~/Documents on Linux desktop). The identity
