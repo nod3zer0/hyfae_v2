@@ -181,6 +181,13 @@ content, trust evidence, moderation, retention, network, media, DM, and
 notification records. The `p2p_*` prefix is partly historical: chunk records
 remain active while native swarm transport records are legacy.
 
+The ERD's many unconnected tables are not necessarily unrelated. Labels,
+ratings, follows, and provenance can arrive before their target posts or
+profiles, so those links stay soft instead of rejecting valid out-of-order
+evidence. Derived projections and local settings also sit outside the central
+content graph. The documented soft references are not an exhaustive map of
+repository joins.
+
 The schema is not application-layer encrypted. Identity keys have a separate
 sealed-custody path; cached content and DM bodies do not inherit that
 protection.

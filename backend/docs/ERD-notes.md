@@ -18,6 +18,10 @@ peer-to-peer network where events arrive in any order. So a table with no
 line to `notes` does not mean nothing references notes; it means this file
 does not claim one. Read the entity's prose, which is the schema's own
 comment copied through verbatim, for the reason a reference stays soft.
+The soft references are not an exhaustive map of repository joins: trust,
+rating, label and follow relationships may be absent from the drawing even
+when queries use them, and derived projections or local settings need not
+belong to the central content graph.
 
 @group Identity and the social graph
 @table nodes

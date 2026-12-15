@@ -32,7 +32,9 @@ SVGs are the better reading interfaces for detailed review.
 
 - Solid edges are enforced `REFERENCES` clauses. Dashed edges are reviewed
   soft references needed because distributed events can arrive before their
-  targets.
+  targets. An unconnected table is not necessarily unrelated: the softrefs
+  are not an exhaustive map of repository joins, and derived projections or
+  local settings need not belong to the central content graph.
 - The diagram describes the **logical schema**, not a dump of one device's
   live rows or proof that every migration has run on every installation.
 - `p2p_block` remains active for local content-addressed chunks. Other
