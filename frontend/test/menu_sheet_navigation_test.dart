@@ -5,10 +5,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
+import 'package:frontend/modules/feed/feed_screen.dart';
 import 'package:frontend/modules/settings/network_diagnostics_screen.dart';
 import 'package:frontend/modules/settings/node_status_screen.dart';
 import 'package:frontend/shared/widgets/menu_sheet.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'localized_app_harness.dart';
 
@@ -225,4 +227,35 @@ void main() {
       expect(find.byType(TabBar), findsNothing);
     },
   );
+
+  testWidgets('a tag row inside the drawer-opened tags page opens the tag feed', (
+    WidgetTester tester,
+  ) async {
+    // The reported crash: the drawer's Tags page's open-tag row ran
+    // `Navigator.of(drawerContext)` lazily from the onOpenTag closure —
+    // by then _push had popped the drawer, the context was defunct, and
+    // the lookup threw "Null check operator used on a null value" while
+    // the feed never opened. The fix captures the root navigator before
+    // the pop; this pins the whole path through the real drawer.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'pinned_feed_tags': <String>['go'],
+    });
+    tester.platformDispatcher.localeTestValue = const Locale('en');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+
+    await tester.binding.setSurfaceSize(const Size(280, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final AppLocalizations l10n = await _pumpMenu(tester);
+    await tester.tap(find.text(l10n.drawerTags));
+    await tester.pumpAndSettle();
+
+    // The tags page is up and its row rendered from the pin list.
+    expect(find.text('#go'), findsOneWidget);
+    await tester.tap(find.text('#go'));
+    await tester.pumpAndSettle();
+
+    // The feed opened for that tag — and no exception escaped.
+    expect(find.byType(FeedScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

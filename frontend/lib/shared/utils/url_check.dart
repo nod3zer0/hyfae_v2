@@ -1,11 +1,17 @@
 /// URL shape checks for the transport settings' user-supplied endpoints
 /// (relays, Blossom, TURN). The regex is the "did you paste a shape the
-/// engine can use" gate — the ping half lives in url_check_ping.dart, the
-/// tier seam that picks a socket probe on native and a fetch probe on the
-/// browser; re-exported here so every probe caller imports one module.
+/// engine can use" gate. The reachability probe is the "does anything
+/// answer there" check — both answer before a save commits a typo the
+/// media pipeline would then quietly fail around — and it lives behind
+/// the url_check_ping.dart tier seam: native dials a socket, the browser
+/// fetches (its `Socket.connect` throws "Unsupported operation: Socket
+/// constructor" on every call, which painted every probe unreachable
+/// regardless of the server).
 library;
 
-export 'url_check_ping.dart' show PingResult, ping;
+import 'url_check_ping.dart' show PingResult, pingUrl;
+
+export 'url_check_ping.dart' show PingResult;
 
 class UrlCheck {
   UrlCheck._();
@@ -61,13 +67,13 @@ class UrlCheck {
     }
     return null;
   }
-}
 
-/// One probe's outcome: reachable + the round-trip, or the error.
-class PingResult {
-  const PingResult({required this.reachable, required this.ms, this.error});
-
-  final bool reachable;
-  final int ms;
-  final Object? error;
+  /// The reachability probe, per tier (see the library comment). It
+  /// answers "is something listening there"; it does not prove the
+  /// service speaks the right protocol — the engine's own connect does
+  /// that, with its retries and logs.
+  static Future<PingResult> ping(
+    String url, {
+    Duration timeout = const Duration(seconds: 3),
+  }) => pingUrl(url, timeout: timeout);
 }

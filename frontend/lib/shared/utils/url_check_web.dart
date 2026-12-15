@@ -24,11 +24,11 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
-import 'url_check.dart';
+import 'url_check_ping.dart';
 
 /// The browser tier's probe. See the library comment for why it is a
 /// fetch, not a socket.
-Future<PingResult> ping(String url, {Duration timeout = const Duration(seconds: 3)}) async {
+Future<PingResult> pingUrl(String url, {Duration timeout = const Duration(seconds: 3)}) async {
   final Stopwatch sw = Stopwatch()..start();
   // Only http(s) targets answer this probe. A turn: line from a browser
   // is genuinely unprovable (its port speaks STUN/TURN, not HTTP), and
@@ -38,10 +38,16 @@ Future<PingResult> ping(String url, {Duration timeout = const Duration(seconds: 
   final Uri? parsed = Uri.tryParse(url);
   final String scheme = (parsed?.scheme ?? '').toLowerCase();
   if (scheme != 'http' && scheme != 'https') {
+    // A turn: line from a browser is genuinely unprovable (its port
+    // speaks STUN/TURN, not HTTP), and inventing a red "unreachable"
+    // for a server that may be fine is the bug this seam exists to
+    // remove — so TURN answers as unknown, which the settings screen
+    // renders as its own quiet state.
     return const PingResult(
-      reachable: true,
+      reachable: false,
       ms: 0,
-      error: 'browser cannot probe this scheme',
+      error: 'browser has no socket for turn: probes',
+      unknown: true,
     );
   }
   final controller = web.AbortController();

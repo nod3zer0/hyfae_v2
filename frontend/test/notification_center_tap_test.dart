@@ -29,6 +29,7 @@ void main() {
     WidgetTester tester,
   ) async {
     final List<Map<String, Object?>> postGetRequests = <Map<String, Object?>>[];
+    final List<Map<String, Object?>> markReads = <Map<String, Object?>>[];
     await pumpLocalizedApp(
       tester,
       const NotificationCenterScreen(),
@@ -84,6 +85,10 @@ void main() {
         if (request.module == 'post' && request.operation == 'get') {
           postGetRequests.add(request.payload);
         }
+        if (request.module == 'notification' &&
+            request.operation == 'markRead') {
+          markReads.add(request.payload);
+        }
       },
     );
     await tester.pumpAndSettle();
@@ -91,16 +96,24 @@ void main() {
     // Both rows render their history titles.
     expect(find.text('comment on your post'), findsOneWidget);
     expect(find.text('rating on your post'), findsOneWidget);
+    expect(markReads, isEmpty);
 
     // Tap the comment row: the thread opens on the ROOT post —
     // the payload's rootId, not the old postId read (which never
     // existed on a comment notification and left the tap inert).
+    // The tap is also the read: markRead(names THIS row) rides the
+    // same gesture (the report: clicking a notification did not
+    // remove it — the row stayed unread and the bell badge held).
     await tester.tap(find.text('comment on your post'));
     await tester.pumpAndSettle();
 
     expect(find.byType(PostScreen), findsOneWidget);
     expect(postGetRequests, hasLength(1));
     expect(postGetRequests.single['postId'], 'root-post-1');
+    // The visited row is the one marked read, by id — not the whole
+    // list, not nothing.
+    expect(markReads, hasLength(1));
+    expect(markReads.single['ids'], <String>['n1']);
 
     // The rating row uses postId as its own emitter does; tap it too.
     await tester.pageBack();

@@ -7079,6 +7079,11 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String urlProbeUnavailable(Object error) {
+    return 'z tohoto prohlížeče neověřitelné ($error)';
+  }
+
+  @override
   String get feedObjectCardOverline => 'Sdílí se ve vaší síti';
 
   @override

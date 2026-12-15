@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -111,6 +113,19 @@ class NotificationCenterScreen extends ConsumerWidget {
                             ? null
                             : () {
                                 final Object target = _tapTarget(n)!;
+                                // The tap is the read: opening the row's
+                                // target is the reader's answer to the
+                                // notification, and leaving it unread
+                                // kept the bell's badge and the row's
+                                // unread styling alive after the visit
+                                // (the report: clicking a notification
+                                // does not remove it). Fire-and-forget —
+                                // navigation must not wait on the write.
+                                unawaited(
+                                  ref
+                                      .read(notificationCenterProvider.notifier)
+                                      .markRead(ids: [n.id]),
+                                );
                                 Navigator.of(context).push(
                                   MaterialPageRoute<void>(
                                     builder: (_) => switch (target) {

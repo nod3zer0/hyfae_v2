@@ -76,6 +76,23 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
     final AsyncValue<NetworkGraph> graphAsync = ref.watch(
       filteredGraphProvider,
     );
+    // One snapshot read for the whole map: the per-peer classification
+    // map the node glyphs render from. Watched at the TOP of build,
+    // unconditionally — riverpod 3.3.2's stricter build-phase notify
+    // turned a watch that only ran inside `when(data:)` (so the watch
+    // set appeared and vanished between builds, and a late-arriving
+    // data branch could first-listen mid-build) into the
+    // "setState() or markNeedsBuild() called during build" crash the
+    // live app threw on opening this screen. Same rule the account
+    // gate's build-phase note records: a stream of provider work that
+    // may not run during this build must not be conditional on the
+    // build's own result.
+    final Map<String, ParticipationPeer> participations = {
+      for (final ParticipationPeer peer
+          in ref.watch(participationProvider).value?.peers ??
+              const <ParticipationPeer>[])
+        peer.pubkey: peer,
+    };
 
     Widget body = graphAsync.when(
       loading: () => const Center(
@@ -172,14 +189,8 @@ class _NetworkMapScreenState extends ConsumerState<NetworkMapScreen> {
             ],
           );
         }
-        // One snapshot read for the whole map: the per-peer
-        // classification map the node glyphs render from.
-        final Map<String, ParticipationPeer> participations = {
-          for (final ParticipationPeer peer
-              in ref.watch(participationProvider).value?.peers ??
-                  const <ParticipationPeer>[])
-            peer.pubkey: peer,
-        };
+        // `_NetworkGraphView` gets the one participations snapshot read
+        // at the top of this build (the watch-set note there).
         return _NetworkGraphView(graph: graph, participations: participations);
       },
     );
@@ -760,30 +771,59 @@ class _RadialLayoutAlgorithm extends Algorithm {
     // computed angle, but the ring index spreads colliding neighbours
     // outward. The pan/zoom viewport owns the larger canvas. The ring
     // base sits one band beyond the (possibly grown) people ring.
+    // Colliding relays — same user set, same mid-angle — would paint
+    // exactly on top of each other (the stacked-chip clusters the live
+    // screenshot shows): every relay its users advertise lands on one
+    // spot. Rank each relay among the ones sharing its angle and fan
+    // the group over an arc wide enough for the glyph chip, so two
+    // relays of the same person sit side by side, not stacked.
+    final Map<String, int> angleRank = <String, int>{};
+    final Map<String, int> angleGroupSize = <String, int>{};
+    {
+      final Map<String, List<int>> groups = <String, List<int>>{};
+      for (int i = 0; i < relays.length; i++) {
+        final List<Node> users = relayUsers[relays[i]] ?? const <Node>[];
+        final List<double> angles = users.map(angleOf).toList()..sort();
+        final String key = users.isEmpty
+            // The empty-user branch spreads by index already; group key
+            // only needs to be unique per relay there.
+            ? 'empty:$i'
+            : '${angles.first}:${angles.last}';
+        groups.putIfAbsent(key, () => <int>[]).add(i);
+      }
+      for (final List<int> members in groups.values) {
+        for (final int i in members) {
+          angleRank[relays[i].key!.value as String] = members.indexOf(i);
+          angleGroupSize[relays[i].key!.value as String] = members.length;
+        }
+      }
+    }
     final List<double> relayRadii = _relayRadii(relays.length, ringRadius);
     for (final Node relay in relays) {
       final List<Node> users = relayUsers[relay] ?? const <Node>[];
       final int index = relays.indexOf(relay);
       final double radius = relayRadii[index % relayRadii.length];
+      // The glyph chip is ~26px; at the outer ring's radius the arc a
+      // chip needs is a small angle — one spacing step per rank, never
+      // zero, so a group of any size stays readable.
+      final int rank = angleRank[relay.key!.value as String] ?? 0;
+      final int groupSize = angleGroupSize[relay.key!.value as String] ?? 1;
+      final double spreadStep = 0.35;
+      final double fan =
+          (rank - (groupSize - 1) / 2) * spreadStep;
       Offset position;
       if (users.isEmpty) {
         // No visible users: spread evenly around the outer ring.
         final double angle = (2 * pi * index) / max(1, relays.length);
         position = Offset(cos(angle) * radius, sin(angle) * radius);
       } else if (users.length == 1) {
-        // Sole user: the relay sits radially behind them.
-        final double angle = angleOf(users.single);
+        // Sole user: the relay sits radially behind them, fanned
+        // among the relays that share them.
+        final double angle = angleOf(users.single) + fan;
         position = Offset(cos(angle) * radius, sin(angle) * radius);
-        // Distinguish two relays of the same sole user: nudge the
-        // angle slightly so they do not stack.
-        position = Offset(
-          cos(angle + index * 0.15) * radius,
-          sin(angle + index * 0.15) * radius,
-        );
       } else {
         // Multiple users: the mid-angle between the first and last
-        // Multiple users: the mid-angle between the first and last
-        // user, on the outer ring.
+        // user, on the outer ring, fanned among same-angle relays.
         final List<double> angles = users.map(angleOf).toList();
         angles.sort();
         double mid = (angles.first + angles.last) / 2;
@@ -792,7 +832,8 @@ class _RadialLayoutAlgorithm extends Algorithm {
         if (angles.last - angles.first > pi) {
           mid += pi;
         }
-        position = Offset(cos(mid) * radius, sin(mid) * radius);
+        final double angle = mid + fan;
+        position = Offset(cos(angle) * radius, sin(angle) * radius);
       }
       relay.position = position;
     }

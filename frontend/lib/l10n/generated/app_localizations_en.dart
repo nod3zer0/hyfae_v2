@@ -6848,6 +6848,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String urlProbeUnavailable(Object error) {
+    return 'not probeable from this browser ($error)';
+  }
+
+  @override
   String get feedObjectCardOverline => 'Being shared in your network';
 
   @override

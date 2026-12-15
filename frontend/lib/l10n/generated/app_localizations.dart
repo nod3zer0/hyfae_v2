@@ -10461,6 +10461,12 @@ abstract class AppLocalizations {
   /// **'unreachable ({error})'**
   String urlUnreachable(Object error);
 
+  /// the browser tier has no socket for turn: lines, so the reachability probe answers unknown rather than a red lie; {error} carries the seam's reason
+  ///
+  /// In en, this message translates to:
+  /// **'not probeable from this browser ({error})'**
+  String urlProbeUnavailable(Object error);
+
   /// The object trend card overline: an object, not a post.
   ///
   /// In en, this message translates to:

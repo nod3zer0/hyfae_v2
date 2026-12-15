@@ -8764,6 +8764,10 @@
   "@urlUnreachable": {
     "description": "ping failure with the error text"
   },
+  "urlProbeUnavailable": "not probeable from this browser ({error})",
+  "@urlProbeUnavailable": {
+    "description": "the browser tier has no socket for turn: lines, so the reachability probe answers unknown rather than a red lie; {error} carries the seam's reason"
+  },
   "feedObjectCardOverline": "Being shared in your network",
   "@feedObjectCardOverline": {
     "description": "The object trend card overline: an object, not a post."

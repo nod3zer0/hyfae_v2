@@ -376,11 +376,19 @@ class _MediaTransportScreenState extends ConsumerState<MediaTransportScreen> {
                 for (final MapEntry<String, PingResult> line
                     in _turnPings.entries)
                   Text(
-                    line.value.reachable
+                    // Three answers, not two: reachable, unreachable, and
+                    // the browser tier's "this line has no HTTP surface
+                    // to probe" — rendered quiet, because unknown is not
+                    // a failure the reader can fix by retyping the URL.
+                    line.value.unknown
+                        ? '${line.key} — ${l10n.urlProbeUnavailable('${line.value.error}')}'
+                        : line.value.reachable
                         ? '${line.key} — ${l10n.urlReachable(line.value.ms)}'
                         : '${line.key} — ${l10n.urlUnreachable('${line.value.error}')}',
                     style: TextStyle(
-                      color: line.value.reachable
+                      color: line.value.unknown
+                          ? HyfaeColors.textDim
+                          : line.value.reachable
                           ? HyfaeColors.accent
                           : HyfaeColors.red,
                       fontSize: 12,

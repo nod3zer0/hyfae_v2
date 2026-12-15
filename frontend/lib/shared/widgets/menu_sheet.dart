@@ -244,32 +244,42 @@ class MenuSheet extends ConsumerWidget {
                               // navigator outlives the drawer; the
                               // pushed Tags page's own row callbacks
                               // run against it.
-                              onTap: () => _push(
-                                context,
-                                TagSubscriptionsSheet(
-                                  onOpenTag: (tag) =>
-                                      Navigator.of(
-                                        context,
-                                        rootNavigator: true,
-                                      ).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) =>
-                                              FeedScreen(initialTag: tag),
-                                        ),
+                              //
+                              // Captured HERE, not inside the closure:
+                              // a lazy `Navigator.of(context)` from the
+                              // onOpenTag closure threw "Null check
+                              // operator used on a null value" — by the
+                              // time the row's onTap ran, the drawer's
+                              // element was unmounted and the lookup
+                              // was on a defunct context. Same rule as
+                              // _push itself: look the navigator up
+                              // before the pop.
+                              onTap: () {
+                                final NavigatorState root =
+                                    Navigator.of(context, rootNavigator: true);
+                                _push(
+                                  context,
+                                  TagSubscriptionsSheet(
+                                    onOpenTag: (tag) => root.push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            FeedScreen(initialTag: tag),
                                       ),
-                                  onManageAliases: (tag) =>
-                                      TagAliasSheet.show(context, seedTag: tag),
-                                  onOpenAggregate: (TagAggregate group) {
-                                    if (group.tags.isNotEmpty) {
-                                      TagAliasSheet.show(
-                                        context,
-                                        seedTag: group.tags.first,
-                                      );
-                                    }
-                                  },
-                                ),
-                                name: 'tags',
-                              ),
+                                    ),
+                                    onManageAliases: (tag) =>
+                                        TagAliasSheet.show(context, seedTag: tag),
+                                    onOpenAggregate: (TagAggregate group) {
+                                      if (group.tags.isNotEmpty) {
+                                        TagAliasSheet.show(
+                                          context,
+                                          seedTag: group.tags.first,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                  name: 'tags',
+                                );
+                              },
                             ),
                             // The objects section (the objects
                             // feature): links and media as

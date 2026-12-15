@@ -1,11 +1,12 @@
 import 'dart:io';
 
-import 'url_check.dart';
+import 'url_check.dart' show UrlCheck;
+import 'url_check_ping.dart';
 
 /// The native half of the reachability probe pair: a plain TCP dial to the
 /// URL's implied port with a short timeout. Native tiers own sockets, so
 /// the original probe stays exactly as it was.
-Future<PingResult> ping(String url, {Duration timeout = const Duration(seconds: 3)}) async {
+Future<PingResult> pingUrl(String url, {Duration timeout = const Duration(seconds: 3)}) async {
   final Stopwatch sw = Stopwatch()..start();
   try {
     final Socket socket = await Socket.connect(

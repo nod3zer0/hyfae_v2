@@ -2817,6 +2817,10 @@
   "@urlUnreachable": {
     "description": "ping failure with the error text"
   },
+  "urlProbeUnavailable": "z tohoto prohlížeče neověřitelné ({error})",
+  "@urlProbeUnavailable": {
+    "description": "the browser tier has no socket for turn: lines, so the reachability probe answers unknown rather than a red lie; {error} carries the seam's reason"
+  },
   "feedObjectCardOverline": "Sdílí se ve vaší síti",
   "@feedObjectCardOverline": {
     "description": "The object trend card overline: an object, not a post."
