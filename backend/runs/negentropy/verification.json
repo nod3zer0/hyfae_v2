@@ -1,0 +1,398 @@
+{
+  "generated": "2026-12-15T16:13:41+01:00",
+  "steps": [
+    {
+      "step": "topology",
+      "detail": {
+        "bridge_hub": 1,
+        "deaf_hub": 1,
+        "frame_counter": "netstate RequestCounts now counts the reconciliation family; wire counts from a live hub REQ watcher",
+        "gap_shape": "the holder's batches are authored on hub 0, which the reader's REQs never dial; the bridge holds every batch across the relay and is the recovery's capable peer",
+        "holder_hub": 0,
+        "reader_hub": 1
+      }
+    },
+    {
+      "step": "plain_have_enumeration_n50",
+      "detail": {
+        "bridge_baseline": {
+          "answered_have": 0,
+          "answered_marker": 0,
+          "answered_reconciliation": 0,
+          "emitted_discovery": 0,
+          "emitted_fetch": 0,
+          "emitted_have": 0,
+          "emitted_marker": 0,
+          "emitted_reconciliation": 0,
+          "received_discovery": 0,
+          "received_fetch": 0,
+          "received_have": 0,
+          "received_reconciliation": 0
+        },
+        "bridge_batch_verified": true,
+        "bridge_counters": {
+          "answered_have": 1,
+          "answered_marker": 2,
+          "emitted_fetch": 1,
+          "emitted_have": 1,
+          "emitted_marker": 2,
+          "received_discovery": 1,
+          "received_fetch": 2,
+          "received_have": 2
+        },
+        "closed": true,
+        "gap": 50,
+        "reader_baseline": {
+          "answered_have": 0,
+          "answered_marker": 0,
+          "answered_reconciliation": 0,
+          "emitted_discovery": 0,
+          "emitted_fetch": 0,
+          "emitted_have": 0,
+          "emitted_marker": 0,
+          "emitted_reconciliation": 0,
+          "received_discovery": 0,
+          "received_fetch": 0,
+          "received_have": 0,
+          "received_reconciliation": 0
+        },
+        "reader_counters": {
+          "answered_marker": 1,
+          "emitted_discovery": 1,
+          "emitted_fetch": 2,
+          "emitted_marker": 1,
+          "received_fetch": 1,
+          "received_have": 2
+        },
+        "reader_gap_verified": true,
+        "recovered": 50,
+        "tag_watch_count": 50,
+        "wall_ms": 4745,
+        "wire_by_kind": {
+          "21001": 3,
+          "21003": 1,
+          "21004": 6,
+          "30008": 2
+        },
+        "wire_bytes": 15267,
+        "wire_events": 12
+      }
+    },
+    {
+      "step": "topology",
+      "detail": {
+        "bridge_hub": 1,
+        "deaf_hub": 1,
+        "frame_counter": "netstate RequestCounts now counts the reconciliation family; wire counts from a live hub REQ watcher",
+        "gap_shape": "the holder's batches are authored on hub 0, which the reader's REQs never dial; the bridge holds every batch across the relay and is the recovery's capable peer",
+        "holder_hub": 0,
+        "reader_hub": 1
+      }
+    },
+    {
+      "step": "plain_have_enumeration_n500",
+      "detail": {
+        "bridge_baseline": {
+          "answered_have": 0,
+          "answered_marker": 0,
+          "answered_reconciliation": 0,
+          "emitted_discovery": 0,
+          "emitted_fetch": 0,
+          "emitted_have": 0,
+          "emitted_marker": 0,
+          "emitted_reconciliation": 0,
+          "received_discovery": 0,
+          "received_fetch": 0,
+          "received_have": 0,
+          "received_reconciliation": 0
+        },
+        "bridge_batch_verified": true,
+        "bridge_counters": {
+          "answered_have": 8,
+          "answered_marker": 14,
+          "emitted_fetch": 1,
+          "emitted_have": 8,
+          "emitted_marker": 14,
+          "received_discovery": 8,
+          "received_fetch": 14,
+          "received_have": 16
+        },
+        "closed": false,
+        "gap": 500,
+        "reader_baseline": {
+          "answered_have": 0,
+          "answered_marker": 0,
+          "answered_reconciliation": 0,
+          "emitted_discovery": 0,
+          "emitted_fetch": 0,
+          "emitted_have": 0,
+          "emitted_marker": 0,
+          "emitted_reconciliation": 0,
+          "received_discovery": 0,
+          "received_fetch": 0,
+          "received_have": 0,
+          "received_reconciliation": 0
+        },
+        "reader_counters": {
+          "answered_marker": 1,
+          "declined_have-intake-budget": 1,
+          "declined_marker-intake-budget": 5,
+          "emitted_discovery": 8,
+          "emitted_fetch": 14,
+          "emitted_marker": 1,
+          "received_fetch": 1,
+          "received_have": 15
+        },
+        "reader_gap_verified": true,
+        "recovered": 448,
+        "tag_watch_count": 448,
+        "wall_ms": 30007,
+        "wire_by_kind": {
+          "21001": 15,
+          "21003": 8,
+          "21004": 30,
+          "30008": 16
+        },
+        "wire_bytes": 117387,
+        "wire_events": 69
+      }
+    },
+    {
+      "step": "topology",
+      "detail": {
+        "bridge_hub": 1,
+        "deaf_hub": 1,
+        "frame_counter": "netstate RequestCounts now counts the reconciliation family; wire counts from a live hub REQ watcher",
+        "gap_shape": "the holder's batches are authored on hub 0, which the reader's REQs never dial; the bridge holds every batch across the relay and is the recovery's capable peer",
+        "holder_hub": 0,
+        "reader_hub": 1
+      }
+    },
+    {
+      "step": "negentropy_session_n50",
+      "detail": {
+        "bridge_baseline": {
+          "answered_have": 0,
+          "answered_marker": 0,
+          "answered_reconciliation": 0,
+          "emitted_discovery": 0,
+          "emitted_fetch": 0,
+          "emitted_have": 0,
+          "emitted_marker": 0,
+          "emitted_reconciliation": 0,
+          "received_discovery": 0,
+          "received_fetch": 0,
+          "received_have": 0,
+          "received_reconciliation": 0
+        },
+        "bridge_batch_verified": true,
+        "bridge_counters": {
+          "answered_marker": 2,
+          "emitted_marker": 2,
+          "emitted_reconciliation": 1,
+          "received_fetch": 2,
+          "received_reconciliation": 1
+        },
+        "closed": true,
+        "gap": 50,
+        "reader_baseline": {
+          "answered_have": 0,
+          "answered_marker": 0,
+          "answered_reconciliation": 0,
+          "emitted_discovery": 0,
+          "emitted_fetch": 0,
+          "emitted_have": 0,
+          "emitted_marker": 0,
+          "emitted_reconciliation": 0,
+          "received_discovery": 0,
+          "received_fetch": 0,
+          "received_have": 0,
+          "received_reconciliation": 0
+        },
+        "reader_counters": {
+          "emitted_fetch": 2,
+          "emitted_reconciliation": 1
+        },
+        "reader_gap_verified": true,
+        "recovered": 50,
+        "tag_watch_count": 50,
+        "wall_ms": 1515,
+        "wire_by_kind": {
+          "21001": 2,
+          "21004": 4,
+          "21009": 3
+        },
+        "wire_bytes": 13582,
+        "wire_events": 9
+      }
+    },
+    {
+      "step": "topology",
+      "detail": {
+        "bridge_hub": 1,
+        "deaf_hub": 1,
+        "frame_counter": "netstate RequestCounts now counts the reconciliation family; wire counts from a live hub REQ watcher",
+        "gap_shape": "the holder's batches are authored on hub 0, which the reader's REQs never dial; the bridge holds every batch across the relay and is the recovery's capable peer",
+        "holder_hub": 0,
+        "reader_hub": 1
+      }
+    },
+    {
+      "step": "negentropy_session_n500",
+      "detail": {
+        "bridge_baseline": {
+          "answered_have": 0,
+          "answered_marker": 0,
+          "answered_reconciliation": 0,
+          "emitted_discovery": 0,
+          "emitted_fetch": 0,
+          "emitted_have": 0,
+          "emitted_marker": 0,
+          "emitted_reconciliation": 0,
+          "received_discovery": 0,
+          "received_fetch": 0,
+          "received_have": 0,
+          "received_reconciliation": 0
+        },
+        "bridge_batch_verified": true,
+        "bridge_counters": {
+          "answered_marker": 16,
+          "emitted_marker": 16,
+          "emitted_reconciliation": 5,
+          "received_fetch": 16,
+          "received_reconciliation": 5
+        },
+        "closed": true,
+        "gap": 500,
+        "reader_baseline": {
+          "answered_have": 0,
+          "answered_marker": 0,
+          "answered_reconciliation": 0,
+          "emitted_discovery": 0,
+          "emitted_fetch": 0,
+          "emitted_have": 0,
+          "emitted_marker": 0,
+          "emitted_reconciliation": 0,
+          "received_discovery": 0,
+          "received_fetch": 0,
+          "received_have": 0,
+          "received_reconciliation": 0
+        },
+        "reader_counters": {
+          "emitted_fetch": 16,
+          "emitted_reconciliation": 5
+        },
+        "reader_gap_verified": true,
+        "recovered": 500,
+        "tag_watch_count": 500,
+        "wall_ms": 5175,
+        "wire_by_kind": {
+          "21001": 16,
+          "21004": 32,
+          "21009": 15
+        },
+        "wire_bytes": 119808,
+        "wire_events": 63
+      }
+    },
+    {
+      "step": "topology",
+      "detail": {
+        "bridge_hub": 1,
+        "deaf_hub": 1,
+        "frame_counter": "netstate RequestCounts now counts the reconciliation family; wire counts from a live hub REQ watcher",
+        "gap_shape": "the holder's batches are authored on hub 0, which the reader's REQs never dial; the bridge holds every batch across the relay and is the recovery's capable peer",
+        "holder_hub": 0,
+        "reader_hub": 1
+      }
+    },
+    {
+      "step": "fallback_on_timeout",
+      "detail": {
+        "bridge_baseline": {
+          "answered_have": 0,
+          "answered_marker": 0,
+          "answered_reconciliation": 0,
+          "emitted_discovery": 0,
+          "emitted_fetch": 0,
+          "emitted_have": 0,
+          "emitted_marker": 0,
+          "emitted_reconciliation": 0,
+          "received_discovery": 0,
+          "received_fetch": 0,
+          "received_have": 0,
+          "received_reconciliation": 0
+        },
+        "bridge_batch_verified": true,
+        "bridge_counters": {
+          "answered_have": 1,
+          "answered_marker": 2,
+          "declined_fallback-probe": 1,
+          "emitted_fetch": 1,
+          "emitted_have": 1,
+          "emitted_marker": 2,
+          "received_discovery": 1,
+          "received_fetch": 2,
+          "received_have": 2,
+          "received_reconciliation": 1
+        },
+        "closed": true,
+        "gap": 50,
+        "reader_baseline": {
+          "answered_have": 0,
+          "answered_marker": 0,
+          "answered_reconciliation": 0,
+          "emitted_discovery": 0,
+          "emitted_fetch": 0,
+          "emitted_have": 0,
+          "emitted_marker": 0,
+          "emitted_reconciliation": 0,
+          "received_discovery": 0,
+          "received_fetch": 0,
+          "received_have": 0,
+          "received_reconciliation": 0
+        },
+        "reader_counters": {
+          "answered_marker": 1,
+          "emitted_discovery": 1,
+          "emitted_fetch": 2,
+          "emitted_marker": 1,
+          "emitted_reconciliation": 1,
+          "received_fetch": 1,
+          "received_have": 2
+        },
+        "reader_gap_verified": true,
+        "recovered": 50,
+        "tag_watch_count": 50,
+        "wall_ms": 7061,
+        "wire_by_kind": {
+          "21001": 3,
+          "21003": 1,
+          "21004": 6,
+          "21009": 2,
+          "30008": 2
+        },
+        "wire_bytes": 16352,
+        "wire_events": 14
+      }
+    },
+    {
+      "step": "fallback_note",
+      "detail": {
+        "deaf": "capability document ingested on hub 1; the peer then disconnected and removed the relay, so no claim could answer inside the TTL",
+        "initial_decline_verified": true,
+        "ttl_ms": 900
+      }
+    }
+  ],
+  "topology": {
+    "hubs": 3,
+    "note": "manual reconciliation measurement; automatic follow/tag batches disabled; the reader has no seeded holder outbox; the exact bridge batch is verified before every timed recovery; wire counts are per-case deltas from a live hub REQ watcher and the counters panel; each case runs in a fresh world",
+    "pins": {
+      "bridge": 1,
+      "deaf": 1,
+      "holder": 0,
+      "reader": 1
+    }
+  }
+}

@@ -52,9 +52,9 @@ backend/hyfsim
 /runs/claims-smoke/
 /runs/pileon-smoke3/
 /runs/claims-long/
-/runs/negentropy/
+/runs/negentropy/*
+/runs/webrtc-media/*
 !/runs/claims-long/
-/runs/negentropy/verification.json
-/runs/webrtc-media/
+!/runs/negentropy/verification.json
 !/runs/webrtc-media/verification.json
 /bin/relayhub
