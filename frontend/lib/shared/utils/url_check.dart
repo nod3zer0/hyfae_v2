@@ -1,11 +1,12 @@
-import 'dart:async';
-import 'dart:io';
+/// URL shape checks for the transport settings' user-supplied endpoints
+/// (relays, Blossom, TURN). The regex is the "did you paste a shape the
+/// engine can use" gate — the ping half lives in url_check_ping.dart, the
+/// tier seam that picks a socket probe on native and a fetch probe on the
+/// browser; re-exported here so every probe caller imports one module.
+library;
 
-/// URL shape + reachability checks for the transport settings' user-supplied
-/// endpoints (relays, Blossom, TURN). The regex is the "did you paste a
-/// shape the engine can use" gate; the ping is the "does anything answer
-/// there" check — both answer before a save commits a typo the media
-/// pipeline would then quietly fail around.
+export 'url_check_ping.dart' show PingResult, ping;
+
 class UrlCheck {
   UrlCheck._();
 
@@ -59,28 +60,6 @@ class UrlCheck {
       if (!pattern.hasMatch(line)) return line;
     }
     return null;
-  }
-
-  /// The reachability probe: a TCP dial to the implied port with a short
-  /// timeout. It answers "is something listening there" — which is the
-  /// question a typo (wrong host, dead server, firewall) actually has.
-  /// It does not prove the service speaks the right protocol; the engine's
-  /// own connect does that, with its retries and logs.
-  static Future<PingResult> ping(String url, {Duration timeout = const Duration(seconds: 3)}) async {
-    final Stopwatch sw = Stopwatch()..start();
-    try {
-      final Socket socket = await Socket.connect(
-        hostFor(url),
-        portFor(url),
-        timeout: timeout,
-      );
-      sw.stop();
-      socket.destroy();
-      return PingResult(reachable: true, ms: sw.elapsedMilliseconds);
-    } on Object catch (e) {
-      sw.stop();
-      return PingResult(reachable: false, ms: sw.elapsedMilliseconds, error: e);
-    }
   }
 }
 
