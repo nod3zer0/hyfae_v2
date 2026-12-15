@@ -1,0 +1,42 @@
+classDiagram
+    direction LR
+
+    class hy_init {
+        <<export>>
+    }
+    class hy_send_json {
+        <<export>>
+    }
+    class hy_set_event_callback {
+        <<export>>
+    }
+    class hy_poll_event_json {
+        <<export>>
+    }
+    class hy_shutdown {
+        <<export>>
+    }
+    class EngineRequest {
+        <<struct>>
+        +int RequestID
+        +string Module
+        +string Operation
+        +string Type
+        +json.RawMessage Payload
+    }
+    class EngineEvent {
+        <<struct, JSON>>
+        +string Type
+        +int RequestID
+        +json.RawMessage Payload
+    }
+    class eventSink {
+        <<function>>
+    }
+
+    hy_init ..> EngineRequest : config only
+    hy_send_json ..> EngineRequest : decoded
+    EngineRequest ..> eventSink : handleRequest emits
+    eventSink ..> EngineEvent : result ack error notification log
+    EngineEvent ..> hy_poll_event_json : drained (js tier)
+    EngineEvent ..> hy_set_event_callback : pushed (native tier)

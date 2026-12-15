@@ -131,9 +131,10 @@ Do not summarize the work as “the Web of Trust solves misinformation.”
   Public trust evidence is public; HTTP/TURN/WebRTC expose network metadata.
 - **Correctness:** the current DM implementation has documented identifier
   and delivery-state limitations. See [limitations.md](limitations.md).
-- **Validation:** Linux and Chromium have the strongest recorded runtime
-  evidence. Android/iOS runtime behavior, external-relay availability,
-  production scale, and human social outcomes are not established.
+- **Validation:** Linux, Android, and Chromium have recorded runtime evidence;
+  iOS has no equivalent validation, and the final sweep did not produce a
+  signed, updateable release APK. External-relay availability, production
+  scale, and human social outcomes are not established.
 - **Transport history:** native Yggdrasil/libp2p/Bitswap and the wiki/fact-check
   product surfaces are retired. Historical ADRs and design studies explain
   them; they are not current build instructions.

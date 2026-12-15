@@ -1,6 +1,11 @@
-# Trust propagation: quality damps over two hops, agreement is never derived
+# Trust propagation: quality damps through peer reports, agreement is never derived
 
-Quality (unsigned) propagates over two damped hops using a normalized weighted average, computed locally from your direct friends' own directly-broadcast opinions — no relaying, so nothing can loop. Trusting someone's judgment of quality is trusting a transferable skill, which is why propagation is safe and useful here.
+**Implementation clarification (2026-12-15):** the current subjective-logic
+engine uses one discounted peer-report hop, not an iterated two-hop walk.
+`computeTag` reads only the sender's self vector and explicitly never iterates
+a second hop; the older two-hop wording below is historical.
+
+Quality (unsigned) propagates through discounted peer reports using subjective-logic fusion, computed locally from peers' own directly-broadcast opinions — no transitive re-sharing of fused reads, so nothing can loop. Trusting someone's judgment of quality is trusting a transferable skill, which is why propagation is safe and useful here.
 
 Agreement (signed) is never derived or propagated for anyone, not even one hop. Mechanically, chaining signed values across hops can flip sign in incoherent ways (documented cases exist of naive signed propagation producing negative self-trust), but the deeper reason is conceptual: trusting someone's judgment does not mean sharing their opinion, and a synthetic "predicted agreement" would be nobody's real stated position — surfacing it as though it were risks manufacturing false consensus, which directly undermines the product's own debate-rot thesis. Only real, first-person agreement is ever shown; the UI may order friends' real stated agreement by trust, but never blend it into a score attributed to the viewer.
 

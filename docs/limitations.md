@@ -102,9 +102,10 @@ authentication, rate limits, retention caps, and origin restrictions.
 
 - **Strongest recorded runtime evidence:** Linux desktop rendering and real
   Chromium against deterministic local infrastructure.
-- **Android:** engine cross-compilation and package tooling have been exercised;
-  Android runtime behavior and a signed updateable local APK were not proven
-  by the recorded submission sweep.
+- **Android:** emulator and phone engine/media paths were exercised. The final
+  submission sweep did not re-verify the complete app runtime or produce a
+  signed, updateable local APK. Cross-compilation alone is not equivalent to
+  that runtime evidence.
 - **iOS/macOS:** runner files exist, but no equivalent runtime evidence is
   documented. Do not list them as verified targets.
 - **Windows:** the tag workflow has a build path; this is not recorded Windows

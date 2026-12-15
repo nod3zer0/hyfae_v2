@@ -50,10 +50,12 @@ computed at read time:
   cumulative and averaging fusion (the hybrid Jøsang acknowledges at
   p.231), **not** presented as a formal SL operator.
 
-Propagation stays bounded at two damped hops (ADR 0028); what changes
-is the arithmetic inside. The book's own remark that a long referral
+Propagation uses one discounted peer-report hop (ADR 0028);
+`computeTag` never iterates a second hop. The older "two damped hops"
+wording in this ADR and ADR 0009 is historical; what changes here is the
+arithmetic inside the one-hop report calculation. The book's own remark that a long referral
 chain's reliability product "quickly becomes useless" (Table 14.2,
-p.261) is the citation for keeping that bound.
+p.261) supports refusing to chain fused reads transitively.
 
 ## Neutral quality is abstention, not certainty (2026-11-09)
 

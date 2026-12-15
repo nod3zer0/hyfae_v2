@@ -1,0 +1,24 @@
+erDiagram
+
+    DmMessages {
+        string id PK
+        string author
+        string peer
+        string content
+        int created_at
+    }
+
+    Notifications {
+        string id PK
+        string module
+        string type
+        string for_pubkey
+        string payload
+        int created_at
+        int read_at
+    }
+
+    Settings {
+        string key PK
+        string value
+    }

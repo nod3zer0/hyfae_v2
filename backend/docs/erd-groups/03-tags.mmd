@@ -1,0 +1,85 @@
+erDiagram
+
+    NoteTags {
+        string note_id PK
+        string tag PK
+    }
+
+    TagDisputes {
+        string post_id PK
+        string tag PK
+        string disputer_pubkey PK
+        string status
+        int created_at
+    }
+
+    TagAliases {
+        string tag_a PK
+        string tag_b PK
+        string declarer_pubkey PK
+        int created_at
+    }
+
+    TagAliasDeclarations {
+        string event_id PK
+        string tag_a
+        string tag_b
+        string declarer_pubkey
+        int created_at
+        string withdrawn_by
+        int withdrawn_at
+        string publication_status
+    }
+
+    TagAliasWithdrawals {
+        string event_id PK
+        string original_event_id
+        string tag_a
+        string tag_b
+        string withdrawer_pubkey
+        int created_at
+        string publication_status
+    }
+
+    TagAliasLocalStates {
+        string event_id PK
+        string state
+        string previous_state
+        int updated_at
+    }
+
+    TagAliasDisplays {
+        string group_key PK
+        string replacement
+        int updated_at
+    }
+
+    NoteUrls {
+        string note_id PK
+        string url PK
+    }
+
+    BlockedObjects {
+        string kind PK
+        string value PK
+        int blocked_at
+    }
+
+    UrlLabels {
+        string url PK
+        string labeler_pubkey PK
+        string namespace PK
+        string value PK
+        string reason
+        int created_at
+        string event_id
+    }
+
+    UrlPreviews {
+        string url PK
+        string title
+        string description
+        string image_url
+        int failed
+        int fetched_at
+    }

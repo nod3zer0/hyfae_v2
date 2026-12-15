@@ -223,7 +223,7 @@ type ScoredOpinion struct {
 	U float64
 }
 
-// WoTEngine is a generic, single-axis 2-hop scoring engine.
+// WoTEngine is a generic, single-axis peer-report scoring engine.
 //
 // Instantiate one engine per scoring axis, e.g.:
 //

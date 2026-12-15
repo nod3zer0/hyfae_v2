@@ -61,9 +61,11 @@ Yggdrasil/libp2p/Bitswap, multi-device signing delegation, and a DHT.
 NIP-10-complete thread interoperability and full NIP-17 DM semantics are also
 not current capabilities.
 
-**Validation boundary:** Linux and Chromium have the strongest recorded
-runtime evidence. Android/iOS runtime behavior, public-relay availability,
-production scale, and effects on real human beliefs remain unproven. See
+**Validation boundary:** Linux, Android, and Chromium have recorded runtime
+evidence; iOS has no equivalent recorded validation. The final submission
+sweep did not produce a signed, updateable release APK. Public-relay
+availability, production scale, and effects on real human beliefs remain
+unproven. See
 [docs/evaluation.md](docs/evaluation.md) and
 [docs/limitations.md](docs/limitations.md).
 

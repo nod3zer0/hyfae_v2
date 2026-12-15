@@ -1,0 +1,61 @@
+classDiagram
+    direction TB
+
+    class Engine {
+        +Handle(ctx, moduleID, operation, payload)
+    }
+    class Operation {
+        +Invoke(ctx, payload)
+    }
+    class Store {
+        <<interface>>
+        +Nodes() NodeRepository
+        +Notes() NoteRepository
+        +WoT() WoTRepository
+        +Ratings() RatingRepository
+        +Reposts() RepostRepository
+        +Disputes() DisputeRepository
+        +Relay() RelayRepository
+        +Media() MediaRepository
+        +Follows() FollowRepository
+        +NodeRelayLists() NodeRelayListRepository
+        +DMs() DMRepository
+        +Mutes() MuteRepository
+        +Settings() SettingsRepository
+        +Notifications() NotificationRepository
+        +PostReads() PostReadRepository
+        +Contributions() ContributionRepository
+        +WithTx(ctx, fn) error
+        +Close() error
+    }
+    class NoteRepository {
+        <<interface>>
+    }
+    class SQLStore {
+        -sql.DB pool
+        -Queries q
+        +WithTx(ctx, fn) error
+    }
+    class Queries {
+        <<generated>>
+        +WithTx(DBTX) *Queries
+    }
+    class DBTX {
+        <<interface>>
+    }
+    class withTx {
+        <<func>>
+    }
+
+    Engine ..> Operation : op.Invoke
+    Handler --> Operation : Operations lists
+    Handler ..> Store : through Context.Store
+    Store <|.. SQLStore
+    Store o-- NoteRepository : one accessor each
+    SQLStore --> Queries : bound to the pool
+    SQLStore ..> Queries : WithTx rebinds to db.New(tx)
+    Queries --> DBTX : sql.DB or sql.Tx
+    NoteRepository <|.. sqlNoteRepo
+    sqlNoteRepo ..> Queries : typed methods
+    sqlNoteRepo ..> withTx : its multi-statement writes
+    withTx ..> Queries : db.New(tx)

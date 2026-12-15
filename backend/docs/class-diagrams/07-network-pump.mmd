@@ -1,0 +1,129 @@
+classDiagram
+    direction LR
+
+    class NetworkView {
+        <<struct>>
+        +PinRelay(relay)
+        +SetRelayList(pubkey)
+        +SelectByCoverage(audience)
+        +RecordDial(endpoint)
+        +BestAlternative(exclude)
+        +SetTrustOracle(oracle)
+    }
+    class Rendezvous {
+        <<struct>>
+        +GetOptimalRelays(filter)
+        +GetHistoricalRelays(filter)
+        +GetPublishRelays(note)
+        +GetMirrorRelays(note)
+    }
+    class ConnectionManager {
+        <<struct>>
+        +RegisterDialer(d)
+        +Publish(note)
+        +Query(filter)
+        +Subscribe(filter)
+        +Fulfill(notes)
+        +Connect(relay)
+        +Disconnect(relayID)
+        +Plan(filter)
+        +Mirror(note)
+    }
+    class EnginePublisher {
+        <<struct>>
+        +Conn
+        +Publish(ctx, event)
+    }
+    class Subscriber {
+        <<struct>>
+        +Subscribe(filter)
+        +Drain()
+        +SetFulfiller(f)
+        +SetRequester(r)
+    }
+    class Backfill {
+        <<struct>>
+        +RecordHave(note)
+        +RecordReject(note)
+        +RecordMarker(note)
+        +RequestReplies(parent)
+        +RequestByID(id)
+        +RequestProfile(pubkey)
+    }
+    class Fulfiller {
+        <<struct>>
+        +OnDiscovery(request)
+        +OnFetch(request)
+        +SetNameSearcher(fn)
+        +SetDTagSearcher(fn)
+    }
+    class DeliveryQueue {
+        <<struct>>
+        +Enqueue(note)
+        +Start()
+        +Stop()
+    }
+    class Healer {
+        <<struct>>
+        +TickCanary()
+        +SetWipedCallback(fn)
+    }
+    class Convergence {
+        <<struct>>
+        +Tick(ctx)
+        +Kick()
+        +OnConverged(fn)
+    }
+    class Redeliverer {
+        <<struct>>
+        +Redeliver(relayID)
+    }
+    class NoteStore {
+        <<struct>>
+        +Put(note)
+        +Get(id)
+        +Snapshot()
+    }
+    class MultiSource {
+        <<struct>>
+        +Has(id)
+        +Get(id)
+        +Snapshot()
+    }
+    class DispatchSink {
+        <<struct>>
+        +Store
+        +Deliver
+        +Put(note)
+        +Keep(note)
+    }
+    class Source {
+        <<repobridge>>
+    }
+    class FollowGraph {
+        <<struct>>
+        +Follow(follower)
+        +Unfollow(follower)
+        +Following(pubkey)
+        +Followers(pubkey)
+    }
+
+    ConnectionManager --> Rendezvous : asks where to dial
+    Rendezvous --> NetworkView : ranks what it holds
+    ConnectionManager --> NetworkView : reports dials and sub counts
+    EnginePublisher --> ConnectionManager
+    Subscriber --> ConnectionManager : the fan-in channel
+    Subscriber --> Fulfiller : what arrived that we can serve
+    Subscriber --> Backfill : as Requester
+    Backfill --> MultiSource : two-layer fetch
+    Fulfiller --> MultiSource
+    MultiSource o-- Source : the repository first
+    MultiSource o-- NoteStore : then what was seen on the wire
+    Backfill --> DispatchSink : delivered into the engine
+    DispatchSink --> NoteStore
+    DeliveryQueue --> ConnectionManager : retry through Publish
+    Healer --> ConnectionManager : probes the pool
+    Healer ..> Convergence : Kick on a wiped relay
+    Healer ..> Redeliverer : refill a wiped relay
+    Convergence --> NetworkView : target relay set
+    Convergence --> FollowGraph : whose relays matter

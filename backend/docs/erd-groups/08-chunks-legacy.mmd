@@ -1,0 +1,64 @@
+erDiagram
+
+    P2pIdentity {
+        int id PK
+        string peer_id
+        blob private_key
+        blob ygg_private_key
+        int created_at
+    }
+
+    P2pBlock {
+        string cid PK
+        string sha256_hash
+        string data_path
+        int size_bytes
+        int pinned
+        int created_at
+    }
+
+    P2pPeer {
+        string peer_id PK
+        string nostr_pub
+        string multiaddr
+        string http_gateway
+        string role
+        int last_seen
+        int created_at
+    }
+
+    P2pPeerAddr {
+        string nostr_pub PK
+        string peer_id
+        string multiaddrs
+        string http_gateway
+        string ygg_addr
+        int updated_at
+        int expires_at
+    }
+
+    P2pRoute {
+        string sha256_hash PK
+        string peer_pub PK
+        string source
+        float confidence
+        int learned_at
+        int expires_at
+    }
+
+    P2pSeeder {
+        string cid PK
+        string peer_id PK
+        string http_gateway
+        int announced_at
+        int expires_at
+    }
+
+    P2pReputation {
+        string subject_pub PK
+        string attester_pub PK
+        int bytes_received
+        int blocks_received
+        string event_id
+        int updated_at
+    }

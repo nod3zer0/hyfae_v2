@@ -49,7 +49,7 @@ Regenerate and render:
 ```sh
 make -C backend erd
 cp backend/docs/ERD.mmd docs/ERD.mmd
-make -C backend docs   # also produces backend/docs/ERD.svg; needs mmdc + Chrome + scour
+make -C backend docs   # full + domain ERDs and class SVGs; needs Python, mmdc and Chrome
 ```
 
 ## Class-diagram reading rules

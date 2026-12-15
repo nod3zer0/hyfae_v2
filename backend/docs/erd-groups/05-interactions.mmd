@@ -1,0 +1,81 @@
+erDiagram
+
+    PostMentions {
+        string mentioning_id PK
+        string mentioned_id PK
+    }
+
+    PostEditions {
+        string edition_id PK
+        string original_id PK
+    }
+
+    PostReposts {
+        string post_id PK
+        string reposter_pubkey PK
+        string repost_event_id
+        int created_at
+    }
+
+    FeedPoolPosts {
+        string note_id PK
+        int created_at
+        int rated
+        float crowd_quality
+        float projected_quality
+        float lean
+        int own_rated
+        float own_agreement
+        float trust
+        int in_graph
+        int followed
+        int unknown
+        float posting_rate_day
+        string campaign_key
+        int reposts
+        string rater_pubkeys
+    }
+
+    FeedAsks {
+        string id PK
+        string kind
+        string reference_id
+        int asked_at
+        string subject_pubkey
+        string labeler_pubkey
+        string namespace
+        string value
+        string reason
+        string tag
+        string tag_a
+        string tag_b
+    }
+
+    CheckVotes {
+        string post_id PK
+        string voter_pubkey PK
+        string target PK
+        string check_author PK
+        string attacher PK
+        string d_tag PK
+        int agree
+        int created_at
+    }
+
+    PinnedNotes {
+        string note_id PK
+        int pinned_at
+        string scope PK
+        string owner
+        string value
+        string status
+        int deleted_at
+    }
+
+    PinnedDeletionAsks {
+        string note_id PK
+        string deletion_event_id PK
+        string author
+        int asked_at
+        string answer
+    }

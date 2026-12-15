@@ -1,0 +1,111 @@
+erDiagram
+
+    PostLabels {
+        string post_id PK
+        string labeler_pubkey PK
+        string namespace PK
+        string value PK
+        string reason
+        int created_at
+        string event_id
+    }
+
+    FlagVotes {
+        string post_id PK
+        string labeler_pubkey PK
+        string namespace PK
+        string value PK
+        string voter_pubkey PK
+        int agree
+        int created_at
+    }
+
+    PersonLabels {
+        string subject_pubkey PK
+        string labeler_pubkey PK
+        string namespace PK
+        string value PK
+        string reason
+        int created_at
+        string event_id
+    }
+
+    PersonFlagVotes {
+        string label_event_id PK
+        string labeler_pubkey PK
+        string namespace PK
+        string value PK
+        string voter_pubkey PK
+        int agree
+        int created_at
+    }
+
+    MediaLabels {
+        string sha256 PK
+        string labeler_pubkey PK
+        string namespace PK
+        string value PK
+        string reason
+        int created_at
+        string event_id
+    }
+
+    BlockedTags {
+        string tag PK
+        int blocked_at
+    }
+
+    BlockedPeople {
+        string pubkey PK
+        int blocked_at
+    }
+
+    FlaggerExclusions {
+        string labeler_pubkey PK
+        string tag PK
+        int excluded_at
+    }
+
+    NoteTombstones {
+        string note_id PK
+        string blocked_tag
+        int created_at
+    }
+
+    LabelSuppressions {
+        string post_id PK
+        string namespace PK
+        string value PK
+        int suppressed_at
+    }
+
+    RetractedLabels {
+        string event_id PK
+        string labeler_pubkey
+        int retracted_at
+    }
+
+    BlockedAuthors {
+        string pubkey PK
+        int blocked_at
+    }
+
+    MutedTags {
+        string tag PK
+        int muted_at
+    }
+
+    AuthorTagVerdicts {
+        string author_pubkey PK
+        string tag PK
+        string verdict PK
+        int created_at
+    }
+
+    NoteVerdictTombstones {
+        string note_id PK
+        string verdict
+        string author
+        string tag
+        int created_at
+    }

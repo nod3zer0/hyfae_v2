@@ -1,0 +1,42 @@
+classDiagram
+    direction LR
+
+    class HyfaeEngine {
+        <<abstract>>
+        +events() Stream~EngineEvent~
+        +initialize() Future~void~
+        +shutdown() Future~void~
+        +send(EngineRequest) Future~int~
+    }
+    class FfiHyfaeEngine {
+        +initialize() Future~void~
+        +send(EngineRequest) Future~int~
+    }
+    class WasmHyfaeEngine {
+        +initialize() Future~void~
+        +send(EngineRequest) Future~int~
+    }
+    class HyfaeBindings {
+        +init(String) int
+        +sendJson(String) int
+        +setEventCallback(cb) int
+        +shutdown() int
+    }
+    class EngineHelper {
+        <<static>>
+        +sendRequest(...) Future~EngineEvent~
+        +sendQuery(...) Future~T~
+        +sendCommand(...) Future~void~
+    }
+    class engineProvider {
+        <<provider>>
+    }
+    class EngineRequest {
+        <<class>>
+    }
+
+    HyfaeEngine <|-- FfiHyfaeEngine
+    HyfaeEngine <|-- WasmHyfaeEngine
+    FfiHyfaeEngine ..> HyfaeBindings : dlopen'd symbols
+    EngineHelper ..> HyfaeEngine : send, then await the matching event
+    engineProvider --> HyfaeEngine : overridden once by app.dart

@@ -1,0 +1,41 @@
+classDiagram
+    direction LR
+
+    class InitEngine {
+        <<function>>
+    }
+    class SQLStore {
+        <<struct>>
+    }
+    class Engine {
+        <<struct>>
+    }
+    class relayHost {
+        +HyfaeModule() ModuleInfo
+    }
+    class suggestHost {
+        +HyfaeModule() ModuleInfo
+        +Operations() []Operation
+    }
+    class netStateHost {
+        +HyfaeModule() ModuleInfo
+        +Operations() []Operation
+    }
+    class noticeforwardModule {
+        +Subscriptions() []Subscription
+    }
+    class engineConfigSpec {
+        <<struct>>
+    }
+    class accountAnswer {
+        <<struct>>
+    }
+
+    engineConfigSpec ..> InitEngine : config JSON
+    accountAnswer ..> InitEngine : identity stage
+    InitEngine ..> SQLStore : NewStore(dsn, WithLocalPubkey)
+    InitEngine ..> Engine : v3engine.New(modules, opts)
+    relayHost ..> Engine : injected as modules["relayhost"]
+    suggestHost ..> Engine : injected as modules["suggesthost"]
+    netStateHost ..> Engine : injected as modules["net"]
+    noticeforwardModule ..> Engine : injected as modules["noticeforward"]

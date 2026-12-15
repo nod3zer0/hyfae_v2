@@ -13,7 +13,7 @@ a simulator belief value is not a measured human belief.
 | API/schema/architecture gates | Tests listed in [testing.md](testing.md#contract-and-documentation-gates) | Generated API/ERD freshness, frontend operation conformance, diagram source anchors | Semantic truth of all hand-written prose |
 | Node-WASM suite | `make -C backend wasmtest` | JS-specific engine twins under the Go WASM runtime | Real OPFS, browser workers, browser networking, or pixels |
 | Flutter unit/widget suite | `cd frontend && flutter test` | Providers, widgets, contracts, localization, design tokens | Every real engine/platform integration |
-| Rendered Linux scenarios | `cd frontend && flutter test integration_test -d linux` | Real-engine demo operations and rasterized desktop UI | Android/iOS runtime behavior |
+| Rendered Linux scenarios | `cd frontend && flutter test integration_test -d linux` | Real-engine demo operations and rasterized desktop UI | iOS behavior or a signed, updateable Android release |
 | Chromium E2E | [../tool/e2e/README.md](../tool/e2e/README.md) | Built web app through real pages, OPFS/IndexedDB, local relays, media flows | Cross-browser behavior or public-internet reliability |
 | hyfsim campaigns | `backend/runs/`, [hyfsim.md](hyfsim.md) | Mechanism-level outcomes in repeatable scenario definitions | Human studies, statistical generality, production scale |
 | Stamped builds | `make testbuild`, `tool/verify_stamp.sh` | Artifact/source identity | Artifact correctness or device support |

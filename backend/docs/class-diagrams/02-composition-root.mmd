@@ -1,0 +1,50 @@
+classDiagram
+    direction TB
+
+    class standard {
+        <<package>>
+    }
+    class registry {
+        <<package>>
+        +Register(Module)
+        +Registered() map
+    }
+    class ModuleInfo {
+        +string ID
+        +New() Module
+    }
+    class Engine {
+        -map instances
+        -map ops
+        -map subs
+        +Handle(ctx, moduleID, operation, payload)
+        +DeliverEvent(Event)
+        +SubscriptionFilters() []int
+        +Restart(ctx, moduleID) error
+        +SetSigner(Signer)
+        +SetPublisher(Publisher)
+        +Shutdown(ctx) error
+    }
+    class Option {
+        <<func>>
+        +WithSigner(Signer)
+        +WithPublisher(Publisher)
+        +WithStore(Store)
+        +WithDataDir(string)
+        +WithNotifier(Notifier)
+        +WithLogger(Logger)
+        +WithNow(func)
+    }
+    class installedSubscription {
+        <<struct>>
+        string moduleID
+        Subscription sub
+        Context modCtx
+    }
+
+    standard ..> registry : init registers
+    registry ..> ModuleInfo : catalogue
+    ModuleInfo ..> Engine : New's map
+    Option ..> Engine : configures
+    Engine o-- ModuleInfo : one instance per ID
+    Engine o-- installedSubscription : keyed module/name

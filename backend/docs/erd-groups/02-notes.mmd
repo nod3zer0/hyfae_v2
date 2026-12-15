@@ -1,0 +1,33 @@
+erDiagram
+
+    Notes {
+        string id PK
+        string content
+        int timestamp
+        string author_pubkey
+        int kind
+        string root_id
+        string parent_id
+        string parent_author
+        blob raw_event
+        int discovered
+        int ingested_at
+    }
+
+    NoteEmbeddings {
+        string note_id PK
+        string vector
+    }
+
+    NoteOrigins {
+        string note_id PK
+        string relay_id PK
+        int seen_at
+    }
+
+    PostReads {
+        string note_id PK
+        int read_at
+    }
+
+    Notes ||--o| NoteEmbeddings : "note_id"

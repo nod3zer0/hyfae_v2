@@ -1,0 +1,127 @@
+erDiagram
+
+    Relays {
+        string url PK
+        int relay_type
+        int user_disabled
+    }
+
+    NodeRelayLists {
+        string pubkey PK
+        string relay_id PK
+        string role
+        int updated_at
+    }
+
+    NodeRelayListVersions {
+        string pubkey PK
+        int updated_at
+    }
+
+    MediaBlobs {
+        string cid PK
+        string sha256 UK
+        string data_path
+        int size_bytes
+        int pinned
+        int last_access
+    }
+
+    MediaAttachments {
+        string reference_id PK
+        string sha256 PK
+        string cid
+        string author_pubkey
+        string tags_json
+        int created_at
+    }
+
+    MediaChunkReferences {
+        string root_cid PK
+        string chunk_cid PK
+    }
+
+    RetentionActiveInterests {
+        string scope PK
+        string kind
+        string value
+        int subscribed
+        int updated_at
+        int last_activity
+    }
+
+    RetentionSubscriptionWants {
+        string scope PK
+        string handle
+        int updated_at
+    }
+
+    RetentionDiagnostics {
+        int id PK
+        string kind
+        string object_id
+        string scope
+        string reason
+        string detail
+        int created_at
+    }
+
+    RequestHistory {
+        string target_id
+        string kind
+        int requested_at
+        int satisfied_at
+    }
+
+    RequestResponseLeases {
+        string handle PK
+        string relay_id PK
+        int kind
+        string content
+        int accepted_at
+    }
+
+    FirstSeenNodes {
+        string pubkey PK
+        int first_seen "earliest observation, unix seconds"
+        int last_seen "latest observation, unix seconds"
+        string kinds "sorted comma-joined unique observed kinds"
+    }
+
+    VouchLists {
+        string author PK
+        string pubkeys
+        int updated_at
+    }
+
+    MediaOutbox {
+        string cid PK
+        string sha256
+        string state "pending | uploaded | failed | canceled"
+        string url
+        int attempts
+        string last_error
+        int created_at
+        int updated_at
+    }
+
+    ParticipationDaily {
+        string peer PK "the counterparty: requester (out) or server (in)"
+        string direction PK "in (they served us) | out (we served them)"
+        string plane PK "event | blob | relay (verified coordination help)"
+        string day PK "UTC day bucket, YYYY-MM-DD"
+        int items
+        int bytes
+        int requests
+        int answered
+        int declined
+        int updated_at
+    }
+
+    TagActivity {
+        string tag PK
+        string subject PK "relay ID (kind=relay) or peer pubkey (kind=peer)"
+        string kind PK "'relay' | 'peer'"
+        int observations
+        int last_seen
+    }

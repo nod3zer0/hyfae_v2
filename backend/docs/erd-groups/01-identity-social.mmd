@@ -1,0 +1,22 @@
+erDiagram
+
+    Nodes {
+        string pubkey PK
+        string description
+        string name
+        string avatar_url
+        string avatar_cid
+        string avatar_sha256
+        int updated_at
+    }
+
+    FollowEdges {
+        string follower PK
+        string followed PK
+        int updated_at
+    }
+
+    FollowLists {
+        string follower PK
+        int updated_at
+    }

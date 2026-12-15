@@ -1237,15 +1237,33 @@ func (m *Media) handleStats(ctx context.Context, _ StatsRequest) (StatsResponse,
 // with. The rewrite is read-side, not a row fix — the artifact's rows
 // stay exactly as shipped, one string everywhere, and each tier's
 // storage answers it under its own layout.
+//
+// On js the rewrite must NOT happen: there dataDir is "/opfs" (the
+// root every slot lives under), and the staged bytes sit keyed under
+// the SLOT's own /opfs/<p8>/media/<cid> — the exact string the row
+// carries. Rewriting to dataDir/media would point the read at
+// /opfs/media/<cid>, which was never staged. Only the native tier
+// needs the row's canonical key mapped onto its os layout; the js
+// twin's RAM store answers the row's own key directly.
 func (m *Media) resolveLocal(ctx context.Context, req GetRequest) (repository.MediaBlob, error) {
 	blob, err := m.resolveLocalRow(ctx, req)
 	if err != nil {
 		return blob, err
 	}
-	if strings.HasPrefix(blob.DataPath, "/opfs/") {
-		blob.DataPath = filepath.Join(m.dataDir, "media", filepath.Base(blob.DataPath))
-	}
+	blob.DataPath = m.effectiveMediaPath(blob.DataPath)
 	return blob, nil
+}
+
+// effectiveMediaPath maps the shipped artifact's canonical media key
+// onto this tier's own layout: on native, the dataDir the engine
+// booted with; on js, the key itself (the in-RAM store is keyed by it).
+// A row whose path does not name the shipped key (every blob this
+// node wrote itself) passes through unchanged.
+func (m *Media) effectiveMediaPath(path string) string {
+	if !strings.HasPrefix(path, "/opfs/") {
+		return path
+	}
+	return effectiveMediaPathForTier(path, m.dataDir)
 }
 
 func (m *Media) resolveLocalRow(ctx context.Context, req GetRequest) (repository.MediaBlob, error) {

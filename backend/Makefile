@@ -155,22 +155,13 @@ wasmtest:
 erd:
 	go run ./cmd/erddocgen -schema pkg/v3/repository/sql/schema.sql -notes docs/ERD-notes.md -out docs/ERD.mmd
 
-# Rasterises the generated diagram for reading outside an editor. Needs a
-# real browser behind mermaid-cli; -w is wide because a many-table erDiagram
-# runs off a 2048px canvas.
+# Renders the full ERD, readable per-domain ERDs, and every class diagram.
+# tool/render_diagrams.py keeps the canonical sources untouched, strips comments
+# only for mmdc compatibility, and builds a static gallery with no lossy SVG
+# optimization. Needs Python, mermaid-cli and a real browser.
 docs: erd
-	# Mermaid CLI's erDiagram parser rejects the generated provenance/entity
-	# comments. Strip full-line comments only into a disposable render input;
-	# the canonical docs/ERD.mmd and its freshness gate keep every note.
-	mkdir -p build
-	awk '!/^[[:space:]]*%%/' docs/ERD.mmd > build/ERD.render.mmd
-	PUPPETEER_EXECUTABLE_PATH=$$(which google-chrome-stable || which chromium-browser || which google-chrome || echo chrome) \
-		mmdc -i build/ERD.render.mmd -o docs/ERD.svg -b white -w 4096
-	# Keep the review artifact below jj's default 1 MiB snapshot ceiling.
-	scour -i docs/ERD.svg -o build/ERD.optimized.svg \
-		--set-precision=4 --set-c-precision=4 --enable-comment-stripping \
-		--enable-id-stripping --shorten-ids --indent=none
-	mv build/ERD.optimized.svg docs/ERD.svg
+	python3 ../tool/render_diagrams.py \
+		--chrome "$${PUPPETEER_EXECUTABLE_PATH:-$$(which google-chrome-stable || which chromium-browser || which google-chrome || echo chrome)}"
 
 # Deletes the v3 engine's database (what FfiHyfaeEngine opens under the
 # platform documents dir -- ~/Documents on Linux desktop). The identity

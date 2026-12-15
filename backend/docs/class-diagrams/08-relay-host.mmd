@@ -1,0 +1,39 @@
+classDiagram
+    direction LR
+
+    class relayHost {
+        <<pseudo-module>>
+        +View() NetworkView
+        +Conn() ConnectionManager
+        +Follows() FollowGraph
+        +Queue() DeliveryQueue
+    }
+    class relayModule {
+        +Provision(ctx)
+    }
+    class rendezvousModule {
+        +Provision(ctx)
+    }
+    class followModule {
+        +Provision(ctx)
+    }
+    class topicModule {
+        +Provision(ctx)
+    }
+    class postModule {
+        <<module>>
+    }
+    class profileModule {
+        <<module>>
+    }
+    class noticeforwardModule {
+        +Provision(ctx)
+    }
+
+    relayModule ..> relayHost : View Conn
+    rendezvousModule ..> relayHost : View Conn Follows Queue
+    followModule ..> relayHost : Follows, hard-fail if absent
+    topicModule ..> relayHost : View Conn
+    postModule ..> relayHost : optional assert
+    profileModule ..> relayHost : optional assert
+    noticeforwardModule ..> relayHost : Queue Follows

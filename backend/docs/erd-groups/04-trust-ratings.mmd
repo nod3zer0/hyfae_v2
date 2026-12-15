@@ -1,0 +1,58 @@
+erDiagram
+
+    WotSelf {
+        string tag PK
+        string target_id PK
+        float r
+        float w
+        int materialized_at
+    }
+
+    WotPeers {
+        string tag PK
+        string sender_id PK
+        string target_id PK
+        float r
+        float w
+        int stamp
+        int last_seen
+    }
+
+    WotEpoch {
+        int id PK
+        int counter
+    }
+
+    Ratings {
+        string post_id PK
+        string rater_pubkey PK
+        string author_pubkey
+        float agreement
+        float quality
+        int created_at
+        string source
+        string source_event_id
+    }
+
+    CoRatings {
+        string rater_a PK
+        string rater_b PK
+        string post_id PK
+        int conflict
+        int created_at
+    }
+
+    ContributionLedger {
+        string peer "whose serving this row records"
+        string note_ids "JSON array of the served ids (event) or the served sha256 (blob)"
+        float weight "attestation weight (1.0 = own observation)"
+        int served_at
+        string kind "event (relay want-list fetch) | blob (WebRTC media fetch, ticket 09)"
+        string requester "responder-side rows: the peer who asked"
+    }
+
+    ImpactDigestSnapshots {
+        string for_pubkey PK
+        string contribution_key PK
+        int last_notified_count
+    }

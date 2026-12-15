@@ -1,0 +1,94 @@
+classDiagram
+    direction LR
+
+    class Module {
+        <<interface>>
+        +HyfaeModule() ModuleInfo
+    }
+    class ModuleInfo {
+        +string ID
+        +New() Module
+    }
+    class Provisioner {
+        <<interface>>
+        +Provision(Context) error
+    }
+    class Validator {
+        <<interface>>
+        +Validate() error
+    }
+    class Handler {
+        <<interface>>
+        +Operations() []Operation
+    }
+    class Subscriber {
+        <<interface>>
+        +Subscriptions() []Subscription
+    }
+    class Worker {
+        <<interface>>
+        +Run(ctx) error
+    }
+    class CleanerUpper {
+        <<interface>>
+        +Cleanup() error
+    }
+    class Operation {
+        +string Name
+        +Invoke(ctx, payload)
+        +reflect.Type ReqType
+        +reflect.Type RespType
+    }
+    class Subscription {
+        +string Name
+        +string Namespace
+        +Filter(Context) Filter
+        +Handle(Context, Event) error
+    }
+    class Context {
+        <<struct>>
+        +Signer Identity
+        +Sealer Seal
+        +Publisher Publish
+        +Store Store
+        +string DataDir
+        +Notifier Notify
+        +Logger Log
+        +Now() time.Time
+        +Module(id)
+    }
+    class Notifier {
+        <<interface>>
+        +Notify(ctx, Notification) error
+    }
+
+    ModuleInfo o-- Module : New constructs
+    Module ..> ModuleInfo : HyfaeModule returns
+
+    class Identity {
+        +Provision(Context) error
+        +Validate() error
+        +Operations() []Operation
+    }
+    class Post {
+        +Provision(Context) error
+        +Validate() error
+        +Operations() []Operation
+        +Subscriptions() []Subscription
+        +Run(ctx) error
+    }
+    Module <|.. Identity
+    Module <|.. Post
+    Provisioner <|.. Identity
+    Provisioner <|.. Post
+    Validator <|.. Identity
+    Validator <|.. Post
+    Handler <|.. Identity
+    Handler <|.. Post
+    Subscriber <|.. Post
+    Worker <|.. Post
+
+    Provisioner ..> Context : Provisioned with
+    Context --> Notifier : Notify pre-bound to module ID
+    Context ..> Module : Module(id) resolves a sibling
+
