@@ -161,10 +161,7 @@ func demoSeedRunJSON(requestJSON string) string {
 	}, func(string) error { return nil })
 	defer demoseed.RestoreStoreSeams()
 
-	res, err := demoseed.Seed(context.Background(), demoseed.Options{
-		SlotDir: demoDir,
-		WorkDir: workDir,
-	})
+	res, err := materializeOrSeed(context.Background(), demoDir, workDir)
 	if err != nil {
 		return demoSeedFail("hyfae: seeding the demo account failed: %v", err)
 	}

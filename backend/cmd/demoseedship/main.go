@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"database/sql"
 	"flag"
 	"fmt"
@@ -93,6 +94,17 @@ func main() {
 	if err := os.WriteFile(filepath.Join(slot, demoseed.SeedMarkerName),
 		[]byte(fmt.Sprint(demoseed.SeedVersion)), 0o600); err != nil {
 		fatal("stamp: %v", err)
+	}
+	// The counters manifest: what "this artifact is populated" means,
+	// baked beside the artifact so the materialize arm answers the same
+	// response shape the scenario replay answered. Generated, never
+	// hand-edited: demoseed/shipped reads it and answers it verbatim.
+	countersJSON, err := json.Marshal(res.Counters)
+	if err != nil {
+		fatal("counters: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(slot, "counters.json"), countersJSON, 0o644); err != nil {
+		fatal("counters write: %v", err)
 	}
 	// The media manifest the staging worker reads: the cids the artifact
 	// carries, so the browser fetches exactly these files and no

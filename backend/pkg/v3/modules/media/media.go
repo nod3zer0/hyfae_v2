@@ -1229,7 +1229,26 @@ func (m *Media) handleStats(ctx context.Context, _ StatsRequest) (StatsResponse,
 // from a swarm-put client, say) while the blob is indexed under its
 // sha256 — one-key lookup would miss it and re-fetch over the network,
 // so both are consulted, exactly like heldBy's dedup check.
+//
+// A row whose path names the shipped demo artifact's runtime key
+// (/opfs/<p8>/media/<cid> — the js blobfile twin's in-RAM key, written
+// by the ship tool because the artifact is tier-agnostic) resolves on
+// native to this tier's own media dir: the dataDir this engine booted
+// with. The rewrite is read-side, not a row fix — the artifact's rows
+// stay exactly as shipped, one string everywhere, and each tier's
+// storage answers it under its own layout.
 func (m *Media) resolveLocal(ctx context.Context, req GetRequest) (repository.MediaBlob, error) {
+	blob, err := m.resolveLocalRow(ctx, req)
+	if err != nil {
+		return blob, err
+	}
+	if strings.HasPrefix(blob.DataPath, "/opfs/") {
+		blob.DataPath = filepath.Join(m.dataDir, "media", filepath.Base(blob.DataPath))
+	}
+	return blob, nil
+}
+
+func (m *Media) resolveLocalRow(ctx context.Context, req GetRequest) (repository.MediaBlob, error) {
 	if req.CID != "" {
 		b, err := m.store.Get(ctx, req.CID)
 		if err == nil {

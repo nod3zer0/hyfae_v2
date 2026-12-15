@@ -172,25 +172,30 @@ func demoSeedJSON(requestJSON string) (result string) {
 	// Pointing the seam at the seed's own work dir makes the staging
 	// self-contained; the next InitEngine re-pins it on boot.
 	blobfile.SetTempBase(workDir)
-	res, err := demoseed.Seed(context.Background(), demoseed.Options{
-		SlotDir: slotDir,
-		WorkDir: workDir,
-	})
+	// The shipped artifact first (shipped.Materialize): the scenario
+	// replayed once on the build machine and embedded in this binary —
+	// a materialize is a gunzip and a handful of file writes, instant
+	// next to the minutes-class replay. The artifact's own seed-version
+	// stamp IS this build's (the check test refuses a stale pair), so
+	// the slot this writes is current by construction. The full seeder
+	// stays the fallback: an artifact that fails to materialize or
+	// fails its own integrity verification falls through to the
+	// genuine replay, the path every build shipped before this one.
+	res, err := materializeOrSeed(context.Background(), slotDir, workDir)
 	if err != nil {
 		return fail("hyfae: seeding the demo account failed: %v", err)
 	}
 	// The scripted personas' stores are seed-scratch, not account
-	// state; the slot keeps only what the booted engine reads.
+	// state; the slot keeps only what the booted engine reads. (The
+	// materialize path never created one; RemoveAll of an absent dir
+	// is a no-op.)
 	os.RemoveAll(workDir)
 
-	// The seeded store must be born already-purged: InitEngine's
-	// one-time firehose cleanup deletes kind:1 notes from authors the
-	// node neither is nor follows, and the demo follows art, fay, dee,
-	// and cay — gus's posts would be eaten on the first boot. The seed
-	// ran over a fake wire, so nothing was ever
-	// firehose-ingested: writing the marker claims the cleanup's
-	// postcondition without running it. A forced re-seed recreates the
-	// slot directory, and this marker with it.
+	// The born-purged marker and the seed stamp are already inside the
+	// artifact (the ship tool wrote them); materializeOrSeed's seed arm
+	// wrote them the old way. Re-stamping both is idempotent and keeps
+	// one code path owning the slot's final shape regardless of which
+	// arm ran.
 	if err := markBornPurged(filepath.Join(slotDir, "hyfae_v3.db")); err != nil {
 		return fail("hyfae: cannot mark the seeded store: %v", err)
 	}

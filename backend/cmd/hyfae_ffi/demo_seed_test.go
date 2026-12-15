@@ -240,10 +240,13 @@ func TestDemoSeedCleansAFailedFreshSlot(t *testing.T) {
 	if err := os.MkdirAll(slotDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	// Seed's first non-demo persona needs <slot>/seed-work/stores/art.
-	// A file where that directory belongs fails Seed after the native
-	// wrapper has already created the slot.
-	if err := os.WriteFile(filepath.Join(slotDir, "seed-work"), []byte("interrupt the scratch workspace"), 0o600); err != nil {
+	// A file where the slot's MEDIA DIRECTORY belongs fails the slot's
+	// materialization after the native wrapper has already created the
+	// slot (MkdirAll refuses). The replay arm is obstructed the same
+	// way — its first media.put cannot create the store dir either —
+	// so this pins the failure-surfacing + cleanup contract whichever
+	// arm the build rides.
+	if err := os.WriteFile(filepath.Join(slotDir, "media"), []byte("interrupt the media dir"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
