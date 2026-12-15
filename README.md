@@ -54,6 +54,23 @@ deterministic local account with seeded feeds, tags, trust evidence,
 moderation, media, and notifications. Bootstrap relays are disabled for this
 account. It demonstrates local behavior, not live delivery between devices.
 
+## Use a regular account
+
+The demo is not required. At the account gate, choose **Create account**, set
+a passphrase, and save the recovery phrase shown to you. You can instead
+restore a NIP-06 recovery phrase, import a NIP-49 encrypted key backup, or use
+a compatible NIP-07 extension signer in the browser.
+
+Regular accounts use the configured/bootstrap Nostr relays for live
+signed-event delivery, rather than the demo's in-memory seeded network.
+Delivery still depends on reachable relays and their operators. Compose a
+post with one or more tags and subscribe to tags to shape your feed; every
+post requires at least one tag. Tags are global topic communities, while a
+follow concerns a person rather than a content subscription.
+
+See [Creating or restoring an identity](docs/using.md#create-or-restore-an-identity)
+and [Feeds and tags](docs/using.md#feeds-and-tags) for the full workflows.
+
 ## Verify the source
 
 From the repository root:
