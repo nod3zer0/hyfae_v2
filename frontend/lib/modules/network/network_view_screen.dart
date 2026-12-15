@@ -130,14 +130,29 @@ class _MapInput {
   final NoticeCoverage notice;
 }
 
-/// Combines the three async reads the map needs: loading while any one is
-/// still on its first fetch, the first error when one failed, data when
-/// all three hold. Refreshes that carry a previous value render the stale
-/// value (hasValue stays true), so a poll tick never blanks the canvas.
+/// The last set of inputs that produced a painted map, held by the map
+/// card so a poll tick's error cannot blank the canvas the reader is
+/// looking at.
+///
+/// The card's three providers do not fail in step: `netState` and
+/// `noticeCoverage` poll on their own cadences (45s / 30s), and on a
+/// session whose relays refuse (a 403 wall, a dead seed) either one can
+/// land an error while the reader stares at a fully painted map. The
+/// old first-error rule then swapped the WHOLE card to the error row
+/// every few seconds — the "network chart goes missing after a few
+/// seconds" report. A map the reader already saw does not lose its
+/// pixels because one poll answer failed: the last good inputs keep
+/// rendering until a provider replaces them with a fresh success (or
+/// until no good input ever existed, which is what the error branch is
+/// honestly for). Held in the card's STATE, not a module field: the
+/// cache lives and dies with the screen — a reopened card refetches
+/// honestly, and no screen-to-screen state leaks (the shape a module
+/// field produced in the view's own test suite).
 AsyncValue<_MapInput> _combineMapInputs(
   AsyncValue<NetworkGraph> graph,
   AsyncValue<NetStateSnapshot> netState,
   AsyncValue<NoticeCoverage> notice,
+  _MapInput? held,
 ) {
   for (final AsyncValue<Object?> v in <AsyncValue<Object?>>[
     graph,
@@ -146,6 +161,20 @@ AsyncValue<_MapInput> _combineMapInputs(
   ]) {
     if (v.isLoading && !v.hasValue) return const AsyncValue<_MapInput>.loading();
   }
+  // A successful input replaces its slot in the held set BEFORE the
+  // error scan: a fresh poll answer outranks a held one even when its
+  // neighbor just failed. A full set only exists once ALL three have
+  // answered successfully at least once — a partial held set renders
+  // nothing, because the painter needs every input.
+  final NetworkGraph? graphValue = graph.hasValue ? graph.requireValue : held?.graph;
+  final NetStateSnapshot? netStateValue =
+      netState.hasValue ? netState.requireValue : held?.netState;
+  final NoticeCoverage? noticeValue =
+      notice.hasValue ? notice.requireValue : held?.notice;
+  if (graphValue != null && netStateValue != null && noticeValue != null) {
+    return AsyncValue<_MapInput>.data(_MapInput(graphValue, netStateValue, noticeValue));
+  }
+  // Nothing ever painted: surface the first real error.
   for (final AsyncValue<Object?> v in <AsyncValue<Object?>>[
     graph,
     netState,
@@ -155,12 +184,11 @@ AsyncValue<_MapInput> _combineMapInputs(
       return AsyncValue<_MapInput>.error(v.error!, v.stackTrace!);
     }
   }
-  return AsyncValue<_MapInput>.data(
-    _MapInput(graph.requireValue, netState.requireValue, notice.requireValue),
-  );
+  return const AsyncValue<_MapInput>.loading();
 }
 
-class _MapCard extends ConsumerWidget {
+
+class _MapCard extends ConsumerStatefulWidget {
   const _MapCard({
     required this.graphAsync,
     required this.netStateAsync,
@@ -172,7 +200,16 @@ class _MapCard extends ConsumerWidget {
   final AsyncValue<NoticeCoverage> noticeAsync;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_MapCard> createState() => _MapCardState();
+}
+
+class _MapCardState extends ConsumerState<_MapCard> {
+  /// The last full input set the map painted (see the combiner's doc):
+  /// the hold a failed poll tick renders instead of an error row.
+  _MapInput? _held;
+
+  @override
+  Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(HyfaeTokens.space3),
@@ -191,7 +228,12 @@ class _MapCard extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: HyfaeTokens.space2),
-          _combineMapInputs(graphAsync, netStateAsync, noticeAsync).when(
+          _combineMapInputs(
+            widget.graphAsync,
+            widget.netStateAsync,
+            widget.noticeAsync,
+            _held,
+          ).when(
             loading: () => const Center(
               child: CircularProgressIndicator(color: HyfaeColors.accent),
             ),
@@ -204,6 +246,9 @@ class _MapCard extends ConsumerWidget {
               },
             ),
             data: (_MapInput input) {
+              // Remember the set being painted: the next failed poll
+              // tick renders THIS instead of tearing the canvas down.
+              _held = input;
               final String languageCode = ref
                   .watch(effectiveLocaleProvider)
                   .languageCode;

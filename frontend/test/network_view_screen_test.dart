@@ -364,6 +364,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a later poll error keeps the painted map painted', (
+    tester,
+  ) async {
+    // The "chart goes missing after a few seconds" report: the map card
+    // composes three providers, two of which poll on their own cadences
+    // (net.state 45s, noticeCoverage 30s). Once the map has painted from
+    // good answers, a poll tick that fails must render the LAST GOOD
+    // set — not tear the canvas down into the error row. The mock's
+    // failure map is the caller's own map (passed by reference), so the
+    // test flips the answer between poll ticks.
+    final Map<String, Map<String, Object?>> failures =
+        <String, Map<String, Object?>>{};
+    await tester.binding.setSurfaceSize(const Size(390, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final AppLocalizations l10n = await _pump(tester, failures: failures);
+    final Key mapKey = const Key('network-coverage-map');
+    expect(find.byKey(mapKey), findsOneWidget);
+
+    // From here the notice-coverage read fails (the relay refused, the
+    // engine congested — the session shape the report came from). The
+    // next poll tick lands the error; the card keeps painting.
+    failures['rendezvous.noticeCoverage'] = <String, Object?>{
+      'message': 'no network view',
+    };
+    // Past the poll timer (fake clock), plus settle turns for the
+    // refetch and the rebuild.
+    await tester.pump(noticeCoverageRefresh);
+    await tester.pump();
+    expect(find.byKey(mapKey), findsOneWidget,
+        reason: 'a poll tick that failed must not blank a painted map');
+    expect(
+      find.text(l10n.networkCoverageLoadFailed('Exception: no network view')),
+      findsOneWidget,
+      reason:
+          'the subjects section reads the failed provider directly, so its '
+          'error row is the honest state there — but the map card holds',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   group('the joined map model', () {
     test('joins outbox advertisement edges and claimant forwarding edges',
         () async {
