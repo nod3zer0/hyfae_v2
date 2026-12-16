@@ -121,6 +121,7 @@ backend/runs/          preserved simulation reports and selected raw evidence
 | [Diagrams and ERD](docs/diagrams.md) | Canonical diagrams, schema, and verification levels |
 | [Protocols and custom NIPs](docs/nips/README.md) | Active kinds, wire specifications, reused NIPs, retired assignments |
 | [Evaluation](docs/evaluation.md) | Test, browser, simulation, and performance evidence |
+| [User study dashboard](docs/user-study-dashboard.md) | Public collector, survey, dashboard, backups, and privacy controls |
 | [Limitations](docs/limitations.md) | Correctness, interoperability, privacy, and validation boundaries |
 | [Using](docs/using.md) | User-facing behavior |
 | [Building](docs/building.md) and [Testing](docs/testing.md) | Reproduction commands |

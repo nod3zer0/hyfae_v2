@@ -1,0 +1,152 @@
+# Field-study dashboard: deployment and privacy
+
+How to deploy and operate the study collector (`backend/cmd/ingester`) for
+the field study described in `.scratch/user-testing-dashboard/spec.md`. It
+extends the existing ingester; there is no second service and no frontend
+framework — the dashboard and survey are server-rendered `html/template`
+pages over the same SQLite file.
+
+## What runs where
+
+| Component | Source | Role |
+|---|---|---|
+| Study ingester | `backend/cmd/ingester` | Public survey, study ingestion, admin dashboard, CSV export |
+| File collector | `backend/cmd/hyfcollect` | Optional JSONL day-file collector (unchanged role) |
+| Study build | `make testbuild` | One `BUILD_STAMP` for the whole cohort; telemetry posts to this host |
+
+## Endpoints
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `POST /v1/telemetry` | optional `INGEST_TOKEN` bearer | Original product-insights telemetry (unchanged) |
+| `POST /v1/report` | optional `INGEST_TOKEN` bearer | User reports (unchanged) |
+| `GET /v1/reports` | optional `INGEST_TOKEN` bearer | Report review feed (unchanged) |
+| `POST /v1/study/events` | optional `INGEST_TOKEN` bearer | Study event batches (NDJSON, allowlisted fields) |
+| `GET/POST /survey?installId=<id>` | none (public) | The fixed survey; linked to telemetry by the random install ID |
+| `GET/POST /admin/login`, `POST /admin/logout` | admin token on the form | Session issue/clear |
+| `GET /admin/`, `/admin/events`, `/admin/surveys`, `/admin/participant/{id}` | signed session cookie | Dashboard pages |
+| `GET /admin/export/{id}` | signed session cookie | CSV export of one participant |
+| `POST /admin/delete/{id}` | signed session cookie | Delete every linked record for one ID |
+
+## Flags and environment
+
+```
+ingester \
+  -addr :8787 \
+  -db /var/lib/hyfae-study/ingest.db \
+  -reports /var/lib/hyfae-study/reports \
+  -token "$INGEST_TOKEN" \
+  -admin-token "$ADMIN_TOKEN" \
+  -study -survey
+```
+
+- `-admin-token` (or `ADMIN_TOKEN`): **required for the dashboard**. When
+  empty, `/admin/*` is not registered at all and the dashboard is off.
+- `-study` (or `STUDY_EVENTS` non-empty): serves `POST /v1/study/events`.
+- `-survey` (or `STUDY_SURVEY` non-empty): serves the public `/survey` page.
+  Leave this off until recruitment starts; turn it off when the study ends.
+- `-token` (or `INGEST_TOKEN`): optional bearer token for the ingestion
+  endpoints, as before.
+
+Generate tokens with enough entropy and keep them out of the shell history:
+
+```
+openssl rand -hex 32   # ADMIN_TOKEN
+openssl rand -hex 32   # INGEST_TOKEN (optional)
+```
+
+Rotating `ADMIN_TOKEN` immediately invalidates every dashboard session:
+the session cookie is an HMAC-signed expiry derived from the token, and the
+raw token is never stored in the cookie.
+
+## TLS reverse proxy
+
+The ingester serves plain HTTP and binds whatever `-addr` says. Public
+exposure goes through a TLS-terminating reverse proxy that only forwards
+the paths above. nginx sketch:
+
+```
+server {
+    listen 443 ssl;
+    server_name study.example.net;
+    # certificate/key per your cert workflow
+
+    location = /survey                      { proxy_pass http://127.0.0.1:8787; }
+    location = /v1/study/events             { proxy_pass http://127.0.0.1:8787; }
+    location = /v1/telemetry                { proxy_pass http://127.0.0.1:8787; }
+    location = /v1/report                   { proxy_pass http://127.0.0.1:8787; }
+    location = /v1/reports                  { proxy_pass http://127.0.0.1:8787; }
+    location /admin/                        { proxy_pass http://127.0.0.1:8787; }
+
+    # Do NOT add access logging for these locations: the study stores no IP
+    # addresses anywhere, and a proxy access log would join IPs against
+    # install IDs — the exact association the study design avoids.
+    access_log off;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    client_max_body_size 10m;
+}
+```
+
+The rate limiter keys on the socket peer. When the app is behind a proxy on
+the same host, every request shares the proxy's source address; the per-IP
+limit (60 requests/minute/window) then applies to the whole study
+population together. That is the intended safe default for a 5–50
+participant study. If the aggregate ceiling becomes a real problem, change
+the 60-request limit deliberately in `backend/cmd/ingester/main.go` and
+redeploy; never disable it or move it per individual (that would require
+per-client identity, which the study does not keep).
+
+## Backups and restore
+
+Everything except report screenshots lives in one SQLite file.
+
+```
+# consistent backup (online, WAL-safe)
+sqlite3 /var/lib/hyfae-study/ingest.db ".backup '/var/backups/ingest-$(date +%F).db'"
+
+# restore
+systemctl stop hyfae-study
+cp /var/backups/ingest-YYYY-MM-DD.db /var/lib/hyfae-study/ingest.db
+systemctl start hyfae-study
+```
+
+Report screenshots are plain files under `-reports`; back the directory up
+alongside the database. Backups contain survey answers and pseudonymous
+IDs — store them with the same care as the live data.
+
+## Manual deletion
+
+- Dashboard: overview and participant detail pages each carry a
+  **Delete** button (`POST /admin/delete/{id}`). It removes all study
+  events and the survey row for that study ID inside one transaction.
+  What remains afterwards are only aggregates over the other participants;
+  the deleted ID appears nowhere.
+- On a participant request, ask for the survey link or the app's
+  Diagnostics screen (it shows the install ID), or match the day the
+  participant reports activity on the participants list.
+- For a full stop of processing, restart without `-study -survey` — the
+  endpoints disappear, the stored data stays until deleted or retained.
+
+## Privacy posture
+
+- **No IP addresses stored.** The ingester keeps no access log, and the
+  rate limiter's per-address buckets live only in process memory and are
+  swept. The reverse proxy must run with `access_log off` for these
+  locations (above).
+- **No content.** Event fields are allowlisted (`v, ts, installId, kind,
+  screen, module, op, result, latencyMs, rows, diagKind, message, detail,
+  build, tier`); unknown fields are dropped server-side before storage.
+  `message`/`detail` are capped at 400 characters and are engine/render
+  texts, not user input. There is no payload object, no post or DM body,
+  and a Nostr pubkey (63 base32 chars) can never pass the 32-hex install ID
+  validation.
+- **Survey minimality.** The form stores only the fixed spec fields plus
+  optional capped comment/follow-up text. Interview contact is not
+  collected by default.
+- **Deletion is real deletion.** No soft-delete columns; aggregates after
+  deletion contain no trace of the removed ID.
+- **Session cookie.** HttpOnly, SameSite=Lax, 12-hour expiry, HMAC-signed
+  expiry value derived from `ADMIN_TOKEN`; `Secure` is set for direct TLS and
+  for `X-Forwarded-Proto: https` from the reverse proxy (the sketch above
+  sets that header).

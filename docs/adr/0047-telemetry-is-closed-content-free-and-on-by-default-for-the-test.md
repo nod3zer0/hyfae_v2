@@ -1,5 +1,10 @@
 # Telemetry is closed, content-free, and on-by-default for the closed test
 
+**Amendment (2026-12-16):** the public field study requires explicit opt-in.
+`TelemetryService` now starts with sharing disabled and enables collection
+only after the participant turns it on in Diagnostics. Turning it off drops
+pending events. This supersedes the closed-test on-by-default premise below.
+
 > **Privacy correction (2026-12-15):** the original “content-free by
 > construction” claim is too strong. The fixed schema and collector allowlist
 > still block arbitrary payload fields, but diagnostic `message` and `detail`

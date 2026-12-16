@@ -28,8 +28,11 @@ void main() {
     TelemetryService.endpointOverride = null; // buffer-only: no wire here
     // start() with no endpoint: mints the install id (recording needs it -
     // without this the events would park in the pre-start list), reads the
-    // default-on switch, and never arms the flush timer.
+    // default-off switch (the field-study spec's consent default), and
+    // never arms the flush timer. These tests study what consented
+    // collection records, so they opt in explicitly.
     await telemetry.start();
+    await telemetry.setShareEnabled(true);
   });
 
   tearDown(() => TelemetryService.endpointOverride = null);

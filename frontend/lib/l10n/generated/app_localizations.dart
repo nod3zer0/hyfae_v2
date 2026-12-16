@@ -8161,7 +8161,7 @@ abstract class AppLocalizations {
   /// **'The rest of the app keeps working. The failure was written to Settings - Diagnostics.'**
   String get errorRenderBody;
 
-  /// Switch row on the diagnostics screen (user-testing ticket 08). On by default during the closed user test - the owner's decision, opt-out not opt-in - so the label names exactly who receives the data.
+  /// Switch row on the diagnostics screen (user-testing ticket 08, field-study spec). Off until the participant explicitly turns it on - the spec's consent default - so the label names exactly who receives the data.
   ///
   /// In en, this message translates to:
   /// **'Share diagnostics with the developers'**
@@ -8173,10 +8173,10 @@ abstract class AppLocalizations {
   /// **'On - entries go out in batches about once a minute.'**
   String get diagnosticsShareOnNote;
 
-  /// Caption under the share switch after turning it off. The ticket requires the immediate effect be said out loud: the pending batch is dropped, not parked, so the sentence says exactly that.
+  /// Caption under the share switch in its default off position. Consent is the field-study spec's default, so this is the first state a participant reads: the sentence must say that the default collects and sends nothing, and that turning it on is the only way anything leaves the device.
   ///
   /// In en, this message translates to:
-  /// **'Off - nothing more is sent, and anything held back to send is discarded.'**
+  /// **'Off - nothing is sent, and nothing is collected until you turn sharing on.'**
   String get diagnosticsShareOffNote;
 
   /// Heading of the what-we-collect list under the share switch, per the ticket: the list belongs on the same screen as the switch, in the user's language.
@@ -8190,6 +8190,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Which screens you opened, which operations failed and how long they took, how large the pages that loaded were, the engine error lines you can read on this screen, and a random per-install identifier that is not your account key. Never: post text, article text, who you follow, what you searched, or anything else you write or read.'**
   String get diagnosticsWhatWeCollect;
+
+  /// Heading of the field-study survey section on the diagnostics screen. The study is a usability and comprehension evaluation (user-testing-dashboard spec); the heading is an invitation, not a report channel - the report button above stays the way to reach the developers.
+  ///
+  /// In en, this message translates to:
+  /// **'Help the study'**
+  String get diagnosticsStudyTitle;
+
+  /// Explainer above the survey link. Names the act (a browser page, a few questions), says what links the answers to the app's data - the random per-install identifier, never the account key - and stays honest that the reader is a study participant.
+  ///
+  /// In en, this message translates to:
+  /// **'You took part in the Hyfae study. Answer a few questions about your experience - it opens in your browser and connects to the telemetry of this install by its random identifier only.'**
+  String get diagnosticsStudyIntro;
+
+  /// The survey link's button label. Opens the collector's survey page in the system browser with this install's identifier in the URL.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the survey'**
+  String get diagnosticsStudyOpen;
 
   /// The row on the account sheet that raises the compromise alarm (key-custody ticket 05, ADR 0041). Deliberately plain: the person finding it is panicking, and a euphemism ('security incident') is something you have to already understand the feature to read.
   ///

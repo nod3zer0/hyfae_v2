@@ -85,8 +85,8 @@ prototype as an SSRF-hardened remote-content proxy without closing that gap.
 ### Telemetry is behavioral data, not “content-free by construction”
 
 If no `TELEMETRY_URL` is compiled in, the client sends no telemetry. When an
-endpoint is configured, sharing defaults on for the closed test and can be
-disabled in Diagnostics.
+endpoint is configured, sharing starts off and requires explicit opt-in in
+Diagnostics; opting out drops pending events.
 
 The schema is allowlisted, but diagnostic `message` and `detail` fields can
 contain dynamic engine errors, URLs, identifiers, paths, or user-influenced

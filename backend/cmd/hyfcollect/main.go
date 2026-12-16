@@ -68,6 +68,11 @@ var knownFields = map[string]bool{
 	"diagKind":  true,
 	"message":   true,
 	"detail":    true,
+	// Study stamp fields (user-testing dashboard ticket): the build stamp
+	// the make recipe baked in and the platform tier, both optional strings
+	// the app adds to every event line for the study cohort breakdown.
+	"build": true,
+	"tier":  true,
 }
 
 func main() {

@@ -24,9 +24,11 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     platformLanguageCode = () => 'en';
     DiagnosticsStore.instance.reset();
-    // The screen renders the share switch off this singleton (ticket 08);
-    // reset keeps "on by default" true for each test in file order.
+    // The screen renders the share switch off this singleton (ticket 08):
+    // reset restores the field-study spec's OFF default for each test in
+    // file order; start() mints the install id the survey section embeds.
     await TelemetryService.instance.reset();
+    await TelemetryService.instance.start();
   });
 
   tearDown(() => platformLanguageCode = realPlatformLanguageCode);
@@ -195,21 +197,25 @@ void main() {
   });
 
   testWidgets(
-    'the share switch ships on and the screen names what sharing includes',
+    'the share switch ships off and the screen names what sharing includes',
     (WidgetTester tester) async {
       await pumpLocalizedApp(tester, const DiagnosticsScreen());
       await tester.pump();
 
-      // Opt-out by design (owner's call for the closed test): a fresh install
-      // reads as ON, and the same screen that offers it spells out the list.
+      // The field-study spec's consent default: a fresh install reads as
+      // OFF, and the same screen that offers the switch spells out the
+      // list of what turning it on would share.
       expect(
         find.text('Share diagnostics with the developers'),
         findsOneWidget,
       );
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
-      expect(TelemetryService.instance.shareEnabled, isTrue);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      expect(TelemetryService.instance.shareEnabled, isFalse);
       expect(
-        find.text('On - entries go out in batches about once a minute.'),
+        find.text(
+          'Off - nothing is sent, and nothing is collected until you turn '
+          'sharing on.',
+        ),
         findsOneWidget,
       );
       expect(find.text('What sharing includes'), findsOneWidget);
@@ -220,7 +226,7 @@ void main() {
   );
 
   testWidgets(
-    'flipping the switch off says so in the same words the test checks',
+    'opting in says the batching cadence in the same words the test checks',
     (WidgetTester tester) async {
       await pumpLocalizedApp(tester, const DiagnosticsScreen());
       await tester.pump();
@@ -229,18 +235,97 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      // The ticket's promise is that the OFF state is legible, not silent:
-      // the caption states both halves - nothing goes out, nothing is held.
+      // The ON state is legible too: the cadence line, and the consent
+      // persisted - the participant does not re-decide every launch.
       expect(
-        find.text(
-          'Off - nothing more is sent, and anything held back to send is '
-          'discarded.',
-        ),
+        find.text('On - entries go out in batches about once a minute.'),
         findsOneWidget,
       );
-      expect(TelemetryService.instance.shareEnabled, isFalse);
+      expect(TelemetryService.instance.shareEnabled, isTrue);
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool('telemetry_share_enabled'), isFalse);
+      expect(prefs.getBool('telemetry_share_enabled'), isTrue);
+    },
+  );
+
+  testWidgets(
+    'the survey link renders only with a collector and carries the install id',
+    (WidgetTester tester) async {
+      // No TELEMETRY_URL in this build: no survey link, no dead affordance.
+      TelemetryService.endpointOverride = null;
+      await pumpLocalizedApp(
+        tester,
+        const DiagnosticsScreen(),
+        responses: <String, Map<String, Object?>>{
+          'net.state': <String, Object?>{'reading': <String, Object?>{}},
+        },
+      );
+      await tester.pump();
+      expect(find.text('Help the study'), findsNothing);
+      expect(find.text('Open the survey'), findsNothing);
+
+      // With a collector configured, the section appears (below the fold
+      // on this surface, like the Network card it sits above, so the drag
+      // is the assertion's premise, not an optional settle) and the button
+      // opens the install-scoped survey URL.
+      TelemetryService.endpointOverride = 'https://collector.test:8765/ingest';
+      // A fresh tree: pumpLocalizedApp on top of the phase-one tree would
+      // rebuild the SAME ListView with its old scroll state, and the lazy
+      // viewport then keeps the new children unrendered.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpLocalizedApp(
+        tester,
+        const DiagnosticsScreen(),
+        responses: <String, Map<String, Object?>>{
+          'net.state': <String, Object?>{'reading': <String, Object?>{}},
+        },
+      );
+      await tester.pump();
+      final Finder surveyButton = find.text('Open the survey');
+      await tester.dragUntilVisible(
+        surveyButton,
+        find.byType(ListView).first,
+        const Offset(0, -250),
+      );
+      await tester.pump();
+      expect(find.text('Help the study'), findsOneWidget);
+      expect(surveyButton, findsOneWidget);
+
+      // url_launcher's platform invocation rides its own channel, not
+      // SystemChannels.platform; a successful mock answer (true) is what
+      // the real plugin returns on a launched URL.
+      final List<MethodCall> launcherCalls = <MethodCall>[];
+      const MethodChannel launcherChannel = MethodChannel(
+        'plugins.flutter.io/url_launcher',
+      );
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        launcherChannel,
+        (MethodCall call) async {
+          launcherCalls.add(call);
+          return true;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          launcherChannel,
+          null,
+        ),
+      );
+      await tester.tap(surveyButton);
+      await tester.pump();
+      expect(launcherCalls, hasLength(1));
+      final String url = launcherCalls.single.arguments['url']! as String;
+      final Uri parsed = Uri.parse(url);
+      expect(parsed.scheme, 'https');
+      expect(parsed.host, 'collector.test');
+      expect(parsed.path, '/survey');
+      expect(
+        parsed.queryParameters['installId'],
+        TelemetryService.instance.installId,
+      );
+      // Leave the suite where the other tests expect it: no collector URL,
+      // and the consent this test never touched stays wherever the setUp put
+      // it.
+      TelemetryService.endpointOverride = null;
     },
   );
 

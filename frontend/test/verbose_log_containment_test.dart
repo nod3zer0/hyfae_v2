@@ -45,6 +45,9 @@ void main() {
       return http.Response('', 200);
     });
     await telemetry.start();
+    // The consent default is now OFF (the field-study spec's); the
+    // containment contract under test is what consented collection sends.
+    await telemetry.setShareEnabled(true);
     engine = MockHyfaeEngine();
     addTearDown(engine.shutdown);
     store.attachEngine(engine);

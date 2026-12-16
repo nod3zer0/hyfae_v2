@@ -11,6 +11,7 @@ import '../../shared/providers/net_state_provider.dart';
 import '../../shared/telemetry/telemetry_service.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart' as npub;
+import '../../shared/utils/wiki_link_opener.dart' show openExternalLink;
 import '../../shared/providers/participation_provider.dart';
 
 /// How many verbose engine lines the diagnostics screen draws, newest first.
@@ -80,6 +81,12 @@ class DiagnosticsScreen extends ConsumerWidget {
               // and the what-we-collect list sits with it, not behind a
               // "learn more" a tester would never tap.
               const _ShareSection(),
+              const SizedBox(height: HyfaeTokens.space3),
+              // The field-study survey link, in the same card rhythm as the
+              // share switch above it: a participant reading "what gets
+              // shared" meets the study's ask right after it. Absent without
+              // a collector URL, which _StudySection collapses itself.
+              const _StudySection(),
               const SizedBox(height: HyfaeTokens.space3),
               // The standing verbose warning (relays-as-trackers ticket 08).
               // It sits above the copy buttons rather than beside the lines it
@@ -516,6 +523,52 @@ class _ShareSection extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// The field-study spec's survey section: the link to the collector's
+/// survey page with this install's id in it. Renders only when a collector
+/// URL is compiled in ([TelemetryService.surveyUrl] is null otherwise, so a
+/// dev or CI build offers nothing rather than a dead link) - and the link
+/// carries the random install id, the same pseudonym the telemetry already
+/// uses, which is the spec's whole linkage story: survey answers join the
+/// event log under the one id, never under an npub.
+class _StudySection extends StatelessWidget {
+  const _StudySection();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final Uri? survey = TelemetryService.instance.surveyUrl;
+    if (survey == null) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.all(HyfaeTokens.space3),
+      decoration: BoxDecoration(
+        color: HyfaeTokens.surfaceHigh,
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+        border: Border.all(color: HyfaeTokens.outline, width: 0.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            l10n.diagnosticsStudyTitle,
+            style: HyfaeText.heading.copyWith(color: HyfaeTokens.textPrimary),
+          ),
+          const SizedBox(height: HyfaeTokens.space1),
+          Text(
+            l10n.diagnosticsStudyIntro,
+            style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
+          ),
+          const SizedBox(height: HyfaeTokens.space2),
+          FilledButton.icon(
+            icon: const Icon(Icons.assignment_outlined, size: 16),
+            label: Text(l10n.diagnosticsStudyOpen),
+            onPressed: () => openExternalLink(survey),
+          ),
+        ],
+      ),
     );
   }
 }

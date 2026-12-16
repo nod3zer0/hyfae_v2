@@ -1,0 +1,102 @@
+{{define "admin_nav.html"}}
+<p>
+  <a href="/admin">Overview</a> ·
+  <a href="/admin/events">Recent events</a> ·
+  <a href="/admin/surveys">Surveys</a> ·
+  <form method="POST" action="/admin/logout" style="display:inline"><button type="submit">Log out</button></form>
+</p>
+{{end}}
+
+{{define "admin_overview.html"}}
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Study dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{font-family:system-ui,sans-serif;margin:1.5rem;line-height:1.4}
+table{border-collapse:collapse;margin:.5rem 0}
+th,td{border:1px solid #bbb;padding:.25rem .5rem;text-align:left}
+th{background:#f2f2f2}
+code{font-size:.9em}
+</style></head>
+<body>
+{{template "admin_nav.html" .}}
+<h1>Study overview</h1>
+
+<h2>Participants ({{len .Participants}} with events, {{.ParticipantsWithEvents}} total)</h2>
+<table>
+<tr><th>Study ID</th><th>Events</th><th>First seen</th><th>Last seen</th><th>Errors</th><th>Error rate</th><th>Avg latency</th><th>Build</th><th>Tier</th><th>Survey</th><th></th><th></th></tr>
+{{range .Participants}}
+<tr>
+  <td><a href="/admin/participant/{{.InstallID}}"><code>{{.InstallID}}</code></a></td>
+  <td>{{.Events}}</td><td>{{.FirstTS}}</td><td>{{.LastTS}}</td>
+  <td>{{.ErrorCount}}</td><td>{{printf "%.0f%%" (pct .ErrorRate)}}</td>
+  <td>{{if .AvgLatency}}{{printf "%.0f ms" .AvgLatency}}{{else}}—{{end}}</td>
+  <td>{{.Build}}</td><td>{{.Tier}}</td>
+  <td>{{if .SurveyDone}}done{{else}}—{{end}}</td>
+  <td><a href="/admin/export/{{.InstallID}}">CSV</a></td>
+  <td><form method="POST" action="/admin/delete/{{.InstallID}}"><button type="submit">Delete</button></form></td>
+</tr>
+{{else}}
+<tr><td colspan="12">No participants yet.</td></tr>
+{{end}}
+</table>
+
+<h2>Actions</h2>
+<p>Total events {{.Metrics.TotalEvents}}; op actions {{.Metrics.Actions}};
+errors {{.Metrics.Errors}} (error rate
+{{printf "%.1f%%" (pct .Metrics.ErrorRate)}});
+latency samples {{.Metrics.LatencySamples}}; average
+{{if .Metrics.LatencySamples}}{{printf "%.0f ms" .Metrics.AvgLatency}}{{else}}—{{end}};
+p95 {{if .Metrics.LatencySamples}}{{printf "%.0f ms" .Metrics.P95Latency}}{{else}}—{{end}}.</p>
+
+<table>
+<tr><th>Kind</th><th>Count</th></tr>
+{{range .SortedKinds}}<tr><td>{{.}}</td><td>{{index $.Metrics.ByKind .}}</td></tr>{{end}}
+</table>
+
+<table>
+<tr><th>Result</th><th>Count</th></tr>
+{{range .SortedResults}}<tr><td>{{.}}</td><td>{{index $.Metrics.ByResult .}}</td></tr>{{end}}
+</table>
+
+<table>
+<tr><th>Module/op</th><th>Count</th></tr>
+{{range .SortedModuleOps}}<tr><td>{{.}}</td><td>{{index $.Metrics.ByModuleOp .}}</td></tr>{{end}}
+</table>
+
+<h2>Build / tier</h2>
+<table>
+<tr><th>Build</th><th>Count</th></tr>
+{{range .SortedBuilds}}<tr><td>{{.}}</td><td>{{index $.Metrics.ByBuild .}}</td></tr>{{end}}
+</table>
+<table>
+<tr><th>Tier</th><th>Count</th></tr>
+{{range .SortedTiers}}<tr><td>{{.}}</td><td>{{index $.Metrics.ByTier .}}</td></tr>{{end}}
+</table>
+
+<h2>Surveys</h2>
+<p>Completed {{.Survey.Completed}} of {{.ParticipantsWithEvents}} participants
+(completion rate {{printf "%.1f%%" (pct .CompletionRate)}}).</p>
+<p>Mean ease {{printf "%.2f" .Survey.MeanEase}} / 5; mean confidence
+{{printf "%.2f" .Survey.MeanConf}} / 5.</p>
+
+<table>
+<tr><th>Understood Agreement vs Quality</th><th>Count</th></tr>
+{{range .SortedAgree}}<tr><td>{{.}}</td><td>{{index $.Survey.AgreeCounts .}}</td></tr>{{end}}
+</table>
+<table>
+<tr><th>Understood viewer-local moderation</th><th>Count</th></tr>
+{{range .SortedMod}}<tr><td>{{.}}</td><td>{{index $.Survey.ModCounts .}}</td></tr>{{end}}
+</table>
+<table>
+<tr><th>Nostr experience</th><th>Count</th></tr>
+{{range .SortedExp}}<tr><td>{{.}}</td><td>{{index $.Survey.ExpCounts .}}</td></tr>{{end}}
+</table>
+<table>
+<tr><th>Hardest step</th><th>Count</th></tr>
+{{range .SortedHardest}}<tr><td>{{.}}</td><td>{{index $.Survey.HardestCounts .}}</td></tr>{{end}}
+</table>
+</body>
+</html>
+{{end}}

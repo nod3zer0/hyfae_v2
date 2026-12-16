@@ -32,6 +32,10 @@ mistaken for current behavior.
   harness and flow selection.
 - [../.scratch/final-submission-sweep/map.md](../.scratch/final-submission-sweep/map.md)
   — dated verification record, not a permanent guarantee for later changes.
+- [user-study-dashboard.md](user-study-dashboard.md) — public collector
+  deployment, admin dashboard, backups, deletion, and privacy controls.
+- [user-study-guide.md](user-study-guide.md) — optional participant activities,
+  consent, data collected, shared study tag, and deletion instructions.
 
 ## Generated and source-anchored references
 

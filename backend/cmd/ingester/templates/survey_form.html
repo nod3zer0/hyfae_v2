@@ -1,0 +1,70 @@
+{{define "survey_form.html"}}
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Hyfae study survey</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+fieldset { margin-bottom: 1rem; }
+legend { font-weight: bold; }
+label { display: block; margin: 0.25rem 0; }
+.error { color: #b00020; font-weight: bold; }
+textarea { width: 100%; min-height: 5rem; }
+</style></head>
+<body>
+<h1>Hyfae field-study survey</h1>
+<p>Thank you for testing Hyfae. Your answers are linked to this device's
+random study ID (never your account or public key) and help us evaluate how
+usable and understandable the app is. There are no right answers.</p>
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+<form method="POST" action="/survey?installId={{.InstallID}}">
+  <fieldset><legend>1. Overall, how easy was Hyfae to use?</legend>
+    {{range .EaseChoices}}
+    <label><input type="radio" name="ease" value="{{.}}" {{if and $.Submitted (eq (printf "%d" $.Submitted.Ease) .)}}checked{{end}}> {{.}}</label>
+    {{end}}
+  </fieldset>
+  <fieldset><legend>2. How confident were you doing the tasks?</legend>
+    {{range .EaseChoices}}
+    <label><input type="radio" name="confidence" value="{{.}}" {{if and $.Submitted (eq (printf "%d" $.Submitted.Confidence) .)}}checked{{end}}> {{.}}</label>
+    {{end}}
+  </fieldset>
+  <fieldset><legend>3. Did you understand the difference between what
+      <em>Agreement</em> and <em>Quality</em> mean on a post?</legend>
+    {{range .YNChoices}}
+    <label><input type="radio" name="agreement" value="{{.}}" {{if and $.Submitted (eq $.Submitted.Agreement .)}}checked{{end}}> {{.}}</label>
+    {{end}}
+  </fieldset>
+  <fieldset><legend>4. Did you understand that moderation in Hyfae is
+      <em>viewer-local</em> (your blocks/mutes apply only to you)?</legend>
+    {{range .YNChoices}}
+    <label><input type="radio" name="moderation" value="{{.}}" {{if and $.Submitted (eq $.Submitted.Moderation .)}}checked{{end}}> {{.}}</label>
+    {{end}}
+  </fieldset>
+  <fieldset><legend>5. How much Nostr experience did you have before this?</legend>
+    {{range .ExpChoices}}
+    <label><input type="radio" name="nostrExp" value="{{.}}" {{if and $.Submitted (eq $.Submitted.NostrExp .)}}checked{{end}}> {{.}}</label>
+    {{end}}
+  </fieldset>
+  <fieldset><legend>6. Which step was hardest?</legend>
+    {{range .HardChoices}}
+    <label><input type="radio" name="hardest" value="{{.}}" {{if and $.Submitted (eq $.Submitted.Hardest .)}}checked{{end}}> {{.}}</label>
+    {{end}}
+  </fieldset>
+  <fieldset><legend>7. {{if .HadFailure}}We saw that some operations failed
+      for you. What were you trying to do when something failed, and what
+      did you expect to happen?{{else}}What worked well for you? Is there
+      anything you would want changed before you would use Hyfae
+      regularly?{{end}}</legend>
+    <textarea name="followup" maxlength="400">{{with .Submitted}}{{.Followup}}{{end}}</textarea>
+  </fieldset>
+  <fieldset><legend>Optional comment</legend>
+    <textarea name="comment" maxlength="400">{{with .Submitted}}{{.Comment}}{{end}}</textarea>
+  </fieldset>
+  <p><label><input type="checkbox" name="consent" value="on" {{with .Submitted}}{{if .Consent}}checked{{end}}{{end}}>
+    I consent to linking this survey to my random study ID and the usage
+    events it collects.</label></p>
+  <p><button type="submit">Submit</button></p>
+</form>
+</body>
+</html>
+{{end}}

@@ -1667,10 +1667,28 @@
   "errorRenderTitle": "Tuhle obrazovku se nepodařilo vykreslit",
   "errorRenderBody": "Zbytek aplikace běží dál. Chyba je zapsaná v Nastavení - Diagnostika.",
   "diagnosticsShareTitle": "Sdílet diagnostiku s vývojáři",
+  "@diagnosticsShareTitle": {
+    "description": "Switch row on the diagnostics screen (user-testing ticket 08, field-study spec). Off until the participant explicitly turns it on - the spec's consent default - so the label names exactly who receives the data."
+  },
   "diagnosticsShareOnNote": "Zapnuto - záznamy jdou vývojářům zhruba každou minutu.",
-  "diagnosticsShareOffNote": "Vypnuto - nic dalšího se nepošle a nic, co čekalo na odeslání, zahodíme.",
+  "diagnosticsShareOffNote": "Vypnuto - nic se neposílá a nic se neshromažďuje, dokud sdílení nezapneš.",
+  "@diagnosticsShareOffNote": {
+    "description": "Caption under the share switch in its default off position. Consent is the field-study spec's default, so this is the first state a participant reads: the sentence must say that the default collects and sends nothing, and that turning it on is the only way anything leaves the device."
+  },
   "diagnosticsCollectTitle": "Co sdílení obsahuje",
   "diagnosticsWhatWeCollect": "Které obrazovky jsi otevřel, které operace selhaly a jak dlouho trvaly, jak velký načtený obsah byl, řádky chyb enginu, který tu čteš, a náhodné ID instalace - to tvoje klíče k účtu nejsou. Nikdy: texty příspěvků, texty článků, koho sleduješ, co hledáš, ani nic dalšího, co píšeš nebo čteš.",
+  "diagnosticsStudyTitle": "Pomoz studii",
+  "@diagnosticsStudyTitle": {
+    "description": "Heading of the field-study survey section on the diagnostics screen. The study is a usability and comprehension evaluation (user-testing-dashboard spec); the heading is an invitation, not a report channel - the report button above stays the way to reach the developers."
+  },
+  "diagnosticsStudyIntro": "Zúčastnil(a) ses studie Hyfae. Odpověz na pár otázek o své zkušenosti - otevře se v prohlížeči a s telemetrií téhle instalace ji spojuje jen náhodné ID instalace.",
+  "@diagnosticsStudyIntro": {
+    "description": "Explainer above the survey link. Names the act (a browser page, a few questions), says what links the answers to the app's data - the random per-install identifier, never the account key - and stays honest that the reader is a study participant."
+  },
+  "diagnosticsStudyOpen": "Otevřít dotazník",
+  "@diagnosticsStudyOpen": {
+    "description": "The survey link's button label. Opens the collector's survey page in the system browser with this install's identifier in the URL."
+  },
   "accountCompromisedRow": "Mému účtu unikl klíč",
   "accountCompromisedRowBody": "Podepíše oznámení, že klíč tohohle účtu unikl. Potom už ho nevezmeš zpátky.",
   "accountCompromisedConfirmTitle": "Podepsat, že ti unikl klíč?",

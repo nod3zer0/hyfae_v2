@@ -8,7 +8,8 @@
 class TelemetryFileStore {
   const TelemetryFileStore();
 
-  static Future<TelemetryFileStore> open() async => const TelemetryFileStore();
+  static Future<TelemetryFileStore> open({String? overridePath}) async =>
+      const TelemetryFileStore();
 
   /// The previous run's unsent batch, if any. Never, on this tier.
   Future<List<String>> readPendingLines() async => const <String>[];

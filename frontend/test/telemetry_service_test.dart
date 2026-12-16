@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/shared/diagnostics/diagnostics_store.dart';
 import 'package:frontend/shared/telemetry/telemetry_service.dart';
@@ -26,6 +27,8 @@ void main() {
     await DiagnosticsStore.instance.reset();
     await telemetry.reset();
     TelemetryService.endpointOverride = 'http://collector.test/ingest';
+    TelemetryService.buildOverride = 'study-build-stamp';
+    TelemetryService.tierOverride = () => TargetPlatform.linux;
     sent.clear();
     respondWith = 200;
     telemetry.client = MockClient((http.Request request) async {
@@ -33,11 +36,18 @@ void main() {
       return http.Response('', respondWith);
     });
     await telemetry.start();
+    // The default is now OFF (the field-study spec's consent default), so
+    // the suite opts in once here and every test below studies post-consent
+    // behavior; the consent-default test re-establishes the pristine state
+    // itself.
+    await telemetry.setShareEnabled(true);
   });
 
   tearDown(() {
     telemetry.client = null;
     TelemetryService.endpointOverride = null;
+    TelemetryService.buildOverride = '';
+    TelemetryService.tierOverride = () => null;
   });
 
   List<Map<String, Object?>> flushed() => sent
@@ -45,6 +55,58 @@ void main() {
       .where((String l) => l.trim().isNotEmpty)
       .map((String l) => jsonDecode(l) as Map<String, Object?>)
       .toList();
+
+  test(
+    'sharing is off until the participant opts in, and off survives a reboot',
+    () async {
+      // setUp opted in; the consent default needs the pristine first-run
+      // state, so this test rebuilds it before asserting.
+      await telemetry.reset();
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await telemetry.start();
+
+      // The field-study spec's consent default: a fresh install with no
+      // preference reads as OFF, nothing is buffered, and the flush never
+      // happens - not even once, not even to "check" the collector.
+      expect(telemetry.shareEnabled, isFalse);
+      expect(
+        (await SharedPreferences.getInstance()).containsKey(
+          'telemetry_share_enabled',
+        ),
+        isFalse,
+        reason: 'no preference was read, so none was written either',
+      );
+      telemetry.recordNav('feed');
+      telemetry.recordOp(module: 'post', op: 'sync', result: 'ok');
+      expect(telemetry.pendingCount, 0, reason: 'off means not even buffered');
+      await telemetry.flushNow();
+      expect(sent, isEmpty, reason: 'no event leaves before explicit consent');
+
+      // The explicit act: opting in starts the buffering and the flush.
+      await telemetry.setShareEnabled(true);
+      telemetry.recordNav('settings');
+      expect(telemetry.pendingCount, 1);
+      await telemetry.flushNow();
+      expect(flushed().map((Map<String, Object?> l) => l['screen']), <String>[
+        'settings',
+      ]);
+
+      // And the consent is remembered across a restart, so a participant
+      // never has to re-decide - nor finds sharing silently re-enabled.
+      final int sentSoFar = sent.length;
+      await telemetry.reset();
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'telemetry_install_id': 'b' * 32,
+        'telemetry_share_enabled': false,
+      });
+      await telemetry.start();
+      expect(telemetry.shareEnabled, isFalse);
+      telemetry.recordNav('feed');
+      await telemetry.flushNow();
+      expect(sent, hasLength(sentSoFar),
+          reason: 'a persisted off sends nothing further');
+    },
+  );
 
   test(
     'the install id is minted once, persisted, and rotation drops the batch',
@@ -68,6 +130,7 @@ void main() {
 
       // Rotation is account-delete's step: new id, and the unsent batch -
       // which carries the OLD id - is discarded, not re-stamped.
+      await telemetry.setShareEnabled(true);
       telemetry.recordNav('feed');
       expect(telemetry.pendingCount, 1);
       await telemetry.rotateInstallId();
@@ -149,7 +212,49 @@ void main() {
     },
   );
 
+  test('every line carries build and tier, the empty build is omitted', () async {
+    // The field-study spec's cohort fields: the stamp and the platform ride
+    // every outgoing line (raw events and the daily summary alike) so the
+    // dashboard can break its numbers down by build and tier. With no
+    // dart-define the build key is ABSENT, not an empty string - a dev line
+    // must not wear an empty stamp as if one had been read.
+    telemetry.recordNav('feed');
+    await telemetry.flushNow();
+
+    final List<Map<String, Object?>> lines = flushed();
+    expect(lines, hasLength(1));
+    expect(lines.single['build'], 'study-build-stamp');
+    expect(lines.single['tier'], 'linux');
+
+    await telemetry.reset();
+    TelemetryService.buildOverride = '';
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await telemetry.start();
+    // The new default is OFF, so the second phase opts back in first - the
+    // same explicit act the participant performs.
+    await telemetry.setShareEnabled(true);
+    sent.clear();
+    telemetry.recordOp(module: 'post', op: 'sync', result: 'ok');
+    await telemetry.flushNow();
+    final Map<String, Object?> unstamped = flushed().single;
+    expect(unstamped.containsKey('build'), isFalse);
+    expect(unstamped['tier'], 'linux');
+  });
+
+  test('the survey URL derives from the collector and carries the install id',
+      () async {
+    final Uri url = telemetry.surveyUrl!;
+    expect(url.scheme, 'http');
+    expect(url.host, 'collector.test');
+    expect(url.path, '/survey');
+    expect(url.queryParameters['installId'], telemetry.installId);
+    // The id in the URL is THE install id - the same pseudonym the events
+    // carry, so the survey answer and the event log join under one key.
+    expect(url.queryParameters.keys, <String>['installId']);
+  });
+
   test('the buffer is bounded and drops the oldest', () async {
+    await telemetry.setShareEnabled(true);
     for (int i = 0; i < TelemetryService.pendingCapacity + 100; i++) {
       telemetry.recordQuery(module: 'post', op: 'getFeed', rows: i);
     }
@@ -180,11 +285,46 @@ void main() {
     expect(line.containsKey('latencyMs'), isFalse);
   });
 
+  test('the consent default leaves the previous run pending-file unread',
+      () async {
+    // The carry-on-start path is the one way old data could survive the
+    // new default: a participant who opted in last session, opted out, and
+    // rebooted must not have that session's file rejoin the buffer just
+    // because the service started again. Off at start() means the file is
+    // left exactly as it is, and the read only happens after an opt-in.
+    final Directory dir = await Directory.systemTemp.createTemp('telemetries');
+    addTearDown(() => dir.delete(recursive: true));
+    final File file = File('${dir.path}/telemetry_pending.ndjson');
+    await file.writeAsString('{"v":1,"kind":"nav","screen":"feed"}\n');
+    await telemetry.reset();
+    // Fresh prefs: the setUp opted into the CURRENT mock store, and the
+    // consent default is what this test exercises.
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    TelemetryService.testPendingPath = '${dir.path}/telemetry_pending.ndjson';
+    addTearDown(() => TelemetryService.testPendingPath = null);
+
+    await telemetry.start();
+    expect(telemetry.pendingCount, 0);
+    await telemetry.flushNow();
+    expect(sent, isEmpty);
+    expect(file.readAsStringSync(),
+        '{"v":1,"kind":"nav","screen":"feed"}\n',
+        reason: 'off leaves the file unread and unemptied');
+
+    // The explicit opt-in is what reads it back into the buffer.
+    await telemetry.setShareEnabled(true);
+    expect(telemetry.pendingCount, 1);
+    await telemetry.flushNow();
+    expect(flushed().single['screen'], 'feed');
+  });
+
   test('every wire key is one the collector allowlists', () async {
     // The two halves of the protocol: every TelemetryEvent shape serialized
     // here must use only keys the Go collector (knownFields) keeps. If this
     // fails, a field was renamed on one side only - and on the wire it is
     // silently dropped server-side, which is the bug this test exists for.
+    // The spec's build/tier ride the same allowlist (the spec is the shared
+    // contract), so they are named in the reason, not special-cased out.
     final File go = File('../backend/cmd/hyfcollect/main.go');
     if (!go.existsSync()) {
       return; // package layout without the backend checkout (CI variant)
@@ -197,6 +337,11 @@ void main() {
         .map((RegExpMatch m) => m.group(1)!)
         .toSet();
     expect(allowed, contains('installId'));
+    expect(allowed, contains('build'),
+        reason:
+            'the spec adds build to the wire; the collector allowlist must '
+            'know it or the field dies server-side');
+    expect(allowed, contains('tier'), reason: 'same as build');
 
     telemetry.recordNav('settings');
     telemetry.recordOp(module: 'post', op: 'sync', result: 'ok', latencyMs: 9);

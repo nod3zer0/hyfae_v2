@@ -222,10 +222,11 @@ in” state, and a NIP-07 extension signer. The old dual Nostr/Yggdrasil key
 model is retired.
 
 Telemetry sends nothing unless `TELEMETRY_URL` is compiled in. With an
-endpoint, closed-test behavioral telemetry defaults on and has an opt-out.
-Allowlisted diagnostic text can still contain dynamic identifiers or user-
-influenced content; “content-free by construction” is not an accurate current
-claim. See ADR 0047's amendment and [limitations.md](limitations.md).
+endpoint, field-study telemetry starts off and requires explicit opt-in in
+Diagnostics; opting out drops pending events. Allowlisted diagnostic text can
+still contain dynamic identifiers or user-influenced content;
+“content-free by construction” is not an accurate current claim. See ADR
+0047's amendment and [limitations.md](limitations.md).
 
 ## Source invariants
 

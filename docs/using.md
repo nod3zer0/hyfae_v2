@@ -181,9 +181,10 @@ but the content database is not application-layer encrypted. Use device-disk
 protection for cached private history.
 
 Telemetry sends nothing unless an endpoint was compiled into the build. If
-one is configured, closed-test behavioral telemetry defaults on and can be
-disabled in Diagnostics. It is not accurate to assume that every diagnostic
-string is free of identifiers or user-influenced text.
+one is configured, field-study telemetry starts off and requires explicit
+opt-in in Diagnostics; opting out drops pending events. It is not accurate to
+assume that every diagnostic string is free of identifiers or user-influenced
+text.
 
 ## What is not here
 

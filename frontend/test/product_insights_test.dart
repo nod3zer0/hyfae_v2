@@ -16,6 +16,9 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await TelemetryService.instance.reset();
     await TelemetryService.instance.start();
+    // The consent default is now OFF (the field-study spec); the record*
+    // contract under test is what consented collection buffers.
+    await TelemetryService.instance.setShareEnabled(true);
   });
 
   test('the record* calls buffer raw events without throwing', () async {

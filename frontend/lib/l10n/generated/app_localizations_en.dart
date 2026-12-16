@@ -5192,7 +5192,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get diagnosticsShareOffNote =>
-      'Off - nothing more is sent, and anything held back to send is discarded.';
+      'Off - nothing is sent, and nothing is collected until you turn sharing on.';
 
   @override
   String get diagnosticsCollectTitle => 'What sharing includes';
@@ -5200,6 +5200,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get diagnosticsWhatWeCollect =>
       'Which screens you opened, which operations failed and how long they took, how large the pages that loaded were, the engine error lines you can read on this screen, and a random per-install identifier that is not your account key. Never: post text, article text, who you follow, what you searched, or anything else you write or read.';
+
+  @override
+  String get diagnosticsStudyTitle => 'Help the study';
+
+  @override
+  String get diagnosticsStudyIntro =>
+      'You took part in the Hyfae study. Answer a few questions about your experience - it opens in your browser and connects to the telemetry of this install by its random identifier only.';
+
+  @override
+  String get diagnosticsStudyOpen => 'Open the survey';
 
   @override
   String get accountCompromisedRow => 'My account is compromised';

@@ -1,0 +1,35 @@
+{{define "admin_events.html"}}
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Recent events</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{font-family:system-ui,sans-serif;margin:1.5rem;line-height:1.4}
+table{border-collapse:collapse;margin:.5rem 0}
+th,td{border:1px solid #bbb;padding:.25rem .5rem;text-align:left;vertical-align:top}
+th{background:#f2f2f2}
+code{font-size:.9em}
+</style></head>
+<body>
+{{template "admin_nav.html" .}}
+<h1>Recent events ({{len .Events}}, newest first)</h1>
+<table>
+<tr><th>Time (UTC)</th><th>Study ID</th><th>Kind</th><th>Screen</th><th>Module</th><th>Op</th><th>Result</th><th>Latency</th><th>Rows</th><th>Diag</th><th>Build</th><th>Tier</th><th>Message</th></tr>
+{{range .Events}}
+<tr>
+  <td>{{.TS}}</td>
+  <td><a href="/admin/participant/{{.InstallID}}"><code>{{.InstallID}}</code></a></td>
+  <td>{{.Kind}}</td><td>{{.Screen}}</td><td>{{.Module}}</td><td>{{.Op}}</td>
+  <td>{{.Result}}</td>
+  <td>{{if .Latency.Valid}}{{.Latency.Int64}}{{end}}</td>
+  <td>{{if .Rows.Valid}}{{.Rows.Int64}}{{end}}</td>
+  <td>{{.DiagKind}}</td><td>{{.Build}}</td><td>{{.Tier}}</td>
+  <td>{{.Message}}</td>
+</tr>
+{{else}}
+<tr><td colspan="13">No events.</td></tr>
+{{end}}
+</table>
+</body>
+</html>
+{{end}}

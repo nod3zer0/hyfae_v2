@@ -152,5 +152,9 @@ func openTestDB(path string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
+	if _, err := db.Exec(studySchema); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return db, nil
 }

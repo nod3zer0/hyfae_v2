@@ -2,16 +2,19 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../app_stamp.dart';
 import 'telemetry_file.dart';
 
 /// The client half of user-testing ticket 08: the same events ticket 07 put
 /// on screen get a second consumer - a batched POST to the collector the
-/// owner hosts, on by default (this is a closed test, the owner's decision),
-/// with the switch on the Diagnostics screen.
+/// owner hosts, off until the participant explicitly turns it on (the
+/// field-study spec's consent default), with the switch on the Diagnostics
+/// screen.
 ///
 /// The no-content rule is structural on this side exactly as it is on the
 /// backend log sink and the diagnostics buffer: [TelemetryEvent] is a closed
@@ -129,7 +132,19 @@ class TelemetryEvent {
   /// backend/cmd/hyfcollect/main.go - the collector drops anything outside
   /// its copy of this list, so a key added here without the twin is silently
   /// dropped at the server, which is the safe direction of the mistake.
-  Map<String, Object?> toJson({required String installId, DateTime? at}) {
+  ///
+  /// [build] and [tier] are the field-study spec's additions: they ride
+  /// every line, resolved once per process by the service (the stamp and the
+  /// platform cannot vary within a run), so they are parameters here rather
+  /// than fields on the event - the closed-class no-payload guarantee stays
+  /// untouched. An empty [build] (dev builds, tests, any build the script
+  /// did not make) is omitted rather than sent as an empty string.
+  Map<String, Object?> toJson({
+    required String installId,
+    DateTime? at,
+    String? build,
+    String? tier,
+  }) {
     return <String, Object?>{
       'v': 1,
       'ts': (at ?? DateTime.now().toUtc()).toIso8601String(),
@@ -144,6 +159,8 @@ class TelemetryEvent {
       if (diagKind != null) 'diagKind': diagKind,
       if (message != null) 'message': message,
       if (detail != null) 'detail': detail,
+      if (build != null && build.isNotEmpty) 'build': build,
+      if (tier != null && tier.isNotEmpty) 'tier': tier,
     };
   }
 }
@@ -172,7 +189,77 @@ class TelemetryService extends ChangeNotifier {
   @visibleForTesting
   static String? endpointOverride;
 
+  /// Test seam: the pending file's absolute path, so a suite can observe
+  /// the carry-on-start and clear-on-flush behavior against a real file in
+  /// a temp directory instead of the app's support dir.
+  @visibleForTesting
+  static String? testPendingPath;
+
   String get _endpoint => endpointOverride ?? endpoint;
+
+  /// The field-study survey URL for this install: the spec has the collector
+  /// host the survey page, so the link exists exactly when the collector URL
+  /// does, on the same origin, with the install id - the study ID, never the
+  /// npub - as the only parameter. Null when this build has no collector:
+  /// a dev or CI build offers nothing rather than a dead link.
+  Uri? get surveyUrl {
+    final Uri collector = Uri.tryParse(_endpoint) ?? Uri();
+    if (_endpoint.isEmpty || !collector.hasScheme || !collector.hasAuthority) {
+      return null;
+    }
+    // The ingest path is an API route, not the site root: the survey page
+    // hangs off the origin, so the endpoint's path is dropped, not appended
+    // to.
+    return Uri(
+      scheme: collector.scheme,
+      host: collector.host,
+      port: collector.hasPort ? collector.port : null,
+      path: '/survey',
+      queryParameters: <String, String>{'installId': _installId ?? ''},
+    );
+  }
+
+  /// The build this binary was stamped with ([AppStamp.stamp]) and the tier
+  /// it actually runs on ([_tierOf]). Resolved once, here, because neither
+  /// varies within a process; the field-study spec's build/tier breakdown
+  /// keys off these two fields on every line. The stamp is deliberately read
+  /// through the same const the About screen shows - no seam to rewrite.
+  static String get build =>
+      buildOverride.isNotEmpty ? buildOverride : AppStamp.stamp;
+
+  /// Test seam: a suite can stand in for a stamped build without a
+  /// dart-define (the stamp itself has none, and the default stays empty -
+  /// an unstamped line omits the key).
+  @visibleForTesting
+  static String buildOverride = '';
+
+  /// Test seam: production reads [defaultTargetPlatform]; a suite can stand
+  /// in for "this is the browser build" without running under a browser.
+  @visibleForTesting
+  static TargetPlatform? Function() tierOverride = () => null;
+
+  static String get _tier =>
+      kIsWeb ? 'web' : _tierOf(tierOverride() ?? defaultTargetPlatform);
+
+  /// One lowercase word per tier - the vocabulary the study's tier
+  /// breakdown groups by, written to be stable across releases rather than
+  /// pretty.
+  static String _tierOf(TargetPlatform platform) {
+    switch (platform) {
+      case TargetPlatform.android:
+        return 'android';
+      case TargetPlatform.fuchsia:
+        return 'fuchsia';
+      case TargetPlatform.iOS:
+        return 'ios';
+      case TargetPlatform.linux:
+        return 'linux';
+      case TargetPlatform.macOS:
+        return 'macos';
+      case TargetPlatform.windows:
+        return 'windows';
+    }
+  }
 
   static const String _installIdKey = 'telemetry_install_id';
   static const String _enabledKey = 'telemetry_share_enabled';
@@ -203,7 +290,12 @@ class TelemetryService extends ChangeNotifier {
   bool _started = false;
   bool _carried = false;
   bool _sending = false;
-  bool _enabled = true;
+
+  /// Off until the participant explicitly enables sharing (the field-study
+  /// spec's consent default; the closed test's on-by-default posture was
+  /// retired with it). Opt-in is the stronger promise on every path below:
+  /// no buffering, no flush timer, no pending file before the switch says so.
+  bool _enabled = false;
   String? _installId;
 
   bool get shareEnabled => _enabled;
@@ -221,15 +313,17 @@ class TelemetryService extends ChangeNotifier {
   http.Client get _http => _injected ?? (_owned ??= http.Client());
 
   /// Called once from main(): loads (or mints) the install id, reads the
-  /// switch, carries the previous run's file into the buffer, and starts the
-  /// jittered flush timer. Safe to call twice; the second call is a no-op.
+  /// switch (default OFF - the field-study spec's consent default), carries
+  /// the previous run's file into the buffer only when sharing is already
+  /// on, and starts the jittered flush timer only then. Safe to call twice;
+  /// the second call is a no-op.
   Future<void> start() async {
     if (_started) return;
     _started = true;
     _uptime.start();
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      _enabled = prefs.getBool(_enabledKey) ?? true;
+      _enabled = prefs.getBool(_enabledKey) ?? false;
       _installId =
           prefs.getString(_installIdKey) ?? await _mintInstallId(prefs);
     } on Object {
@@ -281,10 +375,12 @@ class TelemetryService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The Settings → Diagnostics switch. Off means the next flush does not
-  /// happen AND the pending batch is dropped rather than held (the ticket's
-  /// own test): "off" that secretly keeps a batch to send if you change your
-  /// mind would not survive the privacy reading of this screen.
+  /// The Settings → Diagnostics switch - the explicit act the field-study
+  /// spec requires before anything leaves the device. Off means the next
+  /// flush does not happen AND the pending batch is dropped rather than held
+  /// (the ticket's own test): "off" that secretly keeps a batch to send if
+  /// you change your mind would not survive the privacy reading of this
+  /// screen.
   Future<void> setShareEnabled(bool on) async {
     _enabled = on;
     try {
@@ -303,7 +399,9 @@ class TelemetryService extends ChangeNotifier {
 
   Future<void> _ensureFlushing() async {
     if (!_endpoint.isNotEmpty || !_started) return;
-    _file ??= await TelemetryFileStore.open();
+    _file ??= await TelemetryFileStore.open(
+      overridePath: testPendingPath,
+    );
     if (!_carried) {
       _carried = true;
       // The previous run's unsent batch (native tiers; the stub answers
@@ -406,7 +504,7 @@ class TelemetryService extends ChangeNotifier {
       return;
     }
     if (!_enabled) return; // off means not even buffered
-    _appendLine(jsonEncode(event.toJson(installId: _installId!)));
+    _appendLine(_encode(event));
     _bumpDaily(event);
   }
 
@@ -451,7 +549,7 @@ class TelemetryService extends ChangeNotifier {
   String _dailySummaryLine(String day, Map<String, int> metrics) {
     int total = 0;
     metrics.forEach((_, int count) => total += count);
-    return jsonEncode(<String, Object?>{
+    return jsonEncode(_stamp(<String, Object?>{
       'v': 1,
       'ts': DateTime.now().toUtc().toIso8601String(),
       'installId': _installId,
@@ -459,7 +557,7 @@ class TelemetryService extends ChangeNotifier {
       'op': day,
       'rows': total,
       'metrics': metrics,
-    });
+    }));
   }
 
   /// Persists the daily counters (the day key and the metric counts
@@ -508,10 +606,24 @@ class TelemetryService extends ChangeNotifier {
       return;
     }
     for (final TelemetryEvent event in _early) {
-      _appendLine(jsonEncode(event.toJson(installId: _installId!)));
+      _appendLine(_encode(event));
     }
     _early.clear();
   }
+
+  /// The wire form of one event: [TelemetryEvent.toJson] with the
+  /// process-wide [build] and [tier] stamped in. The one encoding path -
+  /// the daily summary runs through [_stamp] for the same fields - so a
+  /// future field lands everywhere or nowhere.
+  String _encode(TelemetryEvent event) =>
+      jsonEncode(_stamp(event.toJson(installId: _installId!)));
+
+  /// Adds the study's cohort fields to one outgoing line map.
+  Map<String, Object?> _stamp(Map<String, Object?> line) => <String, Object?>{
+        ...line,
+        if (build.isNotEmpty) 'build': build,
+        'tier': _tier,
+      };
 
   void _appendLine(String line) {
     _pending.add(line);
@@ -579,7 +691,7 @@ class TelemetryService extends ChangeNotifier {
     _started = false;
     _carried = false;
     _sending = false;
-    _enabled = true;
+    _enabled = false;
     _installId = null;
     notifyListeners();
   }

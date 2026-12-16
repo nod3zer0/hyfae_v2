@@ -1,0 +1,53 @@
+{{define "admin_participant.html"}}
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Participant {{.InstallID}}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{font-family:system-ui,sans-serif;margin:1.5rem;line-height:1.4}
+table{border-collapse:collapse;margin:.5rem 0}
+th,td{border:1px solid #bbb;padding:.25rem .5rem;text-align:left;vertical-align:top}
+th{background:#f2f2f2}
+</style></head>
+<body>
+{{template "admin_nav.html" .}}
+<h1>Participant <code>{{.InstallID}}</code></h1>
+<p><a href="/admin/export/{{.InstallID}}">Export CSV</a> ·
+<form method="POST" action="/admin/delete/{{.InstallID}}" style="display:inline"><button type="submit">Delete all linked records</button></form></p>
+
+<h2>Survey response</h2>
+{{if .HasSurvey}}
+<table>
+<tr><th>Submitted</th><td>{{.Survey.SubmittedAt}}</td></tr>
+<tr><th>Overall ease</th><td>{{.Survey.Ease}} / 5</td></tr>
+<tr><th>Confidence</th><td>{{.Survey.Confidence}} / 5</td></tr>
+<tr><th>Understood Agreement vs Quality</th><td>{{.Survey.Agreement}}</td></tr>
+<tr><th>Understood viewer-local moderation</th><td>{{.Survey.Moderation}}</td></tr>
+<tr><th>Nostr experience</th><td>{{.Survey.NostrExp}}</td></tr>
+<tr><th>Hardest step</th><td>{{.Survey.Hardest}}</td></tr>
+<tr><th>Comment</th><td>{{.Survey.Comment}}</td></tr>
+<tr><th>Follow-up answer</th><td>{{.Survey.Followup}}</td></tr>
+</table>
+{{else}}
+<p>No survey stored for this participant.</p>
+{{end}}
+
+<h2>Events ({{len .Events}})</h2>
+<table>
+<tr><th>Time (UTC)</th><th>Kind</th><th>Screen</th><th>Module</th><th>Op</th><th>Result</th><th>Latency</th><th>Rows</th><th>Diag</th><th>Build</th><th>Tier</th><th>Message</th><th>Detail</th></tr>
+{{range .Events}}
+<tr>
+  <td>{{.TS}}</td><td>{{.Kind}}</td><td>{{.Screen}}</td><td>{{.Module}}</td><td>{{.Op}}</td>
+  <td>{{.Result}}</td>
+  <td>{{if .Latency.Valid}}{{.Latency.Int64}}{{end}}</td>
+  <td>{{if .Rows.Valid}}{{.Rows.Int64}}{{end}}</td>
+  <td>{{.DiagKind}}</td><td>{{.Build}}</td><td>{{.Tier}}</td>
+  <td>{{.Message}}</td><td>{{.Detail}}</td>
+</tr>
+{{else}}
+<tr><td colspan="13">No events.</td></tr>
+{{end}}
+</table>
+</body>
+</html>
+{{end}}

@@ -5346,7 +5346,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get diagnosticsShareOffNote =>
-      'Vypnuto - nic dalšího se nepošle a nic, co čekalo na odeslání, zahodíme.';
+      'Vypnuto - nic se neposílá a nic se neshromažďuje, dokud sdílení nezapneš.';
 
   @override
   String get diagnosticsCollectTitle => 'Co sdílení obsahuje';
@@ -5354,6 +5354,16 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get diagnosticsWhatWeCollect =>
       'Které obrazovky jsi otevřel, které operace selhaly a jak dlouho trvaly, jak velký načtený obsah byl, řádky chyb enginu, který tu čteš, a náhodné ID instalace - to tvoje klíče k účtu nejsou. Nikdy: texty příspěvků, texty článků, koho sleduješ, co hledáš, ani nic dalšího, co píšeš nebo čteš.';
+
+  @override
+  String get diagnosticsStudyTitle => 'Pomoz studii';
+
+  @override
+  String get diagnosticsStudyIntro =>
+      'Zúčastnil(a) ses studie Hyfae. Odpověz na pár otázek o své zkušenosti - otevře se v prohlížeči a s telemetrií téhle instalace ji spojuje jen náhodné ID instalace.';
+
+  @override
+  String get diagnosticsStudyOpen => 'Otevřít dotazník';
 
   @override
   String get accountCompromisedRow => 'Mému účtu unikl klíč';

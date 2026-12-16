@@ -53,6 +53,12 @@ type config struct {
 	token     string
 	reports   string
 	maxUpload int64
+	// Field-study dashboard (see docs/user-study-dashboard.md): a separate
+	// admin token for the dashboard, and switches for which public study
+	// endpoints this deployment serves.
+	adminToken string
+	withStudy  bool
+	withSurvey bool
 }
 
 // reportRow is one stored user report: the description, category,
@@ -82,6 +88,60 @@ type server struct {
 	token   string
 	reports string // the directory screenshots land in
 	maxUp   int64
+	// Study (field-study dashboard ticket):
+	adminToken  string // ADMIN_TOKEN; empty disables the dashboard
+	limiter     *rateLimiter
+	studyEvents bool // serve POST /v1/study/events
+	studySurvey bool // serve GET/POST /survey
+}
+
+// adminSecret derives the session-signing secret from the admin token.
+func (s *server) adminSecret() []byte {
+	return adminSecretFromToken(s.adminToken)
+}
+
+// routes wires every endpoint onto the mux, gated by the deployment flags:
+// telemetry/report are always on, the study endpoints and the admin
+// dashboard only when configured. This is the exact wiring tests exercise.
+func (s *server) routes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/telemetry", func(w http.ResponseWriter, r *http.Request) {
+		s.auth(http.HandlerFunc(s.handleTelemetry)).ServeHTTP(w, r)
+	})
+	mux.HandleFunc("POST /v1/report", func(w http.ResponseWriter, r *http.Request) {
+		s.auth(http.HandlerFunc(s.handleReport)).ServeHTTP(w, r)
+	})
+	mux.HandleFunc("GET /v1/reports", func(w http.ResponseWriter, r *http.Request) {
+		s.auth(http.HandlerFunc(s.handleListReports)).ServeHTTP(w, r)
+	})
+	if s.studyEvents {
+		mux.HandleFunc("POST /v1/study/events", func(w http.ResponseWriter, r *http.Request) {
+			s.auth(s.limiter.wrap(s.handleStudyEvents)).ServeHTTP(w, r)
+		})
+	}
+	if s.studySurvey {
+		mux.HandleFunc("GET /survey", s.limiter.wrap(s.handleSurvey))
+		mux.HandleFunc("POST /survey", s.limiter.wrap(s.handleSurvey))
+	}
+	if s.adminToken != "" {
+		mux.HandleFunc("GET /admin/login", s.handleAdminLogin)
+		mux.HandleFunc("POST /admin/login", s.handleAdminLogin)
+		mux.HandleFunc("POST /admin/logout", s.handleAdminLogout)
+		mux.HandleFunc("GET /admin/{$}", s.requireAdmin(s.handleAdminOverview))
+		mux.HandleFunc("GET /admin/events", s.requireAdmin(s.handleAdminEvents))
+		mux.HandleFunc("GET /admin/surveys", s.requireAdmin(s.handleAdminSurveys))
+		mux.HandleFunc("GET /admin/participant/{id}", s.requireAdmin(s.handleAdminParticipant))
+		mux.HandleFunc("GET /admin/export/{id}", s.requireAdmin(s.handleAdminExport))
+		mux.HandleFunc("POST /admin/delete/{id}", s.requireAdmin(s.handleAdminDelete))
+	}
+}
+
+// handler builds the production route table without a global bearer gate.
+// Ingestion/report endpoints apply s.auth individually in routes; the public
+// survey and admin session login must remain reachable without INGEST_TOKEN.
+func (s *server) handler() http.Handler {
+	mux := http.NewServeMux()
+	s.routes(mux)
+	return mux
 }
 
 func main() {
@@ -91,6 +151,13 @@ func main() {
 	flag.StringVar(&cfg.token, "token", "", "bearer token; empty disables auth")
 	flag.StringVar(&cfg.reports, "reports", "reports", "screenshot storage directory")
 	flag.Int64Var(&cfg.maxUpload, "max-upload", 8<<20, "max request body bytes (8 MiB default)")
+	// Field-study dashboard (docs/user-study-dashboard.md).
+	flag.StringVar(&cfg.adminToken, "admin-token", os.Getenv("ADMIN_TOKEN"),
+		"admin dashboard token (or ADMIN_TOKEN); empty disables the dashboard")
+	flag.BoolVar(&cfg.withStudy, "study", os.Getenv("STUDY_EVENTS") != "",
+		"serve the study ingestion endpoint POST /v1/study/events")
+	flag.BoolVar(&cfg.withSurvey, "survey", os.Getenv("STUDY_SURVEY") != "",
+		"serve the public survey page /survey")
 	flag.Parse()
 
 	if err := os.MkdirAll(cfg.reports, 0o755); err != nil {
@@ -103,16 +170,22 @@ func main() {
 	if _, err := db.Exec(schema); err != nil {
 		log.Fatalf("ingester: schema: %v", err)
 	}
-	s := &server{db: db, token: cfg.token, reports: cfg.reports, maxUp: cfg.maxUpload}
+	if _, err := db.Exec(studySchema); err != nil {
+		log.Fatalf("ingester: study schema: %v", err)
+	}
+	limiter := newRateLimiter(60, time.Minute)
+	s := &server{
+		db: db, token: cfg.token, reports: cfg.reports, maxUp: cfg.maxUpload,
+		adminToken: cfg.adminToken, limiter: limiter,
+		studyEvents: cfg.withStudy, studySurvey: cfg.withSurvey,
+	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/telemetry", s.handleTelemetry)
-	mux.HandleFunc("POST /v1/report", s.handleReport)
-	mux.HandleFunc("GET /v1/reports", s.handleListReports)
+	s.routes(mux)
 
 	srv := &http.Server{
 		Addr:              cfg.addr,
-		Handler:           s.auth(mux),
+		Handler:           s.handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	log.Printf("ingester listening on %s (db %s, token %s)",

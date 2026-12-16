@@ -18,7 +18,12 @@ class TelemetryFileStore {
 
   final String? _path;
 
-  static Future<TelemetryFileStore> open() async {
+  /// [overridePath] is the test seam [TelemetryService.testPendingPath]:
+  /// a suite observing the carry-on-start behavior against a real file
+  /// passes an absolute path here instead of letting path_provider name the
+  /// app's real support directory.
+  static Future<TelemetryFileStore> open({String? overridePath}) async {
+    if (overridePath != null) return TelemetryFileStore._(overridePath);
     try {
       final Directory base = await getApplicationSupportDirectory();
       return TelemetryFileStore._('${base.path}/telemetry_pending.ndjson');

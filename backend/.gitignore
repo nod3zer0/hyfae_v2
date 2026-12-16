@@ -11,7 +11,7 @@ libhyfae.h
 
 # make wasmtest output (js test binaries): regenerated per run
 /build/
-ingester
+/ingester
 ingest.db
 
 # the overnight campaign run's live artifacts: only reports,

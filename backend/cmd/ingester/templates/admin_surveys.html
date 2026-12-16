@@ -1,0 +1,32 @@
+{{define "admin_surveys.html"}}
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Survey answers</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{font-family:system-ui,sans-serif;margin:1.5rem;line-height:1.4}
+table{border-collapse:collapse;margin:.5rem 0}
+th,td{border:1px solid #bbb;padding:.25rem .5rem;text-align:left;vertical-align:top}
+th{background:#f2f2f2}
+code{font-size:.9em}
+</style></head>
+<body>
+{{template "admin_nav.html" .}}
+<h1>Survey answers ({{len .Surveys}})</h1>
+<table>
+<tr><th>Submitted</th><th>Study ID</th><th>Ease</th><th>Confidence</th><th>Agreement understood</th><th>Moderation understood</th><th>Nostr exp</th><th>Hardest</th><th>Comment</th></tr>
+{{range .Surveys}}
+<tr>
+  <td>{{.SubmittedAt}}</td>
+  <td><a href="/admin/participant/{{.InstallID}}"><code>{{.InstallID}}</code></a></td>
+  <td>{{.Ease}}/5</td><td>{{.Confidence}}/5</td>
+  <td>{{.Agreement}}</td><td>{{.Moderation}}</td>
+  <td>{{.NostrExp}}</td><td>{{.Hardest}}</td><td>{{.Comment}}</td>
+</tr>
+{{else}}
+<tr><td colspan="9">No surveys yet.</td></tr>
+{{end}}
+</table>
+</body>
+</html>
+{{end}}
