@@ -1994,6 +1994,40 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileTabReputation => 'Reputation';
 
   @override
+  String get profileTabActivity => 'Activity';
+
+  @override
+  String get profileFollowingLabel => 'Following';
+
+  @override
+  String get profileFollowersLabel => 'Followers';
+
+  @override
+  String get profileMutualsLabel => 'Mutual';
+
+  @override
+  String get profileRecentPostsLabel => 'Recent posts';
+
+  @override
+  String get profileRecentRepliesLabel => 'Recent replies';
+
+  @override
+  String get profileActivityScope =>
+      'Public relationships and activity stored on this device. Recent activity shows up to 50 posts and 50 replies.';
+
+  @override
+  String profileActivityLoadFailed(String error) {
+    return 'Could not load this person\'s activity: $error';
+  }
+
+  @override
+  String get profileNoFollowers => 'No followers are known on this device.';
+
+  @override
+  String get profileNoReplies =>
+      'No replies from this person are stored on this device.';
+
+  @override
   String profileFollowsLoadFailed(String error) {
     return 'Failed to load follows: $error';
   }
@@ -2115,6 +2149,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get networkMapFilterTitle => 'Filter map';
+
+  @override
+  String get networkMapSearchHint => 'Search people or public keys';
 
   @override
   String get networkMapFilterTrust => 'Minimum trust';

@@ -120,10 +120,15 @@ blocked item is not deleted for everybody else.
 ## People and search
 
 - **Follow** people through public kind-3 graph edges.
-- Profiles show activity, expertise claims, person-level actions, and trust
-  or moderation information where available.
-- The **Network map** displays follow and resource-sharing relations; the
-  expertise view summarizes topic-scoped evidence.
+- Profiles show posts, boosts, expertise claims, person-level actions, and
+  trust or moderation information where available. The **Activity** tab lists
+  following, followers, mutual connections, and recent replies; every person
+  and reply opens its detail. Counts describe only this device's stored
+  public relationship lists and activity (up to 50 recent posts and replies),
+  not a network-wide census.
+- The **Network map** supports pan/zoom, person-to-profile and relay-to-detail
+  navigation, name/public-key search, and trust, agreement, tag, relationship,
+  and relay-kind filters. The expertise view summarizes topic-scoped evidence.
 - **Search** queries locally cached posts, people, and tags through SQLite
   FTS5. It is not a complete search of every Nostr event.
 

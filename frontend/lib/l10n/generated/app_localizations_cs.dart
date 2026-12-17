@@ -2050,6 +2050,41 @@ class AppLocalizationsCs extends AppLocalizations {
   String get profileTabReputation => 'Reputace';
 
   @override
+  String get profileTabActivity => 'Aktivita';
+
+  @override
+  String get profileFollowingLabel => 'Sleduje';
+
+  @override
+  String get profileFollowersLabel => 'Sledující';
+
+  @override
+  String get profileMutualsLabel => 'Vzájemné';
+
+  @override
+  String get profileRecentPostsLabel => 'Nedávné příspěvky';
+
+  @override
+  String get profileRecentRepliesLabel => 'Nedávné odpovědi';
+
+  @override
+  String get profileActivityScope =>
+      'Veřejné vztahy a aktivita uložené na tomto zařízení. Nedávná aktivita zobrazuje nejvýše 50 příspěvků a 50 odpovědí.';
+
+  @override
+  String profileActivityLoadFailed(String error) {
+    return 'Aktivitu této osoby se nepodařilo načíst: $error';
+  }
+
+  @override
+  String get profileNoFollowers =>
+      'Na tomto zařízení nejsou známí žádní sledující.';
+
+  @override
+  String get profileNoReplies =>
+      'Odpovědi této osoby nejsou na tomto zařízení uložené.';
+
+  @override
   String profileFollowsLoadFailed(String error) {
     return 'Nepodařilo se načíst sledované: $error';
   }
@@ -2175,6 +2210,9 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get networkMapFilterTitle => 'Filtr mapy';
+
+  @override
+  String get networkMapSearchHint => 'Hledat osoby nebo veřejné klíče';
 
   @override
   String get networkMapFilterTrust => 'Minimální důvěra';

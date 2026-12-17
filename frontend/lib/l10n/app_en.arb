@@ -2551,6 +2551,37 @@
   "@profileTabReputation": {
     "description": "Profile tab: trust reputation."
   },
+  "profileTabActivity": "Activity",
+  "@profileTabActivity": {
+    "description": "Profile tab: public relationships and stored activity."
+  },
+  "profileFollowingLabel": "Following",
+  "@profileFollowingLabel": {},
+  "profileFollowersLabel": "Followers",
+  "@profileFollowersLabel": {},
+  "profileMutualsLabel": "Mutual",
+  "@profileMutualsLabel": {},
+  "profileRecentPostsLabel": "Recent posts",
+  "@profileRecentPostsLabel": {},
+  "profileRecentRepliesLabel": "Recent replies",
+  "@profileRecentRepliesLabel": {},
+  "profileActivityScope": "Public relationships and activity stored on this device. Recent activity shows up to 50 posts and 50 replies.",
+  "@profileActivityScope": {
+    "description": "Scope note for profile activity: local observations, capped recent content, not network-wide totals."
+  },
+  "profileActivityLoadFailed": "Could not load this person''s activity: {error}",
+  "@profileActivityLoadFailed": {
+    "description": "Error shown when the profile activity reads fail.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "profileNoFollowers": "No followers are known on this device.",
+  "@profileNoFollowers": {},
+  "profileNoReplies": "No replies from this person are stored on this device.",
+  "@profileNoReplies": {},
   "profileFollowsLoadFailed": "Failed to load follows: {error}",
   "@profileFollowsLoadFailed": {
     "description": "Error state of the profile screen when the follows list could not be loaded.",
@@ -2697,6 +2728,10 @@
   "networkMapFilterTitle": "Filter map",
   "@networkMapFilterTitle": {
     "description": "Title of the network map's filter sheet."
+  },
+  "networkMapSearchHint": "Search people or public keys",
+  "@networkMapSearchHint": {
+    "description": "Hint for the network map's case-insensitive name/public-key search."
   },
   "networkMapFilterTrust": "Minimum trust",
   "@networkMapFilterTrust": {

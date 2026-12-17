@@ -48,23 +48,23 @@ type Host interface {
 
 // Follow module.
 type Follow struct {
-graph *social.FollowGraph
-follow repository.FollowRepository
-// nodes backs the follow notification's metadata (the ingested
-// follower's name/avatar, the profile.updated precedent: the reader
-// never re-queries). Nil in a store-less engine; the notification
-// then carries the pubkey alone and the frontend's author cache
-// fills the rest.
-nodes repository.NodeRepository
-signer identity.Signer
-publish messaging.Publisher
-// notify emits the "you were followed" alert. The write side is the
-// host's persisting sink, the same one-place wiring every other
-// emitting module rides; nil (a test engine without a notifier)
-// skips the emission, never the ingest.
-notify module.Notifier
-self string
-now func() time.Time
+	graph  *social.FollowGraph
+	follow repository.FollowRepository
+	// nodes backs the follow notification's metadata (the ingested
+	// follower's name/avatar, the profile.updated precedent: the reader
+	// never re-queries). Nil in a store-less engine; the notification
+	// then carries the pubkey alone and the frontend's author cache
+	// fills the rest.
+	nodes   repository.NodeRepository
+	signer  identity.Signer
+	publish messaging.Publisher
+	// notify emits the "you were followed" alert. The write side is the
+	// host's persisting sink, the same one-place wiring every other
+	// emitting module rides; nil (a test engine without a notifier)
+	// skips the emission, never the ingest.
+	notify module.Notifier
+	self   string
+	now    func() time.Time
 
 	// mu serializes the read-merge-commit sequence of add/remove (and
 	// the ingest reconcile): the FollowGraph is internally locked, but
@@ -302,11 +302,27 @@ type ListResponse struct {
 	Pubkeys []string `json:"pubkeys"`
 }
 
+// PersonRequest asks for the public follow edges this node holds about
+// one author. Both directions are local observations of NIP-02 lists,
+// never a network-wide claim.
+type PersonRequest struct {
+	Pubkey string `json:"pubkey"`
+}
+
+// PersonResponse carries the author's followed accounts and known
+// followers, sorted for deterministic rendering. Mutual connections are
+// the intersection of the two lists and are derived by the caller.
+type PersonResponse struct {
+	Following []string `json:"following"`
+	Followers []string `json:"followers"`
+}
+
 func (f *Follow) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("add", f.handleAdd),
 		module.Op("remove", f.handleRemove),
 		module.Op("list", f.handleList),
+		module.Op("person", f.handlePerson),
 	}
 }
 
@@ -408,6 +424,24 @@ func (f *Follow) handleList(ctx context.Context, _ ListRequest) (ListResponse, e
 		pubkeys = []string{} // wire shape: always a JSON array
 	}
 	return ListResponse{Pubkeys: pubkeys}, nil
+}
+
+func (f *Follow) handlePerson(_ context.Context, req PersonRequest) (PersonResponse, error) {
+	pubkey, err := normalizePubkey(req.Pubkey)
+	if err != nil {
+		return PersonResponse{}, err
+	}
+	following := f.graph.Following(pubkey)
+	followers := f.graph.Followers(pubkey)
+	sort.Strings(following)
+	sort.Strings(followers)
+	if following == nil {
+		following = []string{}
+	}
+	if followers == nil {
+		followers = []string{}
+	}
+	return PersonResponse{Following: following, Followers: followers}, nil
 }
 
 // mergedFollowing returns self's current followed set with target
@@ -631,10 +665,10 @@ func (f *Follow) ingestEdition(ctx module.Context, evt *nostr.Event) error {
 // npub), and degrades to the bare pubkey when it doesn't.
 func (f *Follow) notifyFollowed(ctx context.Context, follower string) {
 	type followPayload struct {
-		Pubkey      string `json:"pubkey"`
-		Name        string `json:"name,omitempty"`
-		AvatarURL   string `json:"avatarUrl,omitempty"`
-		AvatarCID   string `json:"avatarCid,omitempty"`
+		Pubkey       string `json:"pubkey"`
+		Name         string `json:"name,omitempty"`
+		AvatarURL    string `json:"avatarUrl,omitempty"`
+		AvatarCID    string `json:"avatarCid,omitempty"`
 		AvatarSHA256 string `json:"avatarSha256,omitempty"`
 	}
 	payload := followPayload{Pubkey: follower}

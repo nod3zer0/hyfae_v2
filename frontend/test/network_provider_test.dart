@@ -107,51 +107,89 @@ void main() {
     );
   });
 
-  group('followsChangedBridgeProvider', () {
-    test('a follows.changed notification invalidates the follows read', () async {
-      int listReads = 0;
+  group('personFollowGraphProvider', () {
+    test('maps both public relationship directions', () async {
       final engine = MockHyfaeEngine(
         responses: {
-          'follow.list': {'success': true, 'pubkeys': ['aaaa']},
-        },
-        onSend: (request) {
-          if (request.module == 'follow' &&
-              request.operation == 'list') {
-            listReads++;
-          }
+          'follow.person': {
+            'success': true,
+            'following': ['bbbb', ''],
+            'followers': ['aaaa', 'bbbb'],
+          },
         },
       );
-
       final container = ProviderContainer(
         overrides: [engineProvider.overrideWithValue(engine)],
       );
       addTearDown(container.dispose);
 
-      // Mount the bridge the way the app root does, then read the
-      // provider so the initial list is loaded: ONE follow.list read.
-      container.read(followsChangedBridgeProvider);
-      container.read(followsProvider);
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
-      expect(listReads, 1, reason: 'the initial read happens once');
+      final graph = await container.read(
+        personFollowGraphProvider('author').future,
+      );
 
-      // The bridge turns the presentation notification into an
-      // invalidation: the next read of the provider re-queries — the
-      // second follow.list read IS the observable.
-      engine.emit(const EngineEvent(
-        type: 'notification',
-        module: 'follow',
-        operation: 'follows.changed',
-        payload: {'for': 'self', 'payload': {'pubkey': 'self'}},
-      ));
-      // The invalidated provider re-fetches on its next read; settle it.
-      for (int i = 0; i < 20 && listReads < 2; i++) {
-        container.read(followsProvider);
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      expect(listReads, greaterThanOrEqualTo(2),
-          reason: 'the bridge must invalidate the follow list on the event');
+      expect(graph.following, ['bbbb']);
+      expect(graph.followers, ['aaaa', 'bbbb']);
     });
+  });
+
+  group('followsChangedBridgeProvider', () {
+    test(
+      'a follows.changed notification invalidates the follows read',
+      () async {
+        int listReads = 0;
+        final engine = MockHyfaeEngine(
+          responses: {
+            'follow.list': {
+              'success': true,
+              'pubkeys': ['aaaa'],
+            },
+          },
+          onSend: (request) {
+            if (request.module == 'follow' && request.operation == 'list') {
+              listReads++;
+            }
+          },
+        );
+
+        final container = ProviderContainer(
+          overrides: [engineProvider.overrideWithValue(engine)],
+        );
+        addTearDown(container.dispose);
+
+        // Mount the bridge the way the app root does, then read the
+        // provider so the initial list is loaded: ONE follow.list read.
+        container.read(followsChangedBridgeProvider);
+        container.read(followsProvider);
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+        expect(listReads, 1, reason: 'the initial read happens once');
+
+        // The bridge turns the presentation notification into an
+        // invalidation: the next read of the provider re-queries — the
+        // second follow.list read IS the observable.
+        engine.emit(
+          const EngineEvent(
+            type: 'notification',
+            module: 'follow',
+            operation: 'follows.changed',
+            payload: {
+              'for': 'self',
+              'payload': {'pubkey': 'self'},
+            },
+          ),
+        );
+        // The invalidated provider re-fetches on its next read; settle it.
+        for (int i = 0; i < 20 && listReads < 2; i++) {
+          container.read(followsProvider);
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(
+          listReads,
+          greaterThanOrEqualTo(2),
+          reason: 'the bridge must invalidate the follow list on the event',
+        );
+      },
+    );
 
     test(
       'a post.created notification invalidates the author-feed family',
@@ -159,18 +197,11 @@ void main() {
         int feedReads = 0;
         final engine = MockHyfaeEngine(
           responses: {
-            'identity.whoami': {
-              'success': true,
-              'pubkey': 'self-key',
-            },
-            'post.feed': {
-              'success': true,
-              'posts': <Object?>[],
-            },
+            'identity.whoami': {'success': true, 'pubkey': 'self-key'},
+            'post.feed': {'success': true, 'posts': <Object?>[]},
           },
           onSend: (request) {
-            if (request.module == 'post' &&
-                request.operation == 'feed') {
+            if (request.module == 'post' && request.operation == 'feed') {
               feedReads++;
             }
           },
@@ -192,18 +223,26 @@ void main() {
 
         // The own-write event: the bridge invalidates the family, the
         // next read re-queries — the second feed read IS the observable.
-        engine.emit(const EngineEvent(
-          type: 'notification',
-          module: 'post',
-          operation: 'post.created',
-          payload: {'for': 'self', 'payload': {'postId': 'n1'}},
-        ));
+        engine.emit(
+          const EngineEvent(
+            type: 'notification',
+            module: 'post',
+            operation: 'post.created',
+            payload: {
+              'for': 'self',
+              'payload': {'postId': 'n1'},
+            },
+          ),
+        );
         for (int i = 0; i < 20 && feedReads < 2; i++) {
           container.read(authorPostsProvider((author: null, tag: null)));
           await Future<void>.delayed(const Duration(milliseconds: 10));
         }
-        expect(feedReads, greaterThanOrEqualTo(2),
-            reason: 'the bridge must invalidate the author feed on own create');
+        expect(
+          feedReads,
+          greaterThanOrEqualTo(2),
+          reason: 'the bridge must invalidate the author feed on own create',
+        );
       },
     );
   });

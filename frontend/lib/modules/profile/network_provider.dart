@@ -33,6 +33,31 @@ final followsProvider =
       FollowsController.new,
     );
 
+/// The public follow edges this device holds about one author. The
+/// backend reads the same live NIP-02 graph as the network map; both
+/// directions are sorted and may be empty when no list has arrived.
+typedef PersonFollowGraph = ({List<String> following, List<String> followers});
+
+final personFollowGraphProvider = FutureProvider.autoDispose
+    .family<PersonFollowGraph, String>((ref, pubkey) async {
+      final payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.followModule,
+            operation: BackendEndpoints.followPerson,
+            payload: <String, Object?>{'pubkey': pubkey},
+            retries: 2,
+          );
+      List<String> keys(Object? raw) => <String>[
+        for (final value in raw as List? ?? const <Object?>[])
+          if (value is String && value.isNotEmpty) value,
+      ];
+      return (
+        following: keys(payload['following']),
+        followers: keys(payload['followers']),
+      );
+    });
+
 /// The live refresh bridge (the staleness report: a new follow showed
 /// on no surface until a logout/login rebuilt the providers). The
 /// follow module pushes `follows.changed` — a presentation
@@ -53,6 +78,7 @@ final followsChangedBridgeProvider = Provider<void>((ref) {
         if (event.module == BackendEndpoints.followModule &&
             event.operation == 'follows.changed') {
           ref.invalidate(followsProvider);
+          ref.invalidate(personFollowGraphProvider);
           ref.invalidate(networkGraphProvider);
           ref.invalidate(coverageProvider);
           return;

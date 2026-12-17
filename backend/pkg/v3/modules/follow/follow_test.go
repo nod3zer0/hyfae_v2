@@ -102,6 +102,31 @@ func (u *user) add(t *testing.T, pubkey string) {
 	u.handle(t, "add", map[string]string{"pubkey": pubkey}, nil)
 }
 
+func TestFollow_PersonListsBothDirectionsSorted(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	target := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	bob := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	carol := "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+	dave := "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+
+	alice.graph.Follow(target, carol)
+	alice.graph.Follow(target, bob)
+	alice.graph.Follow(dave, target)
+	alice.graph.Follow(carol, target)
+
+	var resp follow.PersonResponse
+	alice.handle(t, "person", follow.PersonRequest{Pubkey: target}, &resp)
+	assert.Equal(t, []string{bob, carol}, resp.Following)
+	assert.Equal(t, []string{carol, dave}, resp.Followers)
+
+	alice.handle(t, "person", follow.PersonRequest{Pubkey: bob}, &resp)
+	assert.NotNil(t, resp.Following)
+	assert.NotNil(t, resp.Followers)
+	assert.Empty(t, resp.Following)
+	assert.Equal(t, []string{target}, resp.Followers)
+}
+
 // TestFollow_AddListRemoveRoundTrip pins the core ops surface: add puts
 // the target in list, list is sorted, remove takes it back out, and an
 // empty list is a plain empty array on the wire.

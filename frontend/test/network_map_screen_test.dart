@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/l10n/generated/app_localizations_en.dart';
+import 'package:frontend/modules/network/relay_detail_screen.dart';
 import 'package:frontend/modules/profile/network_graph_provider.dart';
 import 'package:frontend/modules/profile/network_map_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
@@ -56,7 +57,7 @@ void main() {
   testWidgets(
     'the map renders self, people, and relay nodes from the graph read',
     (WidgetTester tester) async {
-      await tester.binding.setSurfaceSize(const Size(400, 2000));
+      await tester.binding.setSurfaceSize(const Size(800, 2000));
 
       await pumpLocalizedApp(
         tester,
@@ -123,6 +124,10 @@ void main() {
       expect(find.text('person-b'), findsOneWidget);
       expect(find.byTooltip('relay.example'), findsOneWidget);
       expect(find.byTooltip('own.relay.example'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('relay.example'));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(find.byType(RelayDetailScreen), findsOneWidget);
     },
   );
 

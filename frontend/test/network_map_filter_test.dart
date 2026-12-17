@@ -4,6 +4,7 @@
 // honest.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/modules/profile/network_graph_provider.dart';
 import 'package:frontend/modules/profile/network_map_filter.dart';
 import 'package:frontend/modules/profile/network_map_filter_sheet.dart';
@@ -113,6 +114,21 @@ void main() {
       expect(out.people, hasLength(3));
       expect(out.relays, hasLength(2));
       expect(out.selfRelays, hasLength(2));
+    });
+
+    test('search matches names and public keys case-insensitively', () {
+      expect(
+        const NetworkMapFilter(
+          query: '  ALI ',
+        ).apply(graph).people.map((NetworkGraphPerson p) => p.name),
+        <String>['Alice'],
+      );
+      expect(
+        NetworkMapFilter(
+          query: _bobPubkey.substring(0, 14).toUpperCase(),
+        ).apply(graph).people.map((NetworkGraphPerson p) => p.name),
+        <String>['Bob'],
+      );
     });
 
     test('min trust filters by stated trust only', () {
@@ -314,6 +330,33 @@ void main() {
     // Alice stays, Bob is filtered out.
     expect(find.text('Alice'), findsOneWidget);
     expect(find.text('Bob'), findsNothing);
+
+    // Reset clears the prior tag and the search controller, then a
+    // case-insensitive name query selects Bob without another engine read.
+    await tester.tap(find.byTooltip('Filter the map'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Showing 2 people'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'BOB');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Showing one person'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    final ProviderContainer container = ProviderScope.containerOf(
+      tester.element(find.byType(NetworkMapScreen)),
+    );
+    expect(container.read(networkMapFilterProvider).query, 'BOB');
+    expect(
+      container
+          .read(filteredGraphProvider)
+          .value
+          ?.people
+          .map((NetworkGraphPerson p) => p.name),
+      <String>['Bob'],
+    );
+    expect(find.text('Alice'), findsNothing);
+    expect(find.text('Bob'), findsOneWidget);
   });
 
   testWidgets(

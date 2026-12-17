@@ -3205,6 +3205,66 @@ abstract class AppLocalizations {
   /// **'Reputation'**
   String get profileTabReputation;
 
+  /// Profile tab: public relationships and stored activity.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get profileTabActivity;
+
+  /// No description provided for @profileFollowingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Following'**
+  String get profileFollowingLabel;
+
+  /// No description provided for @profileFollowersLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Followers'**
+  String get profileFollowersLabel;
+
+  /// No description provided for @profileMutualsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Mutual'**
+  String get profileMutualsLabel;
+
+  /// No description provided for @profileRecentPostsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent posts'**
+  String get profileRecentPostsLabel;
+
+  /// No description provided for @profileRecentRepliesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent replies'**
+  String get profileRecentRepliesLabel;
+
+  /// Scope note for profile activity: local observations, capped recent content, not network-wide totals.
+  ///
+  /// In en, this message translates to:
+  /// **'Public relationships and activity stored on this device. Recent activity shows up to 50 posts and 50 replies.'**
+  String get profileActivityScope;
+
+  /// Error shown when the profile activity reads fail.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load this person\'\'s activity: {error}'**
+  String profileActivityLoadFailed(String error);
+
+  /// No description provided for @profileNoFollowers.
+  ///
+  /// In en, this message translates to:
+  /// **'No followers are known on this device.'**
+  String get profileNoFollowers;
+
+  /// No description provided for @profileNoReplies.
+  ///
+  /// In en, this message translates to:
+  /// **'No replies from this person are stored on this device.'**
+  String get profileNoReplies;
+
   /// Error state of the profile screen when the follows list could not be loaded.
   ///
   /// In en, this message translates to:
@@ -3408,6 +3468,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Filter map'**
   String get networkMapFilterTitle;
+
+  /// Hint for the network map's case-insensitive name/public-key search.
+  ///
+  /// In en, this message translates to:
+  /// **'Search people or public keys'**
+  String get networkMapSearchHint;
 
   /// Section label of the trust slider in the map filter sheet.
   ///

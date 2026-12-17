@@ -18,6 +18,7 @@ import 'network_graph_provider.dart';
 /// an inactive axis lets everyone through.
 class NetworkMapFilter {
   const NetworkMapFilter({
+    this.query = '',
     this.minTrust,
     this.includeUntrusted = false,
     this.minAgreement = -1,
@@ -29,6 +30,9 @@ class NetworkMapFilter {
     this.showInboxRelays = true,
     this.showOutboxRelays = true,
   });
+
+  /// Case-insensitive substring over the stored name and public key.
+  final String query;
 
   /// Minimum overall trust, 0..1. Null = the axis is off.
   final double? minTrust;
@@ -63,6 +67,8 @@ class NetworkMapFilter {
   final bool showInboxRelays;
   final bool showOutboxRelays;
 
+  bool get queryActive => query.trim().isNotEmpty;
+
   bool get trustActive => minTrust != null;
 
   bool get agreementActive => minAgreement > -1 || maxAgreement < 1;
@@ -70,6 +76,7 @@ class NetworkMapFilter {
   bool get tagsActive => tags.isNotEmpty;
 
   bool get isActive =>
+      queryActive ||
       trustActive ||
       agreementActive ||
       tagsActive ||
@@ -79,6 +86,7 @@ class NetworkMapFilter {
       !showOutboxRelays;
 
   NetworkMapFilter copyWith({
+    String? query,
     Object? minTrust = _unset,
     bool? includeUntrusted,
     double? minAgreement,
@@ -91,6 +99,7 @@ class NetworkMapFilter {
     bool? showOutboxRelays,
   }) {
     return NetworkMapFilter(
+      query: query ?? this.query,
       minTrust: minTrust == _unset ? this.minTrust : minTrust as double?,
       includeUntrusted: includeUntrusted ?? this.includeUntrusted,
       minAgreement: minAgreement ?? this.minAgreement,
@@ -149,6 +158,13 @@ class NetworkMapFilter {
   }
 
   bool _personPasses(NetworkGraphPerson p) {
+    if (queryActive) {
+      final String needle = query.trim().toLowerCase();
+      if (!p.name.toLowerCase().contains(needle) &&
+          !p.pubkey.toLowerCase().contains(needle)) {
+        return false;
+      }
+    }
     if (trustActive) {
       if (!p.trustFound) {
         if (!includeUntrusted) return false;
@@ -188,6 +204,7 @@ class NetworkMapFilter {
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     return other is NetworkMapFilter &&
+        other.query == query &&
         other.minTrust == minTrust &&
         other.includeUntrusted == includeUntrusted &&
         other.minAgreement == minAgreement &&
@@ -202,6 +219,7 @@ class NetworkMapFilter {
 
   @override
   int get hashCode => Object.hash(
+    query,
     minTrust,
     includeUntrusted,
     minAgreement,

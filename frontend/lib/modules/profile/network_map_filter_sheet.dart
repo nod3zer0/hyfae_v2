@@ -33,11 +33,19 @@ class NetworkMapFilterSheet extends ConsumerStatefulWidget {
 
 class _NetworkMapFilterSheetState extends ConsumerState<NetworkMapFilterSheet> {
   late NetworkMapFilter _draft;
+  late final TextEditingController _searchController;
 
   @override
   void initState() {
     super.initState();
     _draft = ref.read(networkMapFilterProvider);
+    _searchController = TextEditingController(text: _draft.query);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   void _update(NetworkMapFilter next) {
@@ -72,12 +80,36 @@ class _NetworkMapFilterSheetState extends ConsumerState<NetworkMapFilterSheet> {
                   ),
                   if (_draft.isActive)
                     TextButton(
-                      onPressed: () => _update(const NetworkMapFilter()),
+                      onPressed: () {
+                        _searchController.clear();
+                        _update(const NetworkMapFilter());
+                      },
                       child: Text(l10n.filterReset),
                     ),
                 ],
               ),
               const SizedBox(height: HyfaeTokens.space2),
+              TextField(
+                controller: _searchController,
+                autofocus: false,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: l10n.networkMapSearchHint,
+                  suffixIcon: _draft.query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: l10n.filterReset,
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            _searchController.clear();
+                            _update(_draft.copyWith(query: ''));
+                          },
+                        ),
+                ),
+                onChanged: (String value) =>
+                    _update(_draft.copyWith(query: value)),
+              ),
 
               // -- Trust ------------------------------------------------
               _SectionLabel(l10n.networkMapFilterTrust),

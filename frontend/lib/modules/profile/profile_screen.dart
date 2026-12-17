@@ -35,6 +35,7 @@ import 'hyfae_node_marker.dart';
 import 'identity_state_section.dart';
 import 'network_map_screen.dart';
 import 'network_provider.dart';
+import 'profile_activity_tab.dart';
 import 'qr_scan_screen.dart';
 import 'mutes_provider.dart';
 import '../../shared/providers/participation_provider.dart';
@@ -72,7 +73,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 class _ProfileScreenState extends ConsumerState<ProfileScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController = TabController(
-    length: widget.authorPubkey == null ? 2 : 3,
+    length: widget.authorPubkey == null ? 3 : 4,
     vsync: this,
   );
 
@@ -258,6 +259,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           controller: _tabController,
           tabs: <Tab>[
             Tab(text: l10n.profileTabPosts),
+            Tab(text: l10n.profileTabActivity),
             Tab(text: l10n.profileTabReputation),
             if (viewingOther) Tab(text: l10n.profileTabModeration),
           ],
@@ -320,8 +322,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     );
   }
 
-  /// The profile's three tabs (plus a followed labeler's detail when one
-  /// is named). Extracted from the body's followsAsync.when so the own
+  /// The profile's activity, content and reputation tabs (plus a followed
+  /// labeler's detail when one is named). Extracted from the body's
+  /// followsAsync.when so the own
   /// profile's load can gate it while a stranger's profile renders
   /// immediately — the tabs' only real consumption of the follows list
   /// sits behind the !viewingOther branches.
@@ -342,7 +345,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           viewingOther: authorPubkey != null,
         ),
 
-        // ── Tab 2: Reputation ─────────────────────────────────
+        // ── Tab 2: public relationships and stored activity ─────
+        ProfileActivityTab(authorPubkey: authorPubkey),
+
+        // ── Tab 3: Reputation ─────────────────────────────────
         _ReputationTab(
           authorPubkey: authorPubkey,
           viewingOther: authorPubkey != null,

@@ -191,6 +191,7 @@ abstract final class BackendEndpoints {
   static const String followList = 'list';
   static const String followAdd = 'add';
   static const String followRemove = 'remove';
+  static const String followPerson = 'person';
 
   // ── relay ───────────────────────────────────────────────────────────────
 
@@ -646,7 +647,7 @@ abstract final class BackendEndpoints {
       ratingFollowedTrustOf,
       ratingTrustBreakdown,
     ],
-    followModule: [followList, followAdd, followRemove],
+    followModule: [followList, followAdd, followRemove, followPerson],
     relayModule: [
       relayList,
       relayMap,

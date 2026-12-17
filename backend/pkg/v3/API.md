@@ -122,6 +122,21 @@ _None._
 |---|---|
 | `pubkeys` | `[]string` |
 
+### follow.person
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `following` | `[]string` |
+| `followers` | `[]string` |
+
 ### follow.remove
 
 **Request**

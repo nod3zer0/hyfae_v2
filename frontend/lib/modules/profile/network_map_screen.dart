@@ -14,6 +14,7 @@ import 'network_graph_provider.dart';
 import 'network_map_filter.dart';
 import 'network_map_filter_sheet.dart';
 import 'profile_screen.dart';
+import '../network/relay_detail_screen.dart';
 
 /// The network map (network-map-v2 ticket 02): everyone this node knows
 /// — direct follows plus anyone a trust value is held about — and the
@@ -380,12 +381,6 @@ class _NetworkGraphView extends StatefulWidget {
 }
 
 class _NetworkGraphViewState extends State<_NetworkGraphView> {
-  /// The rendered canvas' handle: the fit-on-open transform measures the
-  /// GraphView's actual laid-out size instead of assuming the people
-  /// ring's radius — relays sit beyond the ring, and a radius-based fit
-  /// let the right edge run off-screen (the fresh artifact's own
-  /// complaint).
-  final GlobalKey _graphKey = GlobalKey();
   late final _RadialLayoutAlgorithm _algorithm;
   late final TransformationController _viewController;
 
@@ -538,7 +533,6 @@ class _NetworkGraphViewState extends State<_NetworkGraphView> {
       minScale: 0.2,
       maxScale: 3.0,
       child: GraphView(
-        key: _graphKey,
         graph: view,
         algorithm: _algorithm,
         paint: Paint()
@@ -809,8 +803,7 @@ class _RadialLayoutAlgorithm extends Algorithm {
       final int rank = angleRank[relay.key!.value as String] ?? 0;
       final int groupSize = angleGroupSize[relay.key!.value as String] ?? 1;
       final double spreadStep = 0.35;
-      final double fan =
-          (rank - (groupSize - 1) / 2) * spreadStep;
+      final double fan = (rank - (groupSize - 1) / 2) * spreadStep;
       Offset position;
       if (users.isEmpty) {
         // No visible users: spread evenly around the outer ring.
@@ -1062,19 +1055,26 @@ class _RelayNode extends StatelessWidget {
         kind: 'both',
         users: const <String>[],
       ).host,
-      child: Container(
-        width: 26,
-        height: 26,
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-          color: isSelf ? HyfaeColors.accentGlow : HyfaeColors.surface,
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: color, width: disabled ? 0.5 : 1),
+      child: GestureDetector(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => RelayDetailScreen(relayId: url),
+          ),
         ),
-        child: Icon(
-          disabled ? Icons.power_settings_new : Icons.dns_outlined,
-          size: 12,
-          color: color,
+        child: Container(
+          width: 26,
+          height: 26,
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(
+            color: isSelf ? HyfaeColors.accentGlow : HyfaeColors.surface,
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: color, width: disabled ? 0.5 : 1),
+          ),
+          child: Icon(
+            disabled ? Icons.power_settings_new : Icons.dns_outlined,
+            size: 12,
+            color: color,
+          ),
         ),
       ),
     );
