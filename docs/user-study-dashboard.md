@@ -59,6 +59,34 @@ Rotating `ADMIN_TOKEN` immediately invalidates every dashboard session:
 the session cookie is an HMAC-signed expiry derived from the token, and the
 raw token is never stored in the cookie.
 
+## Local development
+
+For a local smoke run, create a throwaway directory and start the collector:
+
+```sh
+mkdir -p /tmp/hyfae-study-local
+cd backend
+go run -tags sqlite_fts5 ./cmd/ingester \
+  -addr 127.0.0.1:18787 \
+  -db /tmp/hyfae-study-local/ingest.db \
+  -reports /tmp/hyfae-study-local/reports \
+  -token local-ingest-token \
+  -admin-token local-admin-token \
+  -study -survey
+```
+
+Then run the app with the matching collector URL:
+
+```sh
+make -C backend wasm
+cd frontend
+flutter run -d chrome \
+  --dart-define=TELEMETRY_URL=http://127.0.0.1:18787/v1/study/events \
+  --dart-define=BUILD_STAMP=local-study
+```
+
+In **Settings → Diagnostics**, enable telemetry, use the app, and open the survey link. The dashboard is at `http://127.0.0.1:18787/admin/login` with `local-admin-token`. Stop the collector and remove `/tmp/hyfae-study-local` to discard the local run.
+
 ## TLS reverse proxy
 
 The ingester serves plain HTTP and binds whatever `-addr` says. Public

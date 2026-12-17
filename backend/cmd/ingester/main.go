@@ -105,18 +105,21 @@ func (s *server) adminSecret() []byte {
 // dashboard only when configured. This is the exact wiring tests exercise.
 func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/telemetry", func(w http.ResponseWriter, r *http.Request) {
-		s.auth(http.HandlerFunc(s.handleTelemetry)).ServeHTTP(w, r)
+		s.withCORS(s.auth(s.limiter.wrap(s.handleTelemetry))).ServeHTTP(w, r)
 	})
+	mux.HandleFunc("OPTIONS /v1/telemetry", s.withCORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})))
 	mux.HandleFunc("POST /v1/report", func(w http.ResponseWriter, r *http.Request) {
-		s.auth(http.HandlerFunc(s.handleReport)).ServeHTTP(w, r)
+		s.withCORS(s.auth(s.limiter.wrap(s.handleReport))).ServeHTTP(w, r)
 	})
+	mux.HandleFunc("OPTIONS /v1/report", s.withCORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})))
 	mux.HandleFunc("GET /v1/reports", func(w http.ResponseWriter, r *http.Request) {
 		s.auth(http.HandlerFunc(s.handleListReports)).ServeHTTP(w, r)
 	})
 	if s.studyEvents {
 		mux.HandleFunc("POST /v1/study/events", func(w http.ResponseWriter, r *http.Request) {
-			s.auth(s.limiter.wrap(s.handleStudyEvents)).ServeHTTP(w, r)
+			s.withCORS(s.auth(s.limiter.wrap(s.handleStudyEvents))).ServeHTTP(w, r)
 		})
+		mux.HandleFunc("OPTIONS /v1/study/events", s.withCORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})))
 	}
 	if s.studySurvey {
 		mux.HandleFunc("GET /survey", s.limiter.wrap(s.handleSurvey))
@@ -132,6 +135,28 @@ func (s *server) routes(mux *http.ServeMux) {
 		mux.HandleFunc("GET /admin/participant/{id}", s.requireAdmin(s.handleAdminParticipant))
 		mux.HandleFunc("GET /admin/export/{id}", s.requireAdmin(s.handleAdminExport))
 		mux.HandleFunc("POST /admin/delete/{id}", s.requireAdmin(s.handleAdminDelete))
+	}
+}
+
+// withCORS lets browser study builds POST from another local origin. The
+// allowlisted response carries no credentials or content worth reading, so
+// `*` remains safe as in hyfcollect. Preflight happens before bearer auth so
+// an unauthenticated browser can learn only that the endpoint exists.
+func (s *server) withCORS(next http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Origin") == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		w.Header().Add("Vary", "Origin")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
 	}
 }
 

@@ -660,6 +660,28 @@ func TestSurveyFormRendersCompleteWithoutSubmission(t *testing.T) {
 	}
 }
 
+func TestBrowserStudyIngestionUsesCORS(t *testing.T) {
+	s, _ := newStudyServer(t)
+	req := httptest.NewRequest(http.MethodOptions, "/v1/study/events", nil)
+	req.Header.Set("Origin", "http://localhost:5173")
+	rec := httptest.NewRecorder()
+	s.handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent ||
+		rec.Header().Get("Access-Control-Allow-Origin") != "*" ||
+		!strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), "Content-Type") {
+		t.Fatalf("study preflight = %d %v, want 204 with browser CORS", rec.Code, rec.Header())
+	}
+	req = httptest.NewRequest(http.MethodPost, "/v1/study/events",
+		strings.NewReader(`{"v":1,"installId":"`+studyID+`","kind":"nav"}`+"\n"))
+	req.Header.Set("Origin", "http://localhost:5173")
+	rec = httptest.NewRecorder()
+	s.handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK ||
+		rec.Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("study POST = %d %v, want 200 with browser CORS", rec.Code, rec.Header())
+	}
+}
+
 func TestAdminLoginCookieSecureBehindTLSProxy(t *testing.T) {
 	s, _ := newStudyServer(t)
 	req := httptest.NewRequest(http.MethodPost, "/admin/login",
