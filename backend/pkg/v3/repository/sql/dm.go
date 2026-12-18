@@ -2,6 +2,7 @@ package sql
 
 import (
 	"context"
+	"encoding/json"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql/db"
@@ -48,11 +49,16 @@ func (r *sqlDMRepo) Save(ctx context.Context, m repository.DM) error {
 			}
 		}
 	}
+	refs, err := json.Marshal(m.Refs)
+	if err != nil {
+		return err
+	}
 	return r.q.SaveDM(ctx, db.SaveDMParams{
 		ID:        m.ID,
 		Author:    m.Author,
 		Peer:      m.Peer,
 		Content:   m.Content,
+		Refs:      string(refs),
 		CreatedAt: m.CreatedAt,
 	})
 }
@@ -109,11 +115,16 @@ func (r *sqlDMRepo) Conversations(ctx context.Context) ([]repository.DM, error) 
 }
 
 func dmFromRow(row db.DmMessage) repository.DM {
+	var refs []string
+	// A corrupt local JSON cell cannot erase the message; it degrades only the
+	// optional preview. Module-side validation keeps wire refs well formed.
+	_ = json.Unmarshal([]byte(row.Refs), &refs)
 	return repository.DM{
 		ID:        row.ID,
 		Author:    row.Author,
 		Peer:      row.Peer,
 		Content:   row.Content,
+		Refs:      refs,
 		CreatedAt: row.CreatedAt,
 	}
 }

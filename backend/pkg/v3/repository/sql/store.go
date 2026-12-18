@@ -165,6 +165,10 @@ func ensureRelayColumns(pool *sql.DB) error {
 	return ensureColumns(pool, "relays", columnDef{"user_disabled", "INTEGER NOT NULL DEFAULT 0"})
 }
 
+func ensureDMColumns(pool *sql.DB) error {
+	return ensureColumns(pool, "dm_messages", columnDef{"refs", "TEXT NOT NULL DEFAULT '[]'"})
+}
+
 // ensureRatingColumns adds the implicit-endorsement spec's source column
 // to a ratings table created by a build predating it -- same data-preserving
 // PRAGMA convention as ensureNoteColumns. Existing rows are all compass
@@ -733,6 +737,10 @@ func finishStore(pool *sql.DB, multiConn bool, opts ...StoreOption) (*SQLStore, 
 	if err := ensureRelayColumns(pool); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("ensure relays columns: %w", err)
+	}
+	if err := ensureDMColumns(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ensure dm columns: %w", err)
 	}
 	if err := ensureWoTSelfColumns(pool); err != nil {
 		return nil, err

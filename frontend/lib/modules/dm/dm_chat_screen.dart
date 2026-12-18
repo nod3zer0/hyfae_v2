@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/copyable_error_text.dart';
+import '../../shared/utils/nostr_event_link.dart';
 import '../../src/core/identity/identity_provider.dart';
+import '../feed/widgets/quoted_post_block.dart';
 import 'dm_provider.dart';
 
 /// One direct-message thread (ticket 31 phase 2): the full history with
@@ -12,9 +14,12 @@ import 'dm_provider.dart';
 /// a message appears when the engine has stored it — a send that failed
 /// never looks delivered (ticket 22's honesty rule).
 class DmChatScreen extends ConsumerStatefulWidget {
-  const DmChatScreen({super.key, required this.peerPubkey});
+  const DmChatScreen({super.key, required this.peerPubkey, this.shareRef});
 
   final String peerPubkey;
+
+  /// Optional NIP-19 event pointer staged by the post share sheet.
+  final String? shareRef;
 
   @override
   ConsumerState<DmChatScreen> createState() => _DmChatScreenState();
@@ -23,6 +28,7 @@ class DmChatScreen extends ConsumerStatefulWidget {
 class _DmChatScreenState extends ConsumerState<DmChatScreen> {
   final _controller = TextEditingController();
   final _scrollController = ScrollController();
+  late String? _pendingRef = widget.shareRef;
   bool _sending = false;
 
   @override
@@ -37,13 +43,20 @@ class _DmChatScreenState extends ConsumerState<DmChatScreen> {
     // failure is a lint).
     final AppLocalizations l10n = AppLocalizations.of(context);
     final text = _controller.text.trim();
-    if (text.isEmpty || _sending) {
+    final pendingRef = _pendingRef;
+    if ((text.isEmpty && pendingRef == null) || _sending) {
       return;
     }
     setState(() => _sending = true);
     try {
-      await ref.read(dmThreadProvider(widget.peerPubkey).notifier).send(text);
+      await ref
+          .read(dmThreadProvider(widget.peerPubkey).notifier)
+          .send(
+            text.isEmpty ? l10n.dmSharedPost : text,
+            refs: pendingRef == null ? const [] : [pendingRef],
+          );
       _controller.clear();
+      setState(() => _pendingRef = null);
       _jumpToBottom();
     } catch (e) {
       if (mounted) {
@@ -89,22 +102,42 @@ class _DmChatScreenState extends ConsumerState<DmChatScreen> {
         children: [
           Expanded(
             child: state.loading && state.messages.isEmpty
-                ? const Center(child: CircularProgressIndicator(color: HyfaeColors.accent))
+                ? const Center(
+                    child: CircularProgressIndicator(color: HyfaeColors.accent),
+                  )
                 : state.messages.isEmpty
-                    ? Center(
-                        child: Text(l10n.dmNoMessages,
-                            style: const TextStyle(color: HyfaeColors.textDim)),
-                      )
-                    : ListView.builder(
-                        controller: _scrollController,
-                        itemCount: state.messages.length,
-                        itemBuilder: (context, index) {
-                          final message = state.messages[index];
-                          final mine = message.author == identityPubkey;
-                          return _MessageBubble(message: message, mine: mine);
-                        },
-                      ),
+                ? Center(
+                    child: Text(
+                      l10n.dmNoMessages,
+                      style: const TextStyle(color: HyfaeColors.textDim),
+                    ),
+                  )
+                : ListView.builder(
+                    controller: _scrollController,
+                    itemCount: state.messages.length,
+                    itemBuilder: (context, index) {
+                      final message = state.messages[index];
+                      final mine = message.author == identityPubkey;
+                      return _MessageBubble(message: message, mine: mine);
+                    },
+                  ),
           ),
+          if (_pendingRef != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Row(
+                children: [
+                  Expanded(child: _ReferencePreview(reference: _pendingRef!)),
+                  IconButton(
+                    tooltip: l10n.dmRemoveAttachment,
+                    onPressed: _sending
+                        ? null
+                        : () => setState(() => _pendingRef = null),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
@@ -168,8 +201,33 @@ class _MessageBubble extends StatelessWidget {
           color: mine ? HyfaeColors.accent : HyfaeColors.spore,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Text(message.content),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(message.content),
+            for (final ref in message.refs) _ReferencePreview(reference: ref),
+          ],
+        ),
       ),
     );
+  }
+}
+
+class _ReferencePreview extends StatelessWidget {
+  const _ReferencePreview({required this.reference});
+
+  final String reference;
+
+  @override
+  Widget build(BuildContext context) {
+    final link = decodeNevent(reference);
+    if (link == null) {
+      return Text(
+        AppLocalizations.of(context).dmInvalidReference,
+        style: HyfaeText.caption,
+      );
+    }
+    return QuotedPostBlock(quoteId: link.id, relayHints: link.relays);
   }
 }

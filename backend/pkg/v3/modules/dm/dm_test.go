@@ -95,14 +95,15 @@ func (u *user) notifications() []module.Notification {
 // delivers synchronously), both stores hold exactly the same message
 // row, and only bob was notified.
 func TestDM_SendDeliversStoresNotifiesEndToEnd(t *testing.T) {
+	const eventRef = "nevent1qqsqzqsrqszsvpcgpy9qkrqdpc83qygjzv2p29shrqv35xcur50p7gqpzdmhxue69uhhyetvv9ujuetcv9khqmr9qy28wumn8ghj7cnpvd4h2upwv4uxzmtsd3jsygpm7rrrljungc6q0tuh5hj7ue863q73qlheu4vywtzwhx42a7j9n5gnlhps"
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
 	bob := newUser(t, net)
 	carol := newUser(t, net) // bystander: sees the wrap go by, must store nothing
 
 	var sent dm.SendResponse
-	alice.handle(t, "send", dm.SendRequest{PeerPubkey: bob.pubkey(), Content: "hey bob"}, &sent)
-	if sent.Message.Content != "hey bob" || sent.Message.Author != alice.pubkey() || sent.Message.Peer != bob.pubkey() {
+	alice.handle(t, "send", dm.SendRequest{PeerPubkey: bob.pubkey(), Content: "hey bob", Refs: []string{eventRef}}, &sent)
+	if sent.Message.Content != "hey bob" || sent.Message.Author != alice.pubkey() || sent.Message.Peer != bob.pubkey() || len(sent.Message.Refs) != 1 || sent.Message.Refs[0] != eventRef {
 		t.Fatalf("send response = %+v", sent.Message)
 	}
 
@@ -113,7 +114,7 @@ func TestDM_SendDeliversStoresNotifiesEndToEnd(t *testing.T) {
 		t.Fatalf("bob's history = %+v, want 1 message", bobHistory.Messages)
 	}
 	got := bobHistory.Messages[0]
-	if got.ID != sent.Message.ID || got.Author != alice.pubkey() || got.Peer != alice.pubkey() || got.Content != "hey bob" {
+	if got.ID != sent.Message.ID || got.Author != alice.pubkey() || got.Peer != alice.pubkey() || got.Content != "hey bob" || len(got.Refs) != 1 || got.Refs[0] != eventRef {
 		t.Fatalf("bob's stored message = %+v, want alice's %s", got, sent.Message.ID)
 	}
 

@@ -3,11 +3,11 @@
 -- error path callers must handle: the rumor id is content-derived, so
 -- a collision means this exact message is already stored and INSERT
 -- OR IGNORE is the idempotence rule itself (ADR 0025).
-INSERT OR IGNORE INTO dm_messages (id, author, peer, content, created_at)
-VALUES (?, ?, ?, ?, ?);
+INSERT OR IGNORE INTO dm_messages (id, author, peer, content, refs, created_at)
+VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: ListDMsByPeer :many
-SELECT id, author, peer, content, created_at FROM dm_messages
+SELECT id, author, peer, content, refs, created_at FROM dm_messages
 WHERE peer = ? ORDER BY created_at ASC, id ASC;
 
 -- name: ListDMConversations :many
@@ -17,7 +17,7 @@ WHERE peer = ? ORDER BY created_at ASC, id ASC;
 -- id) ordered, not MAX(created_at) alone: two messages can share a
 -- second, and an unordered pick would return one row per tie instead
 -- of one per peer.
-SELECT m.id, m.author, m.peer, m.content, m.created_at
+SELECT m.id, m.author, m.peer, m.content, m.refs, m.created_at
 FROM dm_messages m
 WHERE m.id = (
     SELECT inner_m.id FROM dm_messages inner_m

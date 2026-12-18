@@ -11,7 +11,7 @@ func TestDM_SaveIsIdempotentByContentDerivedID(t *testing.T) {
 	store := openTestStore(t)
 	ctx := context.Background()
 
-	m := repository.DM{ID: "m1", Author: "a", Peer: "p", Content: "once", CreatedAt: 100}
+	m := repository.DM{ID: "m1", Author: "a", Peer: "p", Content: "once", Refs: []string{"nevent1abc"}, CreatedAt: 100}
 	if err := store.DMs().Save(ctx, m); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -25,8 +25,8 @@ func TestDM_SaveIsIdempotentByContentDerivedID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("History: %v", err)
 	}
-	if len(got) != 1 {
-		t.Fatalf("History = %+v, want exactly one row after a duplicate save", got)
+	if len(got) != 1 || len(got[0].Refs) != 1 || got[0].Refs[0] != "nevent1abc" {
+		t.Fatalf("History = %+v, want exactly one row with its reference", got)
 	}
 }
 

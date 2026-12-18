@@ -1672,7 +1672,8 @@ type UnblockTagRequest struct {
 // The "unblock and fetch" leg of the dialog is unblockTag followed by
 // this same op.
 type FetchByIdRequest struct {
-	ID string `json:"id"`
+	ID     string   `json:"id"`
+	Relays []string `json:"relays,omitempty"`
 }
 
 // FetchByIdResponse carries the fetched note when the network had it.
@@ -1890,6 +1891,7 @@ func (p *Post) handleFetchById(ctx context.Context, req FetchByIdRequest) (Fetch
 	}
 	notes, err := p.conn.Query(network.Filter{
 		IDs:                 []string{req.ID},
+		RelayHints:          req.Relays,
 		Mode:                network.QueryHistorical,
 		FallbackToBootstrap: true,
 	})

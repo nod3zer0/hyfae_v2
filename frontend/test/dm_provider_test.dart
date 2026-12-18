@@ -132,11 +132,15 @@ void main() {
 
     await container
         .read(dmThreadProvider('peerB').notifier)
-        .send('hello there');
+        .send('hello there', refs: ['nevent1abc']);
 
     final req = requests.firstWhere((r) => r.operation == 'send');
     expect(req.module, 'dm');
-    expect(req.payload, {'peerPubkey': 'peerB', 'content': 'hello there'});
+    expect(req.payload, {
+      'peerPubkey': 'peerB',
+      'content': 'hello there',
+      'refs': ['nevent1abc'],
+    });
   });
 
   test('a dm notification triggers a conversations refresh', () async {

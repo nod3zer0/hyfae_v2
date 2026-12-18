@@ -87,6 +87,7 @@ _None._
 |---|---|
 | `peerPubkey` | `string` |
 | `content` | `string` |
+| `refs` | `[]string` |
 
 **Response**
 
@@ -1382,6 +1383,7 @@ _None._
 | Field | Type |
 |---|---|
 | `id` | `string` |
+| `relays` | `[]string` |
 
 **Response**
 

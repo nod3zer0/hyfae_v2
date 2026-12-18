@@ -55,9 +55,14 @@ class RefetchingFlag extends Notifier<bool> {
 /// A selected source opens the real thread screen so media and its
 /// other interactions are still reachable without nesting controls.
 class QuotedPostBlock extends ConsumerWidget {
-  const QuotedPostBlock({super.key, required this.quoteId});
+  const QuotedPostBlock({
+    super.key,
+    required this.quoteId,
+    this.relayHints = const [],
+  });
 
   final String quoteId;
+  final List<String> relayHints;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -78,12 +83,14 @@ class QuotedPostBlock extends ConsumerWidget {
         l10n,
         quoteId,
         ref.watch(_refetchingProvider(quoteId)),
+        relayHints,
       ),
       data: (Post? original) => original == null
           ? _UnavailableLabel(
               l10n,
               quoteId,
               ref.watch(_refetchingProvider(quoteId)),
+              relayHints,
             )
           : _OriginalPreview(original: original),
     );
@@ -115,10 +122,16 @@ class QuotedPostBlock extends ConsumerWidget {
 }
 
 class _UnavailableLabel extends ConsumerWidget {
-  const _UnavailableLabel(this.l10n, this.quoteId, this.refetching);
+  const _UnavailableLabel(
+    this.l10n,
+    this.quoteId,
+    this.refetching,
+    this.relayHints,
+  );
   final AppLocalizations l10n;
   final String quoteId;
   final bool refetching;
+  final List<String> relayHints;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -157,7 +170,11 @@ class _UnavailableLabel extends ConsumerWidget {
   Future<void> _requestFromNetwork(WidgetRef ref) async {
     ref.read(_refetchingProvider(quoteId).notifier).set(true);
     try {
-      await ensurePostHeld(ref.read(engineProvider), quoteId);
+      await ensurePostHeld(
+        ref.read(engineProvider),
+        quoteId,
+        relayHints: relayHints,
+      );
     } finally {
       // The fetchById ask has landed (or failed); the local read
       // retries either way — a failed ask leaves the same unavailable

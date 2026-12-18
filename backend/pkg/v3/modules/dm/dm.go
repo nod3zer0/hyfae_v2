@@ -103,8 +103,9 @@ func (m *DM) Validate() error {
 
 // SendRequest sends one message to PeerPubkey.
 type SendRequest struct {
-	PeerPubkey string `json:"peerPubkey"`
-	Content    string `json:"content"`
+	PeerPubkey string   `json:"peerPubkey"`
+	Content    string   `json:"content"`
+	Refs       []string `json:"refs,omitempty"`
 }
 
 // SendResponse echoes the persisted local state of the message.
@@ -161,7 +162,14 @@ func (m *DM) handleSend(ctx context.Context, req SendRequest) (SendResponse, err
 	if req.Content == "" {
 		return SendResponse{}, fmt.Errorf("dm: content is required")
 	}
+	refs, err := normalizeRefs(req.Refs)
+	if err != nil {
+		return SendResponse{}, err
+	}
 	rumor := nostr.Event{Kind: Kind, Content: req.Content, CreatedAt: nostr.Timestamp(m.now().Unix())}
+	for _, ref := range refs {
+		rumor.Tags = append(rumor.Tags, nostr.Tag{"hyfae-ref", ref})
+	}
 	// The id must match what GiftUnwrap recomputes on the other side:
 	// it sets the rumor's pubkey from the seal's (authenticated) pubkey
 	// before hashing, so we do the same with our own — hashing with an
@@ -176,6 +184,7 @@ func (m *DM) handleSend(ctx context.Context, req SendRequest) (SendResponse, err
 		Author:    m.self,
 		Peer:      req.PeerPubkey,
 		Content:   req.Content,
+		Refs:      refs,
 		CreatedAt: int64(rumor.CreatedAt),
 	}
 	if err := m.dm.Save(ctx, rec); err != nil {
@@ -286,11 +295,16 @@ func handleIncoming(ctx module.Context, rumor nostr.Event) error {
 		}
 	}
 	dms := ctx.Store.DMs()
+	refs, err := normalizeRefs(refsFromTags(rumor.Tags))
+	if err != nil {
+		return fmt.Errorf("dm: invalid reference: %w", err)
+	}
 	rec := repository.DM{
 		ID:        rumor.ID,
 		Author:    rumor.PubKey,
 		Peer:      rumor.PubKey,
 		Content:   rumor.Content,
+		Refs:      refs,
 		CreatedAt: int64(rumor.CreatedAt),
 	}
 	if err := dms.Save(ctx, rec); err != nil {

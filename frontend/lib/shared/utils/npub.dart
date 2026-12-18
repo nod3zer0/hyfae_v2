@@ -11,7 +11,11 @@ const String _charset = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
 
 // The bech32 BCH checksum's generator polynomial, BIP-173.
 const List<int> _gen = <int>[
-  0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3,
+  0x3b6a57b2,
+  0x26508e6d,
+  0x1ea119fa,
+  0x3d4233dd,
+  0x2a1462b3,
 ];
 
 int _bech32Polymod(List<int> values) {
@@ -65,6 +69,43 @@ List<int> _convertBits(List<int> data, int fromBits, int toBits, bool pad) {
   return ret;
 }
 
+/// Encodes raw bytes under a NIP-19 human-readable prefix.
+String encodeBech32Data(String hrp, List<int> bytes) {
+  final List<int> data = _convertBits(bytes, 8, 5, true);
+  final int polymod =
+      _bech32Polymod(<int>[..._hrpExpand(hrp), ...data, 0, 0, 0, 0, 0, 0]) ^ 1;
+  final String checksum = <int>[
+    (polymod >> 25) & 31,
+    (polymod >> 20) & 31,
+    (polymod >> 15) & 31,
+    (polymod >> 10) & 31,
+    (polymod >> 5) & 31,
+    polymod & 31,
+  ].map((int v) => _charset[v]).join();
+  return '${hrp}1${data.map((int v) => _charset[v]).join()}$checksum';
+}
+
+/// Decodes and checksum-verifies a NIP-19 value under [hrp].
+List<int>? decodeBech32Data(String hrp, String value) {
+  final String prefix = '${hrp}1';
+  if (!value.startsWith(prefix)) return null;
+  final List<int> data = <int>[];
+  for (final String c in value.substring(prefix.length).split('')) {
+    final int v = _charset.indexOf(c);
+    if (v < 0) return null;
+    data.add(v);
+  }
+  if (data.length < 7 ||
+      _bech32Polymod(<int>[..._hrpExpand(hrp), ...data]) != 1) {
+    return null;
+  }
+  try {
+    return _convertBits(data.sublist(0, data.length - 6), 5, 8, false);
+  } on FormatException {
+    return null;
+  }
+}
+
 /// Encodes [pubkeyHex] (64 hex chars) as `npub1...`. Returns null for
 /// anything that isn't a valid 32-byte hex string — a malformed key is
 /// the caller's display problem, not this encoder's.
@@ -81,7 +122,9 @@ String? encodeNpub(String pubkeyHex) {
     bytes.add(b);
   }
   final List<int> data = _convertBits(bytes, 8, 5, true);
-  final int polymod = _bech32Polymod(<int>[..._hrpExpand('npub'), ...data, 0, 0, 0, 0, 0, 0]) ^ 1;
+  final int polymod =
+      _bech32Polymod(<int>[..._hrpExpand('npub'), ...data, 0, 0, 0, 0, 0, 0]) ^
+      1;
   final String checksum = <int>[
     (polymod >> 25) & 31,
     (polymod >> 20) & 31,
@@ -139,9 +182,7 @@ String? decodeNpub(String npub) {
     if (bytes.length != 32) {
       return null;
     }
-    return bytes
-        .map((int b) => b.toRadixString(16).padLeft(2, '0'))
-        .join();
+    return bytes.map((int b) => b.toRadixString(16).padLeft(2, '0')).join();
   } on FormatException {
     return null;
   }

@@ -3042,6 +3042,31 @@
   "@dmNoMessages": {
     "description": "Empty state of a DM thread with no history yet."
   },
+  "postOptionsShare": "Send / share…",
+  "@postOptionsShare": {"description": "Post options entry for all outbound share destinations."},
+  "postShareSendDm": "Send in a Hyfae message",
+  "@postShareSendDm": {"description": "Share destination that opens DM recipient selection."},
+  "postShareCopyLink": "Copy post link",
+  "@postShareCopyLink": {"description": "Copy a NIP-19 event link to the clipboard."},
+  "postShareCopyAuthor": "Copy author npub",
+  "@postShareCopyAuthor": {"description": "Copy the post author's public key."},
+  "postShareSystem": "Share to another app",
+  "@postShareSystem": {"description": "Open the platform share sheet."},
+  "postShareTextOnlyNotice": "Text and a Nostr link; media stays in Hyfae unless you save it.",
+  "@postShareTextOnlyNotice": {"description": "Honest limitation of external text sharing."},
+  "postShareCopied": "Copied",
+  "@postShareCopied": {"description": "Confirmation after copying a post link or author key."},
+  "postShareSaveMedia": "Save media {index}",
+  "@postShareSaveMedia": {
+    "description": "Download one numbered media attachment from its published URL.",
+    "placeholders": {"index": {"type": "int"}}
+  },
+  "dmSharedPost": "Shared a post",
+  "@dmSharedPost": {"description": "Default DM body when only a post reference is attached."},
+  "dmRemoveAttachment": "Remove attached post",
+  "@dmRemoveAttachment": {"description": "Remove the staged post reference without sending it."},
+  "dmInvalidReference": "This attached post reference is invalid.",
+  "@dmInvalidReference": {"description": "Preview state for a malformed DM event reference."},
   "dmMessageHint": "Message...",
   "@dmMessageHint": {
     "description": "Hint text of the DM composer input."

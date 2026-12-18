@@ -3859,6 +3859,72 @@ abstract class AppLocalizations {
   /// **'No messages yet — say hi.'**
   String get dmNoMessages;
 
+  /// Post options entry for all outbound share destinations.
+  ///
+  /// In en, this message translates to:
+  /// **'Send / share…'**
+  String get postOptionsShare;
+
+  /// Share destination that opens DM recipient selection.
+  ///
+  /// In en, this message translates to:
+  /// **'Send in a Hyfae message'**
+  String get postShareSendDm;
+
+  /// Copy a NIP-19 event link to the clipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy post link'**
+  String get postShareCopyLink;
+
+  /// Copy the post author's public key.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy author npub'**
+  String get postShareCopyAuthor;
+
+  /// Open the platform share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Share to another app'**
+  String get postShareSystem;
+
+  /// Honest limitation of external text sharing.
+  ///
+  /// In en, this message translates to:
+  /// **'Text and a Nostr link; media stays in Hyfae unless you save it.'**
+  String get postShareTextOnlyNotice;
+
+  /// Confirmation after copying a post link or author key.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get postShareCopied;
+
+  /// Download one numbered media attachment from its published URL.
+  ///
+  /// In en, this message translates to:
+  /// **'Save media {index}'**
+  String postShareSaveMedia(int index);
+
+  /// Default DM body when only a post reference is attached.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared a post'**
+  String get dmSharedPost;
+
+  /// Remove the staged post reference without sending it.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove attached post'**
+  String get dmRemoveAttachment;
+
+  /// Preview state for a malformed DM event reference.
+  ///
+  /// In en, this message translates to:
+  /// **'This attached post reference is invalid.'**
+  String get dmInvalidReference;
+
   /// Hint text of the DM composer input.
   ///
   /// In en, this message translates to:

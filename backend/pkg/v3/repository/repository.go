@@ -1221,6 +1221,8 @@ type DM struct {
 	Peer string `json:"peer"`
 	// Content is the decrypted rumor content.
 	Content string `json:"content"`
+	// Refs are structured NIP-19 event pointers carried by the signed rumor.
+	Refs []string `json:"refs,omitempty"`
 	// CreatedAt is unix seconds, from the rumor.
 	CreatedAt int64 `json:"createdAt"`
 }

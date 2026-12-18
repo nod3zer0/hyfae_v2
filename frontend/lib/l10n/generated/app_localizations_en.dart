@@ -2395,6 +2395,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dmNoMessages => 'No messages yet — say hi.';
 
   @override
+  String get postOptionsShare => 'Send / share…';
+
+  @override
+  String get postShareSendDm => 'Send in a Hyfae message';
+
+  @override
+  String get postShareCopyLink => 'Copy post link';
+
+  @override
+  String get postShareCopyAuthor => 'Copy author npub';
+
+  @override
+  String get postShareSystem => 'Share to another app';
+
+  @override
+  String get postShareTextOnlyNotice =>
+      'Text and a Nostr link; media stays in Hyfae unless you save it.';
+
+  @override
+  String get postShareCopied => 'Copied';
+
+  @override
+  String postShareSaveMedia(int index) {
+    return 'Save media $index';
+  }
+
+  @override
+  String get dmSharedPost => 'Shared a post';
+
+  @override
+  String get dmRemoveAttachment => 'Remove attached post';
+
+  @override
+  String get dmInvalidReference => 'This attached post reference is invalid.';
+
+  @override
   String get dmMessageHint => 'Message...';
 
   @override

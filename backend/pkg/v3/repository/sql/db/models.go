@@ -69,6 +69,7 @@ type DmMessage struct {
 	Author    string
 	Peer      string
 	Content   string
+	Refs      string
 	CreatedAt int64
 }
 

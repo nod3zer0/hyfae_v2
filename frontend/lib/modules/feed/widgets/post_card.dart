@@ -49,6 +49,7 @@ import '../media_viewer_screen.dart';
 import '../post_debug_screen.dart';
 import '../compose_screen.dart';
 import '../post_mutations.dart';
+import 'post_share_sheet.dart';
 import '../post_screen.dart';
 
 class PostCard extends ConsumerStatefulWidget {
@@ -895,42 +896,42 @@ class _PostCardState extends ConsumerState<PostCard>
             // The chips render wherever the post renders (the tags'
             // own rule); the tap is wired only where a host can open
             // the slice.
-            if (display.urls.isNotEmpty || displayHashes.isNotEmpty)
-              ...<Widget>[
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 4,
-                  runSpacing: 4,
-                  children: <Widget>[
-                    for (final String link in display.urls.take(3))
-                      ObjectChip(
-                        isLink: true,
-                        label: Uri.tryParse(link)?.host ?? link,
-                        tooltip: l10n.moreInNetwork,
-                        onTap: widget.onTapObject == null
-                            ? null
-                            : () => widget.onTapObject!(
-                                ObjectRef(kind: 'url', value: link),
-                              ),
-                      ),
-                    for (final String hash in displayHashes.take(3))
-                      ObjectChip(
-                        isLink: false,
-                        // A short fixture hash is not a truncation
-                        // crime; the head is all there is.
-                        label: hash.length <= 8
-                            ? hash
-                            : '${hash.substring(0, 8)}…',
-                        tooltip: l10n.moreInNetwork,
-                        onTap: widget.onTapObject == null
-                            ? null
-                            : () => widget.onTapObject!(
-                                ObjectRef(kind: 'sha256', value: hash),
-                              ),
-                      ),
-                  ],
-                ),
-              ],
+            if (display.urls.isNotEmpty ||
+                displayHashes.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: <Widget>[
+                  for (final String link in display.urls.take(3))
+                    ObjectChip(
+                      isLink: true,
+                      label: Uri.tryParse(link)?.host ?? link,
+                      tooltip: l10n.moreInNetwork,
+                      onTap: widget.onTapObject == null
+                          ? null
+                          : () => widget.onTapObject!(
+                              ObjectRef(kind: 'url', value: link),
+                            ),
+                    ),
+                  for (final String hash in displayHashes.take(3))
+                    ObjectChip(
+                      isLink: false,
+                      // A short fixture hash is not a truncation
+                      // crime; the head is all there is.
+                      label: hash.length <= 8
+                          ? hash
+                          : '${hash.substring(0, 8)}…',
+                      tooltip: l10n.moreInNetwork,
+                      onTap: widget.onTapObject == null
+                          ? null
+                          : () => widget.onTapObject!(
+                              ObjectRef(kind: 'sha256', value: hash),
+                            ),
+                    ),
+                ],
+              ),
+            ],
 
             if (display.communityTags.isNotEmpty) ...<Widget>[
               const SizedBox(height: 6),
@@ -1293,6 +1294,23 @@ class _PostCardState extends ConsumerState<PostCard>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
+                ListTile(
+                  leading: const Icon(
+                    Icons.ios_share_outlined,
+                    color: HyfaeColors.textMuted,
+                  ),
+                  title: Text(
+                    l10n.postOptionsShare,
+                    style: const TextStyle(
+                      color: HyfaeColors.text,
+                      fontSize: 13,
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    showPostShareSheet(context, _displayPost);
+                  },
+                ),
                 // The save tile (pins-and-saves ticket 02): every post can
                 // be saved — the bookmark is the reader's custody, not the
                 // author's. The label reads the pin state; saving and
@@ -1377,8 +1395,7 @@ class _PostCardState extends ConsumerState<PostCard>
                       Navigator.of(sheetContext).pop();
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) =>
-                              ComposeScreen(editOf: _displayPost),
+                          builder: (_) => ComposeScreen(editOf: _displayPost),
                         ),
                       );
                     },
@@ -2448,7 +2465,6 @@ class _AuthorTrustSheet extends StatelessWidget {
     );
   }
 }
-
 
 /// One language chip in a grouped card's edition switcher (i18n ticket
 /// 06): the member's declared language, uppercase, visually distinct

@@ -2473,6 +2473,42 @@ class AppLocalizationsCs extends AppLocalizations {
   String get dmNoMessages => 'Zatím žádné zprávy — řekni ahoj.';
 
   @override
+  String get postOptionsShare => 'Poslat / sdílet…';
+
+  @override
+  String get postShareSendDm => 'Poslat ve zprávě Hyfae';
+
+  @override
+  String get postShareCopyLink => 'Kopírovat odkaz na příspěvek';
+
+  @override
+  String get postShareCopyAuthor => 'Kopírovat npub autora';
+
+  @override
+  String get postShareSystem => 'Sdílet do jiné aplikace';
+
+  @override
+  String get postShareTextOnlyNotice =>
+      'Text a Nostr odkaz; média zůstanou v Hyfae, dokud si je neuložíš.';
+
+  @override
+  String get postShareCopied => 'Zkopírováno';
+
+  @override
+  String postShareSaveMedia(int index) {
+    return 'Uložit médium $index';
+  }
+
+  @override
+  String get dmSharedPost => 'Sdílený příspěvek';
+
+  @override
+  String get dmRemoveAttachment => 'Odebrat přiložený příspěvek';
+
+  @override
+  String get dmInvalidReference => 'Odkaz na přiložený příspěvek je neplatný.';
+
+  @override
   String get dmMessageHint => 'Zpráva...';
 
   @override

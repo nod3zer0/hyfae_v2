@@ -659,6 +659,7 @@ CREATE TABLE IF NOT EXISTS dm_messages (
     author     TEXT    NOT NULL,
     peer       TEXT    NOT NULL,
     content    TEXT    NOT NULL,
+    refs       TEXT    NOT NULL DEFAULT '[]',
     created_at INTEGER NOT NULL
 );
 

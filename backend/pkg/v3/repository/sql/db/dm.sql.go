@@ -21,7 +21,7 @@ func (q *Queries) CountDMs(ctx context.Context) (int64, error) {
 }
 
 const listDMConversations = `-- name: ListDMConversations :many
-SELECT m.id, m.author, m.peer, m.content, m.created_at
+SELECT m.id, m.author, m.peer, m.content, m.refs, m.created_at
 FROM dm_messages m
 WHERE m.id = (
     SELECT inner_m.id FROM dm_messages inner_m
@@ -52,6 +52,7 @@ func (q *Queries) ListDMConversations(ctx context.Context) ([]DmMessage, error) 
 			&i.Author,
 			&i.Peer,
 			&i.Content,
+			&i.Refs,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -68,7 +69,7 @@ func (q *Queries) ListDMConversations(ctx context.Context) ([]DmMessage, error) 
 }
 
 const listDMsByPeer = `-- name: ListDMsByPeer :many
-SELECT id, author, peer, content, created_at FROM dm_messages
+SELECT id, author, peer, content, refs, created_at FROM dm_messages
 WHERE peer = ? ORDER BY created_at ASC, id ASC
 `
 
@@ -86,6 +87,7 @@ func (q *Queries) ListDMsByPeer(ctx context.Context, peer string) ([]DmMessage, 
 			&i.Author,
 			&i.Peer,
 			&i.Content,
+			&i.Refs,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -102,8 +104,8 @@ func (q *Queries) ListDMsByPeer(ctx context.Context, peer string) ([]DmMessage, 
 }
 
 const saveDM = `-- name: SaveDM :exec
-INSERT OR IGNORE INTO dm_messages (id, author, peer, content, created_at)
-VALUES (?, ?, ?, ?, ?)
+INSERT OR IGNORE INTO dm_messages (id, author, peer, content, refs, created_at)
+VALUES (?, ?, ?, ?, ?, ?)
 `
 
 type SaveDMParams struct {
@@ -111,6 +113,7 @@ type SaveDMParams struct {
 	Author    string
 	Peer      string
 	Content   string
+	Refs      string
 	CreatedAt int64
 }
 
@@ -124,6 +127,7 @@ func (q *Queries) SaveDM(ctx context.Context, arg SaveDMParams) error {
 		arg.Author,
 		arg.Peer,
 		arg.Content,
+		arg.Refs,
 		arg.CreatedAt,
 	)
 	return err

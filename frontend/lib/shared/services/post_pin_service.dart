@@ -16,13 +16,21 @@ import '../../shared/engine/engine_helper.dart';
 /// it precedes still tries, and its own error (if the target is truly
 /// gone network-wide) is the honest failure the user sees. The pin only
 /// closes the window the ring's trim opened.
-Future<void> ensurePostHeld(HyfaeEngine engine, String postId) async {
+Future<void> ensurePostHeld(
+  HyfaeEngine engine,
+  String postId, {
+  List<String> relayHints = const [],
+}) async {
   if (postId.isEmpty) return;
   try {
     await engine.query(
       module: BackendEndpoints.postModule,
       operation: BackendEndpoints.postFetchById,
-      payload: <String, Object?>{'id': postId, '_priority': 'interactive'},
+      payload: <String, Object?>{
+        'id': postId,
+        if (relayHints.isNotEmpty) 'relays': relayHints,
+        '_priority': 'interactive',
+      },
     );
   } on Exception {
     // The pin is a preflight, not a gate: whatever the fetch answered,

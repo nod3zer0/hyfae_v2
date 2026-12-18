@@ -1159,12 +1159,17 @@ erDiagram
     %% author for an ingested one) so both directions of a conversation share one peer key and the
     %% conversations query is a plain GROUP BY. A conversation is a query over these rows, never a
     %% stored thread entity (ADR 0025's client-derived rule).
+    %%
+    %% refs is a JSON array of validated NIP-19 event pointers copied from the signed DM rumor's
+    %% hyfae-ref tags. References are resolved through ordinary public event fetch, never treated
+    %% as access grants.
 
     DmMessages {
         string id PK
         string author
         string peer
         string content
+        string refs
         int created_at
     }
     %% One persisted user-facing notification (lvp-finishing ticket 01): a module notification the

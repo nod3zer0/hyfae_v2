@@ -15,6 +15,7 @@ class DmMessage {
   final String author;
   final String peer;
   final String content;
+  final List<String> refs;
   final int createdAt;
 
   const DmMessage({
@@ -22,6 +23,7 @@ class DmMessage {
     required this.author,
     required this.peer,
     required this.content,
+    this.refs = const [],
     required this.createdAt,
   });
 
@@ -31,6 +33,9 @@ class DmMessage {
       author: json['author'] as String,
       peer: json['peer'] as String,
       content: json['content'] as String,
+      refs: (json['refs'] as List? ?? const []).whereType<String>().toList(
+        growable: false,
+      ),
       createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
     );
   }
@@ -132,12 +137,14 @@ class DmConversationsController extends Notifier<DmConversationsState> {
   Future<void> _refresh() async {
     final generation = ++_refreshGeneration;
     try {
-      final payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.dmModule,
-        operation: BackendEndpoints.dmConversations,
-        // OPFS congestion family (ticket 09): idempotent read, retry.
-        retries: 2,
-      );
+      final payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.dmModule,
+            operation: BackendEndpoints.dmConversations,
+            // OPFS congestion family (ticket 09): idempotent read, retry.
+            retries: 2,
+          );
       if (!ref.mounted || generation != _refreshGeneration) return;
       final raw = payload['conversations'] as List? ?? [];
       final conversations = raw
@@ -223,11 +230,13 @@ class DmThreadController extends Notifier<DmThreadState> {
   Future<void> _refresh() async {
     final generation = ++_refreshGeneration;
     try {
-      final payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.dmModule,
-        operation: BackendEndpoints.dmHistory,
-        payload: {'peerPubkey': _peer},
-      );
+      final payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.dmModule,
+            operation: BackendEndpoints.dmHistory,
+            payload: {'peerPubkey': _peer},
+          );
       if (!ref.mounted || generation != _refreshGeneration) return;
       final raw = payload['messages'] as List? ?? [];
       final messages = raw
@@ -241,12 +250,18 @@ class DmThreadController extends Notifier<DmThreadState> {
     }
   }
 
-  Future<void> send(String content) async {
-    await ref.read(engineProvider).command(
-      module: BackendEndpoints.dmModule,
-      operation: BackendEndpoints.dmSend,
-      payload: {'peerPubkey': _peer, 'content': content},
-    );
+  Future<void> send(String content, {List<String> refs = const []}) async {
+    await ref
+        .read(engineProvider)
+        .command(
+          module: BackendEndpoints.dmModule,
+          operation: BackendEndpoints.dmSend,
+          payload: {
+            'peerPubkey': _peer,
+            'content': content,
+            if (refs.isNotEmpty) 'refs': refs,
+          },
+        );
     unawaited(_refresh());
   }
 }

@@ -152,6 +152,7 @@ belong to the central content graph.
 
 @group Messaging and local settings
 @table dm_messages
+@note dm_messages refs is a JSON array of validated NIP-19 event pointers copied from the signed DM rumor's hyfae-ref tags. References are resolved through ordinary public event fetch, never treated as access grants.
 @table notifications
 @table settings
 
