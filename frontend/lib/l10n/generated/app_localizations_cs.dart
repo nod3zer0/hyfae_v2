@@ -2503,6 +2503,19 @@ class AppLocalizationsCs extends AppLocalizations {
   String get dmSharedPost => 'Sdílený příspěvek';
 
   @override
+  String composeMediaMirrorsLabel(int index) {
+    return 'Přímé zrcadlové adresy pro médium $index (volitelné)';
+  }
+
+  @override
+  String get composeMediaMirrorsHint =>
+      'https://mujweb.cz/obrazek.jpg, https://mirror.example/obrazek.jpg';
+
+  @override
+  String get composeMediaMirrorsInvalid =>
+      'U každého média zadej nejvýše čtyři platné http(s) adresy přímých souborů.';
+
+  @override
   String get dmRemoveAttachment => 'Odebrat přiložený příspěvek';
 
   @override

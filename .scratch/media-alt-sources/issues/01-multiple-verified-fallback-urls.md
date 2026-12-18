@@ -1,6 +1,6 @@
 # 01: Multiple verified fallback media URLs
 
-Status: implementing
+Status: resolved
 
 ## Change
 

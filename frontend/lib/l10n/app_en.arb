@@ -3062,6 +3062,15 @@
     "placeholders": {"index": {"type": "int"}}
   },
   "dmSharedPost": "Shared a post",
+  "composeMediaMirrorsLabel": "Direct-file mirrors for media {index} (optional)",
+  "@composeMediaMirrorsLabel": {
+    "description": "Per-attachment input for alternative download sources.",
+    "placeholders": {"index": {"type": "int"}}
+  },
+  "composeMediaMirrorsHint": "https://my.site/art.jpg, https://mirror.example/art.jpg",
+  "@composeMediaMirrorsHint": {"description": "Example of direct-file media mirror URLs."},
+  "composeMediaMirrorsInvalid": "Use at most four valid http(s) direct-file mirror URLs per attachment.",
+  "@composeMediaMirrorsInvalid": {"description": "Validation error for the media mirror URL input."},
   "@dmSharedPost": {"description": "Default DM body when only a post reference is attached."},
   "dmRemoveAttachment": "Remove attached post",
   "@dmRemoveAttachment": {"description": "Remove the staged post reference without sending it."},

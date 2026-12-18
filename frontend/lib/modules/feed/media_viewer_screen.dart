@@ -75,7 +75,7 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
     // Captured before the awaits below: the snack-bars show after them,
     // and the context would be stale by then (lint).
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final url = media.url ?? media.fallbackUrl;
+    final url = media.primaryHttpUrl;
     if (url == null || _downloading) return;
 
     setState(() => _downloading = true);
@@ -111,7 +111,7 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
   @override
   Widget build(BuildContext context) {
     final current = widget.media[_index];
-    final canDownload = (current.url ?? current.fallbackUrl) != null;
+    final canDownload = current.primaryHttpUrl != null;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -210,7 +210,7 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
   // source walk (up to the 30 s HTTP tier) on every swipe.
   late final Future<ResolvedMedia?> _resolveFuture = Future<ResolvedMedia?>(
     () async {
-      final String? url = widget.media.url ?? widget.media.fallbackUrl;
+      final String? url = widget.media.primaryHttpUrl;
       if (url != null) return null;
       return ref
           .read(mediaPlaneProvider)
@@ -221,7 +221,7 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
   @override
   Widget build(BuildContext context) {
     final media = widget.media;
-    final primaryUrl = media.url ?? media.fallbackUrl;
+    final primaryUrl = media.primaryHttpUrl;
     if (primaryUrl != null) {
       if (media.isVideo) {
         return FeedVideoPlayer(

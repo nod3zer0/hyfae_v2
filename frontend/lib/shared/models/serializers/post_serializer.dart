@@ -65,7 +65,9 @@ class PostSerializer {
             return MediaAttachment(
               url: (url == null || url.isEmpty) ? null : url,
               cid: m['cid']?.toString(),
-              fallbackUrl: m['fallbackUrl']?.toString(),
+              fallbackUrls: (m['fallbackUrls'] as List? ?? const [])
+                  .whereType<String>()
+                  .toList(growable: false),
               sha256: m['sha256']?.toString(),
               mimeType: m['mimeType']?.toString(),
               width: TypeCasting.asIntOrNull(m['width']),
@@ -78,9 +80,9 @@ class PostSerializer {
     }
 
     final List<String> tags = TypeCasting.asStringList(note['Tags']);
-// Link objects (the objects feature): network.Note marshals `urls`
-// via its json tag; absent means no r tags.
-final List<String> urls = TypeCasting.asStringList(note['urls']);
+    // Link objects (the objects feature): network.Note marshals `urls`
+    // via its json tag; absent means no r tags.
+    final List<String> urls = TypeCasting.asStringList(note['urls']);
     final communityTags =
         (engagement['communityTags'] as List<Object?>? ?? const <Object?>[])
             .whereType<Map>()

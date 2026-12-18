@@ -1,6 +1,7 @@
 package network
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/nbd-wtf/go-nostr"
@@ -8,14 +9,14 @@ import (
 
 func TestImetaTagRoundTrip(t *testing.T) {
 	m := MediaAttachment{
-		URL:         "https://cdn.example/img.jpg",
-		CID:         "bafybeigd",
-		FallbackURL: "ygg://node/img.jpg",
-		SHA256:      "abc123",
-		MIMEType:    "image/jpeg",
-		Width:       800,
-		Height:      600,
-		Blurhash:    "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+		URL:          "https://cdn.example/img.jpg",
+		CID:          "bafybeigd",
+		FallbackURLs: []string{"https://mirror-one.example/img.jpg", "https://mirror-two.example/img.jpg"},
+		SHA256:       "abc123",
+		MIMEType:     "image/jpeg",
+		Width:        800,
+		Height:       600,
+		Blurhash:     "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
 	}
 	tag := MediaToImetaTag(m)
 	if len(tag) < 2 || tag[0] != "imeta" {
@@ -25,7 +26,7 @@ func TestImetaTagRoundTrip(t *testing.T) {
 	if !ok {
 		t.Fatalf("ImetaTagToMedia(%v) returned ok=false", tag)
 	}
-	if got != m {
+	if !reflect.DeepEqual(got, m) {
 		t.Errorf("round trip mismatch:\n got %+v\nwant %+v", got, m)
 	}
 }
@@ -51,7 +52,7 @@ func TestImetaTagToMediaMinimalNIP92Only(t *testing.T) {
 	if got.URL != "https://x/y.jpg" || got.MIMEType != "image/jpeg" {
 		t.Errorf("decoded %+v, want URL+MIMEType only", got)
 	}
-	if got.CID != "" || got.FallbackURL != "" || got.SHA256 != "" {
+	if got.CID != "" || len(got.FallbackURLs) != 0 || got.SHA256 != "" {
 		t.Errorf("P2P fields unexpectedly populated: %+v", got)
 	}
 }
@@ -98,7 +99,7 @@ func TestMediaFromNoteRawRoundTrip(t *testing.T) {
 	if got[0].URL != "https://x/a.jpg" || got[0].MIMEType != "image/jpeg" {
 		t.Errorf("attachment 0 = %+v", got[0])
 	}
-	if got[1].CID != "bafyvid" || got[1].FallbackURL != "ygg://x/vid.mp4" || got[1].Width != 640 || got[1].Height != 480 {
+	if got[1].CID != "bafyvid" || len(got[1].FallbackURLs) != 1 || got[1].FallbackURLs[0] != "ygg://x/vid.mp4" || got[1].Width != 640 || got[1].Height != 480 {
 		t.Errorf("attachment 1 = %+v", got[1])
 	}
 }

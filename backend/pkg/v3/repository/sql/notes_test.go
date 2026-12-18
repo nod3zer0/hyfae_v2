@@ -105,7 +105,7 @@ func TestNotes_SaveThenGetRoundTripsMediaDerivedFromRaw(t *testing.T) {
 	}
 	m := got.Media[0]
 	if m.URL != "https://x/a.jpg" || m.MIMEType != "image/jpeg" ||
-		m.CID != "bafycid" || m.FallbackURL != "ygg://x/a.jpg" ||
+		m.CID != "bafycid" || len(m.FallbackURLs) != 1 || m.FallbackURLs[0] != "ygg://x/a.jpg" ||
 		m.Width != 800 || m.Height != 600 {
 		t.Errorf("Media[0] = %+v, want full imeta round trip", m)
 	}

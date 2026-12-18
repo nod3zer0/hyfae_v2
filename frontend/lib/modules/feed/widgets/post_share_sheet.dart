@@ -107,8 +107,7 @@ class _PostShareSheetState extends ConsumerState<_PostShareSheet> {
             ),
             if (!kIsWeb)
               for (var i = 0; i < widget.post.media.length; i++)
-                if (widget.post.media[i].url != null ||
-                    widget.post.media[i].fallbackUrl != null)
+                if (widget.post.media[i].primaryHttpUrl != null)
                   ListTile(
                     leading: const Icon(Icons.download_outlined),
                     title: Text(l10n.postShareSaveMedia(i + 1)),
@@ -165,7 +164,7 @@ class _PostShareSheetState extends ConsumerState<_PostShareSheet> {
 
   Future<void> _saveMedia(int index) async {
     final media = widget.post.media[index];
-    final url = media.url ?? media.fallbackUrl;
+    final url = media.primaryHttpUrl;
     if (url == null) return;
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);

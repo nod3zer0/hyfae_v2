@@ -786,6 +786,15 @@
     "placeholders": {"index": {"type": "int"}}
   },
   "dmSharedPost": "Sdílený příspěvek",
+  "composeMediaMirrorsLabel": "Přímé zrcadlové adresy pro médium {index} (volitelné)",
+  "@composeMediaMirrorsLabel": {
+    "description": "Per-attachment input for alternative download sources.",
+    "placeholders": {"index": {"type": "int"}}
+  },
+  "composeMediaMirrorsHint": "https://mujweb.cz/obrazek.jpg, https://mirror.example/obrazek.jpg",
+  "@composeMediaMirrorsHint": {"description": "Example of direct-file media mirror URLs."},
+  "composeMediaMirrorsInvalid": "U každého média zadej nejvýše čtyři platné http(s) adresy přímých souborů.",
+  "@composeMediaMirrorsInvalid": {"description": "Validation error for the media mirror URL input."},
   "@dmSharedPost": {"description": "Default DM body when only a post reference is attached."},
   "dmRemoveAttachment": "Odebrat přiložený příspěvek",
   "@dmRemoveAttachment": {"description": "Remove the staged post reference without sending it."},

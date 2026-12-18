@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/models/post.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/utils/media_sources.dart';
 import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/person_mentions_bar.dart';
 import '../../shared/engine_provider.dart';
@@ -64,8 +65,7 @@ class ComposeScreen extends ConsumerStatefulWidget {
   final Post? editOf;
 
   @override
-  ConsumerState<ComposeScreen> createState() =>
-      _ComposeScreenState();
+  ConsumerState<ComposeScreen> createState() => _ComposeScreenState();
 }
 
 /// One language version of a multi-language post (i18n ticket 10):
@@ -106,6 +106,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   bool _showMention = false;
 
   final List<XFile> _selectedMedia = [];
+  final List<TextEditingController> _mediaMirrorControllers = [];
   late final ImagePicker _picker = widget.pickerOverride ?? ImagePicker();
 
   /// The picked bytes on the browser tier, keyed by each picker's
@@ -125,6 +126,9 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     }
     _tagSearchController.dispose();
     _mentionController.dispose();
+    for (final controller in _mediaMirrorControllers) {
+      controller.dispose();
+    }
     _personMentions.dispose();
     _composerFocusNode.dispose();
     super.dispose();
@@ -484,6 +488,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
         _pickedBytes[file.path] = await file.readAsBytes();
       }
       _selectedMedia.add(file);
+      _mediaMirrorControllers.add(TextEditingController());
     }
     setState(() {});
   }
@@ -506,6 +511,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     setState(() {
       _pickedBytes.remove(_selectedMedia[index].path);
       _selectedMedia.removeAt(index);
+      _mediaMirrorControllers.removeAt(index).dispose();
     });
   }
 
@@ -518,8 +524,12 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     if (_selectedMedia.isEmpty) return const [];
 
     final plane = ref.read(mediaPlaneProvider);
+    final mirrors = _mediaMirrorControllers
+        .map((controller) => parseMediaFallbackInput(controller.text))
+        .toList(growable: false);
     final List<MediaAttachment> attachments = <MediaAttachment>[];
-    for (final XFile file in _selectedMedia) {
+    for (var index = 0; index < _selectedMedia.length; index++) {
+      final XFile file = _selectedMedia[index];
       // The tier split from _addMedia, inverted: bytes on the web (the
       // only door out of the blob store), a path everywhere else. The
       // map entry is the pick-time read; it exists for every web pick
@@ -530,7 +540,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
               mimeType: file.mimeType,
             )
           : await plane.put(file.path, mimeType: file.mimeType);
-      attachments.add(attachment);
+      attachments.add(attachment.copyWith(fallbackUrls: mirrors[index]));
     }
     return attachments;
   }
@@ -606,30 +616,30 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
       for (final _ComposeTab tab in posting) {
         final String text = tab.controller.text.trim();
         previousId = await createPostNow(
-              engine: ref.read(engineProvider),
-              content: text,
-              tags: _selectedTags.isNotEmpty ? _selectedTags : null,
-              // The media belongs to the first published tab only: an
-              // edition re-attaching the shared picker's media duplicated
-              // the whole image set into every version of the group.
-              media: firstPublished && media.isNotEmpty ? media : null,
-              mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
-              mentionPubkeys: _personMentions.pubkeys.isEmpty
-                  ? null
-                  : _personMentions.pubkeys,
-              // The translated post (i18n ticket 04): the e-tag link that
-              // makes this an edition rather than an ordinary post. The
-              // backend's resolveEdition rejects a target this node does not
-              // hold — and the target is either the viewer's own source
-              // post (held by construction) or the previous tab's note,
-              // just saved by this very loop.
-              translateOf: previousId,
-              quoteId: widget.translateOf?.quoteId ?? widget.editOf?.quoteId,
-              // The declared language (i18n ticket 03): the tab's state,
-              // null emitting no NIP-32 tag at all — the honest
-              // unspecified.
-              lang: tab.lang,
-            );
+          engine: ref.read(engineProvider),
+          content: text,
+          tags: _selectedTags.isNotEmpty ? _selectedTags : null,
+          // The media belongs to the first published tab only: an
+          // edition re-attaching the shared picker's media duplicated
+          // the whole image set into every version of the group.
+          media: firstPublished && media.isNotEmpty ? media : null,
+          mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
+          mentionPubkeys: _personMentions.pubkeys.isEmpty
+              ? null
+              : _personMentions.pubkeys,
+          // The translated post (i18n ticket 04): the e-tag link that
+          // makes this an edition rather than an ordinary post. The
+          // backend's resolveEdition rejects a target this node does not
+          // hold — and the target is either the viewer's own source
+          // post (held by construction) or the previous tab's note,
+          // just saved by this very loop.
+          translateOf: previousId,
+          quoteId: widget.translateOf?.quoteId ?? widget.editOf?.quoteId,
+          // The declared language (i18n ticket 03): the tab's state,
+          // null emitting no NIP-32 tag at all — the honest
+          // unspecified.
+          lang: tab.lang,
+        );
         firstPublished = false;
       }
 
@@ -667,6 +677,16 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
 
       if (mounted) {
         Navigator.of(context).pop();
+      }
+    } on MediaMirrorInputException {
+      if (mounted) {
+        setState(() => _posting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.composeMediaMirrorsInvalid),
+            backgroundColor: HyfaeColors.red,
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -946,6 +966,20 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                     ),
                   ),
                 ),
+                for (var i = 0; i < _selectedMedia.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: TextField(
+                      controller: _mediaMirrorControllers[i],
+                      keyboardType: TextInputType.url,
+                      minLines: 1,
+                      maxLines: 2,
+                      decoration: InputDecoration(
+                        labelText: l10n.composeMediaMirrorsLabel(i + 1),
+                        hintText: l10n.composeMediaMirrorsHint,
+                      ),
+                    ),
+                  ),
               ],
 
               // Media attach buttons

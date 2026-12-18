@@ -4,7 +4,7 @@ class MediaAttachment {
   const MediaAttachment({
     this.url,
     this.cid,
-    this.fallbackUrl,
+    this.fallbackUrls = const [],
     this.sha256,
     this.mimeType,
     this.width,
@@ -17,7 +17,7 @@ class MediaAttachment {
   // (local store, P2P, HTTP fallback; see media_provider.dart).
   final String? url;
   final String? cid;
-  final String? fallbackUrl;
+  final List<String> fallbackUrls;
   final String? sha256;
   final String? mimeType;
   final int? width;
@@ -26,10 +26,26 @@ class MediaAttachment {
 
   bool get isVideo => mimeType?.startsWith('video/') ?? false;
 
+  /// The direct HTTP URL used for inline display and explicit downloads.
+  /// The engine's media ladder tries every fallback before this primary URL.
+  String? get primaryHttpUrl =>
+      url ?? (fallbackUrls.isEmpty ? null : fallbackUrls.first);
+
+  MediaAttachment copyWith({List<String>? fallbackUrls}) => MediaAttachment(
+    url: url,
+    cid: cid,
+    fallbackUrls: fallbackUrls ?? this.fallbackUrls,
+    sha256: sha256,
+    mimeType: mimeType,
+    width: width,
+    height: height,
+    blurhash: blurhash,
+  );
+
   Map<String, Object?> toJson() => {
     if (url != null) 'url': url,
     if (cid != null) 'cid': cid,
-    if (fallbackUrl != null) 'fallbackUrl': fallbackUrl,
+    if (fallbackUrls.isNotEmpty) 'fallbackUrls': fallbackUrls,
     if (sha256 != null) 'sha256': sha256,
     if (mimeType != null) 'mimeType': mimeType,
     if (width != null) 'width': width,
@@ -37,7 +53,6 @@ class MediaAttachment {
     if (blurhash != null) 'blurhash': blurhash,
   };
 }
-
 
 class CommunityTag {
   const CommunityTag({required this.tag, required this.addedBy});
@@ -98,6 +113,7 @@ class Post {
   final Map<String, double> authorTrustPerTag;
   final bool isBoostedByNetwork;
   final List<String> tags;
+
   /// The post's link objects (the objects feature): the normalized URLs
   /// the backend stamped as r tags at compose time. Empty for a post
   /// with no links — the "more in network" affordance and the object

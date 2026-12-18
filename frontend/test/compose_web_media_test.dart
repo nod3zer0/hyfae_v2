@@ -134,4 +134,32 @@ void main() {
     expect(puts.single.payload['dataBase64'], base64Encode(_png));
     expect(puts.single.payload.containsKey('filePath'), isFalse);
   });
+
+  testWidgets('composer publishes direct-file mirrors on the attachment', (
+    WidgetTester tester,
+  ) async {
+    ComposeScreen.composeOnWeb = true;
+    final List<EngineRequest> sent = <EngineRequest>[];
+    await _attachFromGallery(tester, sent);
+    await tester.enterText(find.byType(TextField).first, 'mirrored post');
+    await tester.ensureVisible(find.byType(TextField).at(1));
+    await tester.tap(find.byType(TextField).at(1));
+    await tester.pump();
+    await tester.enterText(
+      find.byType(TextField).at(1),
+      'https://one.example/art.png, https://two.example/art.png',
+    );
+    await tester.pumpAndSettle();
+    await composerAddTag(tester, 'art');
+    await tester.ensureVisible(find.text('Sprout'));
+    await tester.tap(find.text('Sprout'));
+    await tester.pumpAndSettle();
+
+    final create = sent.singleWhere((r) => r.operation == 'create');
+    final media = (create.payload['media'] as List).single as Map;
+    expect(media['fallbackUrls'], [
+      'https://one.example/art.png',
+      'https://two.example/art.png',
+    ]);
+  });
 }

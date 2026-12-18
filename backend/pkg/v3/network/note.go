@@ -72,7 +72,7 @@ type Note struct {
 	Raw []byte
 
 	// Media attachments carried by this note (NIP-92 imeta), Hyfae P2P
-	// extensions (CID, FallbackURL) included. Populated on ingest from the
+	// extensions (CID, FallbackURLs) included. Populated on ingest from the
 	// event's imeta tags, and stamped back onto the event by the post module
 	// when authoring — the two directions can never drift because they
 	// share the same conversion in the module.
@@ -112,18 +112,16 @@ type Note struct {
 
 // MediaAttachment is one attachment on a note. NIP-92 imeta tags give the
 // interoperable core (URL, MIMEType, SHA256, dimensions, blurhash); Hyfae
-// extends it with the P2P fields a swarm-enabled client needs to fetch
-// the blob off-relay (CID for Bitswap, FallbackURL for a Yggdrasil-served
-// mirror).
+// adds its content-addressed CID and an ordered list of direct-file mirrors.
 type MediaAttachment struct {
-	URL         string `json:"url,omitempty"`
-	CID         string `json:"cid,omitempty"`
-	FallbackURL string `json:"fallbackUrl,omitempty"`
-	SHA256      string `json:"sha256,omitempty"`
-	MIMEType    string `json:"mimeType,omitempty"`
-	Width       int    `json:"width,omitempty"`
-	Height      int    `json:"height,omitempty"`
-	Blurhash    string `json:"blurhash,omitempty"`
+	URL          string   `json:"url,omitempty"`
+	CID          string   `json:"cid,omitempty"`
+	FallbackURLs []string `json:"fallbackUrls,omitempty"`
+	SHA256       string   `json:"sha256,omitempty"`
+	MIMEType     string   `json:"mimeType,omitempty"`
+	Width        int      `json:"width,omitempty"`
+	Height       int      `json:"height,omitempty"`
+	Blurhash     string   `json:"blurhash,omitempty"`
 }
 
 // NoteFromEvent builds the storage representation of a signed kind:1

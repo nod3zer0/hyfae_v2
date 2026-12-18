@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
 
 // httpTimeout bounds one HTTP fetch attempt. Generous rather than tight:
@@ -48,19 +49,46 @@ type HTTPSource struct {
 // Kind names the source for get-response provenance.
 func (HTTPSource) Kind() string { return "http" }
 
-// Fetch downloads whichever address the query hints at, preferring the
-// fallback mirror (the author's own hinted source, earlier in the
-// ticket's priority than a generic Blossom) and returning a temp path
-// holding the bytes. The module verifies and re-stores them.
+// Fetch tries each declared mirror in order, then the primary URL. A source
+// that serves the wrong bytes is skipped here as well as at the module gate:
+// otherwise one poisoned mirror would hide every later candidate.
 func (s HTTPSource) Fetch(ctx context.Context, q FetchQuery) (string, error) {
-	url := q.Fallback
-	if url == "" {
-		url = q.URL
+	candidates := network.NormalizeMediaFallbacks(q.Fallbacks)
+	if q.URL != "" {
+		seen := false
+		for _, candidate := range candidates {
+			seen = seen || candidate == q.URL
+		}
+		if !seen {
+			candidates = append(candidates, q.URL)
+		}
 	}
-	if url == "" {
+	if len(candidates) == 0 {
 		return "", os.ErrNotExist
 	}
-	return fetchToTemp(ctx, url, s.AllowPrivate)
+	var lastErr error
+	for _, candidate := range candidates {
+		path, err := fetchToTemp(ctx, candidate, s.AllowPrivate)
+		if err != nil {
+			lastErr = err
+			if ctx.Err() != nil {
+				return "", ctx.Err()
+			}
+			continue
+		}
+		if q.SHA256 != "" {
+			if err := verifyPathSHA256(path, q.SHA256); err != nil {
+				blobfile.Remove(path)
+				lastErr = err
+				continue
+			}
+		}
+		return path, nil
+	}
+	if lastErr == nil {
+		lastErr = os.ErrNotExist
+	}
+	return "", lastErr
 }
 
 // fetchToTemp streams a URL to a temp file and returns its path.

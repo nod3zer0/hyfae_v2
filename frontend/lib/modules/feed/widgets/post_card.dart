@@ -1207,7 +1207,7 @@ class _PostCardState extends ConsumerState<PostCard>
     // able to resolve it (local store, P2P, then HTTP, all
     // sha256-verified). Fall back to a placeholder only when the plane
     // can't supply it either.
-    final primaryUrl = media.url ?? media.fallbackUrl;
+    final primaryUrl = media.primaryHttpUrl;
     if (primaryUrl == null) {
       return _PlaneResolvedMedia(
         media: media,
@@ -1235,20 +1235,12 @@ class _PostCardState extends ConsumerState<PostCard>
       width: width ?? double.infinity,
       height: height,
       webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
-      errorBuilder: (_, __, ___) {
-        final fallback = media.fallbackUrl;
-        if (fallback != null && fallback != primaryUrl) {
-          return Image.network(
-            fallback,
-            fit: BoxFit.cover,
-            width: width ?? double.infinity,
-            height: height,
-            webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
-            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-          );
-        }
-        return const SizedBox.shrink();
-      },
+      errorBuilder: (_, __, ___) => _PlaneResolvedMedia(
+        media: media,
+        width: width,
+        height: height,
+        authorPubkey: authorPubkey,
+      ),
     );
   }
 

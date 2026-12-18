@@ -153,8 +153,8 @@ class MediaPlane {
           if ((attachment.cid ?? '').isNotEmpty) 'cid': attachment.cid,
           if ((attachment.sha256 ?? '').isNotEmpty) 'sha256': attachment.sha256,
           if ((attachment.url ?? '').isNotEmpty) 'url': attachment.url,
-          if ((attachment.fallbackUrl ?? '').isNotEmpty)
-            'fallback': attachment.fallbackUrl,
+          if (attachment.fallbackUrls.isNotEmpty)
+            'fallbacks': attachment.fallbackUrls,
           // The uploader is the strongest P2P holder hint. The backend
           // still verifies the returned bytes before accepting them.
           if ((author ?? '').isNotEmpty) 'author': author,

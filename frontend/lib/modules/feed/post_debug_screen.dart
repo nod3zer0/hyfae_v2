@@ -308,7 +308,9 @@ class _MediaDebugCard extends StatelessWidget {
           _DebugRow(label: 'url', value: media['url']?.toString() ?? '(none)'),
           _DebugRow(
             label: l10n.debugFallbackLabel,
-            value: media['fallbackUrl']?.toString() ?? '(none)',
+            value: (media['fallbackUrls'] as List? ?? const []).isEmpty
+                ? '(none)'
+                : (media['fallbackUrls'] as List).join(', '),
           ),
         ],
       ),

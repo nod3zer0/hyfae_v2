@@ -46,8 +46,8 @@ func MediaToImetaTag(m MediaAttachment) nostr.Tag {
 	if m.CID != "" {
 		tag = append(tag, imetagFieldCID+" "+m.CID)
 	}
-	if m.FallbackURL != "" {
-		tag = append(tag, imetagFieldFallback+" "+m.FallbackURL)
+	for _, fallback := range NormalizeMediaFallbacks(m.FallbackURLs) {
+		tag = append(tag, imetagFieldFallback+" "+fallback)
 	}
 	return tag
 }
@@ -81,13 +81,39 @@ func ImetaTagToMedia(tag nostr.Tag) (MediaAttachment, bool) {
 		case imetagFieldCID:
 			m.CID = value
 		case imetagFieldFallback:
-			m.FallbackURL = value
+			m.FallbackURLs = append(m.FallbackURLs, value)
 		}
 	}
+	m.FallbackURLs = NormalizeMediaFallbacks(m.FallbackURLs)
 	if m.URL == "" && m.CID == "" {
 		return MediaAttachment{}, false
 	}
 	return m, true
+}
+
+const maxMediaFallbacks = 4
+
+// NormalizeMediaFallbacks bounds and deduplicates direct-file mirror hints.
+// These URLs are attacker-authored until the fetched bytes pass the sha256
+// gate, so the list cannot become an unbounded download plan.
+func NormalizeMediaFallbacks(urls []string) []string {
+	out := make([]string, 0, min(len(urls), maxMediaFallbacks))
+	seen := make(map[string]struct{}, len(urls))
+	for _, candidate := range urls {
+		candidate = strings.TrimSpace(candidate)
+		if candidate == "" || len(candidate) > 2048 {
+			continue
+		}
+		if _, duplicate := seen[candidate]; duplicate {
+			continue
+		}
+		seen[candidate] = struct{}{}
+		out = append(out, candidate)
+		if len(out) == maxMediaFallbacks {
+			break
+		}
+	}
+	return out
 }
 
 // MediaFromNoteRaw re-derives the Media list from a note's Raw wire form —

@@ -2425,6 +2425,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dmSharedPost => 'Shared a post';
 
   @override
+  String composeMediaMirrorsLabel(int index) {
+    return 'Direct-file mirrors for media $index (optional)';
+  }
+
+  @override
+  String get composeMediaMirrorsHint =>
+      'https://my.site/art.jpg, https://mirror.example/art.jpg';
+
+  @override
+  String get composeMediaMirrorsInvalid =>
+      'Use at most four valid http(s) direct-file mirror URLs per attachment.';
+
+  @override
   String get dmRemoveAttachment => 'Remove attached post';
 
   @override

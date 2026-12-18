@@ -3913,6 +3913,24 @@ abstract class AppLocalizations {
   /// **'Shared a post'**
   String get dmSharedPost;
 
+  /// Per-attachment input for alternative download sources.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct-file mirrors for media {index} (optional)'**
+  String composeMediaMirrorsLabel(int index);
+
+  /// Example of direct-file media mirror URLs.
+  ///
+  /// In en, this message translates to:
+  /// **'https://my.site/art.jpg, https://mirror.example/art.jpg'**
+  String get composeMediaMirrorsHint;
+
+  /// Validation error for the media mirror URL input.
+  ///
+  /// In en, this message translates to:
+  /// **'Use at most four valid http(s) direct-file mirror URLs per attachment.'**
+  String get composeMediaMirrorsInvalid;
+
   /// Remove the staged post reference without sending it.
   ///
   /// In en, this message translates to:

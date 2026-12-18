@@ -60,10 +60,10 @@ func init() {
 // "fallback" mirror). Sources use whichever they can; the module
 // verifies whatever comes back against the sha256.
 type FetchQuery struct {
-	SHA256   string
-	CID      string
-	URL      string
-	Fallback string
+	SHA256    string
+	CID       string
+	URL       string
+	Fallbacks []string
 	// Author is the attachment's post author, when the caller knows it.
 	// It is a routing hint, not trust: the WebRTC source may ask the
 	// author even if no capability document has been observed yet,
@@ -172,8 +172,8 @@ type Media struct {
 // NIP-standard, not post's invention, so a shared constant is a fact
 // about the wire, not a dependency on a sibling.
 const (
-	kindPost         = 1
-	kindComment      = 1111
+	kindPost    = 1
+	kindComment = 1111
 )
 
 func (*Media) HyfaeModule() module.ModuleInfo {
@@ -226,7 +226,7 @@ func (m *Media) Subscriptions() []module.Subscription {
 						continue
 					}
 					select {
-					case q <- GetRequest{CID: att.CID, SHA256: att.SHA256, URL: att.URL, Fallback: att.FallbackURL,
+					case q <- GetRequest{CID: att.CID, SHA256: att.SHA256, URL: att.URL, Fallbacks: att.FallbackURLs,
 						Author: evt.PubKey, Tags: mediaEventTags(evt), AuthoredAt: int64(evt.CreatedAt), Background: true}:
 					default: // queue full: this post's media waits for read-time; dropping is the documented fallback
 					}
@@ -437,7 +437,7 @@ type GetRequest struct {
 	CID          string   `json:"cid,omitempty"`
 	SHA256       string   `json:"sha256,omitempty"`
 	URL          string   `json:"url,omitempty"`
-	Fallback     string   `json:"fallback,omitempty"`
+	Fallbacks    []string `json:"fallbacks,omitempty"`
 	ExpectedSize int64    `json:"expectedSize,omitempty"`
 	Author       string   `json:"author,omitempty"`
 	Tags         []string `json:"tags,omitempty"`
@@ -1023,7 +1023,7 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 
 	for _, src := range sources {
 		path, err := src.Fetch(ctx, FetchQuery{
-			SHA256: req.SHA256, CID: req.CID, URL: req.URL, Fallback: req.Fallback,
+			SHA256: req.SHA256, CID: req.CID, URL: req.URL, Fallbacks: network.NormalizeMediaFallbacks(req.Fallbacks),
 			Author: req.Author,
 		})
 		if err != nil || path == "" {
@@ -1114,7 +1114,7 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 		"cid", req.CID,
 		"sha256", req.SHA256,
 		"hasURL", req.URL != "",
-		"hasFallback", req.Fallback != "",
+		"fallbacks", len(req.Fallbacks),
 	)
 	return GetResponse{}, fmt.Errorf("media: no source could supply %s", req.CID)
 }
@@ -1288,6 +1288,10 @@ func (m *Media) resolveLocalRow(ctx context.Context, req GetRequest) (repository
 // in handleGet), so an empty wantSHA256 here is a programming error
 // treated as a verification failure, not trusted.
 func (m *Media) verifyPath(path, wantSHA256 string) error {
+	return verifyPathSHA256(path, wantSHA256)
+}
+
+func verifyPathSHA256(path, wantSHA256 string) error {
 	if wantSHA256 == "" {
 		return fmt.Errorf("media: verify with no expected sha256")
 	}
