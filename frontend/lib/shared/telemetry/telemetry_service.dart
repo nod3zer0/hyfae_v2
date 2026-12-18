@@ -220,23 +220,29 @@ class TelemetryService extends ChangeNotifier {
 
   String get _endpoint => endpointOverride ?? endpoint;
 
-  /// The field-study survey URL for this install: the spec has the collector
-  /// host the survey page, so the link exists exactly when the collector URL
-  /// does, on the same origin, with the install id - the study ID, never the
-  /// npub - as the only parameter. Null when this build has no collector:
-  /// a dev or CI build offers nothing rather than a dead link.
-  Uri? get surveyUrl {
+  Uri? get _collectorOrigin {
     final Uri collector = Uri.tryParse(_endpoint) ?? Uri();
     if (_endpoint.isEmpty || !collector.hasScheme || !collector.hasAuthority) {
       return null;
     }
-    // The ingest path is an API route, not the site root: the survey page
-    // hangs off the origin, so the endpoint's path is dropped, not appended
-    // to.
     return Uri(
       scheme: collector.scheme,
       host: collector.host,
       port: collector.hasPort ? collector.port : null,
+    );
+  }
+
+  /// Base URL for the matching `/v1/report` endpoint. REPORT_URL remains an
+  /// override in the report flow; the ordinary study build needs only
+  /// TELEMETRY_URL instead of two copies of the same collector address.
+  String get reportBaseUrl => _collectorOrigin?.toString() ?? '';
+
+  /// The field-study survey URL for this install: the collector hosts the
+  /// survey on the same origin, linked only by the random install ID.
+  Uri? get surveyUrl {
+    final Uri? origin = _collectorOrigin;
+    if (origin == null) return null;
+    return origin.replace(
       path: '/survey',
       queryParameters: <String, String>{'installId': _installId ?? ''},
     );
@@ -719,6 +725,18 @@ class TelemetryService extends ChangeNotifier {
         body: batch.join('\n'),
       );
       if (response.statusCode >= 200 && response.statusCode < 300) {
+        // The study endpoint accepts a batch even when individual lines fail
+        // validation. Do not let a 200 hide a silently rejected graph line.
+        try {
+          final result = jsonDecode(response.body);
+          if (result is Map && (result['rejected'] as num? ?? 0) > 0) {
+            debugPrint(
+              'telemetry collector rejected ${result['rejected']} lines',
+            );
+          }
+        } on Object {
+          // The file collector has a different response shape; no warning.
+        }
         // Drop exactly what was sent; events recorded during the await stay
         // for the next batch. min() because the capacity drop may have
         // shrunk the list past the snapshot while the POST was in flight.

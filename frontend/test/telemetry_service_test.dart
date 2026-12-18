@@ -103,8 +103,11 @@ void main() {
       expect(telemetry.shareEnabled, isFalse);
       telemetry.recordNav('feed');
       await telemetry.flushNow();
-      expect(sent, hasLength(sentSoFar),
-          reason: 'a persisted off sends nothing further');
+      expect(
+        sent,
+        hasLength(sentSoFar),
+        reason: 'a persisted off sends nothing further',
+      );
     },
   );
 
@@ -212,46 +215,52 @@ void main() {
     },
   );
 
-  test('every line carries build and tier, the empty build is omitted', () async {
-    // The field-study spec's cohort fields: the stamp and the platform ride
-    // every outgoing line (raw events and the daily summary alike) so the
-    // dashboard can break its numbers down by build and tier. With no
-    // dart-define the build key is ABSENT, not an empty string - a dev line
-    // must not wear an empty stamp as if one had been read.
-    telemetry.recordNav('feed');
-    await telemetry.flushNow();
+  test(
+    'every line carries build and tier, the empty build is omitted',
+    () async {
+      // The field-study spec's cohort fields: the stamp and the platform ride
+      // every outgoing line (raw events and the daily summary alike) so the
+      // dashboard can break its numbers down by build and tier. With no
+      // dart-define the build key is ABSENT, not an empty string - a dev line
+      // must not wear an empty stamp as if one had been read.
+      telemetry.recordNav('feed');
+      await telemetry.flushNow();
 
-    final List<Map<String, Object?>> lines = flushed();
-    expect(lines, hasLength(1));
-    expect(lines.single['build'], 'study-build-stamp');
-    expect(lines.single['tier'], 'linux');
+      final List<Map<String, Object?>> lines = flushed();
+      expect(lines, hasLength(1));
+      expect(lines.single['build'], 'study-build-stamp');
+      expect(lines.single['tier'], 'linux');
 
-    await telemetry.reset();
-    TelemetryService.buildOverride = '';
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    await telemetry.start();
-    // The new default is OFF, so the second phase opts back in first - the
-    // same explicit act the participant performs.
-    await telemetry.setShareEnabled(true);
-    sent.clear();
-    telemetry.recordOp(module: 'post', op: 'sync', result: 'ok');
-    await telemetry.flushNow();
-    final Map<String, Object?> unstamped = flushed().single;
-    expect(unstamped.containsKey('build'), isFalse);
-    expect(unstamped['tier'], 'linux');
-  });
+      await telemetry.reset();
+      TelemetryService.buildOverride = '';
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await telemetry.start();
+      // The new default is OFF, so the second phase opts back in first - the
+      // same explicit act the participant performs.
+      await telemetry.setShareEnabled(true);
+      sent.clear();
+      telemetry.recordOp(module: 'post', op: 'sync', result: 'ok');
+      await telemetry.flushNow();
+      final Map<String, Object?> unstamped = flushed().single;
+      expect(unstamped.containsKey('build'), isFalse);
+      expect(unstamped['tier'], 'linux');
+    },
+  );
 
-  test('the survey URL derives from the collector and carries the install id',
-      () async {
-    final Uri url = telemetry.surveyUrl!;
-    expect(url.scheme, 'http');
-    expect(url.host, 'collector.test');
-    expect(url.path, '/survey');
-    expect(url.queryParameters['installId'], telemetry.installId);
-    // The id in the URL is THE install id - the same pseudonym the events
-    // carry, so the survey answer and the event log join under one key.
-    expect(url.queryParameters.keys, <String>['installId']);
-  });
+  test(
+    'the survey URL derives from the collector and carries the install id',
+    () async {
+      final Uri url = telemetry.surveyUrl!;
+      expect(url.scheme, 'http');
+      expect(url.host, 'collector.test');
+      expect(url.path, '/survey');
+      expect(url.queryParameters['installId'], telemetry.installId);
+      // The id in the URL is THE install id - the same pseudonym the events
+      // carry, so the survey answer and the event log join under one key.
+      expect(url.queryParameters.keys, <String>['installId']);
+      expect(telemetry.reportBaseUrl, 'http://collector.test');
+    },
+  );
 
   test('the buffer is bounded and drops the oldest', () async {
     await telemetry.setShareEnabled(true);
@@ -285,38 +294,44 @@ void main() {
     expect(line.containsKey('latencyMs'), isFalse);
   });
 
-  test('the consent default leaves the previous run pending-file unread',
-      () async {
-    // The carry-on-start path is the one way old data could survive the
-    // new default: a participant who opted in last session, opted out, and
-    // rebooted must not have that session's file rejoin the buffer just
-    // because the service started again. Off at start() means the file is
-    // left exactly as it is, and the read only happens after an opt-in.
-    final Directory dir = await Directory.systemTemp.createTemp('telemetries');
-    addTearDown(() => dir.delete(recursive: true));
-    final File file = File('${dir.path}/telemetry_pending.ndjson');
-    await file.writeAsString('{"v":1,"kind":"nav","screen":"feed"}\n');
-    await telemetry.reset();
-    // Fresh prefs: the setUp opted into the CURRENT mock store, and the
-    // consent default is what this test exercises.
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    TelemetryService.testPendingPath = '${dir.path}/telemetry_pending.ndjson';
-    addTearDown(() => TelemetryService.testPendingPath = null);
+  test(
+    'the consent default leaves the previous run pending-file unread',
+    () async {
+      // The carry-on-start path is the one way old data could survive the
+      // new default: a participant who opted in last session, opted out, and
+      // rebooted must not have that session's file rejoin the buffer just
+      // because the service started again. Off at start() means the file is
+      // left exactly as it is, and the read only happens after an opt-in.
+      final Directory dir = await Directory.systemTemp.createTemp(
+        'telemetries',
+      );
+      addTearDown(() => dir.delete(recursive: true));
+      final File file = File('${dir.path}/telemetry_pending.ndjson');
+      await file.writeAsString('{"v":1,"kind":"nav","screen":"feed"}\n');
+      await telemetry.reset();
+      // Fresh prefs: the setUp opted into the CURRENT mock store, and the
+      // consent default is what this test exercises.
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      TelemetryService.testPendingPath = '${dir.path}/telemetry_pending.ndjson';
+      addTearDown(() => TelemetryService.testPendingPath = null);
 
-    await telemetry.start();
-    expect(telemetry.pendingCount, 0);
-    await telemetry.flushNow();
-    expect(sent, isEmpty);
-    expect(file.readAsStringSync(),
+      await telemetry.start();
+      expect(telemetry.pendingCount, 0);
+      await telemetry.flushNow();
+      expect(sent, isEmpty);
+      expect(
+        file.readAsStringSync(),
         '{"v":1,"kind":"nav","screen":"feed"}\n',
-        reason: 'off leaves the file unread and unemptied');
+        reason: 'off leaves the file unread and unemptied',
+      );
 
-    // The explicit opt-in is what reads it back into the buffer.
-    await telemetry.setShareEnabled(true);
-    expect(telemetry.pendingCount, 1);
-    await telemetry.flushNow();
-    expect(flushed().single['screen'], 'feed');
-  });
+      // The explicit opt-in is what reads it back into the buffer.
+      await telemetry.setShareEnabled(true);
+      expect(telemetry.pendingCount, 1);
+      await telemetry.flushNow();
+      expect(flushed().single['screen'], 'feed');
+    },
+  );
 
   test('every wire key is one the collector allowlists', () async {
     // The two halves of the protocol: every TelemetryEvent shape serialized
@@ -337,10 +352,13 @@ void main() {
         .map((RegExpMatch m) => m.group(1)!)
         .toSet();
     expect(allowed, contains('installId'));
-    expect(allowed, contains('build'),
-        reason:
-            'the spec adds build to the wire; the collector allowlist must '
-            'know it or the field dies server-side');
+    expect(
+      allowed,
+      contains('build'),
+      reason:
+          'the spec adds build to the wire; the collector allowlist must '
+          'know it or the field dies server-side',
+    );
     expect(allowed, contains('tier'), reason: 'same as build');
 
     telemetry.recordNav('settings');

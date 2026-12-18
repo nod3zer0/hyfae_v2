@@ -63,9 +63,11 @@ class GraphTelemetryReporter {
       _lastFingerprint = fingerprint;
       _telemetry.recordGraph(snapshot);
       unawaited(_telemetry.flushNow());
-    } on Object {
-      // Research instrumentation must never break or spam the participant's
-      // app. The next tick retries; ordinary diagnostics capture engine faults.
+    } on Object catch (error, stack) {
+      // Research instrumentation must never break the participant's app, but
+      // a silent conversion failure makes the whole live view look "off".
+      // Keep the diagnostic local and free of graph payload content.
+      debugPrint('graph telemetry capture failed: $error\n$stack');
     } finally {
       _busy = false;
     }
@@ -152,13 +154,29 @@ TelemetryGraphSnapshot studyGraphSnapshotFromPayload(
     final parsed = Uri.tryParse(url);
     var host = parsed?.host.isNotEmpty == true ? parsed!.host : url;
     if (host.length > 255) host = host.substring(0, 255);
+    final id = relayAlias(url);
+    final kind = row['kind']?.toString() ?? 'both';
+    final disabled = selfRelay && row['disabled'] == true;
+    final existingIndex = relays.indexWhere((relay) => relay.id == id);
+    if (existingIndex >= 0) {
+      final existing = relays[existingIndex];
+      relays[existingIndex] = TelemetryGraphRelay(
+        id: id,
+        host: host,
+        kind: existing.kind == kind ? kind : 'both',
+        users: <String>{...existing.users, ...users}.toList(),
+        disabled: existing.disabled || disabled,
+        self: existing.self || selfRelay,
+      );
+      return;
+    }
     relays.add(
       TelemetryGraphRelay(
-        id: relayAlias(url),
+        id: id,
         host: host,
-        kind: row['kind']?.toString() ?? 'both',
+        kind: kind,
         users: users,
-        disabled: selfRelay && row['disabled'] == true,
+        disabled: disabled,
         self: selfRelay,
       ),
     );

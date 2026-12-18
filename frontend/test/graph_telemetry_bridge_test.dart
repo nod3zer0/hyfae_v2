@@ -44,7 +44,13 @@ Map<String, Object?> _payload() => <String, Object?>{
       'users': <String>[_alice],
     },
   ],
-  'selfRelays': <Object>[],
+  'selfRelays': <Object>[
+    <String, Object?>{
+      'url': 'wss://relay.example/path',
+      'kind': 'general',
+      'disabled': true,
+    },
+  ],
 };
 
 void main() {
@@ -77,6 +83,10 @@ void main() {
       expect(first.people.single.id, matches(RegExp(r'^p_[0-9a-f]{12}$')));
       expect(first.relays.single.id, matches(RegExp(r'^r_[0-9a-f]{12}$')));
       expect(first.relays.single.host, 'relay.example');
+      expect(first.relays.single.self, isTrue);
+      expect(first.relays.single.disabled, isTrue);
+      expect(first.relays.single.kind, 'both');
+      expect(first.relays.single.users, <String>[first.people.single.id]);
       expect(first.people.single.trustTags, <String, double>{'garden': 0.8});
       expect(first.people.single.posts, 4);
       expect(first.people.single.replies, 5);

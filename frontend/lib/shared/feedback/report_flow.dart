@@ -27,10 +27,10 @@ import '../../shared/theme/app_theme.dart';
 ///   leaves the device;
 /// - the automatic context is counters and durations, never posts.
 ///
-/// The URL rides the `REPORT_URL` dart-define (the ingester's base).
-/// Empty (the default) means the flow cannot send: the sheet still
-/// works for composing, but the send reports the missing endpoint
-/// instead of failing silently.
+/// `REPORT_URL` can override the ingester's base. Otherwise the flow uses the
+/// TELEMETRY_URL origin, so a study build needs only one collector setting.
+/// With neither configured, the sheet still composes but reports the missing
+/// endpoint instead of failing silently.
 class ReportIssueSheet extends ConsumerStatefulWidget {
   const ReportIssueSheet({super.key, required this.screenName});
 
@@ -101,7 +101,10 @@ class _ReportIssueSheetState extends ConsumerState<ReportIssueSheet> {
 
   Future<void> _send() async {
     if (_sending) return;
-    final String url = const String.fromEnvironment('REPORT_URL');
+    const String configuredUrl = String.fromEnvironment('REPORT_URL');
+    final String url = configuredUrl.isNotEmpty
+        ? configuredUrl
+        : TelemetryService.instance.reportBaseUrl;
     final AppLocalizations l10n = AppLocalizations.of(context);
     if (_description.text.trim().isEmpty) {
       setState(() => _error = l10n.reportDescriptionRequired);
@@ -298,16 +301,16 @@ class _ReportIssueSheetState extends ConsumerState<ReportIssueSheet> {
 /// starts a new run.
 class _AnnotateCanvas extends StatelessWidget {
   const _AnnotateCanvas({
-required this.captured,
-required this.strokes,
-required this.onStrokeTick,
-required this.onStrokeEnd,
-});
+    required this.captured,
+    required this.strokes,
+    required this.onStrokeTick,
+    required this.onStrokeEnd,
+  });
 
   final ui.Image? captured;
   final List<Offset?> strokes;
   final VoidCallback onStrokeTick;
-final VoidCallback onStrokeEnd;
+  final VoidCallback onStrokeEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -328,13 +331,13 @@ final VoidCallback onStrokeEnd;
     }
     return GestureDetector(
       onPanStart: (DragStartDetails details) {
-          strokes.add(details.localPosition);
-          onStrokeTick();
-        },
+        strokes.add(details.localPosition);
+        onStrokeTick();
+      },
       onPanUpdate: (DragUpdateDetails details) {
-          strokes.add(details.localPosition);
-          onStrokeTick();
-        },
+        strokes.add(details.localPosition);
+        onStrokeTick();
+      },
       onPanEnd: (DragEndDetails details) => strokes.add(null),
       child: AspectRatio(
         aspectRatio: 0.55,
