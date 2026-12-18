@@ -6,8 +6,8 @@ This is an unmoderated usability and moderation-comprehension study using the re
 
 1. Open the study build supplied with your invitation and check **Settings → About → Build**. Everyone in one cohort should use the same build stamp.
 2. Create an ordinary account if you do not already have one. Keep the recovery phrase private and store it safely. Never share the recovery phrase, private key, private messages, or other sensitive content with the study.
-3. Read the sharing information in **Settings → Diagnostics**. Telemetry is **off by default**. Enable sharing only if you agree to link your activity with your survey answers through a random install ID.
-4. You can use the app without enabling telemetry. Turning sharing off drops pending events and prevents further collection.
+3. Read the sharing information in **Settings → Diagnostics**. Study builds start with telemetry **on by default**. If you do not agree to link your activity with your survey answers through a random install ID, turn sharing off before using the app.
+4. You can use the app without telemetry. Turning sharing off drops pending events and prevents further collection; that choice persists across restarts.
 
 The temporary study collector is centralized so the owner can review results. Hyfae's account, content, and relay architecture remains decentralized. Relays and network-service operators can still observe their normal network metadata even though the study collector does not store IP addresses.
 

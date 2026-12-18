@@ -114,6 +114,33 @@ func TestAdminNetworkDataIncludesGrowthIssuesAndReports(t *testing.T) {
 	}
 }
 
+func TestStudyPreflightHasCORSWhenIngestionDisabled(t *testing.T) {
+	s, _ := newStudyServer(t)
+	s.studyEvents = false
+	mux := http.NewServeMux()
+	s.routes(mux)
+	rec := do(mux, "OPTIONS", "/v1/study/events", nil, map[string]string{
+		"Origin": "http://localhost:35903",
+	})
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("disabled study preflight = %d, want 204", rec.Code)
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Fatalf("preflight Access-Control-Allow-Origin = %q, want *", got)
+	}
+	rec = do(mux, "POST", "/v1/study/events", strings.NewReader(`{"kind":"nav"}`), map[string]string{
+		"Origin": "http://localhost:35903",
+	})
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("disabled study POST = %d, want 404 (enable -study)", rec.Code)
+	}
+	s.studySurvey = false
+	rec = do(mux, "GET", "/survey?installId="+studyID, nil, nil)
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "-survey") {
+		t.Fatalf("disabled survey = %d %q, want 404 naming -survey", rec.Code, rec.Body.String())
+	}
+}
+
 func TestAdminNetworkRequiresSession(t *testing.T) {
 	_, mux := newStudyServer(t)
 	for _, path := range []string{"/admin/network", "/admin/network/data"} {

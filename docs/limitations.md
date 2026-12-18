@@ -85,12 +85,12 @@ prototype as an SSRF-hardened remote-content proxy without closing that gap.
 ### Telemetry is behavioral data, not “content-free by construction”
 
 If no `TELEMETRY_URL` is compiled in, the client sends no telemetry. When an
-endpoint is configured, sharing starts off and requires explicit opt-in in
-Diagnostics; opting out drops pending events.
+endpoint is configured, study sharing starts on and can be disabled in
+Diagnostics; turning it off drops pending events.
 
 The schema is allowlisted, but diagnostic `message` and `detail` fields can
 contain dynamic engine errors, URLs, identifiers, paths, or user-influenced
-text. Opt-in graph snapshots additionally record pseudonymous follow structure,
+text. Enabled graph snapshots additionally record pseudonymous follow structure,
 relay hosts, trust tags/scores, and local activity counts. Names, pubkeys, note
 IDs, content bodies, and the per-install alias salt are excluded. Screen/
 operation names, timestamps, graph structure, relay hosts, trust tags, and a

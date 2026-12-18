@@ -115,16 +115,30 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/reports", func(w http.ResponseWriter, r *http.Request) {
 		s.auth(http.HandlerFunc(s.handleListReports)).ServeHTTP(w, r)
 	})
-	if s.studyEvents {
-		mux.HandleFunc("POST /v1/study/events", func(w http.ResponseWriter, r *http.Request) {
-			s.withCORS(s.auth(s.limiter.wrap(s.handleStudyEvents))).ServeHTTP(w, r)
-		})
-		mux.HandleFunc("OPTIONS /v1/study/events", s.withCORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})))
-	}
-	if s.studySurvey {
-		mux.HandleFunc("GET /survey", s.limiter.wrap(s.handleSurvey))
-		mux.HandleFunc("POST /survey", s.limiter.wrap(s.handleSurvey))
-	}
+	mux.HandleFunc("OPTIONS /v1/study/events", s.withCORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})))
+	mux.HandleFunc("POST /v1/study/events", func(w http.ResponseWriter, r *http.Request) {
+		if !s.studyEvents {
+			s.withCORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Error(w, "study ingestion disabled (start ingester with -study)", http.StatusNotFound)
+			})).ServeHTTP(w, r)
+			return
+		}
+		s.withCORS(s.auth(s.limiter.wrap(s.handleStudyEvents))).ServeHTTP(w, r)
+	})
+	mux.HandleFunc("GET /survey", func(w http.ResponseWriter, r *http.Request) {
+		if !s.studySurvey {
+			http.Error(w, "survey disabled (start ingester with -survey)", http.StatusNotFound)
+			return
+		}
+		s.limiter.wrap(s.handleSurvey).ServeHTTP(w, r)
+	})
+	mux.HandleFunc("POST /survey", func(w http.ResponseWriter, r *http.Request) {
+		if !s.studySurvey {
+			http.Error(w, "survey disabled (start ingester with -survey)", http.StatusNotFound)
+			return
+		}
+		s.limiter.wrap(s.handleSurvey).ServeHTTP(w, r)
+	})
 	if s.adminToken != "" {
 		mux.HandleFunc("GET /admin/login", s.handleAdminLogin)
 		mux.HandleFunc("POST /admin/login", s.handleAdminLogin)

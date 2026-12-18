@@ -27,6 +27,7 @@ void main() {
     await DiagnosticsStore.instance.reset();
     await telemetry.reset();
     TelemetryService.endpointOverride = 'http://collector.test/ingest';
+    TelemetryService.ingestTokenOverride = null;
     TelemetryService.buildOverride = 'study-build-stamp';
     TelemetryService.tierOverride = () => TargetPlatform.linux;
     sent.clear();
@@ -46,6 +47,7 @@ void main() {
   tearDown(() {
     telemetry.client = null;
     TelemetryService.endpointOverride = null;
+    TelemetryService.ingestTokenOverride = null;
     TelemetryService.buildOverride = '';
     TelemetryService.tierOverride = () => null;
   });
@@ -57,42 +59,26 @@ void main() {
       .toList();
 
   test(
-    'sharing is off until the participant opts in, and off survives a reboot',
+    'study builds default on, endpointless builds stay off, opt-out persists',
     () async {
-      // setUp opted in; the consent default needs the pristine first-run
-      // state, so this test rebuilds it before asserting.
       await telemetry.reset();
       SharedPreferences.setMockInitialValues(<String, Object>{});
       await telemetry.start();
 
-      // The field-study spec's consent default: a fresh install with no
-      // preference reads as OFF, nothing is buffered, and the flush never
-      // happens - not even once, not even to "check" the collector.
-      expect(telemetry.shareEnabled, isFalse);
+      expect(telemetry.shareEnabled, isTrue);
       expect(
         (await SharedPreferences.getInstance()).containsKey(
           'telemetry_share_enabled',
         ),
         isFalse,
-        reason: 'no preference was read, so none was written either',
+        reason: 'the build default does not write a preference',
       );
       telemetry.recordNav('feed');
-      telemetry.recordOp(module: 'post', op: 'sync', result: 'ok');
-      expect(telemetry.pendingCount, 0, reason: 'off means not even buffered');
-      await telemetry.flushNow();
-      expect(sent, isEmpty, reason: 'no event leaves before explicit consent');
-
-      // The explicit act: opting in starts the buffering and the flush.
-      await telemetry.setShareEnabled(true);
-      telemetry.recordNav('settings');
       expect(telemetry.pendingCount, 1);
       await telemetry.flushNow();
-      expect(flushed().map((Map<String, Object?> l) => l['screen']), <String>[
-        'settings',
-      ]);
+      expect(flushed().single['screen'], 'feed');
 
-      // And the consent is remembered across a restart, so a participant
-      // never has to re-decide - nor finds sharing silently re-enabled.
+      await telemetry.setShareEnabled(false);
       final int sentSoFar = sent.length;
       await telemetry.reset();
       SharedPreferences.setMockInitialValues(<String, Object>{
@@ -107,6 +93,16 @@ void main() {
         sent,
         hasLength(sentSoFar),
         reason: 'a persisted off sends nothing further',
+      );
+
+      await telemetry.reset();
+      TelemetryService.endpointOverride = null;
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await telemetry.start();
+      expect(
+        telemetry.shareEnabled,
+        isFalse,
+        reason: 'ordinary builds without a collector never start sharing',
       );
     },
   );
@@ -143,6 +139,7 @@ void main() {
   );
 
   test('flush posts the batch as ndjson and clears it on success', () async {
+    TelemetryService.ingestTokenOverride = 'sekrit';
     telemetry.recordNav('feed');
     telemetry.recordOp(
       module: 'post',
@@ -155,6 +152,7 @@ void main() {
 
     expect(sent, hasLength(1));
     expect(sent.single.headers['content-type'], 'application/x-ndjson');
+    expect(sent.single.headers['authorization'], 'Bearer sekrit');
     final List<Map<String, Object?>> lines = flushed();
     expect(lines, hasLength(3));
     expect(lines[0]['kind'], 'nav');
@@ -294,44 +292,41 @@ void main() {
     expect(line.containsKey('latencyMs'), isFalse);
   });
 
-  test(
-    'the consent default leaves the previous run pending-file unread',
-    () async {
-      // The carry-on-start path is the one way old data could survive the
-      // new default: a participant who opted in last session, opted out, and
-      // rebooted must not have that session's file rejoin the buffer just
-      // because the service started again. Off at start() means the file is
-      // left exactly as it is, and the read only happens after an opt-in.
-      final Directory dir = await Directory.systemTemp.createTemp(
-        'telemetries',
-      );
-      addTearDown(() => dir.delete(recursive: true));
-      final File file = File('${dir.path}/telemetry_pending.ndjson');
-      await file.writeAsString('{"v":1,"kind":"nav","screen":"feed"}\n');
-      await telemetry.reset();
-      // Fresh prefs: the setUp opted into the CURRENT mock store, and the
-      // consent default is what this test exercises.
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      TelemetryService.testPendingPath = '${dir.path}/telemetry_pending.ndjson';
-      addTearDown(() => TelemetryService.testPendingPath = null);
+  test('opt-out leaves the previous run pending-file unread', () async {
+    // The carry-on-start path is the one way old data could survive the
+    // new default: a participant who opted in last session, opted out, and
+    // rebooted must not have that session's file rejoin the buffer just
+    // because the service started again. Off at start() means the file is
+    // left exactly as it is, and the read only happens after an opt-in.
+    final Directory dir = await Directory.systemTemp.createTemp('telemetries');
+    addTearDown(() => dir.delete(recursive: true));
+    final File file = File('${dir.path}/telemetry_pending.ndjson');
+    await file.writeAsString('{"v":1,"kind":"nav","screen":"feed"}\n');
+    await telemetry.reset();
+    // Persisted off is the state this test exercises: the previous run's
+    // file stays unread even though study builds otherwise default on.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'telemetry_share_enabled': false,
+    });
+    TelemetryService.testPendingPath = '${dir.path}/telemetry_pending.ndjson';
+    addTearDown(() => TelemetryService.testPendingPath = null);
 
-      await telemetry.start();
-      expect(telemetry.pendingCount, 0);
-      await telemetry.flushNow();
-      expect(sent, isEmpty);
-      expect(
-        file.readAsStringSync(),
-        '{"v":1,"kind":"nav","screen":"feed"}\n',
-        reason: 'off leaves the file unread and unemptied',
-      );
+    await telemetry.start();
+    expect(telemetry.pendingCount, 0);
+    await telemetry.flushNow();
+    expect(sent, isEmpty);
+    expect(
+      file.readAsStringSync(),
+      '{"v":1,"kind":"nav","screen":"feed"}\n',
+      reason: 'off leaves the file unread and unemptied',
+    );
 
-      // The explicit opt-in is what reads it back into the buffer.
-      await telemetry.setShareEnabled(true);
-      expect(telemetry.pendingCount, 1);
-      await telemetry.flushNow();
-      expect(flushed().single['screen'], 'feed');
-    },
-  );
+    // The explicit opt-in is what reads it back into the buffer.
+    await telemetry.setShareEnabled(true);
+    expect(telemetry.pendingCount, 1);
+    await telemetry.flushNow();
+    expect(flushed().single['screen'], 'feed');
+  });
 
   test('every wire key is one the collector allowlists', () async {
     // The two halves of the protocol: every TelemetryEvent shape serialized

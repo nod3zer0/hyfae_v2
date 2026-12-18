@@ -186,8 +186,8 @@ but the content database is not application-layer encrypted. Use device-disk
 protection for cached private history.
 
 Telemetry sends nothing unless an endpoint was compiled into the build. If
-one is configured, field-study telemetry starts off and requires explicit
-opt-in in Diagnostics; opting out drops pending events. Opt-in graph snapshots
+one is configured, field-study telemetry starts on and can be disabled in
+Diagnostics; turning it off drops pending events. Enabled graph snapshots
 also share pseudonymous follow structure, relay hosts, trust tags/scores, and
 local activity counts for the live study dashboard. Names, pubkeys, note IDs,
 content bodies, and the alias salt are excluded. It is not accurate to assume

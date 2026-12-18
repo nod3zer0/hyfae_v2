@@ -83,10 +83,11 @@ make -C backend wasm
 cd frontend
 flutter run -d chrome \
   --dart-define=TELEMETRY_URL=http://127.0.0.1:18787/v1/study/events \
+  --dart-define=INGEST_TOKEN=local-ingest-token \
   --dart-define=BUILD_STAMP=local-study
 ```
 
-In **Settings → Diagnostics**, enable telemetry, use the app, and open the survey link. `REPORT_URL` is optional: issue reports use the `TELEMETRY_URL` origin automatically, with `REPORT_URL` available as an override. The dashboard is at `http://127.0.0.1:18787/admin/login` with `local-admin-token`.
+Study builds start with sharing on; **Settings → Diagnostics** can turn it off. `INGEST_TOKEN` must match the collector's `-token` when that is set, or telemetry and issue reports receive `401`. `REPORT_URL` is optional: issue reports use the `TELEMETRY_URL` origin automatically, with `REPORT_URL` available as an override. The dashboard is at `http://127.0.0.1:18787/admin/login` with `local-admin-token`.
 
 Open **Live network** during the test. The page polls every 5 seconds, animates changed graph membership, supports pan/zoom and relationship/tag/trust/search filters, and exposes person/relay counts on click. The growth chart uses the last 100 changed snapshots; participant diagnostics and the latest user reports update beside it. The client checks for changes every 15 seconds and sends a changed snapshot immediately, so normal updates appear within a few seconds. Stop the collector and remove `/tmp/hyfae-study-local` to discard the local run.
 

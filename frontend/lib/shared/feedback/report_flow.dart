@@ -129,6 +129,7 @@ class _ReportIssueSheetState extends ConsumerState<ReportIssueSheet> {
           )
           .toList(growable: false);
       final body = http.MultipartRequest('POST', Uri.parse('$url/v1/report'))
+        ..headers.addAll(TelemetryService.instance.collectorAuthHeaders)
         ..fields['description'] = _description.text.trim()
         ..fields['category'] = _category
         ..fields['context'] =

@@ -5236,7 +5236,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get diagnosticsWhatWeCollect =>
-      'Which screens you opened, which operations failed and how long they took, how large the pages that loaded were, the engine error lines you can read on this screen, and a random per-install identifier that is not your account key. Never: post text, article text, who you follow, what you searched, or anything else you write or read.';
+      'Which screens you opened, which operations failed and how long they took, page sizes, the engine error lines on this screen, a random per-install identifier, and pseudonymous graph structure: random people/relay aliases, relay hosts, trust tags and scores, and relationship/post/reply counts. Never: display names, pubkeys, note IDs, post/article/DM text, searches, or private keys.';
 
   @override
   String get diagnosticsStudyTitle => 'Help the study';
@@ -6524,7 +6524,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsTelemetrySubtitle =>
-      'Load times, feature usage, diagnostics, and pseudonymous social-graph structure (relay hosts, trust tags, counts). No names, pubkeys, post or DM bodies. Off means nothing leaves this device.';
+      'Study builds start on: load times, feature usage, diagnostics, and pseudonymous graph structure (relay hosts, trust tags, counts). No names, pubkeys, post or DM bodies. Turn off to stop all sending.';
 
   @override
   String get reportTitle => 'Report an issue';

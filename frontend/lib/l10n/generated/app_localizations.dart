@@ -8227,7 +8227,7 @@ abstract class AppLocalizations {
   /// **'The rest of the app keeps working. The failure was written to Settings - Diagnostics.'**
   String get errorRenderBody;
 
-  /// Switch row on the diagnostics screen (user-testing ticket 08, field-study spec). Off until the participant explicitly turns it on - the spec's consent default - so the label names exactly who receives the data.
+  /// Switch row on the diagnostics screen. Study builds start enabled; the participant can turn sharing off. The label names exactly who receives the data.
   ///
   /// In en, this message translates to:
   /// **'Share diagnostics with the developers'**
@@ -8239,7 +8239,7 @@ abstract class AppLocalizations {
   /// **'On - entries go out in batches about once a minute.'**
   String get diagnosticsShareOnNote;
 
-  /// Caption under the share switch in its default off position. Consent is the field-study spec's default, so this is the first state a participant reads: the sentence must say that the default collects and sends nothing, and that turning it on is the only way anything leaves the device.
+  /// Caption under the share switch while off. Nothing is buffered or sent until sharing is enabled again.
   ///
   /// In en, this message translates to:
   /// **'Off - nothing is sent, and nothing is collected until you turn sharing on.'**
@@ -8254,7 +8254,7 @@ abstract class AppLocalizations {
   /// The what-we-collect list in one paragraph. Every clause names a field on the wire (screen, op result and latency, page rows, the capped engine diag text, the random install id) and the closing sentence names the ticket's deliberately-absent list in user words, including the npub rule.
   ///
   /// In en, this message translates to:
-  /// **'Which screens you opened, which operations failed and how long they took, how large the pages that loaded were, the engine error lines you can read on this screen, and a random per-install identifier that is not your account key. Never: post text, article text, who you follow, what you searched, or anything else you write or read.'**
+  /// **'Which screens you opened, which operations failed and how long they took, page sizes, the engine error lines on this screen, a random per-install identifier, and pseudonymous graph structure: random people/relay aliases, relay hosts, trust tags and scores, and relationship/post/reply counts. Never: display names, pubkeys, note IDs, post/article/DM text, searches, or private keys.'**
   String get diagnosticsWhatWeCollect;
 
   /// Heading of the field-study survey section on the diagnostics screen. The study is a usability and comprehension evaluation (user-testing-dashboard spec); the heading is an invitation, not a report channel - the report button above stays the way to reach the developers.
@@ -9984,7 +9984,7 @@ abstract class AppLocalizations {
   /// The consent toggle's subtitle naming what is collected and what off means.
   ///
   /// In en, this message translates to:
-  /// **'Load times, feature usage, diagnostics, and pseudonymous social-graph structure (relay hosts, trust tags, counts). No names, pubkeys, post or DM bodies. Off means nothing leaves this device.'**
+  /// **'Study builds start on: load times, feature usage, diagnostics, and pseudonymous graph structure (relay hosts, trust tags, counts). No names, pubkeys, post or DM bodies. Turn off to stop all sending.'**
   String get settingsTelemetrySubtitle;
 
   /// The report sheet's title.

@@ -5391,7 +5391,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get diagnosticsWhatWeCollect =>
-      'Které obrazovky jsi otevřel, které operace selhaly a jak dlouho trvaly, jak velký načtený obsah byl, řádky chyb enginu, který tu čteš, a náhodné ID instalace - to tvoje klíče k účtu nejsou. Nikdy: texty příspěvků, texty článků, koho sleduješ, co hledáš, ani nic dalšího, co píšeš nebo čteš.';
+      'Které obrazovky jsi otevřel, které operace selhaly a jak dlouho trvaly, velikosti stránek, řádky chyb enginu na této obrazovce, náhodné ID instalace a pseudonymizovanou strukturu grafu: náhodné aliasy osob a relé, hostitele relé, štítky a skóre důvěry a počty vztahů, příspěvků a odpovědí. Nikdy: zobrazovaná jména, veřejné klíče, ID poznámek, texty příspěvků, článků či zpráv, hledané výrazy nebo soukromé klíče.';
 
   @override
   String get diagnosticsStudyTitle => 'Pomoz studii';
@@ -6748,7 +6748,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get settingsTelemetrySubtitle =>
-      'Časy načítání, používání funkcí, diagnostika a pseudonymizovaná struktura sociálního grafu (hostitelé relé, štítky důvěry, počty). Žádná jména, veřejné klíče ani obsah příspěvků či zpráv. Vypnuto znamená, že nic neodejde z tohoto zařízení.';
+      'Ve studijních sestaveních zapnuto: časy načítání, používání funkcí, diagnostika a pseudonymizovaná struktura grafu (hostitelé relé, štítky důvěry, počty). Žádná jména, veřejné klíče ani obsah příspěvků či zpráv. Vypnutím zastavíš veškeré odesílání.';
 
   @override
   String get reportTitle => 'Nahlásit problém';

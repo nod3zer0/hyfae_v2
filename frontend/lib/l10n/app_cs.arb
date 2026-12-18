@@ -1687,7 +1687,7 @@
     "description": "Caption under the share switch in its default off position. Consent is the field-study spec's default, so this is the first state a participant reads: the sentence must say that the default collects and sends nothing, and that turning it on is the only way anything leaves the device."
   },
   "diagnosticsCollectTitle": "Co sdílení obsahuje",
-  "diagnosticsWhatWeCollect": "Které obrazovky jsi otevřel, které operace selhaly a jak dlouho trvaly, jak velký načtený obsah byl, řádky chyb enginu, který tu čteš, a náhodné ID instalace - to tvoje klíče k účtu nejsou. Nikdy: texty příspěvků, texty článků, koho sleduješ, co hledáš, ani nic dalšího, co píšeš nebo čteš.",
+  "diagnosticsWhatWeCollect": "Které obrazovky jsi otevřel, které operace selhaly a jak dlouho trvaly, velikosti stránek, řádky chyb enginu na této obrazovce, náhodné ID instalace a pseudonymizovanou strukturu grafu: náhodné aliasy osob a relé, hostitele relé, štítky a skóre důvěry a počty vztahů, příspěvků a odpovědí. Nikdy: zobrazovaná jména, veřejné klíče, ID poznámek, texty příspěvků, článků či zpráv, hledané výrazy nebo soukromé klíče.",
   "diagnosticsStudyTitle": "Pomoz studii",
   "@diagnosticsStudyTitle": {
     "description": "Heading of the field-study survey section on the diagnostics screen. The study is a usability and comprehension evaluation (user-testing-dashboard spec); the heading is an invitation, not a report channel - the report button above stays the way to reach the developers."
@@ -2270,7 +2270,7 @@
   "@settingsTelemetryTitle": {
     "description": "The usage-data consent toggle's title."
   },
-  "settingsTelemetrySubtitle": "Časy načítání, používání funkcí, diagnostika a pseudonymizovaná struktura sociálního grafu (hostitelé relé, štítky důvěry, počty). Žádná jména, veřejné klíče ani obsah příspěvků či zpráv. Vypnuto znamená, že nic neodejde z tohoto zařízení.",
+  "settingsTelemetrySubtitle": "Ve studijních sestaveních zapnuto: časy načítání, používání funkcí, diagnostika a pseudonymizovaná struktura grafu (hostitelé relé, štítky důvěry, počty). Žádná jména, veřejné klíče ani obsah příspěvků či zpráv. Vypnutím zastavíš veškeré odesílání.",
   "@settingsTelemetrySubtitle": {
     "description": "The consent toggle's subtitle naming what is collected and what off means."
   },

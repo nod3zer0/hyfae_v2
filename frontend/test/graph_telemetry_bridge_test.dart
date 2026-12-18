@@ -138,7 +138,8 @@ void main() {
     },
   );
 
-  test('root reporter queries only after explicit opt-in', () async {
+  test('root reporter pauses while disabled and starts when enabled', () async {
+    await telemetry.setShareEnabled(false);
     int snapshotReads = 0;
     final engine = MockHyfaeEngine(
       responses: <String, Map<String, Object?>>{

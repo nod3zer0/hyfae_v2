@@ -14,9 +14,9 @@ import 'telemetry_file.dart';
 
 /// The client half of user-testing ticket 08: the same events ticket 07 put
 /// on screen get a second consumer - a batched POST to the collector the
-/// owner hosts, off until the participant explicitly turns it on (the
-/// field-study spec's consent default), with the switch on the Diagnostics
-/// screen.
+/// owner hosts. Study builds with an endpoint start enabled; the Diagnostics
+/// switch turns sharing off and drops pending data. Endpointless builds stay
+/// disabled.
 ///
 /// Arbitrary content is structurally excluded: [TelemetryEvent] is a closed
 /// class with a fixed [TelemetryEvent.toJson] key set, so an event cannot
@@ -147,7 +147,7 @@ class TelemetryEvent {
   final String? message;
   final String? detail;
 
-  /// Opt-in field-study graph snapshot; aliases and counts only.
+  /// Enabled field-study graph snapshot; aliases and counts only.
   final TelemetryGraphSnapshot? graph;
 
   /// The fixed key set. Keep in step with `knownFields` in
@@ -211,6 +211,19 @@ class TelemetryService extends ChangeNotifier {
   /// exists without shipping one).
   @visibleForTesting
   static String? endpointOverride;
+
+  /// Optional bearer token matching the ingester's `-token`/`INGEST_TOKEN`.
+  static const String ingestToken = String.fromEnvironment('INGEST_TOKEN');
+
+  @visibleForTesting
+  static String? ingestTokenOverride;
+
+  Map<String, String> get collectorAuthHeaders {
+    final token = ingestTokenOverride ?? ingestToken;
+    return <String, String>{
+      if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+    };
+  }
 
   /// Test seam: the pending file's absolute path, so a suite can observe
   /// the carry-on-start and clear-on-flush behavior against a real file in
@@ -321,10 +334,9 @@ class TelemetryService extends ChangeNotifier {
   bool _carried = false;
   bool _sending = false;
 
-  /// Off until the participant explicitly enables sharing (the field-study
-  /// spec's consent default; the closed test's on-by-default posture was
-  /// retired with it). Opt-in is the stronger promise on every path below:
-  /// no buffering, no flush timer, no pending file before the switch says so.
+  /// Study builds default on when an endpoint exists; endpointless builds and
+  /// an explicit off stay disabled. Off means no buffering, flush timer, or
+  /// pending-file read.
   bool _enabled = false;
   String? _installId;
   String? _graphSalt;
@@ -343,18 +355,17 @@ class TelemetryService extends ChangeNotifier {
 
   http.Client get _http => _injected ?? (_owned ??= http.Client());
 
-  /// Called once from main(): loads (or mints) the install id, reads the
-  /// switch (default OFF - the field-study spec's consent default), carries
-  /// the previous run's file into the buffer only when sharing is already
-  /// on, and starts the jittered flush timer only then. Safe to call twice;
-  /// the second call is a no-op.
+  /// Called once from main(): loads (or mints) the install id, applies the
+  /// stored off preference or the build default, carries the previous run's
+  /// file only when sharing is on, and starts the flush timer only then.
+  /// Safe to call twice; the second call is a no-op.
   Future<void> start() async {
     if (_started) return;
     _started = true;
     _uptime.start();
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      _enabled = prefs.getBool(_enabledKey) ?? false;
+      _enabled = prefs.getBool(_enabledKey) ?? _endpoint.isNotEmpty;
       _installId =
           prefs.getString(_installIdKey) ?? await _mintInstallId(prefs);
       _graphSalt =
@@ -721,7 +732,10 @@ class TelemetryService extends ChangeNotifier {
       await _file?.writePendingLines(batch);
       final http.Response response = await _http.post(
         Uri.parse(_endpoint),
-        headers: <String, String>{'content-type': 'application/x-ndjson'},
+        headers: <String, String>{
+          ...collectorAuthHeaders,
+          'content-type': 'application/x-ndjson',
+        },
         body: batch.join('\n'),
       );
       if (response.statusCode >= 200 && response.statusCode < 300) {

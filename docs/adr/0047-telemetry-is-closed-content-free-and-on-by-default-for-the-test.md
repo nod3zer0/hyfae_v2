@@ -1,5 +1,12 @@
 # Telemetry is closed, content-free, and on-by-default for the closed test
 
+**Amendment (2026-12-18):** the study owner requires sharing on by default
+again for builds with `TELEMETRY_URL`; endpointless builds remain off and the
+Diagnostics off switch persists. Graph snapshots additionally contain
+pseudonymous follow structure, relay hosts, trust tags/scores, and local
+counts, never display names, pubkeys, note IDs, or content bodies. Collector
+bearer authentication uses the matching `INGEST_TOKEN` dart define.
+
 **Amendment (2026-12-16):** the public field study requires explicit opt-in.
 `TelemetryService` now starts with sharing disabled and enables collection
 only after the participant turns it on in Diagnostics. Turning it off drops
