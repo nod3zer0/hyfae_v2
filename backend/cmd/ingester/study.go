@@ -64,6 +64,20 @@ CREATE TABLE IF NOT EXISTS study_surveys (
 );
 CREATE INDEX IF NOT EXISTS idx_study_surveys_submitted
 	ON study_surveys(submitted_at);
+
+CREATE TABLE IF NOT EXISTS study_graph_snapshots (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	ts          INTEGER NOT NULL,
+	install_id  TEXT NOT NULL,
+	payload     TEXT NOT NULL,
+	people_count INTEGER NOT NULL,
+	relay_count INTEGER NOT NULL,
+	follow_count INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_study_graph_install_id
+	ON study_graph_snapshots(install_id, id);
+CREATE INDEX IF NOT EXISTS idx_study_graph_ts
+	ON study_graph_snapshots(ts);
 `
 
 // studyEventLine is the server allowlist of one telemetry line. Unknown
@@ -71,20 +85,21 @@ CREATE INDEX IF NOT EXISTS idx_study_surveys_submitted
 // hyfcollect's knownFields - the ingester's DB is the study's storage of
 // record, so it applies the same posture as the write-ahead log collector.
 type studyEventLine struct {
-	Ts        string `json:"ts"`
-	InstallID string `json:"installId"`
-	Kind      string `json:"kind"`
-	Screen    string `json:"screen"`
-	Module    string `json:"module"`
-	Op        string `json:"op"`
-	Result    string `json:"result"`
-	LatencyMs *int64 `json:"latencyMs"`
-	Rows      *int64 `json:"rows"`
-	DiagKind  string `json:"diagKind"`
-	Message   string `json:"message"`
-	Detail    string `json:"detail"`
-	Build     string `json:"build"`
-	Tier      string `json:"tier"`
+	Ts        string              `json:"ts"`
+	InstallID string              `json:"installId"`
+	Kind      string              `json:"kind"`
+	Screen    string              `json:"screen"`
+	Module    string              `json:"module"`
+	Op        string              `json:"op"`
+	Result    string              `json:"result"`
+	LatencyMs *int64              `json:"latencyMs"`
+	Rows      *int64              `json:"rows"`
+	DiagKind  string              `json:"diagKind"`
+	Message   string              `json:"message"`
+	Detail    string              `json:"detail"`
+	Build     string              `json:"build"`
+	Tier      string              `json:"tier"`
+	Graph     *studyGraphSnapshot `json:"graph"`
 }
 
 // ---------------------------------------------------------------------------
@@ -442,7 +457,7 @@ func percentile(sorted []float64, p float64) float64 {
 	}
 	sort.Float64s(sorted)
 	// Nearest-rank: the smallest value covering at least p of the samples.
-	idx := int(math.Ceil(p * float64(len(sorted)))) - 1
+	idx := int(math.Ceil(p*float64(len(sorted)))) - 1
 	if idx < 0 {
 		idx = 0
 	}
@@ -454,7 +469,9 @@ func percentile(sorted []float64, p float64) float64 {
 // ---------------------------------------------------------------------------
 
 // newSessionCookie mints a signed, expiring cookie value:
-//   base64(expiry) + "." + base64(HMAC(secret, expiry))
+//
+//	base64(expiry) + "." + base64(HMAC(secret, expiry))
+//
 // The secret is derived from ADMIN_TOKEN, so the cookie is useless without
 // it, and the raw token never appears in the cookie.
 func newSessionCookieValue(secret []byte, now time.Time) string {
@@ -546,6 +563,9 @@ func (s *server) deleteParticipant(installID string) (int64, error) {
 	}
 	n, _ := res.RowsAffected()
 	if _, err := tx.Exec(`DELETE FROM study_surveys WHERE install_id = ?`, installID); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(`DELETE FROM study_graph_snapshots WHERE install_id = ?`, installID); err != nil {
 		return 0, err
 	}
 	if err := tx.Commit(); err != nil {

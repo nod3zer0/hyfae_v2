@@ -187,9 +187,11 @@ protection for cached private history.
 
 Telemetry sends nothing unless an endpoint was compiled into the build. If
 one is configured, field-study telemetry starts off and requires explicit
-opt-in in Diagnostics; opting out drops pending events. It is not accurate to
-assume that every diagnostic string is free of identifiers or user-influenced
-text.
+opt-in in Diagnostics; opting out drops pending events. Opt-in graph snapshots
+also share pseudonymous follow structure, relay hosts, trust tags/scores, and
+local activity counts for the live study dashboard. Names, pubkeys, note IDs,
+content bodies, and the alias salt are excluded. It is not accurate to assume
+that every diagnostic string is free of identifiers or user-influenced text.
 
 ## What is not here
 

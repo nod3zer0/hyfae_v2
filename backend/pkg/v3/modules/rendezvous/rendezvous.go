@@ -892,6 +892,9 @@ func (r *Rendezvous) Operations() []module.Operation {
 		module.Op("graph", func(ctx context.Context, _ struct{}) (GraphResponse, error) {
 			return r.handleGraph(ctx)
 		}),
+		module.Op("studySnapshot", func(ctx context.Context, _ struct{}) (StudySnapshotResponse, error) {
+			return r.handleStudySnapshot(ctx)
+		}),
 		module.Op("noticeCoverage", func(ctx context.Context, _ struct{}) (NoticeCoverageResponse, error) {
 			return r.handleNoticeCoverage(ctx)
 		}),

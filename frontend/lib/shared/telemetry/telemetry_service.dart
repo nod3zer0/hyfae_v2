@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_stamp.dart';
+import 'graph_telemetry_snapshot.dart';
 import 'telemetry_file.dart';
 
 /// The client half of user-testing ticket 08: the same events ticket 07 put
@@ -16,14 +18,13 @@ import 'telemetry_file.dart';
 /// field-study spec's consent default), with the switch on the Diagnostics
 /// screen.
 ///
-/// The no-content rule is structural on this side exactly as it is on the
-/// backend log sink and the diagnostics buffer: [TelemetryEvent] is a closed
-/// class with a fixed [TelemetryEvent.toJson] key set, so there is no way to
-/// attach a payload, a search term, or an article body to an event - and the
-/// collector (`backend/cmd/hyfcollect/main.go`) re-keys every line through
-/// its own allowlist anyway, so the rule survives even a client bug. The
-/// two lists (this toJson, that knownFields map) are protocol partners;
-/// change them together.
+/// Arbitrary content is structurally excluded: [TelemetryEvent] is a closed
+/// class with a fixed [TelemetryEvent.toJson] key set, so an event cannot
+/// attach a free-form payload, search term, or article body. The study's
+/// graph event is a separate closed exception containing per-install aliases,
+/// relay hosts, trust tags, and counts; names, pubkeys, note IDs, and content
+/// bodies have no fields. The file collector drops `graph` as unknown, while
+/// the study ingester validates and normalizes that nested schema too.
 ///
 /// Identity is a per-install random id in prefs, never the npub: an npub in
 /// the collector's files would join the usage log against the public relay
@@ -31,9 +32,9 @@ import 'telemetry_file.dart';
 /// against. [rotateInstallId] exists for the account-delete flow the app
 /// does not have yet; when it lands, it calls this before wiping identity.
 
-/// One telemetry line. Closed on purpose: "an event with a payload field
-/// serializes without it" is enforced by this class having nowhere to put
-/// one, and by the collector's allowlist catching a future edit that tries.
+/// One telemetry line. Closed on purpose: arbitrary content has nowhere to
+/// attach. The typed [graph] exception carries aliases and counts only, and
+/// both collectors independently enforce their own wire allowlists.
 class TelemetryEvent {
   /// A screen appeared ([op] `in`) or was left (`out`); the screen names are
   /// the app's own route names, never anything a user typed.
@@ -45,7 +46,8 @@ class TelemetryEvent {
       rows = null,
       diagKind = null,
       message = null,
-      detail = null;
+      detail = null,
+      graph = null;
 
   const TelemetryEvent.op({
     required this.module,
@@ -57,7 +59,8 @@ class TelemetryEvent {
        rows = null,
        diagKind = null,
        message = null,
-       detail = null;
+       detail = null,
+       graph = null;
 
   const TelemetryEvent.query({
     required this.module,
@@ -69,7 +72,8 @@ class TelemetryEvent {
        latencyMs = null,
        diagKind = null,
        message = null,
-       detail = null;
+       detail = null,
+       graph = null;
 
   /// The wire volume of one engine round trip: request + response
   /// payload byte counts (identity-presentation ticket 01's "how much
@@ -85,7 +89,8 @@ class TelemetryEvent {
       rows = byteCount,
       diagKind = null,
       message = null,
-      detail = null;
+      detail = null,
+      graph = null;
 
   const TelemetryEvent.diag({
     required this.diagKind,
@@ -97,7 +102,20 @@ class TelemetryEvent {
        screen = null,
        result = null,
        latencyMs = null,
-       rows = null;
+       rows = null,
+       graph = null;
+
+  const TelemetryEvent.graph(this.graph)
+    : kind = 'graph',
+      screen = null,
+      module = null,
+      op = null,
+      result = null,
+      latencyMs = null,
+      rows = null,
+      diagKind = null,
+      message = null,
+      detail = null;
 
   const TelemetryEvent.boot({required this.op, required this.latencyMs})
     : kind = 'boot',
@@ -107,7 +125,8 @@ class TelemetryEvent {
       rows = null,
       diagKind = null,
       message = null,
-      detail = null;
+      detail = null,
+      graph = null;
 
   /// nav | op | query | diag | boot - the wire vocabulary of this file.
   final String kind;
@@ -127,6 +146,9 @@ class TelemetryEvent {
   /// vetted (engine-authored, 400-rune cap, first-line for render errors).
   final String? message;
   final String? detail;
+
+  /// Opt-in field-study graph snapshot; aliases and counts only.
+  final TelemetryGraphSnapshot? graph;
 
   /// The fixed key set. Keep in step with `knownFields` in
   /// backend/cmd/hyfcollect/main.go - the collector drops anything outside
@@ -159,6 +181,7 @@ class TelemetryEvent {
       if (diagKind != null) 'diagKind': diagKind,
       if (message != null) 'message': message,
       if (detail != null) 'detail': detail,
+      if (graph != null) 'graph': graph!.toJson(),
       if (build != null && build.isNotEmpty) 'build': build,
       if (tier != null && tier.isNotEmpty) 'tier': tier,
     };
@@ -262,6 +285,7 @@ class TelemetryService extends ChangeNotifier {
   }
 
   static const String _installIdKey = 'telemetry_install_id';
+  static const String _graphSaltKey = 'telemetry_graph_salt';
   static const String _enabledKey = 'telemetry_share_enabled';
 
   /// Pre-start events, few by nature (boot is short) and capped so a service
@@ -297,6 +321,7 @@ class TelemetryService extends ChangeNotifier {
   /// no buffering, no flush timer, no pending file before the switch says so.
   bool _enabled = false;
   String? _installId;
+  String? _graphSalt;
 
   bool get shareEnabled => _enabled;
 
@@ -326,11 +351,14 @@ class TelemetryService extends ChangeNotifier {
       _enabled = prefs.getBool(_enabledKey) ?? false;
       _installId =
           prefs.getString(_installIdKey) ?? await _mintInstallId(prefs);
+      _graphSalt =
+          prefs.getString(_graphSaltKey) ?? await _mintGraphSalt(prefs);
     } on Object {
       // No platform store (a test that forgot the mock, a tier where prefs
       // threw): run in-memory with a minted id. Telemetry is not allowed to
       // be the reason anything else fails.
       _installId = _randomInstallId();
+      _graphSalt = _randomInstallId();
     }
     if (_enabled) {
       await _ensureFlushing();
@@ -345,6 +373,21 @@ class TelemetryService extends ChangeNotifier {
     final String id = _randomInstallId();
     await prefs.setString(_installIdKey, id);
     return id;
+  }
+
+  Future<String> _mintGraphSalt(SharedPreferences prefs) async {
+    final String salt = _randomInstallId();
+    await prefs.setString(_graphSaltKey, salt);
+    return salt;
+  }
+
+  /// Stable within this install, unlinkable across installs: the random salt
+  /// never leaves the device. Raw pubkeys and relay URLs are not telemetry
+  /// identifiers; only this 48-bit display alias is buffered.
+  String graphAlias(String value, {required String prefix}) {
+    final String input = '${_graphSalt ?? _installId ?? ''}:$value';
+    final String digest = sha256.convert(utf8.encode(input)).toString();
+    return '${prefix}_${digest.substring(0, 12)}';
   }
 
   /// 16 random bytes, hex: enough to make two installs never collide, short
@@ -366,9 +409,11 @@ class TelemetryService extends ChangeNotifier {
   Future<void> rotateInstallId() async {
     await _dropPending();
     _installId = _randomInstallId();
+    _graphSalt = _randomInstallId();
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setString(_installIdKey, _installId!);
+      await prefs.setString(_graphSaltKey, _graphSalt!);
     } on Object {
       // in-memory rotation; see start()'s comment
     }
@@ -399,9 +444,7 @@ class TelemetryService extends ChangeNotifier {
 
   Future<void> _ensureFlushing() async {
     if (!_endpoint.isNotEmpty || !_started) return;
-    _file ??= await TelemetryFileStore.open(
-      overridePath: testPendingPath,
-    );
+    _file ??= await TelemetryFileStore.open(overridePath: testPendingPath);
     if (!_carried) {
       _carried = true;
       // The previous run's unsent batch (native tiers; the stub answers
@@ -490,6 +533,22 @@ class TelemetryService extends ChangeNotifier {
     _enqueue(TelemetryEvent.bytes(byteCount: byteCount));
   }
 
+  /// One pseudonymous researcher-view graph snapshot. The closed payload
+  /// carries aliases, public relationship structure, relay hosts, trust tags,
+  /// and counts; names, pubkeys, note ids, and content have no wire fields.
+  void recordGraph(TelemetryGraphSnapshot snapshot) {
+    _enqueue(TelemetryEvent.graph(snapshot));
+    // Changed snapshots are much larger than ordinary events. Keep only the
+    // newest eight while a collector is unreachable; the ordinary event cap
+    // still applies independently.
+    var seen = 0;
+    for (var i = _pending.length - 1; i >= 0; i--) {
+      if (!_pending[i].contains('"kind":"graph"')) continue;
+      seen++;
+      if (seen > 8) _pending.removeAt(i);
+    }
+  }
+
   /// Cold-start timing and friends, measured from [start]'s uptime clock.
   void recordBoot({required String op, required int latencyMs}) {
     _enqueue(TelemetryEvent.boot(op: op, latencyMs: latencyMs));
@@ -549,15 +608,17 @@ class TelemetryService extends ChangeNotifier {
   String _dailySummaryLine(String day, Map<String, int> metrics) {
     int total = 0;
     metrics.forEach((_, int count) => total += count);
-    return jsonEncode(_stamp(<String, Object?>{
-      'v': 1,
-      'ts': DateTime.now().toUtc().toIso8601String(),
-      'installId': _installId,
-      'kind': 'daily',
-      'op': day,
-      'rows': total,
-      'metrics': metrics,
-    }));
+    return jsonEncode(
+      _stamp(<String, Object?>{
+        'v': 1,
+        'ts': DateTime.now().toUtc().toIso8601String(),
+        'installId': _installId,
+        'kind': 'daily',
+        'op': day,
+        'rows': total,
+        'metrics': metrics,
+      }),
+    );
   }
 
   /// Persists the daily counters (the day key and the metric counts
@@ -620,10 +681,10 @@ class TelemetryService extends ChangeNotifier {
 
   /// Adds the study's cohort fields to one outgoing line map.
   Map<String, Object?> _stamp(Map<String, Object?> line) => <String, Object?>{
-        ...line,
-        if (build.isNotEmpty) 'build': build,
-        'tier': _tier,
-      };
+    ...line,
+    if (build.isNotEmpty) 'build': build,
+    'tier': _tier,
+  };
 
   void _appendLine(String line) {
     _pending.add(line);
@@ -693,6 +754,7 @@ class TelemetryService extends ChangeNotifier {
     _sending = false;
     _enabled = false;
     _installId = null;
+    _graphSalt = null;
     notifyListeners();
   }
 

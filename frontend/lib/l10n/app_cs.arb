@@ -2270,7 +2270,7 @@
   "@settingsTelemetryTitle": {
     "description": "The usage-data consent toggle's title."
   },
-  "settingsTelemetrySubtitle": "Čas načítání feedu, objem dat, počty použití funkcí - nikdy obsah příspěvků. Vypnuto znamená, že nic neodejde z tohoto zařízení.",
+  "settingsTelemetrySubtitle": "Časy načítání, používání funkcí, diagnostika a pseudonymizovaná struktura sociálního grafu (hostitelé relé, štítky důvěry, počty). Žádná jména, veřejné klíče ani obsah příspěvků či zpráv. Vypnuto znamená, že nic neodejde z tohoto zařízení.",
   "@settingsTelemetrySubtitle": {
     "description": "The consent toggle's subtitle naming what is collected and what off means."
   },

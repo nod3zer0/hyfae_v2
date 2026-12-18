@@ -2464,6 +2464,22 @@ _None._
 | `published` | `bool` |
 | `relays` | `[]string` |
 
+### rendezvous.studySnapshot
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `self` | `string` |
+| `people` | `[]rendezvous.StudyPerson` |
+| `follows` | `[]rendezvous.GraphFollowEdge` |
+| `relays` | `[]rendezvous.GraphRelay` |
+| `selfRelays` | `[]rendezvous.GraphSelfRelay` |
+
 ### rendezvous.wantlist.broadcast
 
 **Request**

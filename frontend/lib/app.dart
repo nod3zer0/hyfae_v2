@@ -9,6 +9,7 @@ import 'modules/dm/dm_home_screen.dart';
 import 'modules/feed/feed_screen.dart';
 import 'modules/profile/network_provider.dart';
 import 'shared/diagnostics/diagnostics_store.dart';
+import 'shared/telemetry/graph_telemetry_bridge.dart';
 import 'shared/telemetry/telemetry_service.dart';
 import 'shared/engine_provider.dart';
 import 'shared/l10n/locale_provider.dart';
@@ -437,6 +438,9 @@ class _HyfaeMaterialApp extends ConsumerWidget {
     // long as whichever screen happened to be open.
     if (initFailure == null) {
       ref.watch(followsChangedBridgeProvider);
+      // Opt-in researcher-view snapshots: aliases, graph structure, relay
+      // hosts, trust tags, and counts only. Root lifetime matches the engine.
+      ref.watch(graphTelemetryBridgeProvider);
       // The device-condition bridge (the data-saver spec's push
       // contract, now wired): the host's own battery/connectivity
       // readings push through net.hostState on change and on resume,

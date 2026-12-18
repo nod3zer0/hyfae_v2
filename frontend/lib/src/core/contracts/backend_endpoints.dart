@@ -225,6 +225,7 @@ abstract final class BackendEndpoints {
   // axes, self's own agreement averages, their advertised NIP-65
   // relay edges, and self's own relays.
   static const String rendezvousGraph = 'graph';
+  static const String rendezvousStudySnapshot = 'studySnapshot';
 
   // The participation snapshot (relays-as-trackers ticket 05): the
   // exchange ratios the serving panel and the queue's classes read. It
@@ -666,6 +667,7 @@ abstract final class BackendEndpoints {
       rendezvousPeopleActiveInTag,
       rendezvousPeopleRecommend,
       rendezvousGraph,
+      rendezvousStudySnapshot,
       participationGet,
       rendezvousNoticeCoverage,
     ],

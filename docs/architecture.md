@@ -223,10 +223,13 @@ model is retired.
 
 Telemetry sends nothing unless `TELEMETRY_URL` is compiled in. With an
 endpoint, field-study telemetry starts off and requires explicit opt-in in
-Diagnostics; opting out drops pending events. Allowlisted diagnostic text can
-still contain dynamic identifiers or user-influenced content;
-“content-free by construction” is not an accurate current claim. See ADR
-0047's amendment and [limitations.md](limitations.md).
+Diagnostics; opting out drops pending events. Opt-in graph snapshots add
+pseudonymous follow structure, relay hosts, trust tags/scores, and local
+activity counts for the live study dashboard. Names, pubkeys, note IDs, content
+bodies, and the alias salt are excluded. Allowlisted diagnostic text can still
+contain dynamic identifiers or user-influenced content; “content-free by
+construction” is not an accurate current claim. See ADR 0047's amendment and
+[limitations.md](limitations.md).
 
 ## Source invariants
 

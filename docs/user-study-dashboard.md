@@ -24,7 +24,8 @@ pages over the same SQLite file.
 | `POST /v1/study/events` | optional `INGEST_TOKEN` bearer | Study event batches (NDJSON, allowlisted fields) |
 | `GET/POST /survey?installId=<id>` | none (public) | The fixed survey; linked to telemetry by the random install ID |
 | `GET/POST /admin/login`, `POST /admin/logout` | admin token on the form | Session issue/clear |
-| `GET /admin/`, `/admin/events`, `/admin/surveys`, `/admin/participant/{id}` | signed session cookie | Dashboard pages |
+| `GET /admin/`, `/admin/network`, `/admin/events`, `/admin/surveys`, `/admin/participant/{id}` | signed session cookie | Dashboard pages, including the auto-refreshing interactive network view |
+| `GET /admin/network/data?installId=<id>` | signed session cookie | Latest graph snapshot, growth history, participant diagnostics, and recent user reports |
 | `GET /admin/export/{id}` | signed session cookie | CSV export of one participant |
 | `POST /admin/delete/{id}` | signed session cookie | Delete every linked record for one ID |
 
@@ -85,7 +86,9 @@ flutter run -d chrome \
   --dart-define=BUILD_STAMP=local-study
 ```
 
-In **Settings → Diagnostics**, enable telemetry, use the app, and open the survey link. The dashboard is at `http://127.0.0.1:18787/admin/login` with `local-admin-token`. Stop the collector and remove `/tmp/hyfae-study-local` to discard the local run.
+In **Settings → Diagnostics**, enable telemetry, use the app, and open the survey link. The dashboard is at `http://127.0.0.1:18787/admin/login` with `local-admin-token`.
+
+Open **Live network** during the test. The page polls every 5 seconds, animates changed graph membership, supports pan/zoom and relationship/tag/trust/search filters, and exposes person/relay counts on click. The growth chart uses the last 100 changed snapshots; participant diagnostics and the latest user reports update beside it. The client checks for changes every 15 seconds and sends a changed snapshot immediately, so normal updates appear within a few seconds. Stop the collector and remove `/tmp/hyfae-study-local` to discard the local run.
 
 ## TLS reverse proxy
 
@@ -147,7 +150,8 @@ IDs — store them with the same care as the live data.
 
 - Dashboard: overview and participant detail pages each carry a
   **Delete** button (`POST /admin/delete/{id}`). It removes all study
-  events and the survey row for that study ID inside one transaction.
+  events, graph snapshot history, and the survey row for that study ID inside
+  one transaction.
   What remains afterwards are only aggregates over the other participants;
   the deleted ID appears nowhere.
 - On a participant request, ask for the survey link or the app's
@@ -162,13 +166,17 @@ IDs — store them with the same care as the live data.
   rate limiter's per-address buckets live only in process memory and are
   swept. The reverse proxy must run with `access_log off` for these
   locations (above).
-- **No content.** Event fields are allowlisted (`v, ts, installId, kind,
-  screen, module, op, result, latencyMs, rows, diagKind, message, detail,
-  build, tier`); unknown fields are dropped server-side before storage.
-  `message`/`detail` are capped at 400 characters and are engine/render
-  texts, not user input. There is no payload object, no post or DM body,
-  and a Nostr pubkey (63 base32 chars) can never pass the 32-hex install ID
-  validation.
+- **No identities or content bodies.** Event fields are allowlisted (`v, ts,
+  installId, kind, screen, module, op, result, latencyMs, rows, diagKind,
+  message, detail, build, tier, graph`); unknown fields are dropped
+  server-side before storage. `message`/`detail` are capped at 400 characters.
+  Graph snapshots use a separate closed schema: random per-install person and
+  relay aliases, follow edges, relay hosts, trust tags/scores, and
+  relationship/post/reply counts. Names, pubkeys, note IDs, post/reply/DM
+  bodies, and the alias salt have no wire fields. Person/relay aliases must
+  match a strict format, so raw keys cannot be smuggled through those fields.
+  Relay hosts, trust tags, and graph structure are behavioral metadata, not
+  content-free data; the participant consent copy names them explicitly.
 - **Survey minimality.** The form stores only the fixed spec fields plus
   optional capped comment/follow-up text. Interview contact is not
   collected by default.

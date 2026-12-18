@@ -6748,7 +6748,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get settingsTelemetrySubtitle =>
-      'Čas načítání feedu, objem dat, počty použití funkcí - nikdy obsah příspěvků. Vypnuto znamená, že nic neodejde z tohoto zařízení.';
+      'Časy načítání, používání funkcí, diagnostika a pseudonymizovaná struktura sociálního grafu (hostitelé relé, štítky důvěry, počty). Žádná jména, veřejné klíče ani obsah příspěvků či zpráv. Vypnuto znamená, že nic neodejde z tohoto zařízení.';
 
   @override
   String get reportTitle => 'Nahlásit problém';

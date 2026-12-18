@@ -90,9 +90,12 @@ Diagnostics; opting out drops pending events.
 
 The schema is allowlisted, but diagnostic `message` and `detail` fields can
 contain dynamic engine errors, URLs, identifiers, paths, or user-influenced
-text. Screen/operation names, timestamps, latency, byte counts, and a random
-install ID are behavioral metadata. The original ADR 0047 title is therefore
-not a sufficient privacy guarantee; see its amendment.
+text. Opt-in graph snapshots additionally record pseudonymous follow structure,
+relay hosts, trust tags/scores, and local activity counts. Names, pubkeys, note
+IDs, content bodies, and the per-install alias salt are excluded. Screen/
+operation names, timestamps, graph structure, relay hosts, trust tags, and a
+random install ID remain behavioral metadata. The original ADR 0047 title is
+therefore not a sufficient privacy guarantee; see its amendment.
 
 The collector binds loopback by default. If exposed through a proxy, it needs
 deployment controls not implemented in the collector itself: enrollment

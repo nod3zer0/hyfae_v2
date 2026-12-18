@@ -6524,7 +6524,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsTelemetrySubtitle =>
-      'Feed load times, data volumes, feature usage counts - never post content. Off means nothing leaves this device.';
+      'Load times, feature usage, diagnostics, and pseudonymous social-graph structure (relay hosts, trust tags, counts). No names, pubkeys, post or DM bodies. Off means nothing leaves this device.';
 
   @override
   String get reportTitle => 'Report an issue';

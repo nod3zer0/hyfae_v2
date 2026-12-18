@@ -541,6 +541,35 @@ func (r *sqlNoteRepo) listByAuthorKindLimitedInScope(ctx context.Context, pubkey
 	return notes, err
 }
 
+// CountPostAndCommentByAuthors returns the study snapshot's activity counts
+// in one grouped query per author batch. It deliberately mirrors
+// ListByAuthorKindLimited's kind scope without fetching note bodies.
+func (r *sqlNoteRepo) CountPostAndCommentByAuthors(ctx context.Context, authors []string) (map[string]map[int]int, error) {
+	out := make(map[string]map[int]int, len(authors))
+	if len(authors) == 0 {
+		return out, nil
+	}
+	var pool queryContexter = r.q.DB()
+	if r.pool != nil {
+		pool = r.pool
+	}
+	err := queryNoteIDBatch(ctx, pool, authors, `SELECT author_pubkey, kind, COUNT(*) FROM notes
+		WHERE author_pubkey IN (%s) AND kind IN (1, 1111)
+		GROUP BY author_pubkey, kind`, func(rows *sql.Rows) error {
+		var author string
+		var kind, count int
+		if err := rows.Scan(&author, &kind, &count); err != nil {
+			return err
+		}
+		if out[author] == nil {
+			out[author] = make(map[int]int, 2)
+		}
+		out[author][kind] = count
+		return nil
+	})
+	return out, err
+}
+
 func (r *sqlNoteRepo) ListByKind(ctx context.Context, kind int) ([]network.Note, error) {
 	observed, err := r.ListByKindObserved(ctx, kind)
 	return observed.Notes, err
@@ -1397,9 +1426,13 @@ func (r *sqlNoteRepo) ListLabels(ctx context.Context, postID string) ([]reposito
 // the json_each temp b-tree that caused disk-I/O failures on WASM.
 const noteIDBatchSize = 500
 
+type queryContexter interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
 // queryNoteIDBatch runs one exact batch query per noteIDBatchSize ids. query
 // must contain one %s placeholder for the generated IN-list placeholders.
-func queryNoteIDBatch(ctx context.Context, pool db.DBTX, ids []string, query string, scan func(*sql.Rows) error, extraArgs ...any) error {
+func queryNoteIDBatch(ctx context.Context, pool queryContexter, ids []string, query string, scan func(*sql.Rows) error, extraArgs ...any) error {
 	for start := 0; start < len(ids); start += noteIDBatchSize {
 		end := min(start+noteIDBatchSize, len(ids))
 		batch := ids[start:end]

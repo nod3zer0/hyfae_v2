@@ -99,6 +99,14 @@ func (s *server) handleStudyEvents(w http.ResponseWriter, r *http.Request) {
 		if evt.Rows != nil && *evt.Rows >= 0 {
 			rows = sql.NullInt64{Int64: *evt.Rows, Valid: true}
 		}
+		var graph *studyGraphSnapshot
+		if evt.Kind == "graph" {
+			graph, err = normalizeStudyGraph(evt.Graph)
+			if err != nil {
+				rejected++
+				continue
+			}
+		}
 		if _, err := stmt.ExecContext(r.Context(),
 			tsVal, evt.InstallID,
 			sanitizeToken(evt.Kind), sanitizeToken(evt.Screen),
@@ -109,6 +117,12 @@ func (s *server) handleStudyEvents(w http.ResponseWriter, r *http.Request) {
 		); err != nil {
 			rejected++
 			continue
+		}
+		if graph != nil {
+			if err := storeStudyGraph(r.Context(), tx, evt.InstallID, tsVal, graph); err != nil {
+				http.Error(w, "store graph", http.StatusInternalServerError)
+				return
+			}
 		}
 		stored++
 		if stored+rejected > maxEventsBatch {

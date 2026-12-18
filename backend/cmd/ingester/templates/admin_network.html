@@ -1,0 +1,143 @@
+{{define "admin_network.html"}}
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Live study network</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{font-family:system-ui,sans-serif;color:#172018;background:#fff}
+*{box-sizing:border-box}body{margin:1.25rem;line-height:1.4}button,input,select{font:inherit}
+a{color:#285f35}.toolbar{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap;margin:.75rem 0}
+.toolbar select{min-width:19rem;max-width:100%;padding:.4rem}.muted{color:#5f6b62;font-size:.88rem}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:.55rem;margin:.8rem 0}
+.stat{border:1px solid #ccd4ce;border-radius:8px;padding:.55rem .7rem;background:#f7f9f7}.stat strong{display:block;font-size:1.35rem}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 285px;gap:.8rem;align-items:start}.panel{border:1px solid #ccd4ce;border-radius:8px;padding:.65rem;background:#fff}
+.filters{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.55rem}.filters input,.filters select{padding:.32rem;border:1px solid #b8c2bb;border-radius:5px}.filters input[type=search]{width:11rem}.filters input[type=text]{width:8rem}.filters input[type=number]{width:5rem}
+#graph{width:100%;height:560px;border-radius:6px;background:#f5f7f5;touch-action:none;cursor:grab}#graph:active{cursor:grabbing}
+.edge{stroke:#8a9a8e;stroke-width:1.2;opacity:.58}.relay-edge{stroke:#a28245;stroke-dasharray:4 3}.node{cursor:pointer;transition:transform .65s ease}.node circle,.node rect{stroke:#33443a;stroke-width:1.2}.node text{font-size:10px;fill:#172018;pointer-events:none}.node.selected circle,.node.selected rect{stroke:#0b6e35;stroke-width:3}
+#detail{min-height:12rem}#detail table{border-collapse:collapse;width:100%}#detail th,#detail td{padding:.25rem;border-bottom:1px solid #e1e6e2;text-align:left}#detail th{width:46%;color:#5f6b62;font-weight:500}
+.tag{display:inline-block;border:1px solid #b9c7bc;border-radius:10px;padding:.05rem .35rem;margin:.12rem;font-size:.8rem}.small-chart{width:100%;height:170px;background:#f7f9f7;border-radius:6px}.issues{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:.8rem}.issue-list{max-height:330px;overflow:auto}.issue{border-bottom:1px solid #e1e6e2;padding:.45rem 0}.issue:last-child{border:0}.issue strong{color:#87372e}.empty{padding:1rem;color:#68736b;text-align:center}
+@media(max-width:900px){.layout,.issues{grid-template-columns:1fr}#graph{height:480px}.toolbar select{min-width:12rem}}
+</style></head>
+<body>
+{{template "admin_nav.html" .}}
+<h1>Live study network</h1>
+<p class="muted">Opt-in, pseudonymous participant snapshots. Aliases are per install; no names, pubkeys, note IDs, post/reply bodies, or DM content are collected. Counts describe each participant's local view.</p>
+<div class="toolbar">
+  <label>Participant <select id="participant" aria-label="Participant"></select></label>
+  <button id="refresh" type="button">Refresh</button>
+  <button id="zoomOut" type="button" aria-label="Zoom out">−</button><button id="zoomIn" type="button" aria-label="Zoom in">+</button><button id="zoomReset" type="button">Reset view</button>
+  <span id="liveStatus" class="muted" role="status">Loading…</span>
+</div>
+<div class="stats">
+  <div class="stat"><strong id="statParticipants">0</strong>participants</div>
+  <div class="stat"><strong id="statPeople">0</strong>known people</div>
+  <div class="stat"><strong id="statFollows">0</strong>follow edges</div>
+  <div class="stat"><strong id="statRelays">0</strong>relays</div>
+  <div class="stat"><strong id="statIssues">0</strong>participant issues</div>
+</div>
+<div class="layout">
+  <section class="panel" aria-label="Interactive network graph">
+    <div class="filters">
+      <input id="search" type="search" placeholder="Search alias or relay" aria-label="Search alias or relay">
+      <select id="relationship" aria-label="Relationship filter"><option value="all">All relationships</option><option value="following">Following</option><option value="follower">Followers</option><option value="mutual">Mutual</option><option value="known">Not followed</option></select>
+      <input id="tag" type="text" placeholder="Trust tag" aria-label="Trust tag filter">
+      <label class="muted">min trust <input id="trust" type="number" min="0" max="1" step="0.1" value="0" aria-label="Minimum trust"></label>
+      <label class="muted"><input id="showRelays" type="checkbox" checked> relays</label>
+    </div>
+    <svg id="graph" viewBox="0 0 960 560" role="img" aria-label="Participant social graph"><g id="viewport"><g id="edges"></g><g id="nodes"></g></g></svg>
+    <p class="muted">Drag to pan, wheel or buttons to zoom. Click a person or relay for details. Node motion shows the latest changed snapshot.</p>
+  </section>
+  <aside class="panel" id="detail"><h2>Details</h2><p class="muted">Select a graph node.</p></aside>
+</div>
+<section class="panel" style="margin-top:.8rem"><h2>Snapshot growth</h2><svg id="history" class="small-chart" viewBox="0 0 960 170" role="img" aria-label="Graph size over time"></svg><p class="muted"><span style="color:#2c7040">■</span> people &nbsp; <span style="color:#7761a8">■</span> follows &nbsp; <span style="color:#a28245">■</span> relays. Points are changed snapshots, not a global census.</p></section>
+<div class="issues">
+  <section class="panel"><h2>Participant diagnostics</h2><div id="issues" class="issue-list"></div></section>
+  <section class="panel"><h2>Latest user reports (all participants)</h2><div id="reports" class="issue-list"></div></section>
+</div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), svgNS='http://www.w3.org/2000/svg';
+const state={data:null,selected:'',zoom:1,panX:0,panY:0,nodeKey:null};
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=ts=>ts?new Date(ts*1000).toLocaleString():'never';
+function svgEl(name,attrs={}){const el=document.createElementNS(svgNS,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el}
+function textEl(text,attrs={}){const el=svgEl('text',attrs);el.textContent=text;return el}
+function selectedParticipant(){return $('participant').value||state.data?.selected||''}
+function currentParticipant(){return state.data?.participants.find(p=>p.installId===selectedParticipant())}
+async function load(manual=false){
+  if(document.hidden&&!manual)return;
+  const id=selectedParticipant();
+  try{
+    const response=await fetch('/admin/network/data'+(id?'?installId='+encodeURIComponent(id):''),{headers:{'Accept':'application/json'}});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    const data=await response.json();state.data=data;
+    if(!state.selected)state.selected=data.selected;
+    renderParticipants();renderSummary();renderGraph();renderHistory();renderIssues();
+    $('liveStatus').textContent='Live · snapshot '+fmt(data.snapshotTs)+' · checked '+fmt(data.generatedAt);
+  }catch(error){$('liveStatus').textContent='Refresh failed: '+error.message}
+}
+function renderParticipants(){
+  const select=$('participant'),wanted=state.selected||state.data.selected;
+  select.innerHTML=state.data.participants.map(p=>`<option value="${esc(p.installId)}">${esc(p.installId.slice(0,8))} · ${p.people} people · ${p.issues} issues${p.hasSnapshot?'':' · no graph'}</option>`).join('');
+  select.value=wanted;state.selected=select.value;
+}
+function renderSummary(){
+  const d=state.data,p=currentParticipant(),people=d.snapshot?.people||[],follows=d.snapshot?.follows||[],relays=d.snapshot?.relays||[];
+  $('statParticipants').textContent=d.participants.length;$('statPeople').textContent=people.length;$('statFollows').textContent=follows.length;$('statRelays').textContent=relays.length;$('statIssues').textContent=p?.issues||0;
+}
+function graphModel(){
+  const snap=state.data?.snapshot||{people:[],follows:[],relays:[]},query=$('search').value.trim().toLowerCase(),rel=$('relationship').value,tag=$('tag').value.trim().toLowerCase(),min=Number($('trust').value||0);
+  const people=(snap.people||[]).filter(p=>(!query||p.id.toLowerCase().includes(query))&&(rel==='all'||rel==='following'&&p.followed||rel==='follower'&&p.follower||rel==='mutual'&&p.followed&&p.follower||rel==='known'&&!p.followed)&&(!tag||Object.keys(p.trustTags||{}).some(t=>t.toLowerCase().includes(tag)))&&(min<=0||p.trustFound&&p.trust>=min));
+  const shown=new Set(['self',...people.map(p=>p.id)]);
+  const peopleFiltered=Boolean(query||rel!=='all'||tag||min>0);
+  const relays=$('showRelays').checked?(snap.relays||[]).filter(r=>(!query||r.host.toLowerCase().includes(query)||r.id.toLowerCase().includes(query)||r.users.some(u=>u.toLowerCase().includes(query)))&&(!peopleFiltered||r.self||r.users.some(u=>shown.has(u)))):[];
+  const nodes=[{key:'self',type:'self',id:'self',x:480,y:280}];
+  const radius=Math.max(125,Math.min(190,people.length*9));
+  people.forEach((p,i)=>{const a=-Math.PI/2+i*2*Math.PI/Math.max(1,people.length);nodes.push({key:p.id,type:'person',data:p,x:480+Math.cos(a)*radius,y:280+Math.sin(a)*radius})});
+  relays.forEach((r,i)=>{const a=-Math.PI/2+i*2*Math.PI/Math.max(1,relays.length);nodes.push({key:r.id,type:'relay',data:r,x:480+Math.cos(a)*245,y:280+Math.sin(a)*245})});
+  return{nodes,people,relays,shown,follows:snap.follows||[]};
+}
+function nodePosition(nodes,key){return nodes.find(n=>n.key===key)||{x:480,y:280}}
+function renderGraph(){
+  const model=graphModel(),nodes=model.nodes,byKey=new Map(nodes.map(n=>[n.key,n]));
+  $('edges').innerHTML='';
+  for(const edge of model.follows){if(!byKey.has(edge.from)||!byKey.has(edge.to))continue;const a=byKey.get(edge.from),b=byKey.get(edge.to);$('edges').append(svgEl('line',{x1:a.x,y1:a.y,x2:b.x,y2:b.y,class:'edge'}))}
+  for(const relay of model.relays){const r=byKey.get(relay.id);for(const user of relay.users){if(!byKey.has(user))continue;const p=byKey.get(user);$('edges').append(svgEl('line',{x1:r.x,y1:r.y,x2:p.x,y2:p.y,class:'edge relay-edge'}))}}
+  const layer=$('nodes'),old=new Map([...layer.children].map(el=>[el.dataset.key,el]));
+  for(const node of nodes){let el=old.get(node.key),created=false;old.delete(node.key);if(!el){el=createNode(node);created=true}el.classList.toggle('selected',state.nodeKey===node.key);if(created){el.setAttribute('transform','translate(480 280)');layer.append(el);requestAnimationFrame(()=>el.setAttribute('transform',`translate(${node.x} ${node.y})`))}else el.setAttribute('transform',`translate(${node.x} ${node.y})`)}
+  for(const el of old.values())el.remove();
+  if(!nodes.length){layer.append(textEl('No matching graph nodes',{x:480,y:280,'text-anchor':'middle',class:'muted'}))}
+}
+function createNode(node){
+  const el=svgEl('g',{class:'node',tabindex:'0',role:'button','aria-label':node.type==='self'?'Participant':node.type==='person'?'Person '+node.data.id:'Relay '+node.data.host});el.dataset.key=node.key;
+  if(node.type==='relay'){el.append(svgEl('rect',{x:-10,y:-10,width:20,height:20,rx:3,fill:node.data.disabled?'#d1d5d2':node.data.self?'#8db89a':'#dbc792'}))}else{el.append(svgEl('circle',{r:node.type==='self'?19:13,fill:node.type==='self'?'#5c926b':node.data.followed?'#9bc4a6':'#e1e7e2'}))}
+  const label=node.type==='self'?'You':node.type==='person'?node.data.id:node.data.host;el.append(textEl(label,{x:0,y:node.type==='relay'?27:31,'text-anchor':'middle'}));
+  const open=event=>{event.stopPropagation();showDetail(node)};el.addEventListener('click',open);el.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open(event)}});return el;
+}
+function showDetail(node){
+  state.nodeKey=node.key;renderGraph();
+  if(node.type==='self'){$('detail').innerHTML='<h2>Participant</h2><p>The center node is the selected install. Open its full event history from the participant link below.</p><p><a href="/admin/participant/'+esc(selectedParticipant())+'">Participant events</a></p>';return}
+  if(node.type==='relay'){const r=node.data;$('detail').innerHTML=`<h2>Relay</h2><table><tr><th>Host</th><td>${esc(r.host)}</td></tr><tr><th>Kind</th><td>${esc(r.kind)}</td></tr><tr><th>Scope</th><td>${r.self?'participant relay':'peer advertised'}</td></tr><tr><th>Disabled</th><td>${r.disabled?'yes':'no'}</td></tr><tr><th>Users</th><td>${r.users.length}</td></tr></table><p>${r.users.map(u=>`<span class="tag">${esc(u)}</span>`).join('')}</p>`;return}
+  const p=node.data,tags=Object.entries(p.trustTags||{});$('detail').innerHTML=`<h2>${esc(p.id)}</h2><table><tr><th>Relationship</th><td>${p.followed&&p.follower?'mutual':p.followed?'following':p.follower?'follower':'known only'}</td></tr><tr><th>Following</th><td>${p.following}</td></tr><tr><th>Followers</th><td>${p.followers}</td></tr><tr><th>Posts</th><td>${p.posts}</td></tr><tr><th>Replies</th><td>${p.replies}</td></tr><tr><th>Trust</th><td>${p.trustFound?p.trust.toFixed(2):'not stated'}</td></tr><tr><th>Agreement</th><td>${p.agreementFound?p.agreement.toFixed(2):'not stated'}</td></tr></table><h3>Trust tags</h3><p>${tags.length?tags.map(([t,v])=>`<span class="tag">${esc(t)} · ${v.toFixed(2)}</span>`).join(''):'<span class="muted">none stated</span>'}</p>`;
+}
+function renderHistory(){
+  const svg=$('history'),history=state.data.history||[];svg.innerHTML='';if(!history.length){svg.append(textEl('No graph snapshots yet',{x:480,y:85,'text-anchor':'middle'}));return}
+  const max=Math.max(1,...history.flatMap(h=>[h.people,h.follows,h.relays])),series=[['people','#2c7040'],['follows','#7761a8'],['relays','#a28245']];
+  for(const [key,color] of series){const coords=history.map((h,i)=>({x:history.length===1?480:30+i*900/(history.length-1),y:145-h[key]*120/max}));svg.append(svgEl('polyline',{points:coords.map(p=>`${p.x},${p.y}`).join(' '),fill:'none',stroke:color,'stroke-width':2.5}));for(const p of coords)svg.append(svgEl('circle',{cx:p.x,cy:p.y,r:3,fill:color}))}
+  svg.append(textEl(fmt(history[0].ts),{x:30,y:165}));const end=textEl(fmt(history[history.length-1].ts),{x:930,y:165,'text-anchor':'end'});svg.append(end);svg.append(textEl('max '+max,{x:35,y:20,class:'muted'}));
+}
+function renderIssues(){
+  const issues=state.data.issues||[];$('issues').innerHTML=issues.length?issues.map(i=>`<article class="issue"><strong>${esc(i.diagKind||i.result||i.kind)}</strong> <span class="muted">${esc(fmt(i.ts))}</span><div><code>${esc([i.module,i.op].filter(Boolean).join('.'))}</code></div><div>${esc(i.message||i.detail||'Operation failed')}</div></article>`).join(''):'<p class="empty">No failed operations or diagnostics for this participant.</p>';
+  const reports=state.data.reports||[];$('reports').innerHTML=reports.length?reports.map(r=>`<article class="issue"><strong>${esc(r.category)}</strong> <span class="muted">${esc(fmt(r.ts))} · ${esc(r.screen||'unknown screen')}</span><div>${esc(r.description)}</div></article>`).join(''):'<p class="empty">No user reports yet.</p>';
+}
+function applyViewport(){$('viewport').setAttribute('transform',`translate(${state.panX} ${state.panY}) scale(${state.zoom})`)}
+$('participant').addEventListener('change',()=>{state.selected=$('participant').value;state.nodeKey=null;load(true)});$('refresh').addEventListener('click',()=>load(true));
+for(const id of ['search','relationship','tag','trust','showRelays'])$(id).addEventListener('input',renderGraph);
+$('zoomIn').addEventListener('click',()=>{state.zoom=Math.min(2.5,state.zoom*1.2);applyViewport()});$('zoomOut').addEventListener('click',()=>{state.zoom=Math.max(.4,state.zoom/1.2);applyViewport()});$('zoomReset').addEventListener('click',()=>{state.zoom=1;state.panX=0;state.panY=0;applyViewport()});
+$('graph').addEventListener('wheel',event=>{event.preventDefault();state.zoom=Math.max(.4,Math.min(2.5,state.zoom*(event.deltaY<0?1.08:.92)));applyViewport()},{passive:false});
+let drag=null;$('graph').addEventListener('pointerdown',event=>{if(event.target.closest('.node'))return;drag={x:event.clientX,y:event.clientY,panX:state.panX,panY:state.panY};$('graph').setPointerCapture(event.pointerId)});$('graph').addEventListener('pointermove',event=>{if(!drag)return;const rect=$('graph').getBoundingClientRect(),scale=960/rect.width;state.panX=drag.panX+(event.clientX-drag.x)*scale;state.panY=drag.panY+(event.clientY-drag.y)*scale;applyViewport()});$('graph').addEventListener('pointerup',()=>{drag=null});$('graph').addEventListener('pointercancel',()=>{drag=null});
+load(true);setInterval(()=>load(false),5000);
+</script>
+</body>
+</html>
+{{end}}
