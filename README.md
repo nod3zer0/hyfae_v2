@@ -32,6 +32,20 @@ Protocol and interoperability boundaries matter: comments use NIP-22 rather
 than reconstructing NIP-10 threads, and direct messages use a Hyfae-specific
 rumor rather than full NIP-17. See [limitations](docs/limitations.md).
 
+## Demo gallery
+
+These images come from the real Flutter integration harness during the recorded demo sweep. They show the seeded local account, not live relay traffic or production user data.
+
+| Tagged home feed and trust indicators | Thread with the two-axis rating compass |
+|---|---|
+| ![Hyfae home feed with tags, ratings, and local conversations](docs/images/feed-home.png) | ![Thread with agreement summary and the two-axis rating compass](docs/images/thread-rating.png) |
+
+| Viewer-local moderation | Follow and resource-sharing network map |
+|---|---|
+| ![Moderation sheet with scoped flags and content warnings](docs/images/moderation.png) | ![Desktop network map with follow and resource-sharing relations](docs/images/network-map.png) |
+
+The deterministic demo is described in the [reviewer guide](docs/reviewer-guide.md#2-run-the-deterministic-demo).
+
 ## Run the demo
 
 Install the [prerequisites](docs/building.md#prerequisites), then choose one
