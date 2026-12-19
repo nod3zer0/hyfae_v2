@@ -1,0 +1,229 @@
+package sync_test
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/nbd-wtf/go-nostr"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	syncmod "nod3zer0/hyfae-v2/backend/pkg/v3/modules/sync"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+)
+
+type syncUser struct {
+	store  *sqlstore.SQLStore
+	engine *engine.Engine
+	probe  *applyProbe
+}
+
+type applyProbe struct {
+	calls   int
+	payload map[string]string
+}
+
+func (p *applyProbe) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "probe", New: func() module.Module { return p }}
+}
+
+func (p *applyProbe) Operations() []module.Operation {
+	return []module.Operation{module.Op("set", func(_ context.Context, req map[string]string) (struct{}, error) {
+		p.calls++
+		p.payload = req
+		return struct{}{}, nil
+	})}
+}
+
+func newSyncUser(t *testing.T, id *identity.Identity, net *enginetest.RecordingNet) *syncUser {
+	t.Helper()
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	probe := &applyProbe{}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"sync":  (&syncmod.Sync{}).HyfaeModule(),
+		"probe": probe.HyfaeModule(),
+	}, engine.WithSigner(id.Signer), engine.WithPublisher(net), engine.WithStore(store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	net.Register(e)
+	return &syncUser{store: store, engine: e, probe: probe}
+}
+
+func (u *syncUser) handle(t *testing.T, op string, req, resp any) {
+	t.Helper()
+	payload, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := u.engine.Handle(context.Background(), "sync", op, payload)
+	if err != nil {
+		t.Fatalf("sync.%s: %v", op, err)
+	}
+	if resp != nil {
+		if err := json.Unmarshal(out, resp); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestSync_DelayedRecordsConvergeWithConflictsAndTombstones(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	net := enginetest.NewRecordingNet()
+	alice := newSyncUser(t, id, net)
+	bob := newSyncUser(t, id, net)
+	net.ArmBootBuffer()
+
+	alice.handle(t, "upsert", syncmod.UpsertRequest{
+		Stream: "local-groups", RecordID: "friends", Revision: 10, Payload: json.RawMessage(`{"name":"Close friends"}`),
+	}, &syncmod.UpsertResponse{})
+	bob.handle(t, "upsert", syncmod.UpsertRequest{
+		Stream: "local-groups", RecordID: "friends", Revision: 11, Payload: json.RawMessage(`{"name":"Best friends"}`),
+	}, &syncmod.UpsertResponse{})
+	var before syncmod.ListResponse
+	bob.handle(t, "list", syncmod.ListRequest{Stream: "local-groups"}, &before)
+	if len(before.Records) != 1 || before.Records[0].Revision != 11 {
+		t.Fatalf("Bob's pre-delivery record = %+v", before.Records)
+	}
+	net.ReleaseBoot()
+
+	for name, user := range map[string]*syncUser{"alice": alice, "bob": bob} {
+		var got syncmod.ListResponse
+		user.handle(t, "list", syncmod.ListRequest{Stream: "local-groups"}, &got)
+		if len(got.Records) != 1 || got.Records[0].Revision != 11 || string(got.Records[0].Payload) != `{"name":"Best friends"}` {
+			t.Fatalf("%s canonical = %+v", name, got.Records)
+		}
+		if len(got.Conflicts) == 0 {
+			t.Fatalf("%s lost conflicting revision is not visible", name)
+		}
+	}
+	net.ArmBootBuffer()
+	alice.handle(t, "upsert", syncmod.UpsertRequest{
+		Stream: "local-groups", RecordID: "friends", Revision: 12, Deleted: true, Payload: json.RawMessage(`{}`),
+	}, &syncmod.UpsertResponse{})
+	net.ReleaseBoot()
+	var deleted syncmod.ListResponse
+	bob.handle(t, "list", syncmod.ListRequest{Stream: "local-groups"}, &deleted)
+	if len(deleted.Records) != 1 || !deleted.Records[0].Deleted {
+		t.Fatalf("tombstone did not converge: %+v", deleted.Records)
+	}
+	var deviceA, deviceB syncmod.DeviceResponse
+	alice.handle(t, "device", struct{}{}, &deviceA)
+	bob.handle(t, "device", struct{}{}, &deviceB)
+	if deviceA.DeviceID == "" || deviceB.DeviceID == "" || deviceA.DeviceID == deviceB.DeviceID {
+		t.Fatalf("device IDs must be stable and installation-specific: %q %q", deviceA.DeviceID, deviceB.DeviceID)
+	}
+}
+
+func TestSync_AppliesSiblingMutationExactlyOnce(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	net := enginetest.NewRecordingNet()
+	alice := newSyncUser(t, id, net)
+	bob := newSyncUser(t, id, net)
+	net.ArmBootBuffer()
+	alice.handle(t, "upsert", syncmod.UpsertRequest{
+		Stream: "settings", RecordID: "theme", Payload: json.RawMessage(`{"value":"dark"}`),
+		Apply: &syncmod.Apply{Module: "probe", Operation: "set", Payload: json.RawMessage(`{"value":"dark"}`)},
+	}, &syncmod.UpsertResponse{})
+	if alice.probe.calls != 0 {
+		t.Fatal("source device applied its own mutation twice")
+	}
+	net.ReleaseBoot()
+	if bob.probe.calls != 1 || bob.probe.payload["value"] != "dark" {
+		t.Fatalf("sibling apply = %+v, calls %d", bob.probe.payload, bob.probe.calls)
+	}
+	bob.handle(t, "list", syncmod.ListRequest{Stream: "settings"}, &syncmod.ListResponse{})
+	if bob.probe.calls != 1 {
+		t.Fatalf("replayed sync record reapplied mutation %d times", bob.probe.calls)
+	}
+}
+
+func TestSync_SiblingPublishesExactSignedOutboxEvent(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	net := enginetest.NewRecordingNet()
+	alice := newSyncUser(t, id, net)
+	bob := newSyncUser(t, id, net)
+	evt := nostr.Event{PubKey: id.Signer.Pubkey(), Kind: 1, Content: "offline on every device", CreatedAt: nostr.Now(), Tags: nostr.Tags{{"t", "friends"}}}
+	if err := id.Signer.Sign(&evt); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(evt)
+	alice.handle(t, "upsert", syncmod.UpsertRequest{
+		Stream: "outbox", RecordID: evt.ID, RawEvent: string(raw), Payload: json.RawMessage(`{}`),
+	}, &syncmod.UpsertResponse{})
+	if got := len(net.OfKind(1)); got != 2 {
+		t.Fatalf("public outbox publications = %d, want one per device with the same event ID", got)
+	}
+	stored, err := bob.store.Notes().Get(context.Background(), evt.ID)
+	if err != nil || stored.Content != evt.Content {
+		t.Fatalf("Bob's outbox note = %+v, %v", stored, err)
+	}
+	bob.handle(t, "list", syncmod.ListRequest{Stream: "outbox"}, &syncmod.ListResponse{})
+	if got := len(net.OfKind(1)); got != 2 {
+		t.Fatalf("read path republished outbox: count %d", got)
+	}
+}
+
+func TestSync_RejectsInvalidRecords(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	alice := newSyncUser(t, id, enginetest.NewRecordingNet())
+	for name, req := range map[string]syncmod.UpsertRequest{
+		"missing stream": {RecordID: "x", Payload: json.RawMessage(`{}`)},
+		"invalid JSON":   {Stream: "settings", RecordID: "x", Payload: json.RawMessage(`{`)},
+		"oversize":       {Stream: "settings", RecordID: "x", Payload: json.RawMessage(`{"x":"` + strings.Repeat("a", 1<<20) + `"}`)},
+	} {
+		payload, _ := json.Marshal(req)
+		if _, err := alice.engine.Handle(context.Background(), "sync", "upsert", payload); err == nil {
+			t.Fatalf("%s was accepted", name)
+		}
+	}
+}
+
+func TestDocumentRepositoryRoundTrip(t *testing.T) {
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	documents := store.Documents()
+	doc := repository.Document{Namespace: "private", ID: "one", Body: `{"value":1}`, Revision: 7}
+	if err := documents.Put(context.Background(), doc); err != nil {
+		t.Fatal(err)
+	}
+	got, err := documents.Get(context.Background(), "private", "one")
+	if err != nil || got.Body != doc.Body || got.Revision != 7 {
+		t.Fatalf("document = %+v, %v", got, err)
+	}
+	listed, err := documents.List(context.Background(), "private")
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("documents = %+v, %v", listed, err)
+	}
+	if err := documents.Delete(context.Background(), "private", "one"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := documents.Get(context.Background(), "private", "one"); err == nil {
+		t.Fatal("deleted document remained")
+	}
+}

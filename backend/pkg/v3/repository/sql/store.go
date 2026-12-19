@@ -59,6 +59,7 @@ type SQLStore struct {
 	// the tx store, same shape as follows — the feed's ReadSet runs
 	// outside transactions in practice.
 	postReads      *sqlPostReadRepo
+	documents      *sqlDocumentRepo
 	settings       *sqlSettingsRepo
 	contribs       *sqlContributionRepo
 	participation  *sqlParticipationRepo
@@ -552,6 +553,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.exclusions = &sqlFlaggerExclusionRepo{q: q}
 	s.notifs = &sqlNotificationRepo{q: q}
 	s.postReads = &sqlPostReadRepo{pool: pool, q: q}
+	s.documents = &sqlDocumentRepo{q: q}
 	s.settings = &sqlSettingsRepo{q: q}
 	s.contribs = &sqlContributionRepo{q: q}
 	s.participation = &sqlParticipationRepo{q: q}
@@ -598,6 +600,7 @@ func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 	s.exclusions = &sqlFlaggerExclusionRepo{q: q}
 	s.notifs = &sqlNotificationRepo{q: q}
 	s.postReads = &sqlPostReadRepo{pool: nil, q: q}
+	s.documents = &sqlDocumentRepo{q: q}
 	s.settings = &sqlSettingsRepo{q: q}
 	s.contribs = &sqlContributionRepo{q: q}
 	s.participation = &sqlParticipationRepo{q: q}
@@ -609,6 +612,7 @@ func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 	s.tagActivity = &sqlTagActivityRepo{q: q}
 	s.firstSeen = &sqlFirstSeenRepo{q: q}
 	s.vouches = &sqlVouchListRepo{q: q}
+	s.documents = &sqlDocumentRepo{q: q}
 	return s
 }
 
@@ -661,6 +665,9 @@ func (s *SQLStore) FlaggerExclusions() repository.FlaggerExclusionRepository {
 func (s *SQLStore) Settings() repository.SettingsRepository          { return s.settings }
 func (s *SQLStore) Notifications() repository.NotificationRepository { return s.notifs }
 func (s *SQLStore) PostReads() repository.PostReadRepository         { return s.postReads }
+func (s *SQLStore) Documents() repository.DocumentRepository         { return s.documents }
+
+var _ repository.DocumentStore = (*SQLStore)(nil)
 
 // Contributions returns the contribution ledger (wayfinder ticket 05).
 func (s *SQLStore) Contributions() repository.ContributionRepository { return s.contribs }

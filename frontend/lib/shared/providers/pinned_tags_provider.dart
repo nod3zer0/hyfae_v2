@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
+import '../services/sync_service.dart';
 import 'notice_subscriptions_provider.dart';
 
 /// Backend-owned exact-tag active interests, used for both feed tabs and
@@ -73,6 +74,23 @@ class PinnedTagsController extends Notifier<List<String>> {
           // write cannot strand the picker mid-multi-pin.
           retries: 2,
         );
+    unawaited(_syncTags(tags));
+  }
+
+  Future<void> _syncTags(List<String> tags) async {
+    try {
+      await SyncService.applyMutation(
+        ref.read(engineProvider),
+        stream: 'subscriptions',
+        recordId: 'active-interests',
+        module: BackendEndpoints.retentionModule,
+        operation: BackendEndpoints.retentionInterestSet,
+        payload: {'tags': tags},
+        localView: {'tags': tags},
+      );
+    } catch (error) {
+      debugPrint('active-interest sync failed: $error');
+    }
   }
 
   Future<void> _load() async {
@@ -224,8 +242,10 @@ class PinnedTagsController extends Notifier<List<String>> {
     if (_outbox.isEmpty) return;
     _outboxAttempts++;
     if (_outboxAttempts > _outboxMaxAttempts) {
-      debugPrint('active-interest outbox exhausted after '
-          '$_outboxMaxAttempts passes; resyncing');
+      debugPrint(
+        'active-interest outbox exhausted after '
+        '$_outboxMaxAttempts passes; resyncing',
+      );
       _outbox.clear();
       await _resyncFromBackend();
       return;

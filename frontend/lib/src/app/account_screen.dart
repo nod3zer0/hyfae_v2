@@ -11,6 +11,7 @@ import '../../shared/utils/npub.dart';
 import '../core/contracts/backend_endpoints.dart';
 import '../core/ffi/account_store_seam.dart';
 import '../core/identity/identity_provider.dart';
+import '../../modules/devices/devices_screen.dart';
 import 'account_form_copy.dart';
 import 'account_gate.dart' show kMinPassphraseLength;
 import 'app_control.dart';
@@ -153,6 +154,16 @@ class _AccountBodyState extends ConsumerState<_AccountBody> {
           style: HyfaeText.bodySmall,
         ),
         if (state.revealable) ...<Widget>[
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.devices_other, size: 18),
+            title: Text(l10n.devicesTitle),
+            subtitle: Text(l10n.devicesSyncTitle, style: HyfaeText.bodySmall),
+            trailing: const Icon(Icons.chevron_right, size: 18),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const DevicesScreen()),
+            ),
+          ),
           const SizedBox(height: HyfaeTokens.space4),
           ListTile(
             contentPadding: EdgeInsets.zero,

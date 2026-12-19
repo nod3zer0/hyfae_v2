@@ -73,6 +73,13 @@ type DmMessage struct {
 	CreatedAt int64
 }
 
+type Document struct {
+	Namespace string
+	ID        string
+	Body      string
+	Revision  int64
+}
+
 type FeedAsk struct {
 	ID            string
 	Kind          string

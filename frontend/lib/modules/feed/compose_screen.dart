@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart'
@@ -20,6 +21,7 @@ import '../../shared/widgets/tag_selection_field.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/media_provider.dart';
 import '../../shared/providers/topic_provider.dart';
+import '../../shared/services/sync_service.dart';
 import '../trust/rating_service.dart';
 import 'model_download_provider.dart';
 import 'edition_display.dart';
@@ -107,6 +109,13 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   String? _placeGeohash;
   LocalEvent? _mentionedEvent;
   bool _showMention = false;
+  Timer? _draftSyncTimer;
+  String _draftFingerprint = '';
+  late final String _initialDraftId =
+      'draft-${DateTime.now().microsecondsSinceEpoch}';
+  late String _draftId = _initialDraftId;
+  bool _restoreDraftDone = false;
+  late final _engine = ref.read(engineProvider);
 
   final List<XFile> _selectedMedia = [];
   final List<TextEditingController> _mediaMirrorControllers = [];
@@ -124,6 +133,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
 
   @override
   void dispose() {
+    _draftSyncTimer?.cancel();
+    unawaited(_syncDraft());
     for (final _ComposeTab tab in _tabs) {
       tab.controller.dispose();
     }
@@ -134,6 +145,111 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     _personMentions.dispose();
     _composerFocusNode.dispose();
     super.dispose();
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _scheduleDraftSync();
+  }
+
+  Map<String, Object?> _draftPayload() {
+    return <String, Object?>{
+      'tabs': <Object?>[
+        for (final tab in _tabs)
+          <String, Object?>{'content': tab.controller.text, 'lang': tab.lang},
+      ],
+      'tags': List<String>.of(_selectedTags),
+      if (_showMention && _mentionController.text.trim().isNotEmpty)
+        'mentionsPostId': _mentionController.text.trim(),
+      if (_placeGeohash != null) 'g': _placeGeohash,
+      if (_mentionedEvent != null) 'eventId': _mentionedEvent!.id,
+      if ((widget.translateOf?.quoteId ?? widget.editOf?.quoteId) != null)
+        'quoteId': widget.translateOf?.quoteId ?? widget.editOf?.quoteId,
+    };
+  }
+
+  void _scheduleDraftSync() {
+    if (!_restoreDraftDone) return;
+    _draftSyncTimer?.cancel();
+    _draftSyncTimer = Timer(const Duration(milliseconds: 700), _syncDraft);
+  }
+
+  Future<void> _syncDraft() async {
+    if (!_restoreDraftDone) return;
+    final payload = _draftPayload();
+    final fingerprint = jsonEncode(payload);
+    if (fingerprint == _draftFingerprint) return;
+    _draftFingerprint = fingerprint;
+    final empty = _tabs.every((tab) => tab.controller.text.trim().isEmpty);
+    try {
+      await SyncService.upsert(
+        _engine,
+        stream: 'drafts',
+        recordId: _draftId,
+        payload: payload,
+        deleted: empty,
+      );
+    } catch (error) {
+      debugPrint('draft sync failed: $error');
+    }
+  }
+
+  Future<void> _discardDraft() async {
+    _draftFingerprint = '';
+    try {
+      await SyncService.upsert(
+        _engine,
+        stream: 'drafts',
+        recordId: _draftId,
+        payload: const {},
+        deleted: true,
+      );
+    } catch (error) {
+      debugPrint('draft discard sync failed: $error');
+    }
+  }
+
+  Future<void> _restoreDraft() async {
+    try {
+      final records = await SyncService.list(_engine, 'drafts');
+      if (records.isEmpty) {
+        _restoreDraftDone = true;
+        return;
+      }
+      records.sort(
+        (a, b) => (a['revision'] as num).compareTo(b['revision'] as num),
+      );
+      final record = records.lastWhere((record) => record['deleted'] != true);
+      final payload = (record['payload'] as Map).cast<String, Object?>();
+      final tabs = (payload['tabs'] as List? ?? const [])
+          .whereType<Map>()
+          .toList();
+      if (tabs.isNotEmpty) {
+        for (final tab in _tabs) {
+          tab.controller.dispose();
+        }
+        _tabs.clear();
+        for (final raw in tabs) {
+          _tabs.add(
+            _ComposeTab(
+              TextEditingController(text: raw['content']?.toString() ?? ''),
+              raw['lang']?.toString(),
+            ),
+          );
+        }
+      }
+      _selectedTags
+        ..clear()
+        ..addAll((payload['tags'] as List? ?? const []).whereType<String>());
+      _draftId = record['recordId'].toString();
+      _draftFingerprint = jsonEncode(_draftPayload());
+      if (mounted) setState(() {});
+    } catch (error) {
+      debugPrint('draft restore failed: $error');
+    } finally {
+      _restoreDraftDone = true;
+    }
   }
 
   @override
@@ -181,6 +297,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     }
     // The browser tier's one-time prompt check rides the first compose
     // open (native stays idle — delivery is the app bundle there).
+    if (source == null) unawaited(_restoreDraft());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(ref.read(modelDownloadProvider.notifier).checkOffer());
@@ -685,7 +802,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
       }
 
       if (mounted) {
-        Navigator.of(context).pop();
+        await _discardDraft();
+        if (mounted) Navigator.of(context).pop();
       }
     } on MediaMirrorInputException {
       if (mounted) {

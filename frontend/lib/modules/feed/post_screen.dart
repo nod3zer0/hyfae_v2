@@ -18,6 +18,7 @@ import '../../shared/widgets/person_mentions_bar.dart';
 import '../../shared/widgets/tag_chip.dart';
 import '../../shared/providers/notice_subscriptions_provider.dart';
 import '../../shared/providers/media_provider.dart';
+import '../../shared/services/sync_service.dart';
 import '../../shared/widgets/image_attachments.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
@@ -812,11 +813,12 @@ class _PostScreenState extends ConsumerState<PostScreen> {
       final media = await _replyImages.upload(ref.read(mediaPlaneProvider));
       // A reply is a comment on the thread root, parented at whatever
       // post/reply is currently targeted.
-      await ref
+      final commentResponse = await ref
           .read(engineProvider)
-          .command(
+          .request(
             module: BackendEndpoints.commentModule,
             operation: BackendEndpoints.commentCreate,
+            type: EngineOperationType.command,
             payload: <String, Object?>{
               'rootId': widget.postId,
               'parentId': _replyTargetId,
@@ -831,6 +833,16 @@ class _PostScreenState extends ConsumerState<PostScreen> {
               'quality': ((_intentY + 1) / 2).clamp(0.0, 1.0),
             },
           );
+      if (commentResponse.payload['comment'] is Map) {
+        try {
+          await SyncService.outbox(
+            ref.read(engineProvider),
+            commentResponse.payload['comment'] as Map,
+          );
+        } catch (error) {
+          debugPrint('comment outbox sync failed: $error');
+        }
+      }
       if (mounted) {
         _replyController.clear();
         _replyImages.clear();

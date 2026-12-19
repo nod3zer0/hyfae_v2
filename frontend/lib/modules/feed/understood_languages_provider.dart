@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../shared/engine_provider.dart';
+import '../../shared/services/sync_service.dart';
+
 /// The languages the reader understands (i18n ticket 07): a
 /// device-local personal preference, never network state — the same
 /// stance as pinned tags and feed-filter presets. Empty (the default)
@@ -16,8 +19,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// and this filter share.
 final understoodLanguagesProvider =
     NotifierProvider<UnderstoodLanguagesController, List<String>>(
-  UnderstoodLanguagesController.new,
-);
+      UnderstoodLanguagesController.new,
+    );
 
 class UnderstoodLanguagesController extends Notifier<List<String>> {
   static const String _storageKey = 'understood_languages';
@@ -37,12 +40,31 @@ class UnderstoodLanguagesController extends Notifier<List<String>> {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final String? raw = prefs.getString(_storageKey);
-      if (raw == null || raw.isEmpty) return;
-      final List<String> stored =
-          (jsonDecode(raw) as List<dynamic>).cast<String>();
-      state = stored;
+      if (raw != null && raw.isNotEmpty) {
+        final List<String> stored = (jsonDecode(raw) as List<dynamic>)
+            .cast<String>();
+        state = stored;
+      }
+      final records = await SyncService.list(
+        ref.read(engineProvider),
+        'settings',
+      );
+      for (final record in records) {
+        final payload = record['payload'];
+        if (record['recordId'] == 'understood-languages' &&
+            record['deleted'] != true &&
+            payload is Map) {
+          state = ((payload['languages'] as List? ?? const [])
+              .whereType<String>()
+              .toList(growable: false));
+        }
+      }
+    } on UnimplementedError {
+      // Pure preference tests have no engine.
     } on Exception catch (e) {
-      debugPrint('understood-languages load failed: $e');
+      if (!e.toString().contains('engineProvider must be overridden')) {
+        debugPrint('understood-languages load failed: $e');
+      }
     }
   }
 
@@ -85,10 +107,28 @@ class UnderstoodLanguagesController extends Notifier<List<String>> {
     return trimmed.split('-').first;
   }
 
+  Future<void> _sync() async {
+    try {
+      await SyncService.upsert(
+        ref.read(engineProvider),
+        stream: 'settings',
+        recordId: 'understood-languages',
+        payload: {'languages': state},
+      );
+    } on UnimplementedError {
+      // Pure preference tests have no engine.
+    } on Exception catch (error) {
+      if (!error.toString().contains('engineProvider must be overridden')) {
+        debugPrint('understood-languages sync failed: $error');
+      }
+    }
+  }
+
   Future<bool> _persist() async {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setString(_storageKey, jsonEncode(state));
+      unawaited(_sync());
       return true;
     } on Exception catch (e) {
       debugPrint('understood-languages persist failed: $e');

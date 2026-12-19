@@ -102,6 +102,7 @@ engine. The standard manifest is
 | Discovery and network | `topic`, `rendezvous`, `relay`, `search`, `preview` |
 | Media and local data | `media`, `retention`, `storage` |
 | Communication | `dm`, `notification`, `noticetrust` |
+| Events and private groups | `calendar`, `sync`, `circle`, `mailbox` |
 
 The composition root also registers `noticeforward`, an internal subscription
 module without public operations, and host service modules `relayhost`,

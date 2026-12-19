@@ -1,11 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../src/core/contracts/backend_endpoints.dart';
+import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 import '../models/local_event.dart';
 import '../models/post.dart';
+import '../services/sync_service.dart';
 
 final eventsProvider = FutureProvider.autoDispose
     .family<List<LocalEvent>, String>((ref, placeTag) async {
@@ -124,9 +127,28 @@ class EventService {
         if (end != null) 'end': end,
       },
     );
-    return LocalEvent.fromJson(
+    final event = LocalEvent.fromJson(
       (payload['event'] as Map).cast<String, Object?>(),
     );
+    await _syncOutbox(engine, event.id);
+    return event;
+  }
+
+  static Future<void> _syncOutbox(HyfaeEngine engine, String eventId) async {
+    try {
+      final response = await engine.request(
+        module: BackendEndpoints.postModule,
+        operation: BackendEndpoints.postGet,
+        type: EngineOperationType.query,
+        payload: {'postId': eventId},
+      );
+      final post = response.payload['post'];
+      if (post is Map && post['note'] is Map) {
+        await SyncService.outbox(engine, post['note'] as Map);
+      }
+    } catch (error) {
+      debugPrint('calendar outbox sync failed: $error');
+    }
   }
 
   static Future<bool> delete(HyfaeEngine engine, String eventId) async {
@@ -148,8 +170,10 @@ class EventService {
       operation: BackendEndpoints.calendarRsvp,
       payload: {'eventId': eventId, 'status': status},
     );
-    return LocalEvent.fromJson(
+    final event = LocalEvent.fromJson(
       (payload['event'] as Map).cast<String, Object?>(),
     );
+    await _syncOutbox(engine, event.id);
+    return event;
   }
 }

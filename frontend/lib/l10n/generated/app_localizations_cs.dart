@@ -7801,4 +7801,245 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get accountGateCreateConfirmAction => 'Vytvořit';
+
+  @override
+  String get circlesTitle => 'Kroužky';
+
+  @override
+  String get circlesSectionLocal => 'Místní skupiny';
+
+  @override
+  String get circlesSectionShared => 'Sdílené kroužky';
+
+  @override
+  String get circlesLocalEmpty =>
+      'Zatím žádné místní skupiny. Skupina je soukromý seznam klíčů, synchronizovaný mezi vašimi zařízeními.';
+
+  @override
+  String get circlesSharedEmpty =>
+      'Zatím žádné sdílené kroužky. Vytvořte jeden a sdílejte šifrované příspěvky s klíči, které přidáte.';
+
+  @override
+  String get circlesCreateLocal => 'Nová místní skupina';
+
+  @override
+  String get circlesCreateShared => 'Nový sdílený kroužek';
+
+  @override
+  String get circlesNameLabel => 'Název';
+
+  @override
+  String get circlesMembersLabel => 'Veřejné klíče členů';
+
+  @override
+  String circlesMemberCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count klíčů',
+      few: '$count klíče',
+      one: '1 klíč',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get circlesMembersHint => 'Jeden 64znakový hex klíč na řádek';
+
+  @override
+  String circlesInvalidPubkey(Object key) {
+    return 'Není 64znakový hex klíč: $key';
+  }
+
+  @override
+  String circlesDuplicatePubkey(Object key) {
+    return '$key už je v seznamu';
+  }
+
+  @override
+  String get circlesSave => 'Uložit';
+
+  @override
+  String get circlesDelete => 'Smazat skupinu';
+
+  @override
+  String get circlesDeleteConfirmTitle => 'Smazat tuto skupinu?';
+
+  @override
+  String get circlesDeleteConfirmBody =>
+      'Skupina a její seznam členů se smažou na tomto zařízení i na ostatních vašich zařízeních. Už doručené příspěvky se nenavracejí.';
+
+  @override
+  String circlesConflictsWarning(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count konfliktních záznamů se nepodařilo použít.',
+      one: 'Jeden konfliktní záznam se nepodařilo použít.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get circlesLensTab => 'Ze skupiny';
+
+  @override
+  String get circlesPrivateTab => 'Soukromé příspěvky';
+
+  @override
+  String get circlesLensEmpty => 'Žádné veřejné příspěvky od těchto členů.';
+
+  @override
+  String get circlesPrivateEmpty => 'Do této skupiny zatím nic nedorazilo.';
+
+  @override
+  String get circlesPostToGroup => 'Přispět do skupiny';
+
+  @override
+  String get circlesMembersTitle => 'Členové';
+
+  @override
+  String circlesEpochsLabel(Object keyEpoch, Object membershipEpoch) {
+    return 'Epocha členství $membershipEpoch · epocha klíče $keyEpoch';
+  }
+
+  @override
+  String get circlesPublicMailboxOn => 'Veřejná schránka zapnutá';
+
+  @override
+  String get circlesPublicMailboxOff => 'Veřejná schránka vypnutá';
+
+  @override
+  String get circlesAddMember => 'Přidat člena';
+
+  @override
+  String get circlesRemoveMember => 'Odebrat';
+
+  @override
+  String get circlesMemberAdded => 'Člen přidán.';
+
+  @override
+  String get circlesMemberRemoved => 'Člen odebrán.';
+
+  @override
+  String get circlesPostTab => 'Příspěvky';
+
+  @override
+  String get circlesFeedEmpty => 'V tomto kroužku zatím žádné příspěvky.';
+
+  @override
+  String get circlesPostToCircle => 'Přispět do kroužku';
+
+  @override
+  String get circlesCreateTitle => 'Nový sdílený kroužek';
+
+  @override
+  String get circlesCreateAction => 'Vytvořit kroužek';
+
+  @override
+  String get circlesPublicMailboxLabel => 'Veřejná schránka';
+
+  @override
+  String get circlesPublicMailboxHint =>
+      'Publikuje šifrované příspěvky na veřejné relaye. Jen šifrový text: relay se nic čitelného nedozví, ale události existují veřejně.';
+
+  @override
+  String get circlesComposeTitle => 'Nový příspěvek';
+
+  @override
+  String get circlesComposeContentLabel => 'Zpráva';
+
+  @override
+  String get circlesComposePublish => 'Publikovat';
+
+  @override
+  String get circlesComposeAddTags => 'Přidat štítky';
+
+  @override
+  String get circlesComposeAddImages => 'Přidat obrázky';
+
+  @override
+  String get circlesComposeRemoveImage => 'Odebrat obrázek';
+
+  @override
+  String circlesComposeAudienceShared(Object name) {
+    return 'Do kroužku $name';
+  }
+
+  @override
+  String circlesComposeAudienceLocal(Object name) {
+    return 'Do skupiny $name';
+  }
+
+  @override
+  String circlesComposeRecipientCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Doručí se $count klíčům.',
+      one: 'Doručí se 1 klíči.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String circlesComposeUploadFailed(Object error) {
+    return 'Nahrání přílohy se nezdařilo: $error';
+  }
+
+  @override
+  String get circlesMediaDecrypting => 'Dešifruje se…';
+
+  @override
+  String get circlesMediaUnavailable => 'Tuto přílohu nelze dešifrovat.';
+
+  @override
+  String get devicesTitle => 'Zařízení a synchronizace';
+
+  @override
+  String get devicesSameAccountTitle => 'Jeden účet na všech zařízeních';
+
+  @override
+  String get devicesSameAccountBody =>
+      'Na každém zařízení obnovte stejnou záchrannou frázi nebo šifrovanou zálohu. Každé zařízení si sociální klíč uzamkne vlastní přístupovou frází a může publikovat offline.';
+
+  @override
+  String get devicesNoRemoteSigner =>
+      'K podepisování není potřeba hlavní zařízení.';
+
+  @override
+  String get devicesSyncTitle => 'Synchronizace s nejlepším úsilím';
+
+  @override
+  String get devicesSyncBody =>
+      'Veřejné příspěvky se synchronizují přes relé. Koncepty, odchozí události, odběry, nastavení a místní skupiny používají obálky šifrované pro vlastní účet. Doručení je postupné, ne okamžité.';
+
+  @override
+  String get devicesThisDevice => 'Toto zařízení';
+
+  @override
+  String get devicesIdLabel => 'ID synchronizační instalace';
+
+  @override
+  String get devicesKeyTransferAction => 'Otevřít přenos klíče';
+
+  @override
+  String get devicesCirclesAction => 'Spravovat kroužky';
+
+  @override
+  String get devicesLossTitle => 'Ztracené nebo kompromitované zařízení';
+
+  @override
+  String get devicesInteractiveLossBody =>
+      'Interaktivní zařízení obsahuje sociální klíč. Pokud mohlo být kompromitováno, otočte sociální účet a budoucí klíče kroužků. Samotné odebrání z rosteru jeho zkopírovaný klíč nezastaví.';
+
+  @override
+  String get devicesHeadlessLossBody =>
+      'Dostupnostní uzel má jen nezávislý klíč pro zdroje. Odebrání jeho záznamu z rosteru zablokuje budoucí služby rodině bez otáčení sociálního účtu.';
+
+  @override
+  String get devicesLoading => 'Načítání informací o zařízení…';
+
+  @override
+  String get devicesLoadFailed => 'Informace o zařízení se nepodařilo načíst.';
 }

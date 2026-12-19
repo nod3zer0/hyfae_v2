@@ -30,6 +30,8 @@ abstract final class BackendEndpoints {
   static const String storageModule = 'storage';
   static const String profileModule = 'profile';
   static const String calendarModule = 'calendar';
+  static const String circleModule = 'circle';
+  static const String syncModule = 'sync';
 
   // ── post / feed (the v3 post module) ────────────────────────────────────
 
@@ -155,6 +157,21 @@ abstract final class BackendEndpoints {
   static const String calendarAttendees = 'attendees';
   static const String calendarDelete = 'delete';
   static const String calendarRsvp = 'rsvp';
+
+  static const String circleCreate = 'create';
+  static const String circleList = 'list';
+  static const String circleAddMember = 'addMember';
+  static const String circleRemoveMember = 'removeMember';
+  static const String circlePost = 'post';
+  static const String circleFeed = 'feed';
+  static const String circlePublishLocal = 'publishLocal';
+  static const String circleLocalFeed = 'localFeed';
+  static const String circlePutMedia = 'putMedia';
+  static const String circleMedia = 'media';
+
+  static const String syncDevice = 'device';
+  static const String syncUpsert = 'upsert';
+  static const String syncList = 'list';
 
   // ── rating ──────────────────────────────────────────────────────────────
 
@@ -643,6 +660,19 @@ abstract final class BackendEndpoints {
       calendarDelete,
       calendarRsvp,
     ],
+    circleModule: [
+      circleCreate,
+      circleList,
+      circleAddMember,
+      circleRemoveMember,
+      circlePost,
+      circleFeed,
+      circlePublishLocal,
+      circleLocalFeed,
+      circlePutMedia,
+      circleMedia,
+    ],
+    syncModule: [syncDevice, syncUpsert, syncList],
     ratingModule: [
       ratingRate,
       ratingGet,

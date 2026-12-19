@@ -2,13 +2,16 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"testing"
 	"time"
 
+	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/calendar"
 )
 
 func TestCalendarCreateThroughProductionEngine(t *testing.T) {
+	t.Cleanup(func() { blobfile.SetTempBase(os.TempDir()) })
 	ch, _ := setupTestEngine(t)
 	defer ShutdownEngine()
 

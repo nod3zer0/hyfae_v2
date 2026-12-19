@@ -37,10 +37,12 @@ Event details reuse the ordinary NIP-22 discussion thread. The personal
 Agenda lists events authored by the viewer or marked accepted/tentative;
 the event map plots held events that carry a geohash.
 
-**Identity** — a Nostr secp256k1 keypair. Multiple devices can restore the
-same identity, but cross-device synchronization and NIP-46 signing delegation
-are not implemented. The retired dual-key Yggdrasil identity is not part of
-the current architecture.
+**Identity** — a Nostr secp256k1 keypair. Interactive devices belonging to one
+user intentionally restore the same social keypair through the recovery-phrase
+or encrypted-backup flow, so each can author offline under one npub and share
+ordinary replaceable-event coordinates. Availability devices instead use
+independently keyed ADR 0057 enrollment and cannot author social content.
+NIP-46 delegation is not used for this multidevice model.
 
 **Account slot** — one device's local custody and storage record for an
 identity. Slots support multiple accounts and local deletion; they do not
@@ -125,6 +127,25 @@ global canonical spelling.
 distinct from following a person. Subscriptions affect retention, relay
 wants, notification scopes, and backfill.
 
+**Family sync** — best-effort replication of protected account state between
+interactive devices holding the same social key. Self-addressed NIP-59
+envelopes carry kind-21012 revisions; canonical plaintext stays in the local
+DocumentStore. Drafts, outbox events, subscriptions, settings, and local
+contact groups use deterministic revisions, tombstones, and visible conflicts.
+
+**Local contact group** — an owner-private list used as an author lens or a
+private recipient set. Local-group membership never enters a public relay
+filter and does not imply a shared roster or common membership feed.
+
+**Shared circle** — a founder/admin-managed private group with signed
+membership history, membership/key epochs, join-forward key delivery, and
+one-to-many encrypted posts. Member removal rotates future keys; already
+downloaded plaintext is not revocable. Circle media addresses ciphertext only.
+
+**Family mailbox** — the independently keyed availability node's retained raw
+NIP-59 envelopes addressed to the family. It supports later retrieval without
+giving the node social-authorship or decryption capability.
+
 ## Network and storage
 
 **Engine** — the Go composition root and module runtime linked into the
@@ -180,12 +201,13 @@ disk usage need not fall immediately after a logical purge.
   current feed and comment behavior does not include them.
 - **Friend / Friendship** — retired symmetric relationship protocol. Use
   Follow, Trust share, or the legacy field name only when reading old APIs.
-- **FriendBridge, SharedCircle, PersonalLens, Space, DeviceLink** — deferred
-  or unbuilt concepts, not current features.
+- **FriendBridge, PersonalLens, Space, DeviceLink** — deferred or unbuilt
+  concepts, not current features.
 - **Yggdrasil identity, native Swarm, Bitswap exchange** — retired native
   transport and identity plane. Local content addressing remains.
-- **RemoteSigner (NIP-46)** — deferred. Do not confuse it with the working
-  browser NIP-07 extension signer.
+- **RemoteSigner (NIP-46)** — not used for multidevice authoring; interactive
+  devices restore the same social key instead. The working browser NIP-07
+  extension signer is a separate capability.
 
 ## Deeper sources
 

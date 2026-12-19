@@ -1316,6 +1316,30 @@ type VouchListRepository interface {
 	GetVouchList(ctx context.Context, author string) (VouchList, error)
 }
 
+// Document is one private, module-owned JSON document. Modules decide its
+// revision and authorization semantics; the store only persists it atomically.
+type Document struct {
+	Namespace string `json:"namespace"`
+	ID        string `json:"id"`
+	Body      string `json:"body"`
+	Revision  int64  `json:"revision"`
+}
+
+// DocumentRepository persists small private module documents without exposing
+// them through the public note store or adding feature-specific tables.
+type DocumentRepository interface {
+	Put(ctx context.Context, doc Document) error
+	Get(ctx context.Context, namespace, id string) (Document, error)
+	List(ctx context.Context, namespace string) ([]Document, error)
+	Delete(ctx context.Context, namespace, id string) error
+}
+
+// DocumentStore is an optional capability so module test fakes need not grow
+// another repository method. Production SQLStore implements it explicitly.
+type DocumentStore interface {
+	Documents() DocumentRepository
+}
+
 // SettingsRepository is the kv store for one-time flags and small
 // host-side values (composition-root concerns, not module state).
 type SettingsRepository interface {
@@ -2418,6 +2442,12 @@ type Store interface {
 	// tickets 04/05): one replaceable row per author; the SELF row is
 	// this viewer's vouch policy.
 	Vouches() VouchListRepository
+	// Documents returns the JSON-document plane (the DocumentStore
+	// contract): namespace-keyed private module documents,
+	// revision-stamped for optimistic concurrency. The store never
+	// inspects bodies — the requesting module owns the merge and
+	// authorization semantics for its own namespace.
+	Documents() DocumentRepository
 	// WithTx runs fn inside a single atomic transaction.
 	// The Store passed to fn shares the same transaction scope.
 	// fn returning a non-nil error causes a rollback; nil commits.

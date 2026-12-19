@@ -127,6 +127,171 @@ Scope note: this lists the statically-registered modules. The composition root's
 | `status` | `string` |
 | `published` | `bool` |
 
+## circle
+
+### circle.addMember
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `circleId` | `string` |
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `circle` | `circle.CircleInfo` |
+
+### circle.create
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `name` | `string` |
+| `members` | `[]string` |
+| `publicMailbox` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `circle` | `circle.CircleInfo` |
+
+### circle.feed
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `circleId` | `string` |
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `posts` | `[]circle.postEnvelope` |
+
+### circle.list
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `circles` | `[]circle.CircleInfo` |
+
+### circle.localFeed
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `groupId` | `string` |
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `posts` | `[]circle.localEnvelope` |
+
+### circle.media
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `circleId` | `string` |
+| `cid` | `string` |
+| `sha256` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `dataBase64` | `string` |
+| `mimeType` | `string` |
+| `name` | `string` |
+| `size` | `int64` |
+
+### circle.post
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `circleId` | `string` |
+| `content` | `string` |
+| `tags` | `[]string` |
+| `media` | `[]circle.MediaDescriptor` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `post` | `circle.postEnvelope` |
+
+### circle.publishLocal
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `groupId` | `string` |
+| `groupName` | `string` |
+| `recipients` | `[]string` |
+| `content` | `string` |
+| `tags` | `[]string` |
+| `media` | `[]circle.LocalMediaInput` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `post` | `circle.postEnvelope` |
+
+### circle.putMedia
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `circleId` | `string` |
+| `filePath` | `string` |
+| `dataBase64` | `string` |
+| `mimeType` | `string` |
+| `name` | `string` |
+| `width` | `int` |
+| `height` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `descriptor` | `circle.MediaDescriptor` |
+
+### circle.removeMember
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `circleId` | `string` |
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `circle` | `circle.CircleInfo` |
+
 ## comment
 
 ### comment.activeThreads
@@ -366,6 +531,22 @@ _None._
 | `pubkey` | `string` |
 | `npub` | `string` |
 | `anonymous` | `bool` |
+
+## mailbox
+
+### mailbox.configure
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `family` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `family` | `string` |
 
 ## media
 
@@ -3200,6 +3381,56 @@ _None._
 |---|---|
 | `AttributionRows` | `storage.AttributionRows` |
 | `tags` | `[]storage.TagUsage` |
+
+## sync
+
+### sync.device
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `deviceId` | `string` |
+
+### sync.list
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `stream` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `records` | `[]sync.Record` |
+| `conflicts` | `[]sync.Record` |
+
+### sync.upsert
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `stream` | `string` |
+| `recordId` | `string` |
+| `revision` | `int64` |
+| `deleted` | `bool` |
+| `payload` | `[]uint8` |
+| `rawEvent` | `string` |
+| `apply` | `sync.Apply` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `record` | `sync.Record` |
+| `merged` | `bool` |
 
 ## topic
 

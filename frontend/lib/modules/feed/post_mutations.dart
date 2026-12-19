@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine/engine_helper.dart';
+import '../../shared/services/sync_service.dart';
 import '../../shared/models/post.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
@@ -99,6 +101,11 @@ Future<String?> createPostNow({
   // id chains the next translation.
   final Object? note = event.payload['note'];
   if (note is Map && note['ID'] is String) {
+    try {
+      await SyncService.outbox(engine, note);
+    } catch (error) {
+      debugPrint('post outbox sync failed: $error');
+    }
     return note['ID'] as String;
   }
   return localId;

@@ -11690,6 +11690,396 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Create it'**
   String get accountGateCreateConfirmAction;
+
+  /// Title of the circles screen: the device-local groups and the shared private circles on one surface.
+  ///
+  /// In en, this message translates to:
+  /// **'Circles'**
+  String get circlesTitle;
+
+  /// Section header over the device-local groups: membership visible only on this account's own devices.
+  ///
+  /// In en, this message translates to:
+  /// **'Local groups'**
+  String get circlesSectionLocal;
+
+  /// Section header over the shared private circles: rosters, epochs and a common encrypted feed.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared circles'**
+  String get circlesSectionShared;
+
+  /// Empty state of the local groups list, explaining what a group is.
+  ///
+  /// In en, this message translates to:
+  /// **'No local groups yet. A group is a private address book of keys, kept in step across your devices.'**
+  String get circlesLocalEmpty;
+
+  /// Empty state of the shared circles list.
+  ///
+  /// In en, this message translates to:
+  /// **'No shared circles yet. Create one to share encrypted posts with the keys you add.'**
+  String get circlesSharedEmpty;
+
+  /// Button opening the local group editor in create mode.
+  ///
+  /// In en, this message translates to:
+  /// **'New local group'**
+  String get circlesCreateLocal;
+
+  /// Button opening the shared circle create screen.
+  ///
+  /// In en, this message translates to:
+  /// **'New shared circle'**
+  String get circlesCreateShared;
+
+  /// Label of the name field in both the local group editor and the shared circle create form.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get circlesNameLabel;
+
+  /// Label of the member-key editor: one 64-hex nostr pubkey per line.
+  ///
+  /// In en, this message translates to:
+  /// **'Member pubkeys'**
+  String get circlesMembersLabel;
+
+  /// Subtitle of a circle or group row: the roster size in keys.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 key} other{{count} keys}}'**
+  String circlesMemberCount(num count);
+
+  /// Hint inside the member-key editor field.
+  ///
+  /// In en, this message translates to:
+  /// **'One 64-hex pubkey per line'**
+  String get circlesMembersHint;
+
+  /// Validation message for a member line that is not a 64-hex key; carries the offending text so the user can find the line.
+  ///
+  /// In en, this message translates to:
+  /// **'Not a 64-hex pubkey: {key}'**
+  String circlesInvalidPubkey(Object key);
+
+  /// Validation message for a member key entered twice.
+  ///
+  /// In en, this message translates to:
+  /// **'{key} is already in the list'**
+  String circlesDuplicatePubkey(Object key);
+
+  /// Save button of the local group editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get circlesSave;
+
+  /// Delete button of the local group editor; the write is a sync tombstone, so every device of this account stops listing the group.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete group'**
+  String get circlesDelete;
+
+  /// Title of the confirm dialog before a local group delete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this group?'**
+  String get circlesDeleteConfirmTitle;
+
+  /// Body of the confirm dialog: states the sync consequence and that delivered posts are not recalled.
+  ///
+  /// In en, this message translates to:
+  /// **'The group and its member list are removed on this device and on your other devices. Posts already delivered to members are not recalled.'**
+  String get circlesDeleteConfirmBody;
+
+  /// Banner above the groups list when the sync plane holds conflicting records it did not merge; states the count honestly instead of hiding them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{One conflicting record could not be applied.} other{{count} conflicting records could not be applied.}}'**
+  String circlesConflictsWarning(num count);
+
+  /// Tab of the local group detail showing the group members' PUBLIC posts (an author lens); never the private feed.
+  ///
+  /// In en, this message translates to:
+  /// **'From group'**
+  String get circlesLensTab;
+
+  /// Tab of the local group detail showing the posts delivered privately to this group's recipients.
+  ///
+  /// In en, this message translates to:
+  /// **'Private posts'**
+  String get circlesPrivateTab;
+
+  /// Empty state of the From group tab.
+  ///
+  /// In en, this message translates to:
+  /// **'No public posts from these members.'**
+  String get circlesLensEmpty;
+
+  /// Empty state of the Private posts tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing delivered to this group yet.'**
+  String get circlesPrivateEmpty;
+
+  /// Button opening the local composer for this group.
+  ///
+  /// In en, this message translates to:
+  /// **'Post to group'**
+  String get circlesPostToGroup;
+
+  /// Section header over a shared circle's roster.
+  ///
+  /// In en, this message translates to:
+  /// **'Members'**
+  String get circlesMembersTitle;
+
+  /// The circle detail's epochs line: both counters as the backend reports them, since staleness is judged from them.
+  ///
+  /// In en, this message translates to:
+  /// **'Membership epoch {membershipEpoch} · key epoch {keyEpoch}'**
+  String circlesEpochsLabel(Object keyEpoch, Object membershipEpoch);
+
+  /// Line in the circle detail when the founder opted the circle's encrypted posts into public relay publication (ciphertext only).
+  ///
+  /// In en, this message translates to:
+  /// **'Public mailbox on'**
+  String get circlesPublicMailboxOn;
+
+  /// Line in the circle detail when posts never touch a relay.
+  ///
+  /// In en, this message translates to:
+  /// **'Public mailbox off'**
+  String get circlesPublicMailboxOff;
+
+  /// Button opening the add-member field; admins only.
+  ///
+  /// In en, this message translates to:
+  /// **'Add member'**
+  String get circlesAddMember;
+
+  /// Per-member remove action; admins only, never offered for the founder.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get circlesRemoveMember;
+
+  /// Confirmation after addMember lands.
+  ///
+  /// In en, this message translates to:
+  /// **'Member added.'**
+  String get circlesMemberAdded;
+
+  /// Confirmation after removeMember lands.
+  ///
+  /// In en, this message translates to:
+  /// **'Member removed.'**
+  String get circlesMemberRemoved;
+
+  /// Tab of the shared circle detail showing the circle's decrypted feed.
+  ///
+  /// In en, this message translates to:
+  /// **'Posts'**
+  String get circlesPostTab;
+
+  /// Empty state of the shared circle feed.
+  ///
+  /// In en, this message translates to:
+  /// **'No posts in this circle yet.'**
+  String get circlesFeedEmpty;
+
+  /// Button opening the shared-circle composer.
+  ///
+  /// In en, this message translates to:
+  /// **'Post to circle'**
+  String get circlesPostToCircle;
+
+  /// Title of the shared circle create screen.
+  ///
+  /// In en, this message translates to:
+  /// **'New shared circle'**
+  String get circlesCreateTitle;
+
+  /// Submit button of the shared circle create screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Create circle'**
+  String get circlesCreateAction;
+
+  /// Checkbox label for the founder's publicMailbox choice.
+  ///
+  /// In en, this message translates to:
+  /// **'Public mailbox'**
+  String get circlesPublicMailboxLabel;
+
+  /// Explainer under the publicMailbox checkbox, honest about what publication does and does not expose.
+  ///
+  /// In en, this message translates to:
+  /// **'Publishes the encrypted post events to public relays. Ciphertext only: a relay learns nothing readable, but the events exist publicly.'**
+  String get circlesPublicMailboxHint;
+
+  /// Title of the composer for both shared-circle and local posts.
+  ///
+  /// In en, this message translates to:
+  /// **'New post'**
+  String get circlesComposeTitle;
+
+  /// Label of the composer's body field.
+  ///
+  /// In en, this message translates to:
+  /// **'Message'**
+  String get circlesComposeContentLabel;
+
+  /// Submit button of both composers.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish'**
+  String get circlesComposePublish;
+
+  /// Button opening the composer's tag field.
+  ///
+  /// In en, this message translates to:
+  /// **'Add tags'**
+  String get circlesComposeAddTags;
+
+  /// Gallery button of both composers.
+  ///
+  /// In en, this message translates to:
+  /// **'Add images'**
+  String get circlesComposeAddImages;
+
+  /// Tooltip of a thumbnail's remove affordance in the composer.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove image'**
+  String get circlesComposeRemoveImage;
+
+  /// The shared composer's audience line, naming the circle.
+  ///
+  /// In en, this message translates to:
+  /// **'To {name}'**
+  String circlesComposeAudienceShared(Object name);
+
+  /// The local composer's audience line, naming the group.
+  ///
+  /// In en, this message translates to:
+  /// **'To group {name}'**
+  String circlesComposeAudienceLocal(Object name);
+
+  /// The local composer's recipient line: only the COUNT is shown to the composer. The post payload names no recipient, so no recipient learns the full list.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Delivers to 1 key.} other{Delivers to {count} keys.}}'**
+  String circlesComposeRecipientCount(num count);
+
+  /// Error line when a media upload fails; the post is not published with the attachment missing.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment upload failed: {error}'**
+  String circlesComposeUploadFailed(Object error);
+
+  /// Placeholder on a private attachment while circle.media is fetching and decrypting.
+  ///
+  /// In en, this message translates to:
+  /// **'Decrypting…'**
+  String get circlesMediaDecrypting;
+
+  /// Honest failure state of a private attachment: the engine refused or returned no bytes.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot decrypt this attachment.'**
+  String get circlesMediaUnavailable;
+
+  /// Title of the multidevice enrollment, sync, and recovery screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices & sync'**
+  String get devicesTitle;
+
+  /// Heading explaining replicated social-account enrollment.
+  ///
+  /// In en, this message translates to:
+  /// **'One account on every device'**
+  String get devicesSameAccountTitle;
+
+  /// Instructions for enrolling another interactive device with the same social key.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore the same recovery phrase or encrypted backup on each device. Each device seals the social key with its own passphrase and can post offline.'**
+  String get devicesSameAccountBody;
+
+  /// Reassurance that offline authoring needs no online remote signer.
+  ///
+  /// In en, this message translates to:
+  /// **'No master device is required for signing.'**
+  String get devicesNoRemoteSigner;
+
+  /// Heading for the encrypted family-sync explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Best-effort synchronization'**
+  String get devicesSyncTitle;
+
+  /// Explains which data uses relay sync versus self-encrypted sync and its eventual consistency.
+  ///
+  /// In en, this message translates to:
+  /// **'Public posts sync through relays. Drafts, outbox events, subscriptions, settings, and local groups use self-encrypted envelopes. Delivery is eventual, not instant.'**
+  String get devicesSyncBody;
+
+  /// Section label for the current installation identity.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get devicesThisDevice;
+
+  /// Label above the stable random installation identifier used to merge sync revisions.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync installation ID'**
+  String get devicesIdLabel;
+
+  /// Button opening recovery phrase and encrypted-backup transfer tools.
+  ///
+  /// In en, this message translates to:
+  /// **'Open key transfer'**
+  String get devicesKeyTransferAction;
+
+  /// Button opening local groups and shared circles.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage circles'**
+  String get devicesCirclesAction;
+
+  /// Heading for interactive and availability device recovery instructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Lost or compromised device'**
+  String get devicesLossTitle;
+
+  /// Honest recovery consequence for losing an interactive device with the replicated social key.
+  ///
+  /// In en, this message translates to:
+  /// **'An interactive device holds the social key. If it may be compromised, rotate the social account and future circle keys. Roster revocation alone cannot stop its copied key.'**
+  String get devicesInteractiveLossBody;
+
+  /// Recovery consequence for a resource-only availability node.
+  ///
+  /// In en, this message translates to:
+  /// **'An availability node has only an independent resource key. Revoking its roster entry blocks future family service without rotating the social account.'**
+  String get devicesHeadlessLossBody;
+
+  /// Loading state for the current sync installation ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading device information…'**
+  String get devicesLoading;
+
+  /// Error state when sync installation information cannot be read.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load device information.'**
+  String get devicesLoadFailed;
 }
 
 class _AppLocalizationsDelegate

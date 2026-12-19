@@ -799,12 +799,12 @@ subscriber, fulfiller, backfill, healer, queue, convergence, then
 
 ## Module census
 
-This table covers the **18 standard modules**.
+This table covers the **22 standard modules**.
 `TestArchitectureDoc_ModuleCensus` builds the same set from the live standard
 registry — every blank import in `pkg/v3/modules/standard`, with `Register`
 panicking on a duplicate ID — and checks each capability cell against interface
 satisfaction on a freshly constructed instance. The runtime composition root
-adds `noticeforward`, `relayhost`, `suggesthost`, and `net`, for **22 runtime
+adds `noticeforward`, `relayhost`, `suggesthost`, and `net`, for **26 runtime
 IDs**. `relayhost` and `noticeforward` expose no operations; `suggesthost` and
 `net` expose host operations that are intentionally outside the generated
 standard-module API document.
@@ -812,10 +812,13 @@ standard-module API document.
 <!-- @module-census -->
 | ID | Provision | Validate | Operations | Subscriptions | Worker | Cleanup |
 |---|---|---|---|---|---|---|
+| calendar | yes | yes | yes | yes | - | - |
+| circle | yes | yes | yes | yes | - | - |
 | comment | yes | yes | yes | yes | - | - |
 | dm | yes | yes | yes | yes | - | - |
 | follow | yes | yes | yes | yes | - | - |
 | identity | yes | yes | yes | - | - | - |
+| mailbox | yes | yes | yes | yes | - | - |
 | media | yes | yes | yes | yes | yes | - |
 | moderation | yes | yes | yes | yes | - | - |
 | notification | yes | yes | yes | - | yes | - |
@@ -829,6 +832,7 @@ standard-module API document.
 | retention | yes | - | yes | - | yes | - |
 | search | yes | yes | yes | - | - | - |
 | storage | yes | yes | yes | - | - | - |
+| sync | yes | yes | yes | yes | - | - |
 | topic | yes | yes | yes | yes | yes | - |
 
 `retention` is worth noticing: it provisions and exposes operations but validates

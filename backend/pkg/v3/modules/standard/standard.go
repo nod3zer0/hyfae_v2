@@ -6,10 +6,12 @@ package standard
 
 import (
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/calendar"
+	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/circle"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/comment"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/dm"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/identity"
+	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/mailbox"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/noticetrust"
@@ -23,5 +25,6 @@ import (
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/retention"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/search"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/storage"
+	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/sync"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/topic"
 )

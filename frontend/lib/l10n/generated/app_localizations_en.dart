@@ -7563,4 +7563,244 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountGateCreateConfirmAction => 'Create it';
+
+  @override
+  String get circlesTitle => 'Circles';
+
+  @override
+  String get circlesSectionLocal => 'Local groups';
+
+  @override
+  String get circlesSectionShared => 'Shared circles';
+
+  @override
+  String get circlesLocalEmpty =>
+      'No local groups yet. A group is a private address book of keys, kept in step across your devices.';
+
+  @override
+  String get circlesSharedEmpty =>
+      'No shared circles yet. Create one to share encrypted posts with the keys you add.';
+
+  @override
+  String get circlesCreateLocal => 'New local group';
+
+  @override
+  String get circlesCreateShared => 'New shared circle';
+
+  @override
+  String get circlesNameLabel => 'Name';
+
+  @override
+  String get circlesMembersLabel => 'Member pubkeys';
+
+  @override
+  String circlesMemberCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count keys',
+      one: '1 key',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get circlesMembersHint => 'One 64-hex pubkey per line';
+
+  @override
+  String circlesInvalidPubkey(Object key) {
+    return 'Not a 64-hex pubkey: $key';
+  }
+
+  @override
+  String circlesDuplicatePubkey(Object key) {
+    return '$key is already in the list';
+  }
+
+  @override
+  String get circlesSave => 'Save';
+
+  @override
+  String get circlesDelete => 'Delete group';
+
+  @override
+  String get circlesDeleteConfirmTitle => 'Delete this group?';
+
+  @override
+  String get circlesDeleteConfirmBody =>
+      'The group and its member list are removed on this device and on your other devices. Posts already delivered to members are not recalled.';
+
+  @override
+  String circlesConflictsWarning(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count conflicting records could not be applied.',
+      one: 'One conflicting record could not be applied.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get circlesLensTab => 'From group';
+
+  @override
+  String get circlesPrivateTab => 'Private posts';
+
+  @override
+  String get circlesLensEmpty => 'No public posts from these members.';
+
+  @override
+  String get circlesPrivateEmpty => 'Nothing delivered to this group yet.';
+
+  @override
+  String get circlesPostToGroup => 'Post to group';
+
+  @override
+  String get circlesMembersTitle => 'Members';
+
+  @override
+  String circlesEpochsLabel(Object keyEpoch, Object membershipEpoch) {
+    return 'Membership epoch $membershipEpoch · key epoch $keyEpoch';
+  }
+
+  @override
+  String get circlesPublicMailboxOn => 'Public mailbox on';
+
+  @override
+  String get circlesPublicMailboxOff => 'Public mailbox off';
+
+  @override
+  String get circlesAddMember => 'Add member';
+
+  @override
+  String get circlesRemoveMember => 'Remove';
+
+  @override
+  String get circlesMemberAdded => 'Member added.';
+
+  @override
+  String get circlesMemberRemoved => 'Member removed.';
+
+  @override
+  String get circlesPostTab => 'Posts';
+
+  @override
+  String get circlesFeedEmpty => 'No posts in this circle yet.';
+
+  @override
+  String get circlesPostToCircle => 'Post to circle';
+
+  @override
+  String get circlesCreateTitle => 'New shared circle';
+
+  @override
+  String get circlesCreateAction => 'Create circle';
+
+  @override
+  String get circlesPublicMailboxLabel => 'Public mailbox';
+
+  @override
+  String get circlesPublicMailboxHint =>
+      'Publishes the encrypted post events to public relays. Ciphertext only: a relay learns nothing readable, but the events exist publicly.';
+
+  @override
+  String get circlesComposeTitle => 'New post';
+
+  @override
+  String get circlesComposeContentLabel => 'Message';
+
+  @override
+  String get circlesComposePublish => 'Publish';
+
+  @override
+  String get circlesComposeAddTags => 'Add tags';
+
+  @override
+  String get circlesComposeAddImages => 'Add images';
+
+  @override
+  String get circlesComposeRemoveImage => 'Remove image';
+
+  @override
+  String circlesComposeAudienceShared(Object name) {
+    return 'To $name';
+  }
+
+  @override
+  String circlesComposeAudienceLocal(Object name) {
+    return 'To group $name';
+  }
+
+  @override
+  String circlesComposeRecipientCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Delivers to $count keys.',
+      one: 'Delivers to 1 key.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String circlesComposeUploadFailed(Object error) {
+    return 'Attachment upload failed: $error';
+  }
+
+  @override
+  String get circlesMediaDecrypting => 'Decrypting…';
+
+  @override
+  String get circlesMediaUnavailable => 'Cannot decrypt this attachment.';
+
+  @override
+  String get devicesTitle => 'Devices & sync';
+
+  @override
+  String get devicesSameAccountTitle => 'One account on every device';
+
+  @override
+  String get devicesSameAccountBody =>
+      'Restore the same recovery phrase or encrypted backup on each device. Each device seals the social key with its own passphrase and can post offline.';
+
+  @override
+  String get devicesNoRemoteSigner =>
+      'No master device is required for signing.';
+
+  @override
+  String get devicesSyncTitle => 'Best-effort synchronization';
+
+  @override
+  String get devicesSyncBody =>
+      'Public posts sync through relays. Drafts, outbox events, subscriptions, settings, and local groups use self-encrypted envelopes. Delivery is eventual, not instant.';
+
+  @override
+  String get devicesThisDevice => 'This device';
+
+  @override
+  String get devicesIdLabel => 'Sync installation ID';
+
+  @override
+  String get devicesKeyTransferAction => 'Open key transfer';
+
+  @override
+  String get devicesCirclesAction => 'Manage circles';
+
+  @override
+  String get devicesLossTitle => 'Lost or compromised device';
+
+  @override
+  String get devicesInteractiveLossBody =>
+      'An interactive device holds the social key. If it may be compromised, rotate the social account and future circle keys. Roster revocation alone cannot stop its copied key.';
+
+  @override
+  String get devicesHeadlessLossBody =>
+      'An availability node has only an independent resource key. Revoking its roster entry blocks future family service without rotating the social account.';
+
+  @override
+  String get devicesLoading => 'Loading device information…';
+
+  @override
+  String get devicesLoadFailed => 'Could not load device information.';
 }

@@ -41,6 +41,20 @@ Kinds 8804 and 8805 are wire history, not a global naming authority. Alias
 acceptance, grouping, display spelling, dismissal, and removal are computed
 per viewer.
 
+## Active multidevice and circle kinds
+
+| Kind | Producer / constant | Current meaning | Specification |
+|---:|---|---|---|
+| 21012 | `modules/sync.KindRecord` | Self-addressed protected account-state revision, outbox event, or sibling-apply descriptor inside NIP-59 | ADR 0058 |
+| 21013 | `modules/circle.KindRosterRumor` | Member-addressed signed circle roster/history and join-forward epoch key delivery inside NIP-59 | ADR 0058 |
+| 21014 | `modules/circle.KindPost` | Signed circle post whose body, tags, and media descriptors are encrypted under the current epoch key; member-delivered and optionally publicly mailboxed as ciphertext | ADR 0058 |
+| 21015 | `modules/circle.KindDeliveryRumor` | Member-addressed delivery of the encrypted signed circle post inside NIP-59 | ADR 0058 |
+| 21016 | `modules/circle.KindSyncRumor` | Self-addressed circle epoch reconciliation and roster refresh request inside NIP-59 | ADR 0058 |
+
+Every kind above is a rumor or payload distinction inside NIP-59; the ordinary
+outer relay event is kind 1059. Kind 21014 is the exception only when a circle
+explicitly enables `publicMailbox`, and even then its content is ciphertext.
+
 ## Active backfill, reconciliation, and media kinds
 
 | Kind | Producer / constant | Current meaning | Specification |

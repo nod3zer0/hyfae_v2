@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../engine_provider.dart';
+import '../services/sync_service.dart';
 import 'locale_resolver.dart';
 
 /// The user's app-language choice (spec decision 8), and the [Locale]s that
@@ -13,8 +17,8 @@ import 'locale_resolver.dart';
 /// runs. Consumers want [effectiveLocale] rather than the raw preference.
 final localePreferenceProvider =
     NotifierProvider<LocalePreferenceController, AppLocalePreference>(
-  LocalePreferenceController.new,
-);
+      LocalePreferenceController.new,
+    );
 
 /// The language actually shown: an explicit override, else the platform locale
 /// when it is one we ship, else English.
@@ -44,8 +48,8 @@ final effectiveLocaleProvider = Provider<Locale>((ref) {
 /// `en_US` and cannot be changed from the test body, so the "system locale is
 /// Czech" and "system locale is one we do not ship" cases would otherwise be
 /// untestable — and those are precisely the cases resolution can get wrong.
-String? Function() platformLanguageCode =
-    () => WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+String? Function() platformLanguageCode = () =>
+    WidgetsBinding.instance.platformDispatcher.locale.languageCode;
 
 class LocalePreferenceController extends Notifier<AppLocalePreference> {
   static const String _storageKey = 'app_locale_preference';
@@ -84,10 +88,27 @@ class LocalePreferenceController extends Notifier<AppLocalePreference> {
       }
       // State is only written after the await (build calls this).
       state = AppLocalePreference.fromStorage(prefs.getString(_storageKey));
+      final records = await SyncService.list(
+        ref.read(engineProvider),
+        'settings',
+      );
+      for (final record in records) {
+        if (record['recordId'] != 'app-locale' || record['deleted'] == true) {
+          continue;
+        }
+        final payload = record['payload'];
+        if (payload is Map && selectionsAtStart == _selections) {
+          state = AppLocalePreference.fromStorage(
+            payload['preference']?.toString(),
+          );
+        }
+      }
+    } on UnimplementedError {
+      // Pure preference tests have no engine; local preference still works.
     } on Exception catch (e) {
-      // A failed read leaves the preference at "system", which is what the
-      // user got before they ever saw a picker — not a wrong language.
-      debugPrint('locale preference load failed: $e');
+      if (!e.toString().contains('engineProvider must be overridden')) {
+        debugPrint('locale preference load failed: $e');
+      }
     }
   }
 
@@ -102,11 +123,29 @@ class LocalePreferenceController extends Notifier<AppLocalePreference> {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setString(_storageKey, preference.storageKey);
+      unawaited(_syncPreference(preference));
     } on Exception catch (e) {
       // The choice took effect for this session; only the memory of it is
       // lost. Said out loud because the user will silently get "system" back
       // on the next launch (honesty rule).
       debugPrint('locale preference persist failed: $e');
+    }
+  }
+
+  Future<void> _syncPreference(AppLocalePreference preference) async {
+    try {
+      await SyncService.upsert(
+        ref.read(engineProvider),
+        stream: 'settings',
+        recordId: 'app-locale',
+        payload: {'preference': preference.storageKey},
+      );
+    } on UnimplementedError {
+      // Pure preference tests have no engine; local preference still works.
+    } on Exception catch (error) {
+      if (!error.toString().contains('engineProvider must be overridden')) {
+        debugPrint('locale preference sync failed: $error');
+      }
     }
   }
 }

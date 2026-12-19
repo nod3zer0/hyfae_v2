@@ -49,6 +49,12 @@ func availabilityOperationAllowed(req EngineRequest) bool {
 		return true
 	}
 	switch req.Module {
+	case "mailbox":
+		if req.Operation != "configure" {
+			return false
+		}
+		var payload struct{ Family string }
+		return json.Unmarshal(req.Payload, &payload) == nil && payload.Family == availabilityFamily
 	case "follow":
 		if req.Operation != "add" && req.Operation != "remove" {
 			return false

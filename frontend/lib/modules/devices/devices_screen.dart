@@ -1,0 +1,153 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../l10n/generated/app_localizations.dart';
+import '../../shared/engine/engine_helper.dart';
+import '../../shared/engine_provider.dart';
+import '../../shared/theme/app_theme.dart';
+import '../../src/core/contracts/backend_contracts.dart';
+import '../../src/core/contracts/backend_endpoints.dart';
+import '../../src/core/identity/identity_provider.dart';
+import '../circles/circles_screen.dart';
+import '../settings/keys_security_screen.dart';
+
+final _deviceIdProvider = FutureProvider.autoDispose<String>((ref) async {
+  final event = await ref
+      .read(engineProvider)
+      .request(
+        module: BackendEndpoints.syncModule,
+        operation: BackendEndpoints.syncDevice,
+        type: EngineOperationType.query,
+      );
+  return event.payload['deviceId']?.toString() ?? '';
+});
+
+class DevicesScreen extends ConsumerWidget {
+  const DevicesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final device = ref.watch(_deviceIdProvider);
+    final npub = ref.watch(identityProvider).value?['npub'] as String? ?? '';
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.devicesTitle)),
+      body: ListView(
+        padding: const EdgeInsets.all(HyfaeTokens.space4),
+        children: [
+          _Section(
+            icon: Icons.devices_other,
+            title: l10n.devicesSameAccountTitle,
+            children: [
+              Text(l10n.devicesSameAccountBody, style: HyfaeText.body),
+              const SizedBox(height: HyfaeTokens.space2),
+              Text(l10n.devicesNoRemoteSigner, style: HyfaeText.bodySmall),
+              if (npub.isNotEmpty) ...[
+                const SizedBox(height: HyfaeTokens.space3),
+                Text(l10n.accountNpubLabel, style: HyfaeText.caption),
+                SelectableText(npub, style: HyfaeText.bodySmall),
+              ],
+            ],
+          ),
+          const SizedBox(height: HyfaeTokens.space3),
+          _Section(
+            icon: Icons.sync,
+            title: l10n.devicesSyncTitle,
+            children: [
+              Text(l10n.devicesSyncBody, style: HyfaeText.body),
+              const SizedBox(height: HyfaeTokens.space3),
+              Text(l10n.devicesThisDevice, style: HyfaeText.caption),
+              device.when(
+                loading: () =>
+                    Text(l10n.devicesLoading, style: HyfaeText.bodySmall),
+                error: (_, _) =>
+                    Text(l10n.devicesLoadFailed, style: HyfaeText.bodySmall),
+                data: (id) => id.isEmpty
+                    ? Text(l10n.devicesLoadFailed, style: HyfaeText.bodySmall)
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(l10n.devicesIdLabel, style: HyfaeText.caption),
+                          SelectableText(id, style: HyfaeText.bodySmall),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+          const SizedBox(height: HyfaeTokens.space4),
+          Wrap(
+            spacing: HyfaeTokens.space2,
+            runSpacing: HyfaeTokens.space2,
+            children: [
+              FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const KeysSecurityScreen(),
+                  ),
+                ),
+                icon: const Icon(Icons.key_outlined),
+                label: Text(l10n.devicesKeyTransferAction),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CirclesScreen(),
+                  ),
+                ),
+                icon: const Icon(Icons.group_outlined),
+                label: Text(l10n.devicesCirclesAction),
+              ),
+            ],
+          ),
+          const SizedBox(height: HyfaeTokens.space4),
+          _Section(
+            icon: Icons.warning_amber_rounded,
+            title: l10n.devicesLossTitle,
+            children: [
+              Text(l10n.devicesInteractiveLossBody, style: HyfaeText.body),
+              const SizedBox(height: HyfaeTokens.space3),
+              Text(l10n.devicesHeadlessLossBody, style: HyfaeText.body),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section({
+    required this.icon,
+    required this.title,
+    required this.children,
+  });
+
+  final IconData icon;
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(HyfaeTokens.space4),
+      decoration: BoxDecoration(
+        color: HyfaeTokens.surfaceHigh,
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: HyfaeTokens.accent, size: 20),
+              const SizedBox(width: HyfaeTokens.space2),
+              Expanded(child: Text(title, style: HyfaeText.heading)),
+            ],
+          ),
+          const SizedBox(height: HyfaeTokens.space3),
+          ...children,
+        ],
+      ),
+    );
+  }
+}

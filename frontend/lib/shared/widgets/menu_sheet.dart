@@ -9,6 +9,8 @@ import '../../modules/feed/saved_screen.dart';
 import '../../modules/feed/feed_screen.dart';
 import '../../modules/feed/objects_screen.dart';
 import '../../modules/events/events_screen.dart';
+import '../../modules/circles/circles_screen.dart';
+import '../../modules/devices/devices_screen.dart';
 import '../../modules/feed/widgets/tag_alias_sheet.dart';
 import '../../modules/feed/widgets/tag_subscriptions_sheet.dart';
 import '../../shared/providers/tag_aggregates_provider.dart';
@@ -310,6 +312,24 @@ class MenuSheet extends ConsumerWidget {
                               ),
                             ),
                             const Divider(height: HyfaeTokens.space4),
+                            _MenuTile(
+                              icon: Icons.group_outlined,
+                              label: l10n.circlesTitle,
+                              onTap: () => _push(
+                                context,
+                                const CirclesScreen(),
+                                name: 'circles',
+                              ),
+                            ),
+                            _MenuTile(
+                              icon: Icons.devices_other,
+                              label: l10n.devicesTitle,
+                              onTap: () => _push(
+                                context,
+                                const DevicesScreen(),
+                                name: 'devices',
+                              ),
+                            ),
                             _MenuTile(
                               icon: unread > 0
                                   ? Icons.notifications

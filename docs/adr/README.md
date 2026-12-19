@@ -1,7 +1,7 @@
 # Architecture decision records
 
 ADRs preserve why a decision was made and which alternatives were rejected.
-They are **historical records, not 56 independently current specifications**.
+They are **historical records, not independently current specifications**.
 Read retirement, amendment, and supersession notes, then confirm current
 behavior in [../architecture.md](../architecture.md) and source.
 
@@ -14,7 +14,7 @@ behavior in [../architecture.md](../architecture.md) and source.
 | Trust and feed composition | [0007](0007-wot-resource-allocation-no-zaps.md), [0008](0008-content-and-person-trust.md), [0009](0009-trust-propagation.md), [0032](0032-traction-orders-the-default-feed-and-resurfaces-read-posts.md), [0033](0033-trust-weighted-composition-and-personal-stances.md), [0039](0039-trust-as-evidence-opinion-as-view.md), [0053](0053-trust-share-slices-pull-refresh.md) |
 | Viewer-local moderation | [0022](0022-baseline-moderation.md), [0030](0030-flags-as-proposals-trust-honored-in-feed.md), [0049](0049-public-visibility-is-the-honesty-mechanism.md), [0052](0052-two-verdict-tiers-blocks-delete-mutes-hide.md), [0055](0055-moderation-standing-structural-axis-and-roles.md) |
 | Event and media networks | [0013](0013-relay-convergence-topic-discovery.md), [0015](0015-backfill-two-phase-discovery-fetch.md), [0038](0038-relay-signaled-webrtc-media.md), [0048](0048-relays-as-trackers-the-network-backbone.md), [0051](0051-relays-carry-events-webrtc-carries-media-bytes.md), [0054](0054-per-plane-maintenance-policies-over-shared-transport-primitives.md), [0056](0056-subscription-liveness-planes-over-shared-leases.md) |
-| Identity and custody | [0027](0027-signer-port-capability-not-keymaterial.md), [0037](0037-the-sealing-passphrase-is-a-boot-time-input.md), [0040](0040-key-backup-goes-to-the-platform-vault.md), [0041](0041-compromise-attestation-and-viewer-local-quarantine.md), [0042](0042-rotation-uses-the-nip06-account-index.md), [0044](0044-stay-signed-in-wraps-the-passphrase-in-a-browser-only-key.md) |
+| Identity and custody | [0027](0027-signer-port-capability-not-keymaterial.md), [0037](0037-the-sealing-passphrase-is-a-boot-time-input.md), [0040](0040-key-backup-goes-to-the-platform-vault.md), [0041](0041-compromise-attestation-and-viewer-local-quarantine.md), [0042](0042-rotation-uses-the-nip06-account-index.md), [0044](0044-stay-signed-in-wraps-the-passphrase-in-a-browser-only-key.md), [0057](0057-family-device-identity.md), [0058](0058-multidevice-sync-and-circles.md) |
 
 Important history: [0012](0012-native-transport-yggdrasil-bitswap.md) and
 [0021](0021-dual-key-identity.md) describe the retired native
@@ -84,3 +84,4 @@ has a later correction to its original “content-free” claim.
 | [0055](0055-moderation-standing-structural-axis-and-roles.md) | Moderation standing: the structural axis, roles, and the two walls |
 | [0056](0056-subscription-liveness-planes-over-shared-leases.md) | Subscription liveness: planes over shared leases |
 | [0057](0057-family-device-identity.md) | Family devices have independent keys and master-signed rosters |
+| [0058](0058-multidevice-sync-and-circles.md) | Multidevice sync and encrypted circles |

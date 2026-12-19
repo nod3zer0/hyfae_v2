@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
+import '../services/sync_service.dart';
 
 /// The device condition the host pushes (the resource policy's
 /// observation, spec .scratch/data-saver): the network's billing class,
@@ -11,17 +13,21 @@ import '../engine_provider.dart';
 /// values and fall open — a host that cannot report battery state must
 /// not silently silence a node.
 class DeviceCondition {
-  const DeviceCondition({this.metered = false, this.charging = false, this.batteryPct = -1});
+  const DeviceCondition({
+    this.metered = false,
+    this.charging = false,
+    this.batteryPct = -1,
+  });
 
   final bool metered;
   final bool charging;
   final int batteryPct;
 
   Map<String, Object?> toJson() => <String, Object?>{
-        'Metered': metered,
-        'Charging': charging,
-        'BatteryPct': batteryPct,
-      };
+    'Metered': metered,
+    'Charging': charging,
+    'BatteryPct': batteryPct,
+  };
 }
 
 /// The user's resource policy (one row in the data-saver screen). Field
@@ -38,13 +44,13 @@ class ResourcePolicy {
   });
 
   factory ResourcePolicy.fromJson(Map<String, Object?> json) => ResourcePolicy(
-        meteredPosture: (json['MeteredPosture'] as num?)?.toInt() ?? 0,
-        unmeteredPosture: (json['UnmeteredPosture'] as num?)?.toInt() ?? 0,
-        batteryPosture: (json['BatteryPosture'] as num?)?.toInt() ?? 0,
-        batteryThresholdPct: (json['BatteryThresholdPct'] as num?)?.toInt() ?? 0,
-        dailyCapBytes: (json['DailyCapBytes'] as num?)?.toInt() ?? 0,
-        serveParticipation: json['ServeParticipation'] as bool? ?? true,
-      );
+    meteredPosture: (json['MeteredPosture'] as num?)?.toInt() ?? 0,
+    unmeteredPosture: (json['UnmeteredPosture'] as num?)?.toInt() ?? 0,
+    batteryPosture: (json['BatteryPosture'] as num?)?.toInt() ?? 0,
+    batteryThresholdPct: (json['BatteryThresholdPct'] as num?)?.toInt() ?? 0,
+    dailyCapBytes: (json['DailyCapBytes'] as num?)?.toInt() ?? 0,
+    serveParticipation: json['ServeParticipation'] as bool? ?? true,
+  );
 
   final int meteredPosture;
   final int unmeteredPosture;
@@ -54,16 +60,16 @@ class ResourcePolicy {
   final bool serveParticipation;
 
   Map<String, Object?> toJson() => <String, Object?>{
-        'MeteredPosture': meteredPosture,
-        'UnmeteredPosture': unmeteredPosture,
-        'BatteryPosture': batteryPosture,
-        'BatteryThresholdPct': batteryThresholdPct,
-        'DailyCapBytes': dailyCapBytes,
-        // Carried explicitly: the zero must not silently turn serving
-        // off — a round-trip through JSON that dropped the field would
-        // read as "the user asked the node to stop serving".
-        'ServeParticipation': serveParticipation,
-      };
+    'MeteredPosture': meteredPosture,
+    'UnmeteredPosture': unmeteredPosture,
+    'BatteryPosture': batteryPosture,
+    'BatteryThresholdPct': batteryThresholdPct,
+    'DailyCapBytes': dailyCapBytes,
+    // Carried explicitly: the zero must not silently turn serving
+    // off — a round-trip through JSON that dropped the field would
+    // read as "the user asked the node to stop serving".
+    'ServeParticipation': serveParticipation,
+  };
 }
 
 /// The engine's answer to net.dataSaver.get: the stored policy, the last
@@ -82,7 +88,9 @@ class DataSaverReading {
   factory DataSaverReading.fromJson(Map<String, Object?> json) {
     final condition = json['Condition'] as Map<String, Object?>? ?? const {};
     return DataSaverReading(
-      policy: ResourcePolicy.fromJson(json['Policy'] as Map<String, Object?>? ?? const {}),
+      policy: ResourcePolicy.fromJson(
+        json['Policy'] as Map<String, Object?>? ?? const {},
+      ),
       posture: (json['Posture'] as num?)?.toInt() ?? 0,
       usedBytes: (json['UsedBytes'] as num?)?.toInt() ?? -1,
       dayStart: json['DayStart'] as String? ?? '',
@@ -112,7 +120,9 @@ const int postureQuiet = 2;
 /// screen opens and invalidated by the screen's own writes — there is no
 /// polling loop, because nothing else changes a policy the user set.
 final dataSaverProvider = FutureProvider<DataSaverReading>((ref) async {
-  final payload = await ref.watch(engineProvider).query(
+  final payload = await ref
+      .watch(engineProvider)
+      .query(
         module: BackendEndpoints.netModule,
         operation: BackendEndpoints.netDataSaverGet,
       );
@@ -124,19 +134,38 @@ final dataSaverProvider = FutureProvider<DataSaverReading>((ref) async {
 /// screen shows next. Takes the engine, not a Ref: a provider-level
 /// helper would need Ref, a widget call site has WidgetRef, and the two
 /// do not unify — the engine is the one thing both can hand over.
-Future<void> saveDataSaverPolicy(HyfaeEngine engine, ResourcePolicy policy) async {
+Future<void> saveDataSaverPolicy(
+  HyfaeEngine engine,
+  ResourcePolicy policy,
+) async {
   await engine.command(
     module: BackendEndpoints.netModule,
     operation: BackendEndpoints.netDataSaverSet,
     payload: <String, Object?>{'Policy': policy.toJson()},
   );
+  try {
+    await SyncService.applyMutation(
+      engine,
+      stream: 'settings',
+      recordId: 'data-saver',
+      module: BackendEndpoints.netModule,
+      operation: BackendEndpoints.netDataSaverSet,
+      payload: {'Policy': policy.toJson()},
+      localView: {'Policy': policy.toJson()},
+    );
+  } catch (error) {
+    debugPrint('data saver sync failed: $error');
+  }
 }
 
 /// Pushes the device condition through net.hostState. The host (the
 /// platform shell) calls this on connectivity/battery changes and on
 /// resume; the engine re-evaluates the posture and answers it, so a
 /// caller that wants the transition can read it.
-Future<int> pushDeviceCondition(HyfaeEngine engine, DeviceCondition condition) async {
+Future<int> pushDeviceCondition(
+  HyfaeEngine engine,
+  DeviceCondition condition,
+) async {
   final payload = await engine.query(
     module: BackendEndpoints.netModule,
     operation: BackendEndpoints.netHostState,
@@ -157,9 +186,13 @@ String formatDailyUsage(int usedBytes, {int? capBytes}) {
   if (usedBytes < 0) return '';
   final mb = usedBytes / (1024 * 1024);
   if (mb >= 1) {
-    final cap = capBytes != null && capBytes > 0 ? ' / ${capToMb(capBytes)} MB' : '';
+    final cap = capBytes != null && capBytes > 0
+        ? ' / ${capToMb(capBytes)} MB'
+        : '';
     return '${mb.toStringAsFixed(1)} MB$cap';
   }
-  final cap = capBytes != null && capBytes > 0 ? ' / ${capToMb(capBytes)} MB' : '';
+  final cap = capBytes != null && capBytes > 0
+      ? ' / ${capToMb(capBytes)} MB'
+      : '';
   return '${(usedBytes / 1024).toStringAsFixed(0)} KB$cap';
 }

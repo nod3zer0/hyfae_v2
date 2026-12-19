@@ -1,0 +1,333 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+/// The private-circle module's Dart half: wire models for shared circles
+/// (ADR 0058's roster/policy/key-epoch artifacts), the delivered post
+/// envelopes, and the device-local group records that ride the shared
+/// sync plane.
+///
+/// Every shape mirrors backend/pkg/v3/modules/circle/types.go and
+/// sync.go; the models keep the camelCase field names the JSON wire
+/// uses so a response row deserializes without renaming.
+
+/// One member of a shared circle's derived roster.
+class CircleMember {
+  const CircleMember({
+    required this.pubkey,
+    required this.role,
+    required this.addedSeq,
+  });
+
+  factory CircleMember.fromJson(Map<String, Object?> json) => CircleMember(
+    pubkey: json['pubkey']?.toString() ?? '',
+    role: json['role']?.toString() ?? 'member',
+    addedSeq: (json['addedSeq'] as num?)?.toInt() ?? 0,
+  );
+
+  final String pubkey;
+  final String role;
+  final int addedSeq;
+
+  bool get isAdmin => role == 'admin';
+}
+
+/// A shared circle as the backend reports it: the signed roster's
+/// derived current state.
+class CircleInfo {
+  const CircleInfo({
+    required this.circleId,
+    required this.name,
+    required this.publicMailbox,
+    required this.founder,
+    required this.members,
+    required this.membershipEpoch,
+    required this.keyEpoch,
+  });
+
+  factory CircleInfo.fromJson(Map<String, Object?> json) => CircleInfo(
+    circleId: json['circleId']?.toString() ?? '',
+    name: json['name']?.toString() ?? '',
+    publicMailbox: json['publicMailbox'] == true,
+    founder: json['founder']?.toString() ?? '',
+    members: (json['members'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => CircleMember.fromJson(row.cast<String, Object?>()))
+        .toList(growable: false),
+    membershipEpoch: (json['membershipEpoch'] as num?)?.toInt() ?? 0,
+    keyEpoch: (json['keyEpoch'] as num?)?.toInt() ?? 0,
+  );
+
+  final String circleId;
+  final String name;
+  final bool publicMailbox;
+  final String founder;
+  final List<CircleMember> members;
+  final int membershipEpoch;
+  final int keyEpoch;
+
+  bool hasMember(String pubkey) =>
+      members.any((member) => member.pubkey == pubkey);
+
+  CircleMember? member(String pubkey) {
+    for (final CircleMember member in members) {
+      if (member.pubkey == pubkey) return member;
+    }
+    return null;
+  }
+}
+
+/// One attachment reference inside a post envelope. Every field
+/// addresses CIPHERTEXT; the descriptor the decryptor needs (nonce,
+/// per-media key, plaintext hash) rides the encrypted post payload.
+class CircleMediaDescriptor {
+  const CircleMediaDescriptor({
+    required this.sha256,
+    this.cid = '',
+    this.nonce = '',
+    this.size = 0,
+    this.mimeType = '',
+    this.width = 0,
+    this.height = 0,
+    this.name = '',
+    this.perMediaKey = '',
+    this.decryptedSha256 = '',
+  });
+
+  factory CircleMediaDescriptor.fromJson(Map<String, Object?> json) =>
+      CircleMediaDescriptor(
+        sha256: json['sha256']?.toString() ?? '',
+        cid: json['cid']?.toString() ?? '',
+        nonce: json['nonce']?.toString() ?? '',
+        size: (json['size'] as num?)?.toInt() ?? 0,
+        mimeType: json['mimeType']?.toString() ?? '',
+        width: (json['width'] as num?)?.toInt() ?? 0,
+        height: (json['height'] as num?)?.toInt() ?? 0,
+        name: json['name']?.toString() ?? '',
+        perMediaKey: json['perMediaKey']?.toString() ?? '',
+        decryptedSha256: json['decryptedSha256']?.toString() ?? '',
+      );
+
+  final String sha256;
+  final String cid;
+  final String nonce;
+  final int size;
+  final String mimeType;
+  final int width;
+  final int height;
+  final String name;
+  final String perMediaKey;
+  final String decryptedSha256;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'sha256': sha256,
+    if (cid.isNotEmpty) 'cid': cid,
+    if (nonce.isNotEmpty) 'nonce': nonce,
+    if (size > 0) 'size': size,
+    if (mimeType.isNotEmpty) 'mimeType': mimeType,
+    if (width > 0) 'width': width,
+    if (height > 0) 'height': height,
+    if (name.isNotEmpty) 'name': name,
+    if (perMediaKey.isNotEmpty) 'perMediaKey': perMediaKey,
+    if (decryptedSha256.isNotEmpty) 'decryptedSha256': decryptedSha256,
+  };
+
+  /// The media op's addressing pair: the get resolves by cid when one
+  /// exists, by ciphertext sha256 otherwise.
+  Map<String, Object?> addressFor(String circleId) => <String, Object?>{
+    'circleId': circleId,
+    if (cid.isNotEmpty) 'cid': cid,
+    if (cid.isEmpty) 'sha256': sha256,
+  };
+}
+
+/// A decrypted post in a shared circle's feed, as the backend stores it.
+class CirclePost {
+  const CirclePost({
+    required this.id,
+    required this.groupId,
+    required this.author,
+    required this.body,
+    required this.createdAt,
+    this.groupName = '',
+    this.local = false,
+    this.tags = const [],
+    this.media = const [],
+    this.eventId = '',
+    this.keyEpoch = 0,
+  });
+
+  factory CirclePost.fromJson(Map<String, Object?> json) => CirclePost(
+    id: json['id']?.toString() ?? '',
+    groupId: json['groupId']?.toString() ?? '',
+    groupName: json['groupName']?.toString() ?? '',
+    local: json['local'] == true,
+    author: json['author']?.toString() ?? '',
+    body: json['body']?.toString() ?? '',
+    tags: (json['tags'] as List? ?? const []).whereType<String>().toList(
+      growable: false,
+    ),
+    media: (json['media'] as List? ?? const [])
+        .whereType<Map>()
+        .map(
+          (row) => CircleMediaDescriptor.fromJson(row.cast<String, Object?>()),
+        )
+        .toList(growable: false),
+    createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+    eventId: json['eventId']?.toString() ?? '',
+    keyEpoch: (json['keyEpoch'] as num?)?.toInt() ?? 0,
+  );
+
+  final String id;
+  final String groupId;
+  final String groupName;
+  final bool local;
+  final String author;
+  final String body;
+  final List<String> tags;
+  final List<CircleMediaDescriptor> media;
+  final int createdAt;
+
+  DateTime get createdAtDateTime =>
+      DateTime.fromMillisecondsSinceEpoch(createdAt * 1000);
+
+  final String eventId;
+  final int keyEpoch;
+}
+
+/// One delivered local post, keyed for the private local feed. No
+/// recipient list exists anywhere on this row: deliveries collapse by
+/// post id and none was ever recorded.
+class LocalPost {
+  const LocalPost({
+    required this.id,
+    required this.groupId,
+    required this.groupName,
+    required this.author,
+    required this.body,
+    required this.createdAt,
+    this.tags = const [],
+    this.media = const [],
+  });
+
+  factory LocalPost.fromJson(Map<String, Object?> json) => LocalPost(
+    id: json['id']?.toString() ?? '',
+    groupId: json['groupId']?.toString() ?? '',
+    groupName: json['groupName']?.toString() ?? '',
+    author: json['author']?.toString() ?? '',
+    body: json['body']?.toString() ?? '',
+    tags: (json['tags'] as List? ?? const []).whereType<String>().toList(
+      growable: false,
+    ),
+    media: (json['media'] as List? ?? const [])
+        .whereType<Map>()
+        .map(
+          (row) => CircleMediaDescriptor.fromJson(row.cast<String, Object?>()),
+        )
+        .toList(growable: false),
+    createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+  );
+
+  final String id;
+  final String groupId;
+  final String groupName;
+  final String author;
+  final String body;
+  final List<String> tags;
+  final List<CircleMediaDescriptor> media;
+  final int createdAt;
+
+  DateTime get createdAtDateTime =>
+      DateTime.fromMillisecondsSinceEpoch(createdAt * 1000);
+}
+
+/// One record of the shared sync plane's `local-groups` stream: a
+/// device-local group the owner's devices keep in step through
+/// account sync. Payload is {name, members:[pubkey]}; deleted records
+/// are tombstones.
+class LocalGroup {
+  const LocalGroup({
+    required this.recordId,
+    required this.name,
+    required this.members,
+    required this.revision,
+    required this.deviceId,
+    required this.deleted,
+    required this.createdAt,
+  });
+
+  factory LocalGroup.fromRecord(Map<String, Object?> record) {
+    final payload =
+        (record['payload'] as Map?)?.cast<String, Object?>() ??
+        const <String, Object?>{};
+    return LocalGroup(
+      recordId: record['recordId']?.toString() ?? '',
+      name: payload['name']?.toString() ?? '',
+      members: (payload['members'] as List? ?? const [])
+          .whereType<String>()
+          .toList(growable: false),
+      revision: (record['revision'] as num?)?.toInt() ?? 0,
+      deviceId: record['deviceId']?.toString() ?? '',
+      deleted: record['deleted'] == true,
+      createdAt: (record['createdAt'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final String recordId;
+  final String name;
+  final List<String> members;
+  final int revision;
+  final String deviceId;
+  final bool deleted;
+  final int createdAt;
+
+  /// The groupId every local post op takes for this group.
+  String get groupId => recordId;
+}
+
+/// A conflicting record the sync plane kept beside the canonical one:
+/// two devices wrote divergent revisions for the same recordId. Shown
+/// honestly in the groups list, never silently dropped.
+class LocalGroupConflict {
+  const LocalGroupConflict({required this.record, required this.error});
+
+  factory LocalGroupConflict.fromJson(Map<String, Object?> json) =>
+      LocalGroupConflict(
+        record: (json['record'] as Map?)?.cast<String, Object?>() ?? const {},
+        error: json['error']?.toString() ?? '',
+      );
+
+  final Map<String, Object?> record;
+  final String error;
+
+  LocalGroup get group => LocalGroup.fromRecord(record);
+}
+
+/// The decoded bytes circle.media returned, base64 over the FFI wire.
+Uint8List circleMediaBytes(Map<String, Object?> payload) {
+  final String base64Data = payload['dataBase64']?.toString() ?? '';
+  if (base64Data.isEmpty) return Uint8List(0);
+  return base64Decode(base64Data);
+}
+
+/// A 64-hex pubkey, the only member spelling the backend accepts.
+final RegExp pubkeyPattern = RegExp(r'^[0-9a-fA-F]{64}$');
+
+bool isValidPubkey(String value) => pubkeyPattern.hasMatch(value);
+
+/// Parses a member list out of one textarea line per key: trims,
+/// lowercases, drops blanks, dedupes preserving first order, and
+/// returns the first invalid key (null when every line is a pubkey).
+({List<String> members, String? invalid}) parseMemberKeys(String raw) {
+  final List<String> members = <String>[];
+  String? invalid;
+  for (final String line in raw.split(RegExp(r'[\n,]'))) {
+    final String key = line.trim().toLowerCase();
+    if (key.isEmpty) continue;
+    if (!isValidPubkey(key)) {
+      invalid ??= key;
+      continue;
+    }
+    if (!members.contains(key)) members.add(key);
+  }
+  return (members: members, invalid: invalid);
+}

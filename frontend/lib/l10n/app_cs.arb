@@ -3402,5 +3402,235 @@
   "@accountGateCreateConfirmBody": {
     "description": "Body of the confirm dialog: states plainly that the device is not empty and that a new account starts empty."
   },
-  "accountGateCreateConfirmAction": "Vytvořit"
+  "accountGateCreateConfirmAction": "Vytvořit",
+  "circlesTitle": "Kroužky",
+  "@circlesTitle": {
+    "description": "Title of the circles screen: the device-local groups and the shared private circles on one surface."
+  },
+  "circlesSectionLocal": "Místní skupiny",
+  "@circlesSectionLocal": {
+    "description": "Section header over the device-local groups: membership visible only on this account's own devices."
+  },
+  "circlesSectionShared": "Sdílené kroužky",
+  "@circlesSectionShared": {
+    "description": "Section header over the shared private circles: rosters, epochs and a common encrypted feed."
+  },
+  "circlesLocalEmpty": "Zatím žádné místní skupiny. Skupina je soukromý seznam klíčů, synchronizovaný mezi vašimi zařízeními.",
+  "@circlesLocalEmpty": {
+    "description": "Empty state of the local groups list, explaining what a group is."
+  },
+  "circlesSharedEmpty": "Zatím žádné sdílené kroužky. Vytvořte jeden a sdílejte šifrované příspěvky s klíči, které přidáte.",
+  "@circlesSharedEmpty": {
+    "description": "Empty state of the shared circles list."
+  },
+  "circlesCreateLocal": "Nová místní skupina",
+  "@circlesCreateLocal": {
+    "description": "Button opening the local group editor in create mode."
+  },
+  "circlesCreateShared": "Nový sdílený kroužek",
+  "@circlesCreateShared": {
+    "description": "Button opening the shared circle create screen."
+  },
+  "circlesNameLabel": "Název",
+  "@circlesNameLabel": {
+    "description": "Label of the name field in both the local group editor and the shared circle create form."
+  },
+  "circlesMembersLabel": "Veřejné klíče členů",
+  "@circlesMembersLabel": {
+    "description": "Label of the member-key editor: one 64-hex nostr pubkey per line."
+  },
+  "circlesMemberCount": "{count, plural, =1{1 klíč} few{{count} klíče} other{{count} klíčů}}",
+  "@circlesMemberCount": {
+    "description": "Subtitle of a circle or group row: the roster size in keys."
+  },
+  "circlesMembersHint": "Jeden 64znakový hex klíč na řádek",
+  "@circlesMembersHint": {
+    "description": "Hint inside the member-key editor field."
+  },
+  "circlesInvalidPubkey": "Není 64znakový hex klíč: {key}",
+  "@circlesInvalidPubkey": {
+    "description": "Validation message for a member line that is not a 64-hex key; carries the offending text so the user can find the line."
+  },
+  "circlesDuplicatePubkey": "{key} už je v seznamu",
+  "@circlesDuplicatePubkey": {
+    "description": "Validation message for a member key entered twice."
+  },
+  "circlesSave": "Uložit",
+  "@circlesSave": {
+    "description": "Save button of the local group editor."
+  },
+  "circlesDelete": "Smazat skupinu",
+  "@circlesDelete": {
+    "description": "Delete button of the local group editor; the write is a sync tombstone, so every device of this account stops listing the group."
+  },
+  "circlesDeleteConfirmTitle": "Smazat tuto skupinu?",
+  "@circlesDeleteConfirmTitle": {
+    "description": "Title of the confirm dialog before a local group delete."
+  },
+  "circlesDeleteConfirmBody": "Skupina a její seznam členů se smažou na tomto zařízení i na ostatních vašich zařízeních. Už doručené příspěvky se nenavracejí.",
+  "@circlesDeleteConfirmBody": {
+    "description": "Body of the confirm dialog: states the sync consequence and that delivered posts are not recalled."
+  },
+  "circlesConflictsWarning": "{count, plural, =1{Jeden konfliktní záznam se nepodařilo použít.} other{{count} konfliktních záznamů se nepodařilo použít.}}",
+  "@circlesConflictsWarning": {
+    "description": "Banner above the groups list when the sync plane holds conflicting records it did not merge; states the count honestly instead of hiding them."
+  },
+  "circlesLensTab": "Ze skupiny",
+  "@circlesLensTab": {
+    "description": "Tab of the local group detail showing the group members' PUBLIC posts (an author lens); never the private feed."
+  },
+  "circlesPrivateTab": "Soukromé příspěvky",
+  "@circlesPrivateTab": {
+    "description": "Tab of the local group detail showing the posts delivered privately to this group's recipients."
+  },
+  "circlesLensEmpty": "Žádné veřejné příspěvky od těchto členů.",
+  "@circlesLensEmpty": {
+    "description": "Empty state of the From group tab."
+  },
+  "circlesPrivateEmpty": "Do této skupiny zatím nic nedorazilo.",
+  "@circlesPrivateEmpty": {
+    "description": "Empty state of the Private posts tab."
+  },
+  "circlesPostToGroup": "Přispět do skupiny",
+  "@circlesPostToGroup": {
+    "description": "Button opening the local composer for this group."
+  },
+  "circlesMembersTitle": "Členové",
+  "@circlesMembersTitle": {
+    "description": "Section header over a shared circle's roster."
+  },
+  "circlesEpochsLabel": "Epocha členství {membershipEpoch} · epocha klíče {keyEpoch}",
+  "@circlesEpochsLabel": {
+    "description": "The circle detail's epochs line: both counters as the backend reports them, since staleness is judged from them."
+  },
+  "circlesPublicMailboxOn": "Veřejná schránka zapnutá",
+  "@circlesPublicMailboxOn": {
+    "description": "Line in the circle detail when the founder opted the circle's encrypted posts into public relay publication (ciphertext only)."
+  },
+  "circlesPublicMailboxOff": "Veřejná schránka vypnutá",
+  "@circlesPublicMailboxOff": {
+    "description": "Line in the circle detail when posts never touch a relay."
+  },
+  "circlesAddMember": "Přidat člena",
+  "@circlesAddMember": {
+    "description": "Button opening the add-member field; admins only."
+  },
+  "circlesRemoveMember": "Odebrat",
+  "@circlesRemoveMember": {
+    "description": "Per-member remove action; admins only, never offered for the founder."
+  },
+  "circlesMemberAdded": "Člen přidán.",
+  "@circlesMemberAdded": {
+    "description": "Confirmation after addMember lands."
+  },
+  "circlesMemberRemoved": "Člen odebrán.",
+  "@circlesMemberRemoved": {
+    "description": "Confirmation after removeMember lands."
+  },
+  "circlesPostTab": "Příspěvky",
+  "@circlesPostTab": {
+    "description": "Tab of the shared circle detail showing the circle's decrypted feed."
+  },
+  "circlesFeedEmpty": "V tomto kroužku zatím žádné příspěvky.",
+  "@circlesFeedEmpty": {
+    "description": "Empty state of the shared circle feed."
+  },
+  "circlesPostToCircle": "Přispět do kroužku",
+  "@circlesPostToCircle": {
+    "description": "Button opening the shared-circle composer."
+  },
+  "circlesCreateTitle": "Nový sdílený kroužek",
+  "@circlesCreateTitle": {
+    "description": "Title of the shared circle create screen."
+  },
+  "circlesCreateAction": "Vytvořit kroužek",
+  "@circlesCreateAction": {
+    "description": "Submit button of the shared circle create screen."
+  },
+  "circlesPublicMailboxLabel": "Veřejná schránka",
+  "@circlesPublicMailboxLabel": {
+    "description": "Checkbox label for the founder's publicMailbox choice."
+  },
+  "circlesPublicMailboxHint": "Publikuje šifrované příspěvky na veřejné relaye. Jen šifrový text: relay se nic čitelného nedozví, ale události existují veřejně.",
+  "@circlesPublicMailboxHint": {
+    "description": "Explainer under the publicMailbox checkbox, honest about what publication does and does not expose."
+  },
+  "circlesComposeTitle": "Nový příspěvek",
+  "@circlesComposeTitle": {
+    "description": "Title of the composer for both shared-circle and local posts."
+  },
+  "circlesComposeContentLabel": "Zpráva",
+  "@circlesComposeContentLabel": {
+    "description": "Label of the composer's body field."
+  },
+  "circlesComposePublish": "Publikovat",
+  "@circlesComposePublish": {
+    "description": "Submit button of both composers."
+  },
+  "circlesComposeAddTags": "Přidat štítky",
+  "@circlesComposeAddTags": {
+    "description": "Button opening the composer's tag field."
+  },
+  "circlesComposeAddImages": "Přidat obrázky",
+  "@circlesComposeAddImages": {
+    "description": "Gallery button of both composers."
+  },
+  "circlesComposeRemoveImage": "Odebrat obrázek",
+  "@circlesComposeRemoveImage": {
+    "description": "Tooltip of a thumbnail's remove affordance in the composer."
+  },
+  "circlesComposeAudienceShared": "Do kroužku {name}",
+  "@circlesComposeAudienceShared": {
+    "description": "The shared composer's audience line, naming the circle."
+  },
+  "circlesComposeAudienceLocal": "Do skupiny {name}",
+  "@circlesComposeAudienceLocal": {
+    "description": "The local composer's audience line, naming the group."
+  },
+  "circlesComposeRecipientCount": "{count, plural, =1{Doručí se 1 klíči.} other{Doručí se {count} klíčům.}}",
+  "@circlesComposeRecipientCount": {
+    "description": "The local composer's recipient line: only the COUNT is shown to the composer. The post payload names no recipient, so no recipient learns the full list."
+  },
+  "circlesComposeUploadFailed": "Nahrání přílohy se nezdařilo: {error}",
+  "@circlesComposeUploadFailed": {
+    "description": "Error line when a media upload fails; the post is not published with the attachment missing."
+  },
+  "circlesMediaDecrypting": "Dešifruje se…",
+  "@circlesMediaDecrypting": {
+    "description": "Placeholder on a private attachment while circle.media is fetching and decrypting."
+  },
+  "circlesMediaUnavailable": "Tuto přílohu nelze dešifrovat.",
+  "@circlesMediaUnavailable": {
+    "description": "Honest failure state of a private attachment: the engine refused or returned no bytes."
+  },
+  "devicesTitle": "Zařízení a synchronizace",
+  "@devicesTitle": {"description": "Title of the multidevice enrollment, sync, and recovery screen."},
+  "devicesSameAccountTitle": "Jeden účet na všech zařízeních",
+  "@devicesSameAccountTitle": {"description": "Heading explaining replicated social-account enrollment."},
+  "devicesSameAccountBody": "Na každém zařízení obnovte stejnou záchrannou frázi nebo šifrovanou zálohu. Každé zařízení si sociální klíč uzamkne vlastní přístupovou frází a může publikovat offline.",
+  "@devicesSameAccountBody": {"description": "Instructions for enrolling another interactive device with the same social key."},
+  "devicesNoRemoteSigner": "K podepisování není potřeba hlavní zařízení.",
+  "@devicesNoRemoteSigner": {"description": "Reassurance that offline authoring needs no online remote signer."},
+  "devicesSyncTitle": "Synchronizace s nejlepším úsilím",
+  "@devicesSyncTitle": {"description": "Heading for the encrypted family-sync explanation."},
+  "devicesSyncBody": "Veřejné příspěvky se synchronizují přes relé. Koncepty, odchozí události, odběry, nastavení a místní skupiny používají obálky šifrované pro vlastní účet. Doručení je postupné, ne okamžité.",
+  "@devicesSyncBody": {"description": "Explains which data uses relay sync versus self-encrypted sync and its eventual consistency."},
+  "devicesThisDevice": "Toto zařízení",
+  "@devicesThisDevice": {"description": "Section label for the current installation identity."},
+  "devicesIdLabel": "ID synchronizační instalace",
+  "@devicesIdLabel": {"description": "Label above the stable random installation identifier used to merge sync revisions."},
+  "devicesKeyTransferAction": "Otevřít přenos klíče",
+  "@devicesKeyTransferAction": {"description": "Button opening recovery phrase and encrypted-backup transfer tools."},
+  "devicesCirclesAction": "Spravovat kroužky",
+  "@devicesCirclesAction": {"description": "Button opening local groups and shared circles."},
+  "devicesLossTitle": "Ztracené nebo kompromitované zařízení",
+  "@devicesLossTitle": {"description": "Heading for interactive and availability device recovery instructions."},
+  "devicesInteractiveLossBody": "Interaktivní zařízení obsahuje sociální klíč. Pokud mohlo být kompromitováno, otočte sociální účet a budoucí klíče kroužků. Samotné odebrání z rosteru jeho zkopírovaný klíč nezastaví.",
+  "@devicesInteractiveLossBody": {"description": "Honest recovery consequence for losing an interactive device with the replicated social key."},
+  "devicesHeadlessLossBody": "Dostupnostní uzel má jen nezávislý klíč pro zdroje. Odebrání jeho záznamu z rosteru zablokuje budoucí služby rodině bez otáčení sociálního účtu.",
+  "@devicesHeadlessLossBody": {"description": "Recovery consequence for a resource-only availability node."},
+  "devicesLoading": "Načítání informací o zařízení…",
+  "@devicesLoading": {"description": "Loading state for the current sync installation ID."},
+  "devicesLoadFailed": "Informace o zařízení se nepodařilo načíst.",
+  "@devicesLoadFailed": {"description": "Error state when sync installation information cannot be read."}
 }

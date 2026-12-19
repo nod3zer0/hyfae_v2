@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
+import '../services/sync_service.dart';
 import '../models/post.dart';
 import '../models/serializers/post_serializer.dart';
 
@@ -20,10 +23,7 @@ const String watchSubjectThread = 'thread-content';
 /// post notices, or a thread it durably watches. There is one state —
 /// subscribed — so the surfaces label the row "Subscribed".
 class NoticeSubscriptionRow {
-  const NoticeSubscriptionRow({
-    required this.kind,
-    required this.value,
-  });
+  const NoticeSubscriptionRow({required this.kind, required this.value});
 
   factory NoticeSubscriptionRow.fromJson(Map<Object?, Object?> row) {
     return NoticeSubscriptionRow(
@@ -153,10 +153,7 @@ class NoticeSubscriptionsController
   /// write may have landed (the timeout-kill shape: the engine took the
   /// idempotent set while the caller's ladder burned), and reverting
   /// would silently undo a plan the backend took.
-  Future<bool> setPlan({
-    required String subject,
-    required String value,
-  }) async {
+  Future<bool> setPlan({required String subject, required String value}) async {
     final String? kind = noticeKindForSubject(subject);
     final String normalized = normalizeSubscriptionValue(subject, value);
     if (kind == null || normalized.isEmpty) return false;
@@ -174,12 +171,10 @@ class NoticeSubscriptionsController
         engine: ref.read(engineProvider),
         module: BackendEndpoints.retentionModule,
         operation: BackendEndpoints.retentionSubscriptionSet,
-        payload: <String, Object?>{
-          'subject': subject,
-          'value': normalized,
-        },
+        payload: <String, Object?>{'subject': subject, 'value': normalized},
         retries: 2, // boot-burst contention: the op is idempotent-set
       );
+      unawaited(_syncPlan(subject, normalized, deleted: false));
       return true;
     } on Exception catch (e) {
       debugPrint('notice-subscription set failed: $e');
@@ -217,6 +212,7 @@ class NoticeSubscriptionsController
         payload: <String, Object?>{'subject': subject, 'value': normalized},
         retries: 2, // boot-burst contention: the op is idempotent-remove
       );
+      unawaited(_syncPlan(subject, normalized, deleted: true));
       return true;
     } on Exception catch (e) {
       debugPrint('notice-subscription remove failed: $e');
@@ -226,6 +222,29 @@ class NoticeSubscriptionsController
       // outcome, so a caller's rollback branch keys on it.
       await resync();
       return _find(subject, value) == null;
+    }
+  }
+
+  Future<void> _syncPlan(
+    String subject,
+    String value, {
+    required bool deleted,
+  }) async {
+    try {
+      await SyncService.applyMutation(
+        ref.read(engineProvider),
+        stream: 'notice-subscriptions',
+        recordId: '$subject/$value',
+        module: BackendEndpoints.retentionModule,
+        operation: deleted
+            ? BackendEndpoints.retentionSubscriptionRemove
+            : BackendEndpoints.retentionSubscriptionSet,
+        payload: {'subject': subject, 'value': value},
+        localView: {'subject': subject, 'value': value},
+        deleted: deleted,
+      );
+    } catch (error) {
+      debugPrint('notice-subscription sync failed: $error');
     }
   }
 

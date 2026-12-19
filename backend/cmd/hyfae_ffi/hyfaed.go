@@ -77,6 +77,7 @@ func configureAvailability(spec *availabilitySpec) error {
 		module, operation string
 		payload           any
 	}{
+		{"mailbox", "configure", map[string]any{"family": spec.Family}},
 		{"follow", "add", map[string]any{"pubkey": spec.Family}},
 		{"retention", "set", map[string]any{
 			"scope": "person:" + spec.Family,
@@ -90,6 +91,9 @@ func configureAvailability(spec *availabilitySpec) error {
 		if _, err := eng.Handle(context.Background(), call.module, call.operation, payload); err != nil {
 			return fmt.Errorf("hyfaed: configure %s.%s: %w", call.module, call.operation, err)
 		}
+	}
+	if err := eng.Restart(context.Background(), "mailbox"); err != nil {
+		return fmt.Errorf("hyfaed: install family mailbox: %w", err)
 	}
 	return remirrorAvailability(spec)
 }

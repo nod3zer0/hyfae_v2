@@ -135,6 +135,7 @@ void main() {
       expect(find.text('npub1diplomateexample'), findsOneWidget);
       expect(find.text(l10n.accountCustodyLocal), findsOneWidget);
       expect(find.text(l10n.accountRecoveryRow), findsOneWidget);
+      await _revealRow(tester, find.text(l10n.accountChangeTitle));
       expect(find.text(l10n.accountChangeTitle), findsOneWidget);
       // The other custody story, and a warning about a key this device does not
       // have, are both absent.
@@ -256,8 +257,11 @@ void main() {
       find.widgetWithText(TextFormField, l10n.accountChangeNewLabel),
       find.widgetWithText(TextFormField, l10n.accountChangeRepeatLabel),
     ];
+    await _revealRow(tester, fields[0]);
     await tester.enterText(fields[0], 'the old words');
+    await _revealRow(tester, fields[1]);
     await tester.enterText(fields[1], 'the new words, longer');
+    await _revealRow(tester, fields[2]);
     await tester.enterText(fields[2], 'the new words, longer');
     await _tapChange(tester, l10n);
     await tester.pumpAndSettle();
@@ -292,13 +296,25 @@ void main() {
         },
       );
 
+      await _revealRow(
+        tester,
+        find.widgetWithText(TextFormField, l10n.accountChangeCurrentLabel),
+      );
       await tester.enterText(
         find.widgetWithText(TextFormField, l10n.accountChangeCurrentLabel),
         'mistyped',
       );
+      await _revealRow(
+        tester,
+        find.widgetWithText(TextFormField, l10n.accountChangeNewLabel),
+      );
       await tester.enterText(
         find.widgetWithText(TextFormField, l10n.accountChangeNewLabel),
         'a new passphrase that is long',
+      );
+      await _revealRow(
+        tester,
+        find.widgetWithText(TextFormField, l10n.accountChangeRepeatLabel),
       );
       await tester.enterText(
         find.widgetWithText(TextFormField, l10n.accountChangeRepeatLabel),
@@ -320,9 +336,17 @@ void main() {
     final List<EngineRequest> sent = <EngineRequest>[];
     await pumpAccount(tester, responses: _identity(), onSend: sent.add);
 
+    await _revealRow(
+      tester,
+      find.widgetWithText(TextFormField, l10n.accountChangeCurrentLabel),
+    );
     await tester.enterText(
       find.widgetWithText(TextFormField, l10n.accountChangeCurrentLabel),
       'the old words',
+    );
+    await _revealRow(
+      tester,
+      find.widgetWithText(TextFormField, l10n.accountChangeNewLabel),
     );
     await tester.enterText(
       find.widgetWithText(TextFormField, l10n.accountChangeNewLabel),

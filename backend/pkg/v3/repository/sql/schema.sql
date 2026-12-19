@@ -700,6 +700,18 @@ CREATE INDEX IF NOT EXISTS idx_notifications_unread
 CREATE INDEX IF NOT EXISTS idx_notifications_list
     ON notifications(for_pubkey, created_at DESC);
 
+-- Private module-owned JSON documents. Bodies are plaintext only inside the
+-- account's local database; network transports carry their encrypted forms.
+CREATE TABLE IF NOT EXISTS documents (
+    namespace TEXT NOT NULL,
+    id        TEXT NOT NULL,
+    body      TEXT NOT NULL,
+    revision  INTEGER NOT NULL,
+    PRIMARY KEY (namespace, id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_documents_namespace ON documents(namespace);
+
 -- One-off flags and small host-side values keyed by string (kv). The
 -- composition root uses it for one-time migrations like the firehose
 -- purge marker; a dedicated column per flag on some existing table
@@ -1266,3 +1278,17 @@ CREATE TABLE IF NOT EXISTS media_outbox (
     updated_at  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_media_outbox_state ON media_outbox(state, updated_at);
+
+-- documents: the DocumentRepository contract's plane (multidevice
+-- circles, ADR 0058) -- a small namespace-keyed JSON-document store the
+-- requesting module owns the merge and authorization semantics for.
+-- body is the canonical JSON the module wrote; revision is the row's
+-- optimistic-concurrency epoch, bumped by Put.
+CREATE TABLE IF NOT EXISTS documents (
+    namespace TEXT    NOT NULL,
+    id        TEXT    NOT NULL,
+    body      TEXT    NOT NULL,
+    revision  INTEGER NOT NULL,
+    PRIMARY KEY (namespace, id)
+);
+CREATE INDEX IF NOT EXISTS idx_documents_revision ON documents(namespace, revision);

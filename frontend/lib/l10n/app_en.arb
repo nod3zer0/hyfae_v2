@@ -9432,5 +9432,235 @@
   "accountGateCreateConfirmAction": "Create it",
   "@accountGateCreateConfirmAction": {
     "description": "Confirm button of the dialog shown before an explicit create lands on a device that already holds accounts."
-  }
+  },
+  "circlesTitle": "Circles",
+  "@circlesTitle": {
+    "description": "Title of the circles screen: the device-local groups and the shared private circles on one surface."
+  },
+  "circlesSectionLocal": "Local groups",
+  "@circlesSectionLocal": {
+    "description": "Section header over the device-local groups: membership visible only on this account's own devices."
+  },
+  "circlesSectionShared": "Shared circles",
+  "@circlesSectionShared": {
+    "description": "Section header over the shared private circles: rosters, epochs and a common encrypted feed."
+  },
+  "circlesLocalEmpty": "No local groups yet. A group is a private address book of keys, kept in step across your devices.",
+  "@circlesLocalEmpty": {
+    "description": "Empty state of the local groups list, explaining what a group is."
+  },
+  "circlesSharedEmpty": "No shared circles yet. Create one to share encrypted posts with the keys you add.",
+  "@circlesSharedEmpty": {
+    "description": "Empty state of the shared circles list."
+  },
+  "circlesCreateLocal": "New local group",
+  "@circlesCreateLocal": {
+    "description": "Button opening the local group editor in create mode."
+  },
+  "circlesCreateShared": "New shared circle",
+  "@circlesCreateShared": {
+    "description": "Button opening the shared circle create screen."
+  },
+  "circlesNameLabel": "Name",
+  "@circlesNameLabel": {
+    "description": "Label of the name field in both the local group editor and the shared circle create form."
+  },
+  "circlesMembersLabel": "Member pubkeys",
+  "@circlesMembersLabel": {
+    "description": "Label of the member-key editor: one 64-hex nostr pubkey per line."
+  },
+  "circlesMemberCount": "{count, plural, =1{1 key} other{{count} keys}}",
+  "@circlesMemberCount": {
+    "description": "Subtitle of a circle or group row: the roster size in keys."
+  },
+  "circlesMembersHint": "One 64-hex pubkey per line",
+  "@circlesMembersHint": {
+    "description": "Hint inside the member-key editor field."
+  },
+  "circlesInvalidPubkey": "Not a 64-hex pubkey: {key}",
+  "@circlesInvalidPubkey": {
+    "description": "Validation message for a member line that is not a 64-hex key; carries the offending text so the user can find the line."
+  },
+  "circlesDuplicatePubkey": "{key} is already in the list",
+  "@circlesDuplicatePubkey": {
+    "description": "Validation message for a member key entered twice."
+  },
+  "circlesSave": "Save",
+  "@circlesSave": {
+    "description": "Save button of the local group editor."
+  },
+  "circlesDelete": "Delete group",
+  "@circlesDelete": {
+    "description": "Delete button of the local group editor; the write is a sync tombstone, so every device of this account stops listing the group."
+  },
+  "circlesDeleteConfirmTitle": "Delete this group?",
+  "@circlesDeleteConfirmTitle": {
+    "description": "Title of the confirm dialog before a local group delete."
+  },
+  "circlesDeleteConfirmBody": "The group and its member list are removed on this device and on your other devices. Posts already delivered to members are not recalled.",
+  "@circlesDeleteConfirmBody": {
+    "description": "Body of the confirm dialog: states the sync consequence and that delivered posts are not recalled."
+  },
+  "circlesConflictsWarning": "{count, plural, =1{One conflicting record could not be applied.} other{{count} conflicting records could not be applied.}}",
+  "@circlesConflictsWarning": {
+    "description": "Banner above the groups list when the sync plane holds conflicting records it did not merge; states the count honestly instead of hiding them."
+  },
+  "circlesLensTab": "From group",
+  "@circlesLensTab": {
+    "description": "Tab of the local group detail showing the group members' PUBLIC posts (an author lens); never the private feed."
+  },
+  "circlesPrivateTab": "Private posts",
+  "@circlesPrivateTab": {
+    "description": "Tab of the local group detail showing the posts delivered privately to this group's recipients."
+  },
+  "circlesLensEmpty": "No public posts from these members.",
+  "@circlesLensEmpty": {
+    "description": "Empty state of the From group tab."
+  },
+  "circlesPrivateEmpty": "Nothing delivered to this group yet.",
+  "@circlesPrivateEmpty": {
+    "description": "Empty state of the Private posts tab."
+  },
+  "circlesPostToGroup": "Post to group",
+  "@circlesPostToGroup": {
+    "description": "Button opening the local composer for this group."
+  },
+  "circlesMembersTitle": "Members",
+  "@circlesMembersTitle": {
+    "description": "Section header over a shared circle's roster."
+  },
+  "circlesEpochsLabel": "Membership epoch {membershipEpoch} · key epoch {keyEpoch}",
+  "@circlesEpochsLabel": {
+    "description": "The circle detail's epochs line: both counters as the backend reports them, since staleness is judged from them."
+  },
+  "circlesPublicMailboxOn": "Public mailbox on",
+  "@circlesPublicMailboxOn": {
+    "description": "Line in the circle detail when the founder opted the circle's encrypted posts into public relay publication (ciphertext only)."
+  },
+  "circlesPublicMailboxOff": "Public mailbox off",
+  "@circlesPublicMailboxOff": {
+    "description": "Line in the circle detail when posts never touch a relay."
+  },
+  "circlesAddMember": "Add member",
+  "@circlesAddMember": {
+    "description": "Button opening the add-member field; admins only."
+  },
+  "circlesRemoveMember": "Remove",
+  "@circlesRemoveMember": {
+    "description": "Per-member remove action; admins only, never offered for the founder."
+  },
+  "circlesMemberAdded": "Member added.",
+  "@circlesMemberAdded": {
+    "description": "Confirmation after addMember lands."
+  },
+  "circlesMemberRemoved": "Member removed.",
+  "@circlesMemberRemoved": {
+    "description": "Confirmation after removeMember lands."
+  },
+  "circlesPostTab": "Posts",
+  "@circlesPostTab": {
+    "description": "Tab of the shared circle detail showing the circle's decrypted feed."
+  },
+  "circlesFeedEmpty": "No posts in this circle yet.",
+  "@circlesFeedEmpty": {
+    "description": "Empty state of the shared circle feed."
+  },
+  "circlesPostToCircle": "Post to circle",
+  "@circlesPostToCircle": {
+    "description": "Button opening the shared-circle composer."
+  },
+  "circlesCreateTitle": "New shared circle",
+  "@circlesCreateTitle": {
+    "description": "Title of the shared circle create screen."
+  },
+  "circlesCreateAction": "Create circle",
+  "@circlesCreateAction": {
+    "description": "Submit button of the shared circle create screen."
+  },
+  "circlesPublicMailboxLabel": "Public mailbox",
+  "@circlesPublicMailboxLabel": {
+    "description": "Checkbox label for the founder's publicMailbox choice."
+  },
+  "circlesPublicMailboxHint": "Publishes the encrypted post events to public relays. Ciphertext only: a relay learns nothing readable, but the events exist publicly.",
+  "@circlesPublicMailboxHint": {
+    "description": "Explainer under the publicMailbox checkbox, honest about what publication does and does not expose."
+  },
+  "circlesComposeTitle": "New post",
+  "@circlesComposeTitle": {
+    "description": "Title of the composer for both shared-circle and local posts."
+  },
+  "circlesComposeContentLabel": "Message",
+  "@circlesComposeContentLabel": {
+    "description": "Label of the composer's body field."
+  },
+  "circlesComposePublish": "Publish",
+  "@circlesComposePublish": {
+    "description": "Submit button of both composers."
+  },
+  "circlesComposeAddTags": "Add tags",
+  "@circlesComposeAddTags": {
+    "description": "Button opening the composer's tag field."
+  },
+  "circlesComposeAddImages": "Add images",
+  "@circlesComposeAddImages": {
+    "description": "Gallery button of both composers."
+  },
+  "circlesComposeRemoveImage": "Remove image",
+  "@circlesComposeRemoveImage": {
+    "description": "Tooltip of a thumbnail's remove affordance in the composer."
+  },
+  "circlesComposeAudienceShared": "To {name}",
+  "@circlesComposeAudienceShared": {
+    "description": "The shared composer's audience line, naming the circle."
+  },
+  "circlesComposeAudienceLocal": "To group {name}",
+  "@circlesComposeAudienceLocal": {
+    "description": "The local composer's audience line, naming the group."
+  },
+  "circlesComposeRecipientCount": "{count, plural, =1{Delivers to 1 key.} other{Delivers to {count} keys.}}",
+  "@circlesComposeRecipientCount": {
+    "description": "The local composer's recipient line: only the COUNT is shown to the composer. The post payload names no recipient, so no recipient learns the full list."
+  },
+  "circlesComposeUploadFailed": "Attachment upload failed: {error}",
+  "@circlesComposeUploadFailed": {
+    "description": "Error line when a media upload fails; the post is not published with the attachment missing."
+  },
+  "circlesMediaDecrypting": "Decrypting…",
+  "@circlesMediaDecrypting": {
+    "description": "Placeholder on a private attachment while circle.media is fetching and decrypting."
+  },
+  "circlesMediaUnavailable": "Cannot decrypt this attachment.",
+  "@circlesMediaUnavailable": {
+    "description": "Honest failure state of a private attachment: the engine refused or returned no bytes."
+  },
+  "devicesTitle": "Devices & sync",
+  "@devicesTitle": {"description": "Title of the multidevice enrollment, sync, and recovery screen."},
+  "devicesSameAccountTitle": "One account on every device",
+  "@devicesSameAccountTitle": {"description": "Heading explaining replicated social-account enrollment."},
+  "devicesSameAccountBody": "Restore the same recovery phrase or encrypted backup on each device. Each device seals the social key with its own passphrase and can post offline.",
+  "@devicesSameAccountBody": {"description": "Instructions for enrolling another interactive device with the same social key."},
+  "devicesNoRemoteSigner": "No master device is required for signing.",
+  "@devicesNoRemoteSigner": {"description": "Reassurance that offline authoring needs no online remote signer."},
+  "devicesSyncTitle": "Best-effort synchronization",
+  "@devicesSyncTitle": {"description": "Heading for the encrypted family-sync explanation."},
+  "devicesSyncBody": "Public posts sync through relays. Drafts, outbox events, subscriptions, settings, and local groups use self-encrypted envelopes. Delivery is eventual, not instant.",
+  "@devicesSyncBody": {"description": "Explains which data uses relay sync versus self-encrypted sync and its eventual consistency."},
+  "devicesThisDevice": "This device",
+  "@devicesThisDevice": {"description": "Section label for the current installation identity."},
+  "devicesIdLabel": "Sync installation ID",
+  "@devicesIdLabel": {"description": "Label above the stable random installation identifier used to merge sync revisions."},
+  "devicesKeyTransferAction": "Open key transfer",
+  "@devicesKeyTransferAction": {"description": "Button opening recovery phrase and encrypted-backup transfer tools."},
+  "devicesCirclesAction": "Manage circles",
+  "@devicesCirclesAction": {"description": "Button opening local groups and shared circles."},
+  "devicesLossTitle": "Lost or compromised device",
+  "@devicesLossTitle": {"description": "Heading for interactive and availability device recovery instructions."},
+  "devicesInteractiveLossBody": "An interactive device holds the social key. If it may be compromised, rotate the social account and future circle keys. Roster revocation alone cannot stop its copied key.",
+  "@devicesInteractiveLossBody": {"description": "Honest recovery consequence for losing an interactive device with the replicated social key."},
+  "devicesHeadlessLossBody": "An availability node has only an independent resource key. Revoking its roster entry blocks future family service without rotating the social account.",
+  "@devicesHeadlessLossBody": {"description": "Recovery consequence for a resource-only availability node."},
+  "devicesLoading": "Loading device information…",
+  "@devicesLoading": {"description": "Loading state for the current sync installation ID."},
+  "devicesLoadFailed": "Could not load device information.",
+  "@devicesLoadFailed": {"description": "Error state when sync installation information cannot be read."}
 }

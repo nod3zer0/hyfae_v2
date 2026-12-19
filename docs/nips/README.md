@@ -18,6 +18,7 @@ and retired event number, use the complete
 | [trust-refresh.md](trust-refresh.md) | 8803, 21010 | Partial trust slices, complete refresh/retraction, stamped evidence cells, pull asks |
 | [compromise-and-migration.md](compromise-and-migration.md) | 1985 (`annotation` labels) | Compromise alarms, migration claims, viewer-evaluated attestations and quarantine |
 | [coordination.md](coordination.md) | 21002, 21008, 21009, 11002, 11004, 11005, 11006, 30002, 30006, 30009, 30010, 30011, 31007 | Relay health/migration, capabilities, observation, presence, vouches, notice forwarding, author reconciliation |
+| [multidevice-circles.md](multidevice-circles.md) | 21012, 21013, 21014, 21015, 21016 | Self-encrypted multidevice sync, local groups, shared-circle epochs, encrypted media and availability mailboxes |
 
 All active custom kinds are either in this table or in the social/moderation
 section below. There is no third undocumented active-kind family.
