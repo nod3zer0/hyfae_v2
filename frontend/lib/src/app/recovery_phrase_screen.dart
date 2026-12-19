@@ -84,11 +84,39 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
   /// feature and a broken one.
   bool _vaultRefused = false;
 
+  /// Whether this browser's passkey store can take the account key (ADR 0040
+  /// amendment): the platform's answer, asked once in [initState] because it
+  /// decides whether the passkey button exists at all. Null until it answers,
+  /// which is one capability round trip on the way to the first frame of this
+  /// screen - the same price the resume-note read pays, and a probe per build
+  /// would be wrong the way a probe per frame would be wrong.
+  ///
+  /// The probe answers for the account key only; the passphrase button keeps
+  /// its own gate (`vaultSupported()`), because a plaintext passphrase is the
+  /// one artifact that must not ride a synced credential store.
+  bool? _passkeyTakes;
+
   @override
   void initState() {
     super.initState();
     _reveal();
     _identify();
+    _probePasskey();
+  }
+
+  Future<void> _probePasskey() async {
+    try {
+      final bool takes = await SecretVaultActions.current.passkeyProbe(
+        VaultEntry.accountKey,
+      );
+      if (!mounted) return;
+      setState(() => _passkeyTakes = takes);
+    } on Object {
+      // A probe that cannot run is a browser without the capability, which is
+      // the false the row's absence already reads as.
+      if (!mounted) return;
+      setState(() => _passkeyTakes = false);
+    }
   }
 
   Future<void> _reveal() async {
@@ -219,8 +247,43 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
   /// tiers disagree about. The artifact is identical everywhere; only the hand-off
   /// differs, and the sentence reported has to describe the hand-off that actually
   /// happened on this one.
+  ///
+  /// Order on a browser: passkey vault first (a platform store with the
+  /// reader's own gate on it), then the OS-keyring vault where the build has
+  /// one, then the download. A desktop build answers `_passkeyTakes` false
+  /// without ever showing a prompt; a browser answers `vaultSupported()` false.
+  /// Each stage falls through to the next on its own refusal — but a passkey
+  /// refusal does not file a copy the reader never saw land anywhere else
+  /// silently, it reports, and the clipboard stop only happens where the
+  /// clipboard is already the tier's way.
   Future<void> _fileAccountKey(AppLocalizations l10n, String blob) async {
     final SecretVaultActions vault = SecretVaultActions.current;
+    if (_passkeyTakes == true) {
+      final PasskeyWrite wrote = await vault.passkeySave(
+        account: _accountAttribute,
+        secret: blob,
+      );
+      if (!mounted) return;
+      switch (wrote) {
+        case PasskeyWrite.kept:
+          _note(Icons.vpn_key_outlined, HyfaeTokens.accent, l10n.recoveryPasskeyKept);
+          return;
+        case PasskeyWrite.unavailable:
+          // The probe said yes and the ceremony disagreed (the platform
+          // provider vanished mid-session, most plausibly). Fall through to
+          // the ordinary arms rather than leaving the reader with nothing.
+          break;
+        case PasskeyWrite.refused:
+          _note(
+            Icons.info_outline,
+            HyfaeTokens.red,
+            l10n.recoveryPasskeyRefused,
+          );
+          // Deliberate return: a dismissed prompt is not consent to file the
+          // key somewhere quieter. The buttons remain; the reader chooses.
+          return;
+      }
+    }
     if (vaultSupported()) {
       final VaultWrite write = await vault.save(
         entry: VaultEntry.accountKey,
@@ -517,6 +580,9 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
   }
 
   IconData _keyActionIcon() {
+    // The label and the icon wear the arm that will actually run first, which
+    // is the whole contract: one button, one honest sentence about it.
+    if (_passkeyTakes == true) return Icons.vpn_key_outlined;
     if (vaultSupported()) return Icons.save_outlined;
     return vaultBackupDownloadable()
         ? Icons.download_outlined
@@ -524,6 +590,7 @@ class _RecoveryPhraseScreenState extends ConsumerState<RecoveryPhraseScreen> {
   }
 
   String _keyActionLabel(AppLocalizations l10n) {
+    if (_passkeyTakes == true) return l10n.recoveryPasskeySaveAction;
     if (vaultSupported()) return l10n.recoverySaveKeyAction;
     return vaultBackupDownloadable()
         ? l10n.recoveryDownloadKeyAction

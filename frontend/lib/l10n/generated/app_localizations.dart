@@ -8131,6 +8131,30 @@ abstract class AppLocalizations {
   /// **'Hyfae startup passphrase {account}'**
   String recoveryVaultPassphraseLabel(String account);
 
+  /// The browser tier's third way to keep the account key (ADR 0040 amendment): the NIP-49 export is written into a passkey's largeBlob, held by the platform's own credential store - iCloud Keychain, Google Password Manager, Windows Hello. 'a passkey' rather than 'your passkey' because the platform may ask which one to create; the prompt that follows is the platform's, not this app's wording.
+  ///
+  /// In en, this message translates to:
+  /// **'Save the account key to a passkey'**
+  String get recoveryPasskeySaveAction;
+
+  /// Confirmation after the authenticator reported the blob written. Two facts, both load-bearing: the platform's own store holds it (so this browser's storage being cleared does not touch it), and it is recoverable wherever the passkey syncs - which is what makes the sentence a recovery promise rather than a save receipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept in a passkey. It travels with that passkey\'\'s own backup, and opens on any device the passkey does.'**
+  String get recoveryPasskeyKept;
+
+  /// The ceremony was possible and did not land: the reader dismissed the platform's prompt, or the authenticator refused the write. Names what happened rather than blaming, and states the consequence plainly - nothing was kept - because a refusal that reads as a save is the worst sentence this screen can produce.
+  ///
+  /// In en, this message translates to:
+  /// **'The passkey prompt was closed without saving. Nothing was kept.'**
+  String get recoveryPasskeyRefused;
+
+  /// The import form's convenience row, offered where the browser can read the passkey vault back: one tap runs the platform's credential prompt and fills the encrypted-key field with the stored ncryptsec. Worded as using a held backup rather than 'restoring from a passkey' because nothing is restored yet - the field is filled, the password and passphrase below still have to be typed, and the boot only follows the submit button.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the backup this browser\'\'s passkey holds'**
+  String get accountGateBackupFromPasskey;
+
   /// Puts the words on the clipboard. Offered because writing 24 words down on a phone is genuinely harder than copying them; the caption underneath is what says why copying is not the same as keeping.
   ///
   /// In en, this message translates to:

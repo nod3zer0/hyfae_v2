@@ -9,6 +9,8 @@ import '../../shared/widgets/avatar_widget.dart';
 import '../core/contracts/account_reasons.dart';
 import '../core/ffi/account_store_seam.dart';
 import '../core/ffi/hyfae_engine.dart';
+import '../core/ffi/secret_store_actions.dart';
+import '../core/ffi/secret_store_seam.dart';
 import 'account_gate_policy.dart';
 import 'account_slots_provider.dart';
 import 'keep_signed_in_provider.dart';
@@ -205,6 +207,15 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   /// does not open it") is a worse reading of an empty box than this one.
   bool _backupPasswordMissing = false;
 
+  /// Whether this browser's passkey store could hand the import form the
+  /// backup it asks for (ADR 0040 amendment): asked once in [initState], and
+  /// null until it answers, the same settle-once shape [_storedLegacyKey]
+  /// below takes. True adds one TextButton to the backup form — "use the
+  /// backup this browser's passkey holds" — which fills the same field a
+  /// paste would, and then the ordinary submit (password, passphrase, boot)
+  /// does the rest, so the import path gains no second boot shape.
+  bool? _passkeyOffered;
+
   /// The refusals that mean *a different state of this device*, as opposed to
   /// "what you typed did not work": only these move the form to another state.
   /// [AccountReasons.gateReasons] is wider on purpose - it decides that the
@@ -259,6 +270,39 @@ class _AccountGateState extends ConsumerState<AccountGate> {
     _resumeNoted = takeResumeNote();
     _maybeReadLegacyKey();
     _resolveDemoOffered();
+    _resolvePasskeyOffered();
+  }
+
+  /// Asks the seam, once, whether the passkey row belongs on the backup form
+  /// (ADR 0040 amendment). A capability question like [_resolveDemoOffered]'s,
+  /// one level out: the browser answers for this page load, the platform's
+  /// answer rides in the seam's own probe. False on every tier without the
+  /// passkey vault, so the row simply does not render there — the paste field
+  /// is the same field it ever was.
+  void _resolvePasskeyOffered() {
+    () async {
+      final bool offered = await SecretVaultActions.current.passkeyProbe(
+        VaultEntry.accountKey,
+      );
+      if (!mounted) return;
+      setState(() => _passkeyOffered = offered);
+    }();
+  }
+
+  /// Fills the backup field from the passkey vault, after one platform prompt
+  /// the reader answers themselves. The field is filled, not submitted: the
+  /// password and the passphrase still come from the reader, which keeps this
+  /// row a convenience beside the paste field rather than a second import
+  /// flow. An empty answer (nothing here, prompt dismissed) leaves the form
+  /// exactly as it was — there is no error state for "the vault had nothing",
+  /// because the paste field is the answer to that and it is still on screen.
+  Future<void> _fillBackupFromPasskey() async {
+    final String? secret = await SecretVaultActions.current.passkeyRead();
+    if (!mounted || secret == null) return;
+    setState(() {
+      _backup.text = secret;
+      _backupMissing = false;
+    });
   }
 
   /// Asks the seam, once, whether the demo row belongs on this picker. The
@@ -939,6 +983,26 @@ class _AccountGateState extends ConsumerState<AccountGate> {
                     ],
                     if (_mode == AccountGateMode.backup) ...<Widget>[
                       _backupField(l10n),
+                      // The passkey row sits directly under the field it
+                      // fills, so the reader sees the two are the same
+                      // question asked twice - one by hand, one by the
+                      // platform's own prompt. It is a TextButton beside a
+                      // field, not a second import flow: filling does not
+                      // submit, and the password field below still has to be
+                      // typed by the person who chose it.
+                      if (_passkeyOffered == true)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: widget.busy
+                                ? null
+                                : _fillBackupFromPasskey,
+                            icon: const Icon(Icons.vpn_key_outlined, size: 16),
+                            label: Text(
+                              l10n.accountGateBackupFromPasskey,
+                            ),
+                          ),
+                        ),
                       const SizedBox(height: HyfaeTokens.space3),
                       _backupPasswordField(l10n),
                       const SizedBox(height: HyfaeTokens.space3),

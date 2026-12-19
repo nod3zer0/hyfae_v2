@@ -30,3 +30,16 @@ Future<bool> downloadVaultBackup({
   required String filename,
   required String contents,
 }) async => false;
+
+// The passkey vault rides the browser tier only (ADR 0040 amendment,
+// 2026-12-19); the default arm keeps nothing and says so, the same posture
+// every answer in this file takes.
+
+Future<bool> passkeyVaultTakesAccountKey() async => false;
+
+Future<String?> passkeyVaultReadAccountKey() async => null;
+
+Future<PasskeyWrite> savePasskeyVaultSecret({
+  required String account,
+  required String secret,
+}) async => PasskeyWrite.unavailable;

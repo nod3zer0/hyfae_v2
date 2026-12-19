@@ -138,6 +138,41 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
   /// reach from inside itself.
   external JSPromise<JSBoolean> saveFile(JSString name, JSString contents);
 
+  /// The passkey vault's write (ADR 0040 amendment): [secret] — the NIP-49
+  /// `ncryptsec`, ciphertext already — into the WebAuthn largeBlob of a
+  /// discoverable passkey this origin owns. [npub] names the account to the
+  /// platform's credential picker and keys the credential one-per-account; the
+  /// secret itself never travels anywhere but into the credential.
+  ///
+  /// The answer is the glue's wire outcome, crossed without JSON:
+  /// `{ok: true, id}` or `{ok: false, unavailable?, error?}`. `unavailable`
+  /// means this browser cannot carry a largeBlob passkey (Firefox, no platform
+  /// passkey provider) — the state the download button already covers — and
+  /// `error` means a ceremony that was possible did not land (the reader
+  /// dismissed the prompt, the authenticator refused the blob). Resolves
+  /// always: a refused ceremony is an answer, not a rejection.
+  external JSPromise<JSAny?> passkeySaveToVault(JSString npub, JSString secret);
+
+  /// The passkey vault's read: the reader answers the platform's prompt once,
+  /// the blob inside the passkey they pick comes back as the ncryptsec string.
+  /// No account argument on purpose — the credential ID a save produced lives
+  /// in the storage that was just wiped, so recovery cannot name it; the
+  /// allowCredentials list is empty and the blob IS the account.
+  ///
+  /// Same wire shape as [passkeySaveToVault], with one more error value:
+  /// `no-credential`, the normal answer of a browser this account was never
+  /// saved from (or whose passkey was deleted). The restore form's refusal
+  /// sentence is built for it.
+  external JSPromise<JSAny?> passkeyLoadFromVault();
+
+  /// Whether this page could carry a passkey vault at all: the platform
+  /// exposes PublicKeyCredential and reports the largeBlob capability. A
+  /// promise getter (the capability answer is a browser round trip), memoized
+  /// in the glue per page load — the same lifetime question
+  /// `demoSeedAvailable` answers by build identity, this one by capability,
+  /// because capabilities can differ between the browsers a build lands in.
+  external JSPromise<JSBoolean> get passkeyVaultAvailable;
+
   /// One hy_send_json round trip into the worker.
   external JSPromise<JSNumber> send(JSString json);
 

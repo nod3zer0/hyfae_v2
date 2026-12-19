@@ -60,6 +60,9 @@ class FakeVault {
     this.result = VaultWrite.kept,
     this.hang = false,
     this.throws = false,
+    this.passkeyResult = PasskeyWrite.unavailable,
+    this.passkeyTakes = false,
+    this.passkeySecret,
   });
 
   final VaultWrite result;
@@ -69,7 +72,18 @@ class FakeVault {
   final bool hang;
   final bool throws;
 
+  /// The passkey vault's answers (ADR 0040 amendment). [passkeyTakes] false is
+  /// the default because the test VM's build answers for a desktop tier; a
+  /// test that wants the browser's row says so out loud, the same way one
+  /// that wants the keep-signed-in box does.
+  final PasskeyWrite passkeyResult;
+  final bool passkeyTakes;
+
+  /// What a read hands back, when the test drives the gate's fill row.
+  final String? passkeySecret;
+
   final List<RecordedSave> saves = <RecordedSave>[];
+  final List<RecordedSave> passkeySaves = <RecordedSave>[];
   final List<String> filenames = <String>[];
   final List<String> downloads = <String>[];
   final List<String> clipboard = <String>[];
@@ -99,6 +113,27 @@ class FakeVault {
     return result;
   }
 
+  Future<PasskeyWrite> passkeySave({
+    required String account,
+    required String secret,
+  }) async {
+    passkeySaves.add(
+      RecordedSave(
+        entry: VaultEntry.accountKey,
+        account: account,
+        secret: secret,
+        label: '',
+      ),
+    );
+    if (hang) return Completer<PasskeyWrite>().future;
+    return passkeyResult;
+  }
+
+  Future<bool> passkeyProbe(VaultEntry entry) async =>
+      entry == VaultEntry.accountKey && passkeyTakes;
+
+  Future<String?> passkeyRead() async => passkeySecret;
+
   Future<bool> download({
     required String filename,
     required String contents,
@@ -126,6 +161,9 @@ void useVault(FakeVault vault) {
   SecretVaultActions.current = SecretVaultActions(
     save: vault.save,
     download: vault.download,
+    passkeyProbe: vault.passkeyProbe,
+    passkeySave: vault.passkeySave,
+    passkeyRead: vault.passkeyRead,
   );
   addTearDown(() => SecretVaultActions.current = real);
 }
@@ -225,13 +263,16 @@ void main() {
           : l10n.recoveryCopyKeyAction;
       expect(find.text(expected), findsOneWidget);
 
-      // The other two verbs are absent, not merely unchosen: a screen offering
+      // The other verbs are absent, not merely unchosen: a screen offering
       // "download" on a desktop that writes no file, or "save to vault" on a
-      // browser that has none, is the copy-lying-about-behaviour case.
+      // browser that has none, is the copy-lying-about-behaviour case. The
+      // passkey verb belongs to the same rule — on this desktop build the
+      // probe answers false, so it must not wear the button.
       for (final String other in <String>[
         l10n.recoverySaveKeyAction,
         l10n.recoveryDownloadKeyAction,
         l10n.recoveryCopyKeyAction,
+        l10n.recoveryPasskeySaveAction,
       ]) {
         if (other != expected) {
           expect(
@@ -706,4 +747,116 @@ void main() {
     expect(vault.saves.single.account, isEmpty);
     expect(vault.saves.single.secret, _blob);
   });
+
+  testWidgets(
+    'a passkey-taking browser offers the passkey row and files the key there',
+    (WidgetTester tester) async {
+      final FakeVault vault = FakeVault(
+        passkeyTakes: true,
+        passkeyResult: PasskeyWrite.kept,
+      );
+      useVault(vault);
+      watchClipboard(tester, vault);
+      await pumpRecovery(
+        tester,
+        export: <String, Map<String, Object?>>{
+          'identity.exportEncrypted': <String, Object?>{'ncryptsec': _blob},
+        },
+      );
+
+      // One button, wearing the verb of the arm that runs: the passkey's.
+      // The keyring/download verbs are absent, not merely unchosen.
+      expect(find.text(l10n.recoveryPasskeySaveAction), findsOneWidget);
+      expect(find.text(l10n.recoverySaveKeyAction), findsNothing);
+
+      await _revealAndTap(tester, find.text(l10n.recoveryPasskeySaveAction));
+      await _type(tester, _field(l10n.recoveryKeyPasswordField), _backupPassword);
+      await _type(tester, _field(l10n.recoveryPromptRepeatField), _backupPassword);
+      await _revealAndTap(tester, find.text(l10n.recoveryPromptAction));
+
+      // The passkey vault got the ciphertext, under this account - and the
+      // OS-keyring vault did not get a second copy of it: one save, one place,
+      // or the two stores hold two backups that drift apart the first time a
+      // passphrase changes.
+      expect(vault.passkeySaves, hasLength(1));
+      expect(vault.passkeySaves.single.secret, _blob);
+      expect(vault.passkeySaves.single.secret, isNot(contains(_phrase)));
+      expect(vault.passkeySaves.single.account, encodeNpub(_pubkey));
+      expect(vault.saves, isEmpty);
+      expect(find.text(l10n.recoveryPasskeyKept), findsOneWidget);
+      // A kept write is a kept write: nothing copied over it.
+      expect(vault.clipboard, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'a dismissed passkey prompt is reported and files nothing anywhere',
+    (WidgetTester tester) async {
+      final FakeVault vault = FakeVault(passkeyTakes: true, passkeyResult: PasskeyWrite.refused);
+      useVault(vault);
+      watchClipboard(tester, vault);
+      await pumpRecovery(
+        tester,
+        export: <String, Map<String, Object?>>{
+          'identity.exportEncrypted': <String, Object?>{'ncryptsec': _blob},
+        },
+      );
+
+      await _revealAndTap(tester, find.text(l10n.recoveryPasskeySaveAction));
+      await _type(tester, _field(l10n.recoveryKeyPasswordField), _backupPassword);
+      await _type(tester, _field(l10n.recoveryPromptRepeatField), _backupPassword);
+      await _revealAndTap(tester, find.text(l10n.recoveryPromptAction));
+
+      // The refusal sentence, not a save one.
+      expect(find.text(l10n.recoveryPasskeyRefused), findsOneWidget);
+      expect(find.text(l10n.recoveryVaultKept), findsNothing);
+      // And the silence rule, in its strongest form: a dismissed prompt is not
+      // consent to file the key somewhere quieter. No keyring write, no
+      // download, no clipboard - the buttons stay and the reader chooses.
+      expect(vault.saves, isEmpty);
+      expect(vault.downloads, isEmpty);
+      expect(vault.clipboard, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'a passkey-less browser never shows the row and keeps the old paths',
+    (WidgetTester tester) async {
+      final FakeVault vault = FakeVault();
+      useVault(vault);
+      await pumpRecovery(tester);
+
+      expect(find.text(l10n.recoveryPasskeySaveAction), findsNothing);
+      // The tier's own verb is still exactly one button.
+      expect(find.text(l10n.recoverySaveKeyAction), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a passkey that turned unavailable mid-save falls through to the keyring',
+    (WidgetTester tester) async {
+      final FakeVault vault = FakeVault(passkeyTakes: true);
+      useVault(vault);
+      await pumpRecovery(
+        tester,
+        export: <String, Map<String, Object?>>{
+          'identity.exportEncrypted': <String, Object?>{'ncryptsec': _blob},
+        },
+      );
+
+      await _revealAndTap(tester, find.text(l10n.recoveryPasskeySaveAction));
+      await _type(tester, _field(l10n.recoveryKeyPasswordField), _backupPassword);
+      await _type(tester, _field(l10n.recoveryPromptRepeatField), _backupPassword);
+      await _revealAndTap(tester, find.text(l10n.recoveryPromptAction));
+
+      // Unavailable (the provider vanished between the probe and the tap)
+      // falls through to the ordinary vault arm rather than leaving the
+      // reader with nothing: the probe's yes was this session's evidence and
+      // it stopped being true, so the tier's own answer takes over.
+      expect(vault.passkeySaves, hasLength(1));
+      expect(vault.saves, hasLength(1));
+      expect(vault.saves.single.secret, _blob);
+      expect(find.text(l10n.recoveryVaultKept), findsOneWidget);
+    },
+  );
 }

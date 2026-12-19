@@ -341,6 +341,10 @@ function stringifyNip07(result) {
 (function installBridge() {
   let worker = null;
   let initPromise = null;
+  // The passkey vault's page-level capability answer (hyfae_passkey.js).
+  // Memoized because it is a browser round trip asked by the recovery screen
+  // before rendering; null means "nobody has asked yet this page load".
+  let passkeyCapabilityPromise = null;
   // ADR 0044: whether THIS page load threw away a saved sign-in it could not
   // open. State rather than an event because of when it is discovered and when
   // anybody is around to hear it — during the app's own first boot, before the
@@ -1471,6 +1475,33 @@ function stringifyNip07(result) {
         // empty file, which is the worst way for a backup to fail.
         if (url) setTimeout(() => URL.revokeObjectURL(url), 5000);
       }
+    },
+
+    // The passkey vault (ADR 0040 amendment, 2026-12-19). The functions live in
+    // web/hyfae_passkey.js; these forwards exist so the Dart seam talks to one
+    // object, the same rule every other method here follows. Both ceremonies
+    // show the platform's own prompt — which is the vault's gate, and why the
+    // reader answers it rather than this code hurrying it.
+    async passkeySaveToVault(npub, secret) {
+      return passkeySave(npub, secret);
+    },
+
+    async passkeyLoadFromVault() {
+      return passkeyLoad();
+    },
+
+    // Asked once per page load by the recovery screen's capability read. A
+    // page-level memoization because the answer needs a
+    // getClientCapabilities() round trip, which is cheap but is still the
+    // browser's answer rather than this code's opinion — and because the
+    // screen asks it before rendering, a probe per frame would be the cost.
+    get passkeyVaultAvailable() {
+      if (passkeyCapabilityPromise === null) {
+        passkeyCapabilityPromise = passkeySupported()
+          ? passkeyHasLargeBlob().catch(() => false)
+          : Promise.resolve(false);
+      }
+      return passkeyCapabilityPromise;
     },
 
     // The model artifact delivery (tag-suggestion ticket 02): the
