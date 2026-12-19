@@ -1,0 +1,587 @@
+// Package calendar implements local discovery of NIP-52 time-based calendar
+// events and RSVPs. Place tags provide the same explicit, unverified area
+// convention as posts; popularity counts distinct latest held RSVPs, never a
+// claim about global attendance.
+package calendar
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/nbd-wtf/go-nostr"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
+)
+
+const (
+	KindEvent = 31923
+	KindRSVP  = 31925
+
+	StatusAccepted  = "accepted"
+	StatusTentative = "tentative"
+	StatusDeclined  = "declined"
+
+	maxEventDuration = 31 * 24 * time.Hour
+)
+
+func init() { module.Register(&Calendar{}) }
+
+type Calendar struct {
+	identity identity.Signer
+	publish  messaging.Publisher
+	notes    repository.NoteRepository
+	self     string
+}
+
+func (*Calendar) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "calendar", New: func() module.Module { return &Calendar{} }}
+}
+
+var (
+	_ module.Provisioner = (*Calendar)(nil)
+	_ module.Validator   = (*Calendar)(nil)
+	_ module.Handler     = (*Calendar)(nil)
+	_ module.Subscriber  = (*Calendar)(nil)
+)
+
+func (c *Calendar) Provision(ctx module.Context) error {
+	c.identity, c.publish = ctx.Identity, ctx.Publish
+	c.self = ""
+	if c.identity != nil {
+		c.self = c.identity.Pubkey()
+	}
+	if ctx.Store != nil {
+		c.notes = ctx.Store.Notes()
+	}
+	return nil
+}
+
+func (c *Calendar) Validate() error {
+	if c.identity == nil || c.self == "" {
+		return fmt.Errorf("calendar: no identity configured")
+	}
+	if c.notes == nil {
+		return fmt.Errorf("calendar: no store configured")
+	}
+	if c.publish == nil {
+		return fmt.Errorf("calendar: no publisher configured")
+	}
+	return nil
+}
+
+// Event is one latest held event revision plus its distinct latest RSVP tally.
+type Event struct {
+	ID          string   `json:"id"`
+	Author      string   `json:"author"`
+	D           string   `json:"d"`
+	Coordinate  string   `json:"coordinate"`
+	Title       string   `json:"title"`
+	Summary     string   `json:"summary"`
+	Description string   `json:"description"`
+	Locations   []string `json:"locations"`
+	Start       int64    `json:"start"`
+	End         int64    `json:"end,omitempty"`
+	Tags        []string `json:"tags"`
+	CreatedAt   int64    `json:"createdAt"`
+	Attending   int      `json:"attending"`
+	Tentative   int      `json:"tentative"`
+	OwnStatus   string   `json:"ownStatus,omitempty"`
+}
+
+type CreateRequest struct {
+	D           string   `json:"d,omitempty"`
+	Title       string   `json:"title"`
+	Summary     string   `json:"summary,omitempty"`
+	Description string   `json:"description"`
+	Location    string   `json:"location,omitempty"`
+	PlaceTag    string   `json:"placeTag"`
+	Tags        []string `json:"tags,omitempty"`
+	Start       int64    `json:"start"`
+	End         int64    `json:"end,omitempty"`
+}
+
+type CreateResponse struct {
+	Event     Event `json:"event"`
+	Published bool  `json:"published"`
+}
+
+type GetRequest struct {
+	EventID string `json:"eventId"`
+}
+
+type GetResponse struct {
+	Event Event `json:"event"`
+}
+
+type FeedRequest struct {
+	PlaceTag string `json:"placeTag,omitempty"`
+	Since    int64  `json:"since,omitempty"`
+	Limit    int    `json:"limit,omitempty"`
+	Sort     string `json:"sort,omitempty"`
+}
+
+type FeedResponse struct {
+	Events []Event `json:"events"`
+}
+
+type RSVPRequest struct {
+	EventID string `json:"eventId"`
+	Status  string `json:"status"`
+}
+
+type RSVPResponse struct {
+	Event     Event  `json:"event"`
+	Status    string `json:"status"`
+	Published bool   `json:"published"`
+}
+
+func (c *Calendar) Operations() []module.Operation {
+	return []module.Operation{
+		module.Op("create", c.handleCreate),
+		module.Op("get", c.handleGet),
+		module.Op("feed", c.handleFeed),
+		module.Op("rsvp", c.handleRSVP),
+	}
+}
+
+func (c *Calendar) Subscriptions() []module.Subscription {
+	return []module.Subscription{
+		{
+			Name: "calendar-events",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindEvent}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				return ctx.Store.Notes().Save(ctx, network.NoteFromEvent(*evt))
+			},
+		},
+		{
+			Name: "calendar-rsvps",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindRSVP}}
+			},
+			Handle: c.ingestRSVP,
+		},
+	}
+}
+
+func (c *Calendar) handleCreate(ctx context.Context, req CreateRequest) (CreateResponse, error) {
+	title := strings.TrimSpace(req.Title)
+	place := normalizePlaceTag(req.PlaceTag)
+	if title == "" || len([]rune(title)) > 200 {
+		return CreateResponse{}, fmt.Errorf("calendar: title is required and must be at most 200 characters")
+	}
+	if place == "" {
+		return CreateResponse{}, fmt.Errorf("calendar: placeTag is required")
+	}
+	if req.Start <= 0 || (req.End != 0 && req.End <= req.Start) {
+		return CreateResponse{}, fmt.Errorf("calendar: start is required and end must be later")
+	}
+	if req.End != 0 && time.Duration(req.End-req.Start)*time.Second > maxEventDuration {
+		return CreateResponse{}, fmt.Errorf("calendar: events longer than 31 days are not supported")
+	}
+	d := strings.TrimSpace(req.D)
+	if d == "" {
+		var random [16]byte
+		if _, err := rand.Read(random[:]); err != nil {
+			return CreateResponse{}, fmt.Errorf("calendar: generate event identifier: %w", err)
+		}
+		d = hex.EncodeToString(random[:])
+	}
+	if len(d) > 80 {
+		return CreateResponse{}, fmt.Errorf("calendar: d identifier must be at most 80 characters")
+	}
+
+	summary := strings.TrimSpace(req.Summary)
+	if summary == "" {
+		summary = strings.TrimSpace(req.Description)
+	}
+	summaryRunes := []rune(summary)
+	if len(summaryRunes) > 240 {
+		summary = string(summaryRunes[:240])
+	}
+	tags := nostr.Tags{{"d", d}, {"title", title}, {"start", strconv.FormatInt(req.Start, 10)}}
+	if req.End != 0 {
+		tags = append(tags, nostr.Tag{"end", strconv.FormatInt(req.End, 10)})
+	}
+	lastDay := req.Start / 86400
+	if req.End != 0 {
+		lastDay = (req.End - 1) / 86400
+	}
+	for day := req.Start / 86400; day <= lastDay; day++ {
+		tags = append(tags, nostr.Tag{"D", strconv.FormatInt(day, 10)})
+	}
+	if summary != "" {
+		tags = append(tags, nostr.Tag{"summary", summary})
+	}
+	if location := strings.TrimSpace(req.Location); location != "" {
+		tags = append(tags, nostr.Tag{"location", location})
+	}
+	seenTags := map[string]bool{}
+	for _, candidate := range append([]string{place}, req.Tags...) {
+		tag := normalizePlaceTag(candidate)
+		if tag == "" || seenTags[tag] {
+			continue
+		}
+		seenTags[tag] = true
+		tags = append(tags, nostr.Tag{"t", tag})
+	}
+	evt := nostr.Event{
+		PubKey: c.self, Kind: KindEvent, Content: strings.TrimSpace(req.Description),
+		CreatedAt: nostr.Now(), Tags: tags,
+	}
+	if err := c.identity.Sign(&evt); err != nil {
+		return CreateResponse{}, fmt.Errorf("calendar: sign event: %w", err)
+	}
+	if err := c.notes.Save(ctx, network.NoteFromEvent(evt)); err != nil {
+		return CreateResponse{}, fmt.Errorf("calendar: save event: %w", err)
+	}
+	event, ok := eventFromNote(network.NoteFromEvent(evt))
+	if !ok {
+		return CreateResponse{}, fmt.Errorf("calendar: created event did not parse")
+	}
+	published := true
+	if err := c.publish.Publish(ctx, evt); err != nil {
+		published = false
+	}
+	return CreateResponse{Event: event, Published: published}, nil
+}
+
+func (c *Calendar) handleGet(ctx context.Context, req GetRequest) (GetResponse, error) {
+	events, err := c.latestEvents(ctx)
+	if err != nil {
+		return GetResponse{}, err
+	}
+	for _, event := range events {
+		if event.ID == req.EventID {
+			rsvps, err := c.latestRSVPs(ctx)
+			if err != nil {
+				return GetResponse{}, err
+			}
+			decorateEvent(&event, rsvps, c.self)
+			return GetResponse{Event: event}, nil
+		}
+	}
+	return GetResponse{}, fmt.Errorf("calendar: event %q not found", req.EventID)
+}
+
+func (c *Calendar) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {
+	events, err := c.latestEvents(ctx)
+	if err != nil {
+		return FeedResponse{}, err
+	}
+	rsvps, err := c.latestRSVPs(ctx)
+	if err != nil {
+		return FeedResponse{}, err
+	}
+	since := req.Since
+	if since == 0 {
+		since = time.Now().Unix()
+	}
+	place := normalizePlaceTag(req.PlaceTag)
+	limit := req.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	out := make([]Event, 0, len(events))
+	for _, event := range events {
+		if event.End != 0 {
+			if event.End < since {
+				continue
+			}
+		} else if event.Start < since {
+			continue
+		}
+		if place != "" && !hasPlaceTag(event.Tags, place) {
+			continue
+		}
+		decorateEvent(&event, rsvps, c.self)
+		out = append(out, event)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if req.Sort != "soon" {
+			if out[i].Attending != out[j].Attending {
+				return out[i].Attending > out[j].Attending
+			}
+			if out[i].Tentative != out[j].Tentative {
+				return out[i].Tentative > out[j].Tentative
+			}
+		}
+		if out[i].Start != out[j].Start {
+			return out[i].Start < out[j].Start
+		}
+		return out[i].ID < out[j].ID
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return FeedResponse{Events: out}, nil
+}
+
+func (c *Calendar) handleRSVP(ctx context.Context, req RSVPRequest) (RSVPResponse, error) {
+	if !validStatus(req.Status) {
+		return RSVPResponse{}, fmt.Errorf("calendar: status must be accepted, tentative, or declined")
+	}
+	events, err := c.latestEvents(ctx)
+	if err != nil {
+		return RSVPResponse{}, err
+	}
+	var target Event
+	found := false
+	for _, event := range events {
+		if event.ID == req.EventID {
+			target, found = event, true
+			break
+		}
+	}
+	if !found {
+		return RSVPResponse{}, fmt.Errorf("calendar: event %q not found", req.EventID)
+	}
+	digest := sha256.Sum256([]byte("calendar-rsvp\x00" + target.Coordinate))
+	d := hex.EncodeToString(digest[:16])
+	createdAt := nostr.Now()
+	existing, err := c.latestRSVPs(ctx)
+	if err != nil {
+		return RSVPResponse{}, err
+	}
+	if prior, ok := existing[c.self+"\x00"+target.Coordinate]; ok && nostr.Timestamp(prior.CreatedAt+1) > createdAt {
+		createdAt = nostr.Timestamp(prior.CreatedAt + 1)
+	}
+	evt := nostr.Event{
+		PubKey: c.self, Kind: KindRSVP, CreatedAt: createdAt,
+		Tags: nostr.Tags{
+			{"a", target.Coordinate}, {"e", target.ID}, {"d", d},
+			{"status", req.Status}, {"p", target.Author},
+		},
+	}
+	if err := c.identity.Sign(&evt); err != nil {
+		return RSVPResponse{}, fmt.Errorf("calendar: sign RSVP: %w", err)
+	}
+	if err := c.notes.Save(ctx, network.NoteFromEvent(evt)); err != nil {
+		return RSVPResponse{}, fmt.Errorf("calendar: save RSVP: %w", err)
+	}
+	published := true
+	if err := c.publish.Publish(ctx, evt); err != nil {
+		published = false
+	}
+	rsvps, err := c.latestRSVPs(ctx)
+	if err != nil {
+		return RSVPResponse{}, err
+	}
+	decorateEvent(&target, rsvps, c.self)
+	return RSVPResponse{Event: target, Status: req.Status, Published: published}, nil
+}
+
+func (c *Calendar) ingestRSVP(ctx module.Context, evt *nostr.Event) error {
+	_, priorErr := ctx.Store.Notes().Get(ctx, evt.ID)
+	firstIngest := errors.Is(priorErr, repository.ErrNotFound)
+	if err := ctx.Store.Notes().Save(ctx, network.NoteFromEvent(*evt)); err != nil {
+		return err
+	}
+	if !firstIngest || ctx.Notify == nil {
+		return nil
+	}
+	var targetID, author, status string
+	for _, tag := range evt.Tags {
+		if len(tag) < 2 {
+			continue
+		}
+		switch tag[0] {
+		case "e":
+			targetID = tag[1]
+		case "p":
+			author = tag[1]
+		case "status":
+			status = tag[1]
+		}
+	}
+	if author == "" || author == evt.PubKey || !validStatus(status) {
+		return nil
+	}
+	title := ""
+	if targetID != "" {
+		if note, err := ctx.Store.Notes().Get(ctx, targetID); err == nil {
+			if event, ok := eventFromNote(note); ok {
+				title = event.Title
+			}
+		}
+	}
+	if err := ctx.Notify.Notify(ctx, module.Notification{
+		Type: "calendar.rsvp",
+		For:  author,
+		Payload: struct {
+			EventID string `json:"eventId"`
+			Title   string `json:"title"`
+			By      string `json:"by"`
+			Status  string `json:"status"`
+		}{EventID: targetID, Title: title, By: evt.PubKey, Status: status},
+	}); err != nil {
+		return fmt.Errorf("calendar: notify RSVP: %w", err)
+	}
+	return nil
+}
+
+func (c *Calendar) latestEvents(ctx context.Context) (map[string]Event, error) {
+	notes, err := c.notes.ListByKind(ctx, KindEvent)
+	if err != nil {
+		return nil, fmt.Errorf("calendar: list events: %w", err)
+	}
+	out := map[string]Event{}
+	for _, note := range notes {
+		event, ok := eventFromNote(note)
+		if !ok {
+			continue
+		}
+		prior, exists := out[event.Coordinate]
+		if !exists || event.CreatedAt > prior.CreatedAt || (event.CreatedAt == prior.CreatedAt && event.ID > prior.ID) {
+			out[event.Coordinate] = event
+		}
+	}
+	return out, nil
+}
+
+type rsvpRecord struct {
+	ID         string
+	Coordinate string
+	Author     string
+	Status     string
+	CreatedAt  int64
+}
+
+func (c *Calendar) latestRSVPs(ctx context.Context) (map[string]rsvpRecord, error) {
+	notes, err := c.notes.ListByKind(ctx, KindRSVP)
+	if err != nil {
+		return nil, fmt.Errorf("calendar: list RSVPs: %w", err)
+	}
+	out := map[string]rsvpRecord{}
+	for _, note := range notes {
+		record, ok := rsvpFromNote(note)
+		if !ok {
+			continue
+		}
+		key := record.Author + "\x00" + record.Coordinate
+		prior, exists := out[key]
+		if !exists || record.CreatedAt > prior.CreatedAt || (record.CreatedAt == prior.CreatedAt && record.ID > prior.ID) {
+			out[key] = record
+		}
+	}
+	return out, nil
+}
+
+func decorateEvent(event *Event, rsvps map[string]rsvpRecord, self string) {
+	event.Attending, event.Tentative = 0, 0
+	event.OwnStatus = ""
+	for _, rsvp := range rsvps {
+		if rsvp.Coordinate != event.Coordinate {
+			continue
+		}
+		switch rsvp.Status {
+		case StatusAccepted:
+			event.Attending++
+		case StatusTentative:
+			event.Tentative++
+		}
+		if rsvp.Author == self {
+			event.OwnStatus = rsvp.Status
+		}
+	}
+}
+
+func eventFromNote(note network.Note) (Event, bool) {
+	var evt nostr.Event
+	if len(note.Raw) == 0 || json.Unmarshal(note.Raw, &evt) != nil || evt.Kind != KindEvent {
+		return Event{}, false
+	}
+	var title, d, summary string
+	var start, end int64
+	locations := []string{}
+	for _, tag := range evt.Tags {
+		if len(tag) < 2 {
+			continue
+		}
+		switch tag[0] {
+		case "d":
+			d = tag[1]
+		case "title":
+			title = tag[1]
+		case "summary":
+			summary = tag[1]
+		case "start":
+			start, _ = strconv.ParseInt(tag[1], 10, 64)
+		case "end":
+			end, _ = strconv.ParseInt(tag[1], 10, 64)
+		case "location":
+			if strings.TrimSpace(tag[1]) != "" {
+				locations = append(locations, tag[1])
+			}
+		}
+	}
+	if title == "" || d == "" || start <= 0 {
+		return Event{}, false
+	}
+	return Event{
+		ID: evt.ID, Author: evt.PubKey, D: d,
+		Coordinate: fmt.Sprintf("%d:%s:%s", KindEvent, evt.PubKey, d),
+		Title:      title, Summary: summary, Description: evt.Content,
+		Locations: locations, Start: start, End: end, Tags: append([]string(nil), note.Tags...),
+		CreatedAt: int64(evt.CreatedAt),
+	}, true
+}
+
+func rsvpFromNote(note network.Note) (rsvpRecord, bool) {
+	var evt nostr.Event
+	if len(note.Raw) == 0 || json.Unmarshal(note.Raw, &evt) != nil || evt.Kind != KindRSVP {
+		return rsvpRecord{}, false
+	}
+	var coordinate, status, d string
+	for _, tag := range evt.Tags {
+		if len(tag) < 2 {
+			continue
+		}
+		switch tag[0] {
+		case "a":
+			coordinate = tag[1]
+		case "status":
+			status = tag[1]
+		case "d":
+			d = tag[1]
+		}
+	}
+	if coordinate == "" || d == "" || !validStatus(status) {
+		return rsvpRecord{}, false
+	}
+	return rsvpRecord{ID: evt.ID, Coordinate: coordinate, Author: evt.PubKey, Status: status, CreatedAt: int64(evt.CreatedAt)}, true
+}
+
+func normalizePlaceTag(value string) string {
+	return strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(value)), "-"))
+}
+
+func hasPlaceTag(tags []string, place string) bool {
+	for _, tag := range tags {
+		if normalizePlaceTag(tag) == place {
+			return true
+		}
+	}
+	return false
+}
+
+func validStatus(status string) bool {
+	return status == StatusAccepted || status == StatusTentative || status == StatusDeclined
+}

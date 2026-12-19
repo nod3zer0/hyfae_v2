@@ -4231,6 +4231,168 @@ abstract class AppLocalizations {
   /// **'Notifications'**
   String get notificationsTitle;
 
+  /// Events screen and navigation title.
+  ///
+  /// In en, this message translates to:
+  /// **'Events'**
+  String get eventsTitle;
+
+  /// Drawer navigation row for local events.
+  ///
+  /// In en, this message translates to:
+  /// **'Events'**
+  String get drawerEvents;
+
+  /// Place filter hint on the events screen.
+  ///
+  /// In en, this message translates to:
+  /// **'City or area, e.g. Prague'**
+  String get eventsPlaceHint;
+
+  /// Apply the event place filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Show events in this area'**
+  String get eventsApplyPlace;
+
+  /// Empty state for held upcoming events.
+  ///
+  /// In en, this message translates to:
+  /// **'No upcoming events held here yet.'**
+  String get eventsEmpty;
+
+  /// Label after the accepted RSVP count.
+  ///
+  /// In en, this message translates to:
+  /// **'attending'**
+  String get eventsAttendingLabel;
+
+  /// Label after the tentative RSVP count.
+  ///
+  /// In en, this message translates to:
+  /// **'tentative'**
+  String get eventsTentativeLabel;
+
+  /// Accepted RSVP button.
+  ///
+  /// In en, this message translates to:
+  /// **'Join'**
+  String get eventsJoin;
+
+  /// Tentative RSVP button.
+  ///
+  /// In en, this message translates to:
+  /// **'Interested'**
+  String get eventsInterested;
+
+  /// Selected accepted RSVP state.
+  ///
+  /// In en, this message translates to:
+  /// **'Joined'**
+  String get eventsJoined;
+
+  /// Event details app bar title.
+  ///
+  /// In en, this message translates to:
+  /// **'Event details'**
+  String get eventDetailsTitle;
+
+  /// Event creation screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Create event'**
+  String get eventCreateTitle;
+
+  /// Confirmation after publishing an event.
+  ///
+  /// In en, this message translates to:
+  /// **'Event created'**
+  String get eventCreated;
+
+  /// Event title input label.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get eventTitleLabel;
+
+  /// Event description input label.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get eventDescriptionLabel;
+
+  /// Event venue or meeting link input label.
+  ///
+  /// In en, this message translates to:
+  /// **'Venue or meeting link'**
+  String get eventLocationLabel;
+
+  /// Event place tag input label.
+  ///
+  /// In en, this message translates to:
+  /// **'City or area tag'**
+  String get eventPlaceTagLabel;
+
+  /// Event topic tags input label.
+  ///
+  /// In en, this message translates to:
+  /// **'Topics (comma separated)'**
+  String get eventTagsLabel;
+
+  /// Event start time field.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts'**
+  String get eventStart;
+
+  /// Event end time field.
+  ///
+  /// In en, this message translates to:
+  /// **'Ends'**
+  String get eventEnd;
+
+  /// Clear optional event end time.
+  ///
+  /// In en, this message translates to:
+  /// **'No end time'**
+  String get eventClearEnd;
+
+  /// Publish event button.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish event'**
+  String get eventPublish;
+
+  /// Validation that title and place tag are required.
+  ///
+  /// In en, this message translates to:
+  /// **'Title and place tag are required'**
+  String get eventRequiredFields;
+
+  /// Validation that event end must be after start.
+  ///
+  /// In en, this message translates to:
+  /// **'End must be later than start'**
+  String get eventEndBeforeStart;
+
+  /// Organizer notification for an accepted RSVP.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone joined your event'**
+  String get notificationsEventAccepted;
+
+  /// Organizer notification for a tentative RSVP.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone is interested in your event'**
+  String get notificationsEventTentative;
+
+  /// Organizer notification for a declined RSVP.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone declined your event'**
+  String get notificationsEventDeclined;
+
   /// Notification center section of held posts with recent comments.
   ///
   /// In en, this message translates to:

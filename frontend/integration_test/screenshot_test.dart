@@ -32,6 +32,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/modules/network/network_view_screen.dart';
 import 'package:frontend/modules/notifications/notification_center_screen.dart';
+import 'package:frontend/modules/events/events_screen.dart';
+import 'package:frontend/modules/events/event_create_screen.dart';
 import 'package:frontend/modules/profile/network_map_screen.dart';
 import 'package:frontend/modules/profile/profile_editor_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
@@ -2058,6 +2060,58 @@ void main() {
       reason: 'the compose shot must be the compose screen',
     );
     await _capture(tester, 'compose_screen');
+  });
+
+  testWidgets('local events discovery and creation', (tester) async {
+    Map<String, Object?> event(String id, String title, int attending) =>
+        <String, Object?>{
+          'id': id,
+          'author': _authorPubkey,
+          'd': id,
+          'coordinate': '31923:$_authorPubkey:$id',
+          'title': title,
+          'summary': title,
+          'description': 'A neighborhood gathering open to everyone.',
+          'locations': <String>['Community hall'],
+          'start': 2000000000,
+          'end': 2000007200,
+          'tags': <String>['prague', 'music'],
+          'createdAt': 1999990000,
+          'attending': attending,
+          'tentative': 1,
+        };
+    final responses = <String, Map<String, Object?>>{
+      ..._responses(),
+      'calendar.feed': <String, Object?>{
+        'events': <Object>[
+          event('board-night', 'Board game night', 8),
+          event('band-night', 'Local band evening', 3),
+        ],
+      },
+    };
+    await pumpLocalizedApp(
+      tester,
+      const EventsScreen(),
+      responses: responses,
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    expect(find.text('Board game night'), findsOneWidget);
+    expect(find.text('8 attending · 1 tentative'), findsOneWidget);
+    await _capture(tester, 'local_events_discovery');
+
+    await pumpLocalizedApp(
+      tester,
+      const EventCreateScreen(),
+      responses: responses,
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    expect(find.text('Create event'), findsOneWidget);
+    expect(find.text('Publish event'), findsOneWidget);
+    await _capture(tester, 'local_event_create');
   });
 
   testWidgets('locality reasons and the feed reach control', (tester) async {

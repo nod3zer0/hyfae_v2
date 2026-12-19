@@ -21,6 +21,7 @@ import '../../shared/widgets/relative_timestamp.dart';
 import '../profile/profile_screen.dart';
 import '../settings/flagger_roster_screen.dart';
 import '../feed/post_screen.dart';
+import '../events/event_details_screen.dart';
 
 /// The pubkey a `content.requestReady` (relays-as-trackers ticket 21)
 /// profile-kind row opens — its own tiny ref, WikiArticleRef's sibling,
@@ -29,6 +30,11 @@ import '../feed/post_screen.dart';
 class _ProfileRequestRef {
   const _ProfileRequestRef(this.pubkey);
   final String pubkey;
+}
+
+class _EventRequestRef {
+  const _EventRequestRef(this.eventId);
+  final String eventId;
 }
 
 /// The notification center (lvp-finishing ticket 01): every module
@@ -136,6 +142,9 @@ class NotificationCenterScreen extends ConsumerWidget {
                                       String() => PostScreen(postId: target),
                                       _ProfileRequestRef() => ProfileScreen(
                                         authorPubkey: target.pubkey,
+                                      ),
+                                      _EventRequestRef() => EventDetailsScreen(
+                                        eventId: target.eventId,
                                       ),
                                       _ => const SizedBox.shrink(),
                                     },
@@ -882,6 +891,10 @@ Object? _tapTarget(AppNotification n) {
     final String pubkey = n.payload['pubkey']?.toString() ?? '';
     return pubkey.isEmpty ? null : _ProfileRequestRef(pubkey);
   }
+  if (n.type == 'calendar.rsvp') {
+    final eventId = n.payload['eventId']?.toString() ?? '';
+    return eventId.isEmpty ? null : _EventRequestRef(eventId);
+  }
   // (wiki.revised rows no longer navigate: the wiki module is retired.)
   if (n.type == 'search.wantAnswered') {
     // The standing search want's first answer (2026-12-09): the row's
@@ -1063,6 +1076,18 @@ _NotificationSpec _specFor(
             ? l10n.notificationsSearchAnswered(query)
             : l10n.notificationsSearchAnsweredGeneric,
         peer.isEmpty ? null : npub.shortPubkey(peer),
+      );
+    case 'calendar.rsvp':
+      final status = p['status']?.toString() ?? '';
+      return _NotificationSpec(
+        status == 'accepted' ? Icons.event_available : Icons.event,
+        switch (status) {
+          'accepted' => l10n.notificationsEventAccepted,
+          'tentative' => l10n.notificationsEventTentative,
+          'declined' => l10n.notificationsEventDeclined,
+          _ => l10n.notificationsEventTentative,
+        },
+        p['title'] as String?,
       );
     case 'impact.adopted':
       final count = (p['trustedAdopters'] as num?)?.toInt() ?? 0;

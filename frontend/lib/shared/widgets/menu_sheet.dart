@@ -8,6 +8,7 @@ import '../../modules/profile/profile_service.dart';
 import '../../modules/feed/saved_screen.dart';
 import '../../modules/feed/feed_screen.dart';
 import '../../modules/feed/objects_screen.dart';
+import '../../modules/events/events_screen.dart';
 import '../../modules/feed/widgets/tag_alias_sheet.dart';
 import '../../modules/feed/widgets/tag_subscriptions_sheet.dart';
 import '../../shared/providers/tag_aggregates_provider.dart';
@@ -255,8 +256,10 @@ class MenuSheet extends ConsumerWidget {
                               // _push itself: look the navigator up
                               // before the pop.
                               onTap: () {
-                                final NavigatorState root =
-                                    Navigator.of(context, rootNavigator: true);
+                                final NavigatorState root = Navigator.of(
+                                  context,
+                                  rootNavigator: true,
+                                );
                                 _push(
                                   context,
                                   TagSubscriptionsSheet(
@@ -267,7 +270,10 @@ class MenuSheet extends ConsumerWidget {
                                       ),
                                     ),
                                     onManageAliases: (tag) =>
-                                        TagAliasSheet.show(context, seedTag: tag),
+                                        TagAliasSheet.show(
+                                          context,
+                                          seedTag: tag,
+                                        ),
                                     onOpenAggregate: (TagAggregate group) {
                                       if (group.tags.isNotEmpty) {
                                         TagAliasSheet.show(
@@ -280,6 +286,15 @@ class MenuSheet extends ConsumerWidget {
                                   name: 'tags',
                                 );
                               },
+                            ),
+                            _MenuTile(
+                              icon: Icons.festival_outlined,
+                              label: l10n.drawerEvents,
+                              onTap: () => _push(
+                                context,
+                                const EventsScreen(),
+                                name: 'events',
+                              ),
                             ),
                             // The objects section (the objects
                             // feature): links and media as

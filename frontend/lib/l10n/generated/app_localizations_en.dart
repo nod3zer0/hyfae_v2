@@ -2621,6 +2621,88 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationsTitle => 'Notifications';
 
   @override
+  String get eventsTitle => 'Events';
+
+  @override
+  String get drawerEvents => 'Events';
+
+  @override
+  String get eventsPlaceHint => 'City or area, e.g. Prague';
+
+  @override
+  String get eventsApplyPlace => 'Show events in this area';
+
+  @override
+  String get eventsEmpty => 'No upcoming events held here yet.';
+
+  @override
+  String get eventsAttendingLabel => 'attending';
+
+  @override
+  String get eventsTentativeLabel => 'tentative';
+
+  @override
+  String get eventsJoin => 'Join';
+
+  @override
+  String get eventsInterested => 'Interested';
+
+  @override
+  String get eventsJoined => 'Joined';
+
+  @override
+  String get eventDetailsTitle => 'Event details';
+
+  @override
+  String get eventCreateTitle => 'Create event';
+
+  @override
+  String get eventCreated => 'Event created';
+
+  @override
+  String get eventTitleLabel => 'Title';
+
+  @override
+  String get eventDescriptionLabel => 'Description';
+
+  @override
+  String get eventLocationLabel => 'Venue or meeting link';
+
+  @override
+  String get eventPlaceTagLabel => 'City or area tag';
+
+  @override
+  String get eventTagsLabel => 'Topics (comma separated)';
+
+  @override
+  String get eventStart => 'Starts';
+
+  @override
+  String get eventEnd => 'Ends';
+
+  @override
+  String get eventClearEnd => 'No end time';
+
+  @override
+  String get eventPublish => 'Publish event';
+
+  @override
+  String get eventRequiredFields => 'Title and place tag are required';
+
+  @override
+  String get eventEndBeforeStart => 'End must be later than start';
+
+  @override
+  String get notificationsEventAccepted => 'Someone joined your event';
+
+  @override
+  String get notificationsEventTentative =>
+      'Someone is interested in your event';
+
+  @override
+  String get notificationsEventDeclined => 'Someone declined your event';
+
+  @override
   String get notificationsActiveThreads => 'Active discussions';
 
   @override

@@ -2702,6 +2702,88 @@ class AppLocalizationsCs extends AppLocalizations {
   String get notificationsTitle => 'Oznámení';
 
   @override
+  String get eventsTitle => 'Události';
+
+  @override
+  String get drawerEvents => 'Události';
+
+  @override
+  String get eventsPlaceHint => 'Město nebo oblast, např. Praha';
+
+  @override
+  String get eventsApplyPlace => 'Zobrazit události v oblasti';
+
+  @override
+  String get eventsEmpty => 'Zatím zde nejsou žádné nadcházející události.';
+
+  @override
+  String get eventsAttendingLabel => 'potvrzeno';
+
+  @override
+  String get eventsTentativeLabel => 'zvažuje';
+
+  @override
+  String get eventsJoin => 'Připojit se';
+
+  @override
+  String get eventsInterested => 'Mám zájem';
+
+  @override
+  String get eventsJoined => 'Jdu';
+
+  @override
+  String get eventDetailsTitle => 'Detail události';
+
+  @override
+  String get eventCreateTitle => 'Nová událost';
+
+  @override
+  String get eventCreated => 'Událost vytvořena';
+
+  @override
+  String get eventTitleLabel => 'Název';
+
+  @override
+  String get eventDescriptionLabel => 'Popis';
+
+  @override
+  String get eventLocationLabel => 'Místo konání nebo odkaz';
+
+  @override
+  String get eventPlaceTagLabel => 'Město nebo oblast (štítek)';
+
+  @override
+  String get eventTagsLabel => 'Témata (oddělená čárkami)';
+
+  @override
+  String get eventStart => 'Začátek';
+
+  @override
+  String get eventEnd => 'Konec';
+
+  @override
+  String get eventClearEnd => 'Bez konce';
+
+  @override
+  String get eventPublish => 'Publikovat událost';
+
+  @override
+  String get eventRequiredFields => 'Název a oblast jsou povinné';
+
+  @override
+  String get eventEndBeforeStart => 'Konec musí být později než začátek';
+
+  @override
+  String get notificationsEventAccepted => 'Někdo se připojil k vaší události';
+
+  @override
+  String get notificationsEventTentative => 'Někdo má zájem o vaši událost';
+
+  @override
+  String get notificationsEventDeclined =>
+      'Někdo zrušil účast na vaší události';
+
+  @override
   String get notificationsActiveThreads => 'Aktivní diskuze';
 
   @override

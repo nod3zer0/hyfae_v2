@@ -29,6 +29,7 @@ abstract final class BackendEndpoints {
   static const String retentionModule = 'retention';
   static const String storageModule = 'storage';
   static const String profileModule = 'profile';
+  static const String calendarModule = 'calendar';
 
   // ── post / feed (the v3 post module) ────────────────────────────────────
 
@@ -145,6 +146,12 @@ abstract final class BackendEndpoints {
   static const String commentList = 'list';
   static const String commentCreate = 'create';
   static const String commentActiveThreads = 'activeThreads';
+
+  // ── calendar (NIP-52 local events and RSVPs) ────────────────────────────
+  static const String calendarCreate = 'create';
+  static const String calendarGet = 'get';
+  static const String calendarFeed = 'feed';
+  static const String calendarRsvp = 'rsvp';
 
   // ── rating ──────────────────────────────────────────────────────────────
 
@@ -624,6 +631,7 @@ abstract final class BackendEndpoints {
       postPersonContent,
     ],
     commentModule: [commentList, commentCreate, commentActiveThreads],
+    calendarModule: [calendarCreate, calendarGet, calendarFeed, calendarRsvp],
     ratingModule: [
       ratingRate,
       ratingGet,

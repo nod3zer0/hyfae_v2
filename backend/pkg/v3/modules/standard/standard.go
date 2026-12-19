@@ -5,6 +5,7 @@
 package standard
 
 import (
+	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/calendar"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/comment"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/dm"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"

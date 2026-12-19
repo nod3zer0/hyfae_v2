@@ -1,0 +1,64 @@
+class LocalEvent {
+  const LocalEvent({
+    required this.id,
+    required this.author,
+    required this.d,
+    required this.coordinate,
+    required this.title,
+    required this.summary,
+    required this.description,
+    required this.locations,
+    required this.start,
+    required this.end,
+    required this.tags,
+    required this.createdAt,
+    required this.attending,
+    required this.tentative,
+    this.ownStatus,
+  });
+
+  factory LocalEvent.fromJson(Map<String, Object?> json) {
+    final own = json['ownStatus']?.toString() ?? '';
+    return LocalEvent(
+      id: json['id']?.toString() ?? '',
+      author: json['author']?.toString() ?? '',
+      d: json['d']?.toString() ?? '',
+      coordinate: json['coordinate']?.toString() ?? '',
+      title: json['title']?.toString() ?? '',
+      summary: json['summary']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+      locations: (json['locations'] as List? ?? const [])
+          .whereType<String>()
+          .toList(growable: false),
+      start: (json['start'] as num?)?.toInt() ?? 0,
+      end: (json['end'] as num?)?.toInt(),
+      tags: (json['tags'] as List? ?? const []).whereType<String>().toList(
+        growable: false,
+      ),
+      createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+      attending: (json['attending'] as num?)?.toInt() ?? 0,
+      tentative: (json['tentative'] as num?)?.toInt() ?? 0,
+      ownStatus: own.isEmpty ? null : own,
+    );
+  }
+
+  final String id;
+  final String author;
+  final String d;
+  final String coordinate;
+  final String title;
+  final String summary;
+  final String description;
+  final List<String> locations;
+  final int start;
+  final int? end;
+  final List<String> tags;
+  final int createdAt;
+  final int attending;
+  final int tentative;
+  final String? ownStatus;
+
+  DateTime get startTime => DateTime.fromMillisecondsSinceEpoch(start * 1000);
+  DateTime? get endTime =>
+      end == null ? null : DateTime.fromMillisecondsSinceEpoch(end! * 1000);
+}

@@ -21,6 +21,15 @@ text, media references, quotes, language metadata, and person/post mentions.
 The implementation does not reconstruct ordinary NIP-10 kind-1 replies into
 the same thread model.
 
+**Calendar event** — a NIP-52 kind-31923 time-based event with a title,
+start/end times, optional locations, and explicit place/topic tags. Place
+tags are discovery conventions, not verified geography. Feeds rank held
+upcoming events by distinct latest RSVPs; they do not claim global attendance.
+
+**RSVP** — a NIP-52 kind-31925 response with status `accepted`, `tentative`,
+or `declined`. The latest response per person and event coordinate determines
+local attendance counts and the viewer's own displayed status.
+
 **Identity** — a Nostr secp256k1 keypair. Multiple devices can restore the
 same identity, but cross-device synchronization and NIP-46 signing delegation
 are not implemented. The retired dual-key Yggdrasil identity is not part of

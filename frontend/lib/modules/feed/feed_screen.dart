@@ -44,6 +44,7 @@ import 'home_feed_provider.dart';
 import 'friends_feed_provider.dart';
 import 'multi_tag_feed_provider.dart';
 import 'post_screen.dart';
+import '../events/events_screen.dart';
 import 'tag_feed_provider.dart';
 import 'feed_filter_provider.dart';
 import 'feed_interleave.dart';
@@ -885,6 +886,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     onPressed: () => MenuSheet.show(context),
                   ),
             actions: <Widget>[
+              IconButton(
+                tooltip: l10n.eventsTitle,
+                icon: const Icon(Icons.festival_outlined, size: 20),
+                color: HyfaeTokens.textSecondary,
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const EventsScreen()),
+                ),
+              ),
               IconButton(
                 tooltip: l10n.feedSearchArticlesTooltip,
                 icon: const Icon(Icons.search, size: 20),

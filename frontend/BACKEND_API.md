@@ -4,6 +4,79 @@ Generated from the module registry — do not hand-edit; regenerate instead (see
 
 Scope note: this lists the statically-registered modules. The composition root's host modules (`relayhost`, `suggesthost`, `net`) are registered at boot in cmd/hyfae_ffi and documented there, not here.
 
+## calendar
+
+### calendar.create
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `d` | `string` |
+| `title` | `string` |
+| `summary` | `string` |
+| `description` | `string` |
+| `location` | `string` |
+| `placeTag` | `string` |
+| `tags` | `[]string` |
+| `start` | `int64` |
+| `end` | `int64` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `event` | `calendar.Event` |
+| `published` | `bool` |
+
+### calendar.feed
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `placeTag` | `string` |
+| `since` | `int64` |
+| `limit` | `int` |
+| `sort` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `events` | `[]calendar.Event` |
+
+### calendar.get
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `eventId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `event` | `calendar.Event` |
+
+### calendar.rsvp
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `eventId` | `string` |
+| `status` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `event` | `calendar.Event` |
+| `status` | `string` |
+| `published` | `bool` |
+
 ## comment
 
 ### comment.activeThreads

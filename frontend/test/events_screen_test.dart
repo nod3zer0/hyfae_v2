@@ -1,0 +1,157 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/modules/events/event_create_screen.dart';
+import 'package:frontend/modules/events/events_screen.dart';
+import 'package:frontend/modules/notifications/notification_center_screen.dart';
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
+
+import 'localized_app_harness.dart';
+
+Map<String, Object?> _event({
+  String id = 'event-1',
+  String title = 'Board game night',
+  int attending = 2,
+  int tentative = 1,
+  String? ownStatus,
+}) => {
+  'id': id,
+  'author': 'organizer',
+  'd': 'board-night',
+  'coordinate': '31923:organizer:board-night',
+  'title': title,
+  'summary': 'Games for everyone',
+  'description': 'Bring a favorite game or just yourself.',
+  'locations': ['Community hall'],
+  'start': 2000000000,
+  'end': 2000007200,
+  'tags': ['prague', 'board-games'],
+  'createdAt': 1999990000,
+  'attending': attending,
+  'tentative': tentative,
+  if (ownStatus != null) 'ownStatus': ownStatus,
+};
+
+void main() {
+  testWidgets('events render popularity join and place filtering', (
+    tester,
+  ) async {
+    final requests = <EngineRequest>[];
+    await pumpLocalizedApp(
+      tester,
+      const EventsScreen(),
+      responses: {
+        'calendar.feed': {
+          'events': [_event()],
+        },
+        'calendar.rsvp': {'event': _event(attending: 3, ownStatus: 'accepted')},
+      },
+      onSend: requests.add,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Board game night'), findsOneWidget);
+    expect(find.text('2 attending · 1 tentative'), findsOneWidget);
+
+    await tester.tap(find.text('Join'));
+    await tester.pumpAndSettle();
+    final join = requests.firstWhere((r) => r.operation == 'rsvp');
+    expect(join.module, 'calendar');
+    expect(join.payload, {'eventId': 'event-1', 'status': 'accepted'});
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'City or area, e.g. Prague'),
+      'Brno',
+    );
+    await tester.tap(find.byIcon(Icons.arrow_forward));
+    await tester.pumpAndSettle();
+    final place = requests.lastWhere((r) => r.operation == 'feed');
+    expect(place.module, 'calendar');
+    expect(place.payload['placeTag'], 'Brno');
+  });
+
+  testWidgets('event form publishes title place topics and times', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final requests = <EngineRequest>[];
+    await pumpLocalizedApp(
+      tester,
+      const EventCreateScreen(),
+      responses: {
+        'calendar.create': {'event': _event()},
+      },
+      onSend: requests.add,
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title'),
+      'Band night',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Description'),
+      'Three local bands',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Venue or meeting link'),
+      'Music club',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'City or area tag'),
+      'Prague',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Topics (comma separated)'),
+      'music, local bands',
+    );
+    await tester.tap(find.text('Publish event'));
+    await tester.pumpAndSettle();
+    final create = requests.singleWhere((r) => r.operation == 'create');
+    expect(create.module, 'calendar');
+    expect(create.payload['title'], 'Band night');
+    expect(create.payload['description'], 'Three local bands');
+    expect(create.payload['location'], 'Music club');
+    expect(create.payload['placeTag'], 'Prague');
+    expect(create.payload['tags'], ['music', 'local bands']);
+    expect(create.payload['start'], isA<int>());
+    expect(create.payload['end'], isA<int>());
+  });
+
+  testWidgets('organizer RSVP notification opens event details', (
+    tester,
+  ) async {
+    await pumpLocalizedApp(
+      tester,
+      const NotificationCenterScreen(),
+      responses: {
+        'comment.activeThreads': {'threads': []},
+        'notification.list': {
+          'items': [
+            {
+              'id': 'rsvp-notification',
+              'module': 'calendar',
+              'type': 'calendar.rsvp',
+              'payload': {
+                'eventId': 'event-1',
+                'title': 'Board game night',
+                'by': 'bob',
+                'status': 'accepted',
+              },
+              'createdAt': 1,
+              'read': false,
+            },
+          ],
+          'unreadCount': 1,
+        },
+        'calendar.get': {'event': _event(ownStatus: 'accepted')},
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Someone joined your event'), findsOneWidget);
+    await tester.tap(find.text('Someone joined your event'));
+    await tester.pumpAndSettle();
+    expect(find.text('Event details'), findsOneWidget);
+    expect(find.text('Board game night'), findsOneWidget);
+    expect(find.text('Joined'), findsOneWidget);
+  });
+}
