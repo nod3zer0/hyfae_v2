@@ -12,6 +12,7 @@ import '../../../shared/providers/relay_map_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/utils/nostr_event_link.dart';
 import '../../../shared/utils/media_downloader.dart';
+import '../../../shared/utils/shared_event_uri.dart';
 import '../../../shared/utils/npub.dart' as npub;
 import '../../../shared/widgets/person_mention_picker.dart';
 import '../../../src/core/contracts/backend_endpoints.dart';
@@ -48,7 +49,7 @@ String buildPostShareText(Post post, String eventLink) {
   return <String>[
     post.content.trim(),
     if (tags.isNotEmpty) tags,
-    'nostr:$eventLink',
+    publicEventLocation(eventLink) ?? 'nostr:$eventLink',
     '— $author',
   ].where((line) => line.isNotEmpty).join('\n\n');
 }
@@ -134,7 +135,9 @@ class _PostShareSheetState extends ConsumerState<_PostShareSheet> {
 
   Future<void> _copyLink() async {
     final link = await _link;
-    await Clipboard.setData(ClipboardData(text: 'nostr:$link'));
+    await Clipboard.setData(
+      ClipboardData(text: publicEventLocation(link) ?? 'nostr:$link'),
+    );
     if (mounted) {
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(

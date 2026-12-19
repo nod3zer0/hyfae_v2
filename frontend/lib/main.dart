@@ -9,6 +9,9 @@ import 'package:frontend/shared/diagnostics/diagnostics_store.dart';
 import 'package:frontend/src/app/bootstrap.dart';
 import 'package:frontend/src/app/hyfae_error_widget.dart';
 import 'package:frontend/shared/telemetry/telemetry_service.dart';
+import 'package:frontend/shared/utils/nostr_event_link.dart';
+import 'package:frontend/shared/utils/shared_event_uri.dart';
+import 'package:frontend/src/core/ffi/hyfae_engine.dart';
 
 Future<void> main() async {
   // Last-resort visibility: provider-level handling (EngineHelper + explicit
@@ -48,7 +51,12 @@ Future<void> main() async {
   // an analytics buffer, and events recorded before it finishes are held in
   // a small pre-start queue rather than lost.
   unawaited(TelemetryService.instance.start());
-  final AppBootstrap bootstrap = await bootstrapApp();
+  final NostrEventLink? sharedTarget = initialWebSharedEvent();
+  final AppBootstrap bootstrap = await bootstrapApp(
+    account: sharedTarget == null || !kIsWeb
+        ? BootRequest.unlockExisting
+        : const BootRequest(anonymous: true),
+  );
   runApp(
     HyfaeApp(
       engine: bootstrap.engine,
@@ -59,6 +67,7 @@ Future<void> main() async {
       // how a locked device's `locked` refusal is learned in the first place.
       initFailure: bootstrap.initFailure,
       createdAccount: bootstrap.createdAccount,
+      initialSharedLink: sharedTarget,
     ),
   );
 }

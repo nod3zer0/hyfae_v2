@@ -79,6 +79,7 @@ class BootRequest {
     this.keepSignedIn = false,
     this.disableBootstrapRelays = false,
     this.mediaHttpAllowPrivate = false,
+    this.anonymous = false,
   });
 
   /// The boot the app attempts on its own initiative: open whatever this
@@ -165,6 +166,10 @@ class BootRequest {
   /// sets it). Web tier only — the worker passes it to hy_init.
   final bool mediaHttpAllowPrivate;
 
+  /// Public-read-only boot for a shared link. The engine generates a
+  /// session-only signer and store; no account slot or recovery phrase exists.
+  final bool anonymous;
+
   /// This boot also asks the browser to remember [passphrase], so the next load
   /// opens the account without asking again (ADR 0044).
   ///
@@ -210,6 +215,7 @@ class BootRequest {
     if (accountPubkey.isNotEmpty) 'accountPubkey': accountPubkey,
     if (disableBootstrapRelays) 'disableBootstrapRelays': true,
     if (mediaHttpAllowPrivate) 'mediaHttpAllowPrivate': true,
+    if (anonymous) 'anonymous': true,
   };
 
   /// Never a blob and never a password. This type is what a boot logs on its way
@@ -223,7 +229,7 @@ class BootRequest {
   /// again, or asked when it should not have, is decided by it.
   @override
   String toString() =>
-      'BootRequest(createAccount: $createAccount, extension: $extensionAccount, keepSignedIn: $keepSignedIn, restore: ${restoreMnemonic == null || restoreMnemonic!.isEmpty ? 'none' : 'set'}, backup: ${ncryptsec == null || ncryptsec!.isEmpty ? 'none' : 'set'}, backupPassword: ${ncryptsecPassword == null || ncryptsecPassword!.isEmpty ? 'empty' : 'set'}, passphrase: ${passphrase.isEmpty ? 'empty' : 'set'})';
+      'BootRequest(anonymous: $anonymous, createAccount: $createAccount, extension: $extensionAccount, keepSignedIn: $keepSignedIn, restore: ${restoreMnemonic == null || restoreMnemonic!.isEmpty ? 'none' : 'set'}, backup: ${ncryptsec == null || ncryptsec!.isEmpty ? 'none' : 'set'}, backupPassword: ${ncryptsecPassword == null || ncryptsecPassword!.isEmpty ? 'empty' : 'set'}, passphrase: ${passphrase.isEmpty ? 'empty' : 'set'})';
 }
 
 /// The engine loaded and refused to boot.

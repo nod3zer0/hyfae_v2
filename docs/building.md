@@ -162,6 +162,27 @@ that references the dev-only integration plugin and breaks release packaging,
 delete that generated file and rebuild so Flutter regenerates it for the
 release variant.
 
+## Shared post links
+
+Release artifacts use `https://nod3zer0.github.io/hyfae_v2/p/<nevent>` for
+external post shares. The route opens the signed-out browser reader when the
+app is absent; Android App Links open the installed app instead. Android and
+iOS also accept `hyfae://p/<nevent>`.
+
+Self-hosted builds can override the public URL and Android association:
+
+```sh
+make testbuild PUBLIC_CLIENT_URL=https://client.example/app
+# Android: HYFAE_LINK_HOST=client.example HYFAE_LINK_PATH=/app/p/
+```
+
+`tool/write_assetlinks.sh <signed.apk> <output-dir>` derives
+`.well-known/assetlinks.json` from the APK signing certificate; `make
+testbuild` and the Pages workflow run it automatically. Do not reuse a
+fingerprint from another signing key. iOS custom-scheme links need no domain;
+iOS Universal Links additionally need an Apple team ID, associated-domain
+entitlement, and `apple-app-site-association`, which are not configured here.
+
 ## Build stamps
 
 `make testbuild` injects `--dart-define=BUILD_STAMP=<change-id>+<commit-id>`.

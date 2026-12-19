@@ -2500,6 +2500,28 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String get sharedPostTitle => 'Sdílený příspěvek';
+
+  @override
+  String get sharedPostReadOnly =>
+      'Čteš veřejný obsah bez účtu. Pro hodnocení, odpovědi a zprávy si vytvoř účet nebo se přihlas.';
+
+  @override
+  String get sharedPostCreateAccount => 'Vytvořit účet';
+
+  @override
+  String get sharedPostLogin => 'Přihlásit se';
+
+  @override
+  String get sharedPostNotFound =>
+      'Relé odpověděly, ale příspěvek nebyl nalezen. Může být nedostupný, nemusí být smazaný.';
+
+  @override
+  String sharedPostFetchFailed(String error) {
+    return 'Načtení sdíleného příspěvku selhalo: $error';
+  }
+
+  @override
   String get dmSharedPost => 'Sdílený příspěvek';
 
   @override

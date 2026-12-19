@@ -45,5 +45,18 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.hyfae</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>hyfae</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

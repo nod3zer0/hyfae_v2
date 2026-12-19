@@ -3061,6 +3061,21 @@
     "description": "Download one numbered media attachment from its published URL.",
     "placeholders": {"index": {"type": "int"}}
   },
+  "sharedPostTitle": "Shared post",
+  "@sharedPostTitle": {"description": "Title of the anonymous shared-event route."},
+  "sharedPostReadOnly": "You are reading public content without an account. Create an account or log in to rate, reply, and message.",
+  "@sharedPostReadOnly": {"description": "Anonymous read-only explanation beside account actions."},
+  "sharedPostCreateAccount": "Create account",
+  "@sharedPostCreateAccount": {"description": "Leave anonymous reading to create an account."},
+  "sharedPostLogin": "Log in",
+  "@sharedPostLogin": {"description": "Leave anonymous reading to open an existing account."},
+  "sharedPostNotFound": "The relays answered, but this post was not found. It may be unavailable rather than deleted.",
+  "@sharedPostNotFound": {"description": "Honest empty result after resolving a shared event."},
+  "sharedPostFetchFailed": "Fetching the shared post failed: {error}",
+  "@sharedPostFetchFailed": {
+    "description": "Network or parse failure while resolving a shared event.",
+    "placeholders": {"error": {"type": "String"}}
+  },
   "dmSharedPost": "Shared a post",
   "composeMediaMirrorsLabel": "Direct-file mirrors for media {index} (optional)",
   "@composeMediaMirrorsLabel": {

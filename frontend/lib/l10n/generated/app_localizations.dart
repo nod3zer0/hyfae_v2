@@ -3907,6 +3907,42 @@ abstract class AppLocalizations {
   /// **'Save media {index}'**
   String postShareSaveMedia(int index);
 
+  /// Title of the anonymous shared-event route.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared post'**
+  String get sharedPostTitle;
+
+  /// Anonymous read-only explanation beside account actions.
+  ///
+  /// In en, this message translates to:
+  /// **'You are reading public content without an account. Create an account or log in to rate, reply, and message.'**
+  String get sharedPostReadOnly;
+
+  /// Leave anonymous reading to create an account.
+  ///
+  /// In en, this message translates to:
+  /// **'Create account'**
+  String get sharedPostCreateAccount;
+
+  /// Leave anonymous reading to open an existing account.
+  ///
+  /// In en, this message translates to:
+  /// **'Log in'**
+  String get sharedPostLogin;
+
+  /// Honest empty result after resolving a shared event.
+  ///
+  /// In en, this message translates to:
+  /// **'The relays answered, but this post was not found. It may be unavailable rather than deleted.'**
+  String get sharedPostNotFound;
+
+  /// Network or parse failure while resolving a shared event.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetching the shared post failed: {error}'**
+  String sharedPostFetchFailed(String error);
+
   /// Default DM body when only a post reference is attached.
   ///
   /// In en, this message translates to:

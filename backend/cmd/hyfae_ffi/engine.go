@@ -23,6 +23,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	v3follow "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	v3identity "nod3zer0/hyfae-v2/backend/pkg/v3/modules/identity"
@@ -516,7 +517,22 @@ func InitEngine(configJSON string) error {
 	// by a value in here.
 	applyVerboseLoggingConfig(config.VerboseLogging)
 
-	account, err := accountFor(config)
+	var err error
+	var id *identity.Identity
+	if config.Anonymous {
+		id, err = identity.Generate()
+		// Even a host that supplied an account DSN cannot turn an anonymous
+		// boot into an account database. The session store is always volatile.
+		config.DbDsn = ":memory:"
+		currentAccountPtr.Store(nil)
+	} else {
+		account, accountErr := accountFor(config)
+		err = accountErr
+		if err == nil {
+			currentAccountPtr.Store(&account)
+			id = account.Identity
+		}
+	}
 	if err != nil {
 		// Named "identity" because it calls for a different user action than
 		// the store failure below: this one is a key that cannot be read or
@@ -525,11 +541,9 @@ func InitEngine(configJSON string) error {
 		// (locked, wrong passphrase, no account, a legacy plaintext key).
 		return initFailed("identity", err)
 	}
-	// The opened account, kept for the identity module's own ops (state,
-	// reveal, change password) and dropped again on every path that does not
-	// end with a running engine — see forgetAccount.
-	currentAccountPtr.Store(&account)
-	id := account.Identity
+	// The opened account, when this is an identified boot, stays available for
+	// the identity module's custody ops. Anonymous boots leave that handle nil.
+	anonymousSession = config.Anonymous
 	selfPubkey = id.Signer.Pubkey()
 
 	dbDsn := config.DbDsn
@@ -590,7 +604,9 @@ func InitEngine(configJSON string) error {
 	// forward from the legacy hyfae.db on first boot (v2-retirement
 	// ticket 03). Build-tagged: a no-op on js, where the legacy file
 	// could only live in OPFS and os.Stat cannot reach it.
-	migrateLegacyP2P(s, config.DataDir)
+	if !config.Anonymous {
+		migrateLegacyP2P(s, config.DataDir)
+	}
 
 	// The in-memory note cache the backfill lands fetched notes in; built
 	// before newNetworkPublisher so startBackfill (called below, once the
@@ -748,6 +764,7 @@ func InitEngine(configJSON string) error {
 	// reveal, which is the honest answer about a key nobody sealed.
 	identityMod := &v3identity.Identity{}
 	identityMod.AttachCustody(accountCustody{dataDir: config.DataDir})
+	identityMod.SetAnonymous(config.Anonymous)
 	identityInfo := identityMod.HyfaeModule()
 	identityInfo.New = func() module.Module { return identityMod }
 	modules["identity"] = identityInfo
@@ -1425,6 +1442,7 @@ var (
 // nothing holds the object that knows it.
 func forgetAccount() {
 	currentAccountPtr.Store(nil)
+	anonymousSession = false
 }
 
 // accountSnapshot copies this cycle's opened account, reading the atomic
@@ -2759,6 +2777,9 @@ func restandDeadPump(gen uint64, done chan struct{}) {
 // secret-bearing ones are blanked before a config is ever logged.
 type engineConfigSpec struct {
 	DataDir string `json:"dataDir"`
+	// Anonymous boots a public-read-only, session-only node: an ephemeral
+	// signer, an in-memory database, and the operation allowlist in anonymous.go.
+	Anonymous bool `json:"anonymous,omitempty"`
 	// MediaCacheBudgetMB overrides the default media cache ceiling
 	// (the unpinned blob tier's byte cap). 0 keeps the built-in
 	// default; negative disables eviction entirely (unbounded cache —
@@ -3791,6 +3812,11 @@ func EnqueueRequest(reqJSON string) bool {
 	}
 	intentKey, interactive := requestMeta(req)
 	state := newRequestState(req)
+	if anonymousSession && !anonymousOperationAllowed(req.Module, req.Operation) {
+		emitError(state, "anonymous: this action needs an account")
+		state.finish()
+		return true
+	}
 	state.intentKey = intentKey
 	state.interactive = interactive
 	state.dedupeKey = requestDedupeKey(req, intentKey)

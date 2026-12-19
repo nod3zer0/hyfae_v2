@@ -68,6 +68,7 @@ extension type HyfaeWorkerBridge._(JSObject _) implements JSObject {
     // Hermetic test boots (wasm-e2e): the HTTP fetch source's
     // public-address gate lifts for a boot that asks.
     bool mediaHttpAllowPrivate,
+    bool anonymous,
   );
 
   /// The account records' public halves, for the locked gate's picker

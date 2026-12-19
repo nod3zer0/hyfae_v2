@@ -89,10 +89,14 @@ class PostScreen extends ConsumerStatefulWidget {
     required this.postId,
     this.autoFocusReply = false,
     this.initialEdition,
+    this.relayHints = const [],
+    this.onClose,
     this.debugArmContextPoll = false,
   });
 
   final String postId;
+  final List<String> relayHints;
+  final VoidCallback? onClose;
   final bool autoFocusReply;
 
   /// A root edition to open the thread on (i18n ticket 06, scope 7):
@@ -636,6 +640,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
             operation: BackendEndpoints.postFetchById,
             payload: <String, Object?>{
               'id': widget.postId,
+              if (widget.relayHints.isNotEmpty) 'relays': widget.relayHints,
               '_priority': 'interactive',
             },
           );
@@ -899,6 +904,12 @@ class _PostScreenState extends ConsumerState<PostScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: widget.onClose == null
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: widget.onClose,
+              ),
         title: Text(l10n.threadTitle),
         actions: <Widget>[
           IconButton(

@@ -589,6 +589,7 @@ self.onmessage = async (e) => {
         await bootWasm(msg.base);
         const config = {
           dataDir: "/opfs",
+          anonymous: !!msg.anonymous,
           password: msg.password || "",
           createAccount: !!msg.createAccount,
           restore: msg.restore || "",
@@ -625,6 +626,21 @@ self.onmessage = async (e) => {
           // tier's documented posture, never a production one.
           mediaHttpAllowPrivate: !!msg.mediaHttpAllowPrivate || false,
         };
+        if (msg.anonymous) {
+          config.dbDsn = ":memory:";
+          const status = self.hy_init(JSON.stringify(config));
+          let initError = null;
+          if (status !== 0) {
+            try {
+              initError = self.hy_last_error_json();
+            } catch (err) {
+              console.warn("[hyfae] hy_last_error_json unavailable:", err);
+            }
+          }
+          postMessage({ t: "ready", status, newSealedKey: null, error: initError });
+          if (status === 0) startEventPump();
+          break;
+        }
         // Stage one: the account, and nothing else. A refusal here (locked,
         // wrong passphrase, a name no slot answers to) never opened a store,
         // so neither the handles nor the engine exist to be cleaned up — the

@@ -785,6 +785,21 @@
     "description": "Download one numbered media attachment from its published URL.",
     "placeholders": {"index": {"type": "int"}}
   },
+  "sharedPostTitle": "Sdílený příspěvek",
+  "@sharedPostTitle": {"description": "Title of the anonymous shared-event route."},
+  "sharedPostReadOnly": "Čteš veřejný obsah bez účtu. Pro hodnocení, odpovědi a zprávy si vytvoř účet nebo se přihlas.",
+  "@sharedPostReadOnly": {"description": "Anonymous read-only explanation beside account actions."},
+  "sharedPostCreateAccount": "Vytvořit účet",
+  "@sharedPostCreateAccount": {"description": "Leave anonymous reading to create an account."},
+  "sharedPostLogin": "Přihlásit se",
+  "@sharedPostLogin": {"description": "Leave anonymous reading to open an existing account."},
+  "sharedPostNotFound": "Relé odpověděly, ale příspěvek nebyl nalezen. Může být nedostupný, nemusí být smazaný.",
+  "@sharedPostNotFound": {"description": "Honest empty result after resolving a shared event."},
+  "sharedPostFetchFailed": "Načtení sdíleného příspěvku selhalo: {error}",
+  "@sharedPostFetchFailed": {
+    "description": "Network or parse failure while resolving a shared event.",
+    "placeholders": {"error": {"type": "String"}}
+  },
   "dmSharedPost": "Sdílený příspěvek",
   "composeMediaMirrorsLabel": "Přímé zrcadlové adresy pro médium {index} (volitelné)",
   "@composeMediaMirrorsLabel": {

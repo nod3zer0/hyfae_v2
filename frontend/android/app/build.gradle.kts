@@ -32,6 +32,14 @@ val keystoreProperties = Properties().apply {
 val isReleaseBuild = gradle.startParameter.taskNames.any {
     it.contains("release", ignoreCase = true)
 }
+// HTTPS App Links need a real associated domain. Defaults match the tagged
+// Pages deployment; self-hosted builds override either value.
+val hyfaeLinkHost = System.getenv("HYFAE_LINK_HOST")
+    ?: (project.findProperty("HYFAE_LINK_HOST") as String?)
+    ?: "nod3zer0.github.io"
+val hyfaeLinkPath = System.getenv("HYFAE_LINK_PATH")
+    ?: (project.findProperty("HYFAE_LINK_PATH") as String?)
+    ?: "/hyfae_v2/p/"
 
 android {
     // One id for the project (ticket 09). It replaced
@@ -61,6 +69,8 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["hyfaeLinkHost"] = hyfaeLinkHost
+        manifestPlaceholders["hyfaeLinkPath"] = hyfaeLinkPath
     }
 
     signingConfigs {

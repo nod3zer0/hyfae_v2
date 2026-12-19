@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:app_links/app_links.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'l10n/generated/app_localizations.dart';
 import 'modules/dm/dm_home_screen.dart';
 import 'modules/feed/feed_screen.dart';
+import 'modules/feed/shared_post_screen.dart';
+import 'modules/feed/post_screen.dart';
 import 'modules/profile/network_provider.dart';
 import 'shared/diagnostics/diagnostics_store.dart';
 import 'shared/telemetry/graph_telemetry_bridge.dart';
@@ -36,6 +40,8 @@ import 'src/core/ffi/identity_mode_seam.dart';
 import 'src/core/identity/identity_provider.dart';
 import 'src/core/modules/active_modules_provider.dart';
 import 'shared/feedback/report_flow.dart';
+import 'shared/utils/nostr_event_link.dart';
+import 'shared/utils/shared_event_uri.dart';
 
 /// The process's one nav observer (ticket 08). It holds no state, so one
 /// instance outliving every Navigator is exactly right.
@@ -48,9 +54,12 @@ class HyfaeApp extends ConsumerStatefulWidget {
     this.usingMockEngine = false,
     this.initFailure,
     this.createdAccount = false,
+    this.initialSharedLink,
   });
 
   final HyfaeEngine engine;
+
+  final NostrEventLink? initialSharedLink;
 
   /// True when the boot that produced [engine] created this device's account
   /// (ticket 05). Passed through from `main()`, which learns it from
@@ -77,7 +86,9 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
   // initializers, which cannot read `widget` at all: main() hands these in
   // once, and a retry then replaces the copy, not the widget.
   late HyfaeEngine _engine;
+  late NostrEventLink? _sharedLink = widget.initialSharedLink;
   late bool _usingMockEngine;
+  StreamSubscription<Uri>? _nativeLinkSubscription;
   EngineInitException? _initFailure;
   bool _retrying = false;
 
@@ -103,6 +114,7 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
     _initFailure = widget.initFailure;
     _createdAccount = widget.createdAccount;
     _followEngine(_engine, _initFailure);
+    _attachNativeLinks();
   }
 
   /// User-testing ticket 07: once the engine exists, its backend log lines
@@ -121,6 +133,30 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
             (failure.reason.isEmpty ? '' : ' (${failure.reason})'),
       );
     }
+  }
+
+  void _attachNativeLinks() {
+    if (kIsWeb) return;
+    final links = AppLinks();
+    unawaited(() async {
+      final initial = await links.getInitialLink();
+      if (initial != null) _acceptNativeLink(initial);
+    }());
+    _nativeLinkSubscription = links.uriLinkStream.listen(_acceptNativeLink);
+  }
+
+  void _acceptNativeLink(Uri uri) {
+    final target = sharedEventFromUri(uri);
+    if (target == null || !mounted) return;
+    setState(() => _sharedLink = target);
+  }
+
+  void _closeNativeLink() => setState(() => _sharedLink = null);
+
+  @override
+  void dispose() {
+    unawaited(_nativeLinkSubscription?.cancel());
+    super.dispose();
   }
 
   /// One boot of the app's engine, with or without credentials.
@@ -200,6 +236,9 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
       _usingMockEngine = next.usingMockEngine;
       _initFailure = next.initFailure;
       _createdAccount = next.createdAccount;
+      if (next.initFailure == null && !account.anonymous) {
+        _sharedLink = null;
+      }
       _retrying = false;
     });
     if (next.initFailure == null &&
@@ -274,6 +313,15 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
     await _boot();
   }
 
+  Future<void> _anonymousBoot(BootRequest account) async {
+    try {
+      await _engine.shutdown();
+    } on Object catch (err) {
+      debugPrint('hyfae: anonymous engine shutdown threw: $err');
+    }
+    await _boot(account: account);
+  }
+
   @override
   Widget build(BuildContext context) {
     return ProviderScope(
@@ -295,6 +343,9 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
         createdAccount: _createdAccount,
         awaitingName: _awaitingName,
         retrying: _retrying,
+        sharedLink: _sharedLink,
+        onAnonymousBoot: _anonymousBoot,
+        onNativeLinkClosed: _closeNativeLink,
         // The bug screen's retry is the same probe the app booted with: no
         // credentials, because that screen speaks about a node that refused for
         // a reason the reader cannot type an answer to.
@@ -335,6 +386,9 @@ class _HyfaeMaterialApp extends ConsumerWidget {
     this.createdAccount = false,
     this.awaitingName = false,
     this.retrying = false,
+    this.sharedLink,
+    this.onAnonymousBoot,
+    this.onNativeLinkClosed,
     required this.onRetry,
     required this.onBoot,
     required this.onRecoveryAcknowledged,
@@ -354,6 +408,9 @@ class _HyfaeMaterialApp extends ConsumerWidget {
   /// ending (saved or skipped). Clone of the state flag that owns that flow.
   final bool awaitingName;
   final bool retrying;
+  final NostrEventLink? sharedLink;
+  final Future<void> Function(BootRequest account)? onAnonymousBoot;
+  final VoidCallback? onNativeLinkClosed;
   final Future<void> Function() onRetry;
 
   /// The account gate's way out: boot with what the reader typed. Distinct from
@@ -436,7 +493,7 @@ class _HyfaeMaterialApp extends ConsumerWidget {
     // shows on every surface without a logout/login cycle. Kept alive
     // here at the root so it lives as long as the engine does, not as
     // long as whichever screen happened to be open.
-    if (initFailure == null) {
+    if (initFailure == null && sharedLink == null) {
       ref.watch(followsChangedBridgeProvider);
       // Opt-in researcher-view snapshots: aliases, graph structure, relay
       // hosts, trust tags, and counts only. Root lifetime matches the engine.
@@ -547,7 +604,26 @@ class _HyfaeMaterialApp extends ConsumerWidget {
           : awaitingName
           ? AccountNameScreen(onDone: onNamed)
           : identityState!.when(
-              data: (identity) => _afterIdentity(ref),
+              data: (identity) {
+                if (sharedLink != null) {
+                  if (identity['anonymous'] == true) {
+                    return SharedPostScreen(
+                      target: sharedLink!,
+                      onCreateAccount: () => onAnonymousBoot?.call(
+                        const BootRequest(createAccount: true),
+                      ),
+                      onLogin: () =>
+                          onAnonymousBoot?.call(BootRequest.unlockExisting),
+                    );
+                  }
+                  return PostScreen(
+                    postId: sharedLink!.id,
+                    relayHints: sharedLink!.relays,
+                    onClose: onNativeLinkClosed,
+                  );
+                }
+                return _afterIdentity(ref);
+              },
               loading: () => const BootWaitingScreen(),
               error: (err, st) => Builder(
                 builder: (BuildContext context) {

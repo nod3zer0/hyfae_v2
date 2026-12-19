@@ -76,10 +76,11 @@ const (
 // Identity is the module. self is captured once, at Provision — nothing
 // here is resolved on its own.
 type Identity struct {
-	pubkey  string
-	npub    string
-	custody Custody
-	log     *slog.Logger
+	pubkey    string
+	npub      string
+	anonymous bool
+	custody   Custody
+	log       *slog.Logger
 }
 
 func (*Identity) HyfaeModule() module.ModuleInfo {
@@ -100,6 +101,10 @@ var (
 // and media modules use for their own host handles. A module registered from the
 // plain registry never sees this, and answers state/reveal accordingly.
 func (i *Identity) AttachCustody(c Custody) { i.custody = c }
+
+// SetAnonymous marks a session-only public reader. The signer exists only so
+// public relay/media requests remain valid signed Nostr events.
+func (i *Identity) SetAnonymous(anonymous bool) { i.anonymous = anonymous }
 
 func (i *Identity) Provision(ctx module.Context) error {
 	i.pubkey = ""
@@ -138,8 +143,9 @@ type WhoamiRequest struct{}
 
 // WhoamiResponse is the running node's own public identity.
 type WhoamiResponse struct {
-	Pubkey string `json:"pubkey"`
-	Npub   string `json:"npub"`
+	Pubkey    string `json:"pubkey"`
+	Npub      string `json:"npub"`
+	Anonymous bool   `json:"anonymous"`
 }
 
 // StateRequest takes no parameters.
@@ -254,7 +260,7 @@ func (i *Identity) Operations() []module.Operation {
 }
 
 func (i *Identity) handleWhoami(context.Context, WhoamiRequest) (WhoamiResponse, error) {
-	return WhoamiResponse{Pubkey: i.pubkey, Npub: i.npub}, nil
+	return WhoamiResponse{Pubkey: i.pubkey, Npub: i.npub, Anonymous: i.anonymous}, nil
 }
 
 func (i *Identity) handleState(context.Context, StateRequest) (StateResponse, error) {

@@ -45,7 +45,11 @@ class IdentityNotifier extends AsyncNotifier<Map<String, dynamic>> {
         '(pubkey: $pubkey, npub: $npub) — is the real engine loaded?',
       );
     }
-    return {'pubkey': pubkey, 'nostrNpub': npub};
+    return {
+      'pubkey': pubkey,
+      'nostrNpub': npub,
+      'anonymous': payload['anonymous'] == true,
+    };
   }
 }
 

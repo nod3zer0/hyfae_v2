@@ -20,6 +20,8 @@ include backend/go.mk
 STAMP := $(shell jj log -r @ --no-graph -T 'change_id.short(8) ++ "+" ++ commit_id.short(8)' 2>/dev/null || echo unstamped)
 OUT := dist/testbuild-$(STAMP)
 DEFINE := --dart-define=BUILD_STAMP=$(STAMP)
+PUBLIC_CLIENT_URL ?= https://nod3zer0.github.io/hyfae_v2
+DEFINE += --dart-define=HYFAE_CLIENT_URL=$(PUBLIC_CLIENT_URL)
 
 .PHONY: testbuild ci engines
 
@@ -56,6 +58,9 @@ testbuild: engines
 	# built hyfae.wasm + wasm_exec.js that `make -C backend wasm` copied
 	# into web/ and flutter build then carried into build/web.
 	cp -r frontend/build/web $(OUT)/hyfae-$(STAMP)-web
+	sh tool/write_assetlinks.sh \
+	   $(OUT)/hyfae-$(STAMP)-android-arm64-v8a.apk \
+	   $(OUT)/hyfae-$(STAMP)-web
 	echo $(STAMP) > $(OUT)/STAMP.txt
 	sh tool/verify_stamp.sh $(STAMP) \
 	   $(OUT)/hyfae-$(STAMP)-android-arm64-v8a.apk \

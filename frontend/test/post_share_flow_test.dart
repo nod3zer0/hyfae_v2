@@ -6,6 +6,7 @@ import 'package:frontend/modules/feed/widgets/post_share_sheet.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/shared/utils/nostr_event_link.dart';
+import 'package:frontend/shared/utils/shared_event_uri.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
@@ -77,7 +78,7 @@ void main() {
       final text = buildPostShareText(sharedPost(), link);
       expect(text, contains('A panel from my new comic'));
       expect(text, contains('#comics'));
-      expect(text, contains('nostr:$link'));
+      expect(text, contains(publicEventLocation(link) ?? 'nostr:$link'));
     },
   );
 

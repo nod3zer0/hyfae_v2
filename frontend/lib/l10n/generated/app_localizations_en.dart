@@ -2422,6 +2422,28 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get sharedPostTitle => 'Shared post';
+
+  @override
+  String get sharedPostReadOnly =>
+      'You are reading public content without an account. Create an account or log in to rate, reply, and message.';
+
+  @override
+  String get sharedPostCreateAccount => 'Create account';
+
+  @override
+  String get sharedPostLogin => 'Log in';
+
+  @override
+  String get sharedPostNotFound =>
+      'The relays answered, but this post was not found. It may be unavailable rather than deleted.';
+
+  @override
+  String sharedPostFetchFailed(String error) {
+    return 'Fetching the shared post failed: $error';
+  }
+
+  @override
   String get dmSharedPost => 'Shared a post';
 
   @override

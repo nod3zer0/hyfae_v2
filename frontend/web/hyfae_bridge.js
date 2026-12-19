@@ -573,9 +573,45 @@ function stringifyNip07(result) {
       keepSignedIn,
       disableBootstrapRelays,
       mediaHttpAllowPrivate,
+      anonymous,
     ) {
       if (initPromise !== null) return initPromise;
       initPromise = (async () => {
+        if (anonymous) {
+          // A shared-link reader is not an account boot: no persistence request,
+          // IndexedDB slot read, sealed-key preload, OPFS handle, resume pointer,
+          // or wrapped sign-in is touched. The worker creates only its volatile
+          // session signer and in-memory database.
+          const w = await ensureWorker();
+          const ready = await new Promise((resolve) => {
+            const onReady = (e) => {
+              if (e.data && e.data.t === "ready") {
+                w.removeEventListener("message", onReady);
+                resolve(e.data);
+              }
+            };
+            w.addEventListener("message", onReady);
+            w.postMessage({
+              t: "init",
+              anonymous: true,
+              disableBootstrapRelays: !!disableBootstrapRelays,
+              mediaHttpAllowPrivate: !!mediaHttpAllowPrivate,
+              base: location.href,
+            });
+          });
+          if (ready.status !== 0) {
+            initPromise = null;
+            const dying = worker;
+            worker = null;
+            pendingEvents = [];
+            if (dying !== null) dying.then((w) => w.terminate(), () => null);
+          }
+          return {
+            status: ready.status,
+            newSealedKey: null,
+            error: ready.error,
+          };
+        }
         // Before the first read/write: ask the browser to stop treating
         // our storage as evictable, so an identity generated this
         // session survives browser storage pressure.

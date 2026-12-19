@@ -98,6 +98,7 @@ class WasmHyfaeEngine implements HyfaeEngine, HyfaeRequestCancellation {
             // every seed relay is dead, per the demo demoSeeding the store.
             account.disableBootstrapRelays,
             account.mediaHttpAllowPrivate,
+            account.anonymous,
           )
           .toDart;
     } on Object catch (err) {
