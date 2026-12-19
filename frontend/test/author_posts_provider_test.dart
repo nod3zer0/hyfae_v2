@@ -105,7 +105,7 @@ void main() {
 
       // Watch the own-profile family member (author: null).
       final listener = container.listen(
-        authorPostsProvider((author: null, tag: null)),
+        authorPostsProvider((author: null, tag: null, mediaOnly: false)),
         (_, __) {},
       );
 
@@ -134,7 +134,7 @@ void main() {
       addTearDown(container.dispose);
 
       final listener = container.listen(
-        authorPostsProvider((author: 'other-key', tag: null)),
+        authorPostsProvider((author: 'other-key', tag: null, mediaOnly: false)),
         (_, __) {},
       );
 
@@ -172,7 +172,11 @@ void main() {
     );
     addTearDown(container.dispose);
     final listener = container.listen(
-      authorPostsProvider((author: 'other-key', tag: 'mycology')),
+      authorPostsProvider((
+        author: 'other-key',
+        tag: 'mycology',
+        mediaOnly: false,
+      )),
       (_, __) {},
     );
 
@@ -196,7 +200,7 @@ void main() {
     );
     addTearDown(container.dispose);
     final listener = container.listen(
-      authorPostsProvider((author: 'other-key', tag: null)),
+      authorPostsProvider((author: 'other-key', tag: null, mediaOnly: false)),
       (_, __) {},
     );
 

@@ -1372,6 +1372,7 @@ _None._
 | `rank` | `post.FeedRankParams` |
 | `widen` | `bool` |
 | `includeRead` | `bool` |
+| `hasMedia` | `bool` |
 | `askNetwork` | `bool` |
 | `before` | `post.FeedCursor` |
 

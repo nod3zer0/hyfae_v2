@@ -2366,6 +2366,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileEditorAboutLabel => 'About';
 
   @override
+  String get profileTabMedia => 'Media';
+
+  @override
+  String get profileMediaEmpty => 'No media posts held for this author.';
+
+  @override
   String get profileEditorAboutHint =>
       'Your work, places, or what people can ask you about';
 

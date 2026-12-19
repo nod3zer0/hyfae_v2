@@ -3817,6 +3817,18 @@ abstract class AppLocalizations {
   /// **'About'**
   String get profileEditorAboutLabel;
 
+  /// Profile tab showing the author's media posts as a grid.
+  ///
+  /// In en, this message translates to:
+  /// **'Media'**
+  String get profileTabMedia;
+
+  /// Empty state of the author's media grid.
+  ///
+  /// In en, this message translates to:
+  /// **'No media posts held for this author.'**
+  String get profileMediaEmpty;
+
   /// Hint for the public profile about field.
   ///
   /// In en, this message translates to:

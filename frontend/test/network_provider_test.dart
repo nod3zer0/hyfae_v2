@@ -215,7 +215,9 @@ void main() {
         // Mount the bridge, then read the own-profile author feed (the
         // Posts tab's provider, author null = self): ONE feed read.
         container.read(followsChangedBridgeProvider);
-        container.read(authorPostsProvider((author: null, tag: null)));
+        container.read(
+          authorPostsProvider((author: null, tag: null, mediaOnly: false)),
+        );
         for (int i = 0; i < 20 && feedReads < 1; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 10));
         }
@@ -235,7 +237,9 @@ void main() {
           ),
         );
         for (int i = 0; i < 20 && feedReads < 2; i++) {
-          container.read(authorPostsProvider((author: null, tag: null)));
+          container.read(
+            authorPostsProvider((author: null, tag: null, mediaOnly: false)),
+          );
           await Future<void>.delayed(const Duration(milliseconds: 10));
         }
         expect(

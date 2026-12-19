@@ -657,6 +657,10 @@ type FeedRequest struct {
 	// and other "show me everything by this author" consumers opt
 	// in here rather than the filter growing per-branch exceptions.
 	IncludeRead bool `json:"includeRead"`
+	// HasMedia restricts the slice to posts carrying at least one imeta
+	// attachment. It composes with author/tag/object filters rather than
+	// becoming a second, client-only interpretation of a media feed.
+	HasMedia bool `json:"hasMedia"`
 	// AskNetwork fires an on-demand backfill ask (RequestProfile,
 	// relays-as-trackers ticket 21) for this author's older history when
 	// Authors names exactly one author (the profile-screen shape) — the
@@ -2415,6 +2419,19 @@ func withHistoryContinuation(hasMore bool, cursor, before *FeedCursor, queued bo
 // FeedCursor: the author, tag, multi-tag, and object slices all make the
 // same cut, and a drift between them would mean one slice skips or
 // duplicates rows another doesn't.
+func mediaOnly(notes []network.Note, required bool) []network.Note {
+	if !required {
+		return notes
+	}
+	out := make([]network.Note, 0, len(notes))
+	for _, note := range notes {
+		if len(note.Media) > 0 {
+			out = append(out, note)
+		}
+	}
+	return out
+}
+
 func cutBeforeCursor(notes []network.Note, before *FeedCursor) []network.Note {
 	if before == nil {
 		return notes
@@ -2532,6 +2549,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		}
 		notes, blurred, verdictHidden := p.detachOffTopic(ctx, notes, tag)
 		hidden.addVerdicts(verdictHidden)
+		notes = mediaOnly(notes, req.HasMedia)
 		if req.Before != nil && req.Before.EventID == "" {
 			return FeedResponse{}, fmt.Errorf("post: older-page cursor requires an event ID")
 		}
@@ -2634,6 +2652,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// these are the post-level verdicts it already runs).
 		notes, blurred, verdictHidden := p.moderateObjectSlice(ctx, notes)
 		hidden.addVerdicts(verdictHidden)
+		notes = mediaOnly(notes, req.HasMedia)
 		// No network widen on an object slice: relays are queried by
 		// tag and author, and no object-scoped query exists — the slice
 		// is honestly local, like the census behind it.
@@ -2836,6 +2855,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	}
 	notes, blurred, verdictHidden := p.detachOffTopicSet(ctx, notes, expandedTagSet, req.MatchAll)
 	hidden.addVerdicts(verdictHidden)
+	notes = mediaOnly(notes, req.HasMedia)
 	// ADR 0032's blend rides the same seam, but only on the default
 	// (recency) path: a Rank request asks the builder for the composed
 	// experience, whose own window/pool/quota ordering is the point —

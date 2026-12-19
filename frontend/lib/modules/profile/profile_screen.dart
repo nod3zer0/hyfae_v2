@@ -36,6 +36,7 @@ import 'identity_state_section.dart';
 import 'network_map_screen.dart';
 import 'network_provider.dart';
 import 'profile_activity_tab.dart';
+import 'media_gallery_tab.dart';
 import 'qr_scan_screen.dart';
 import 'mutes_provider.dart';
 import '../../shared/providers/participation_provider.dart';
@@ -73,7 +74,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 class _ProfileScreenState extends ConsumerState<ProfileScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController = TabController(
-    length: widget.authorPubkey == null ? 3 : 4,
+    length: widget.authorPubkey == null ? 4 : 5,
     vsync: this,
   );
 
@@ -259,6 +260,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           controller: _tabController,
           tabs: <Tab>[
             Tab(text: l10n.profileTabPosts),
+            Tab(text: l10n.profileTabMedia),
             Tab(text: l10n.profileTabActivity),
             Tab(text: l10n.profileTabReputation),
             if (viewingOther) Tab(text: l10n.profileTabModeration),
@@ -346,6 +348,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         ),
 
         // ── Tab 2: public relationships and stored activity ─────
+        MediaGalleryTab(authorPubkey: authorPubkey),
         ProfileActivityTab(authorPubkey: authorPubkey),
 
         // ── Tab 3: Reputation ─────────────────────────────────
@@ -1678,7 +1681,11 @@ class _AuthorPostsSectionState extends ConsumerState<_AuthorPostsSection> {
       selectedProfileTagProvider(widget.authorPubkey),
     );
     final FeedState posts = ref.watch(
-      authorPostsProvider((author: widget.authorPubkey, tag: selectedTag)),
+      authorPostsProvider((
+        author: widget.authorPubkey,
+        tag: selectedTag,
+        mediaOnly: false,
+      )),
     );
 
     // The chip set: tags the loaded posts actually carry, most
@@ -1785,7 +1792,11 @@ class _AuthorPostsList extends ConsumerWidget {
       selectedProfileTagProvider(authorPubkey),
     );
     final FeedState posts = ref.watch(
-      authorPostsProvider((author: authorPubkey, tag: selectedTag)),
+      authorPostsProvider((
+        author: authorPubkey,
+        tag: selectedTag,
+        mediaOnly: false,
+      )),
     );
 
     return Column(
@@ -1954,6 +1965,7 @@ class _ShelfNetworkControls extends ConsumerWidget {
                           authorPostsProvider((
                             author: authorPubkey,
                             tag: selectedTag,
+                            mediaOnly: false,
                           )).notifier,
                         )
                         .loadMore(

@@ -2444,6 +2444,13 @@ class AppLocalizationsCs extends AppLocalizations {
   String get profileEditorAboutLabel => 'O sobě';
 
   @override
+  String get profileTabMedia => 'Média';
+
+  @override
+  String get profileMediaEmpty =>
+      'Od tohoto autora nemáme uložené žádné mediální příspěvky.';
+
+  @override
   String get profileEditorAboutHint =>
       'Tvá tvorba, místa nebo témata, na která se lidé můžou ptát';
 

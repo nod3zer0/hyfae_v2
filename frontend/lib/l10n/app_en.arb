@@ -2996,6 +2996,10 @@
     "description": "Input hint under the avatar-URL field: a literal example URL, part of the copy because the guard pattern would otherwise flag the raw literal. Not user data; safe to translate if a locale ever needs it."
   },
   "profileEditorAboutLabel": "About",
+  "profileTabMedia": "Media",
+  "@profileTabMedia": {"description": "Profile tab showing the author's media posts as a grid."},
+  "profileMediaEmpty": "No media posts held for this author.",
+  "@profileMediaEmpty": {"description": "Empty state of the author's media grid."},
   "@profileEditorAboutLabel": {"description": "Kind-0 public self-description field."},
   "profileEditorAboutHint": "Your work, places, or what people can ask you about",
   "@profileEditorAboutHint": {"description": "Hint for the public profile about field."},

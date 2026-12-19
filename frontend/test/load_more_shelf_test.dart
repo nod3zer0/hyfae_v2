@@ -15,7 +15,7 @@ void main() {
         overrides: [engineProvider.overrideWithValue(engine)],
       );
       addTearDown(container.dispose);
-      const query = (author: 'alice', tag: 'kept');
+      const query = (author: 'alice', tag: 'kept', mediaOnly: false);
       final sub = container.listen(authorPostsProvider(query), (_, _) {});
       addTearDown(sub.close);
       await _flushDelivery();
@@ -75,7 +75,7 @@ void main() {
         overrides: [engineProvider.overrideWithValue(engine)],
       );
       addTearDown(container.dispose);
-      const query = (author: 'alice', tag: 'kept');
+      const query = (author: 'alice', tag: 'kept', mediaOnly: false);
       final sub = container.listen(authorPostsProvider(query), (_, _) {});
       addTearDown(sub.close);
       await _flushDelivery();

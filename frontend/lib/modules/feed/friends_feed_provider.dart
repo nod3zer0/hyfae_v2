@@ -32,7 +32,7 @@ final friendsFeedProvider =
 /// expertise cloud's chip tap selects it, and the posts list narrows to
 /// the author's posts under that tag via the same `post.feed
 /// {authors, tag}` intersection the tag feed uses.
-typedef AuthorPostsQuery = ({String? author, String? tag});
+typedef AuthorPostsQuery = ({String? author, String? tag, bool? mediaOnly});
 
 /// One author's posts (lvp-finishing ticket 04): the profile screen's
 /// posts section, family-keyed by the viewed pubkey (null = self, the
@@ -188,6 +188,7 @@ class AuthorPostsController extends Notifier<FeedState> {
             operation: BackendEndpoints.postFeedGet,
             payload: <String, Object?>{
               'authors': <String>[target],
+              if (query.mediaOnly == true) 'hasMedia': true,
               if (query.tag != null && query.tag!.isNotEmpty) 'tag': query.tag!,
               'includeRead': true,
               'limit': defaultFeedPageSize,
