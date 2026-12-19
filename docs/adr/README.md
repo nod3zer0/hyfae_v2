@@ -83,3 +83,4 @@ has a later correction to its original “content-free” claim.
 | [0054](0054-per-plane-maintenance-policies-over-shared-transport-primitives.md) | Per-plane maintenance policies over shared transport primitives; no unified sync protocol |
 | [0055](0055-moderation-standing-structural-axis-and-roles.md) | Moderation standing: the structural axis, roles, and the two walls |
 | [0056](0056-subscription-liveness-planes-over-shared-leases.md) | Subscription liveness: planes over shared leases |
+| [0057](0057-family-device-identity.md) | Family devices have independent keys and master-signed rosters |

@@ -68,6 +68,8 @@ fetched through ordinary phase-B fulfillment.
 | 11004 | `network.KindCapabilities` | Replaceable `v=1` support-flag document (`wantlist-v1`, `negentropy-v1`, `webrtc-media`, `trust-shares`) | [coordination](../nips/coordination.md) and ADR 0046 |
 | 11005 | `network.KindVouchList` | Replaceable JSON array of pubkeys the author currently vouches for as flaggers | ADR 0055 and [coordination](../nips/coordination.md) |
 | 11006 | `network.KindPresence` | Replaceable list of currently standing relay connections; freshness anchor for forwarding claims | [coordination](../nips/coordination.md) |
+| 11007 | `family.KindDeviceList` | Replaceable full family roster signed by the social key; independently signed device proofs and revocation flags | ADR 0057 |
+| 21011 | `family.KindDeviceProof` | Device-signed proof of possession embedded in the family roster; not an independent membership claim | ADR 0057 |
 | 30002 | `modules/topic.KindSignal` | Parameterized-replaceable topic→relay signal | ADR 0013 and [coordination](../nips/coordination.md) |
 | 30006 | `network.KindWatermark` | Parameterized-replaceable per-kind publication counters for one ISO week (`d` = week) | [coordination](../nips/coordination.md) |
 | 30009 | `network.KindFollowObserved` | Parameterized-replaceable (`d=follow-observed`) observation summary for followed authors | [coordination](../nips/coordination.md) and ADR 0056 |
