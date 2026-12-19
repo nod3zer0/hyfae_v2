@@ -183,6 +183,46 @@ fingerprint from another signing key. iOS custom-scheme links need no domain;
 iOS Universal Links additionally need an Apple team ID, associated-domain
 entitlement, and `apple-app-site-association`, which are not configured here.
 
+## Personal availability node
+
+Build the headless binary with `go build -tags sqlite_fts5 -o hyfaed
+./cmd/hyfae_ffi` from `backend/`. The node needs no public IP, domain, inbound
+port, or TLS certificate: event service uses outbound relay connections and
+media uses relay-signaled WebRTC with the existing STUN/TURN settings.
+
+Enrollment uses independent keys, never a copied social private key:
+
+1. Set `HYFAE_DEVICE_MNEMONIC` to the device's own phrase and run
+   `hyffamily proof -family <social-pubkey> -device-id pc -version 1 -out proof.json`.
+2. Set `HYFAE_MASTER_MNEMONIC` to the social phrase and run
+   `hyffamily enroll -proof proof.json -out roster.json`.
+3. Put `roster.json` in the node config as `availability.roster`. Revoke with
+   `hyffamily revoke -device <device-pubkey> -current-list roster.json -out roster-v2.json`.
+
+```json
+{
+  "dataDir": "/var/lib/hyfaed",
+  "password": "use HYFAED_PASSWORD instead of writing it here",
+  "restore": "device recovery phrase, first enrollment boot only",
+  "availability": {
+    "family": "social-pubkey",
+    "roster": { "kind": 11007, "content": "complete signed roster event" },
+    "exportDir": "/var/www/hyfae",
+    "webBundleDir": "frontend/build/web",
+    "publicBaseUrl": "https://nod3zer0.github.io/hyfae_v2"
+  }
+}
+```
+
+Run `hyfaed --headless -config hyfaed.json` (or `-once` for one configuration
+and export pass). `-print-device-pubkey` prints the independent key for the
+first enrollment. After the first restore boot, remove `restore` and unlock the
+same device slot with its passphrase. `person:<family>` retention has no
+age/count/media ceiling; other content keeps normal limits. Social-authoring
+operations are refused. Export copies signed events and verified blobs, mirrors
+only family-authored blobs, and writes `manifest.json` plus `p/<nevent>/`
+shared-post shells when `webBundleDir` is supplied.
+
 ## Build stamps
 
 `make testbuild` injects `--dart-define=BUILD_STAMP=<change-id>+<commit-id>`.

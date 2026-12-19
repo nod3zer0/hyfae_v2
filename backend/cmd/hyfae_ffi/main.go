@@ -16,6 +16,7 @@ static void call_event_callback(EventCallback cb, const char* json) {
 import "C"
 import (
 	"log"
+	"os"
 	"sync"
 	"unsafe"
 )
@@ -152,4 +153,10 @@ func emitEventCGo(jsonBytes []byte) {
 	// Dart will call hy_free_string when it's done copying.
 }
 
-func main() {}
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--headless" {
+		if err := runHyfaed(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
+	}
+}

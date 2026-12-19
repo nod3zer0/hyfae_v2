@@ -1,0 +1,132 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+)
+
+// runHyfaed reuses the ordinary composition root. The executable form of this
+// package is the availability daemon; the c-shared form still exports the same
+// FFI entry points for Flutter.
+func runHyfaed(args []string) error {
+	fs := flag.NewFlagSet("hyfaed", flag.ContinueOnError)
+	configPath := fs.String("config", "", "engine JSON config including availability family and roster")
+	once := fs.Bool("once", false, "configure, optionally export, then shut down")
+	printDevice := fs.Bool("print-device-pubkey", false, "print the independent device pubkey and exit")
+	exportDir := fs.String("export", "", "export signed events and verified media, then exit")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *configPath == "" {
+		return fmt.Errorf("hyfaed: -config is required")
+	}
+	raw, err := os.ReadFile(*configPath)
+	if err != nil {
+		return err
+	}
+	var config engineConfigSpec
+	if err := json.Unmarshal(raw, &config); err != nil {
+		return fmt.Errorf("hyfaed: decode config: %w", err)
+	}
+	if config.Password == "" {
+		config.Password = os.Getenv("HYFAED_PASSWORD")
+	}
+	if *exportDir != "" {
+		if config.Availability == nil {
+			return fmt.Errorf("hyfaed: export requires an availability family")
+		}
+		config.Availability.ExportDir = *exportDir
+		*once = true
+	}
+	if config.Availability == nil && !*printDevice {
+		return fmt.Errorf("hyfaed: availability family and roster are required (use -print-device-pubkey for initial enrollment)")
+	}
+	if err := InitEngine(string(marshalStatic(config))); err != nil {
+		return err
+	}
+	defer ShutdownEngine()
+	if *printDevice {
+		fmt.Println(selfPubkey)
+		return nil
+	}
+	if err := configureAvailability(config.Availability); err != nil {
+		return err
+	}
+	if config.Availability.ExportDir != "" {
+		if err := exportAvailability(config.Availability); err != nil {
+			return err
+		}
+	}
+	if *once {
+		return nil
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	fmt.Printf("hyfaed: serving family %s as device %s\n", availabilityFamily, selfPubkey)
+	<-ctx.Done()
+	return nil
+}
+
+func configureAvailability(spec *availabilitySpec) error {
+	for _, call := range []struct {
+		module, operation string
+		payload           any
+	}{
+		{"follow", "add", map[string]any{"pubkey": spec.Family}},
+		{"retention", "set", map[string]any{
+			"scope": "person:" + spec.Family,
+			// No age/count/media ceiling on this exact scope: family-authored
+			// availability is not an LRU cache. Other scopes keep their limits.
+			"limits": map[string]any{},
+		}},
+		{"retention", "subscription.set", map[string]any{"subject": "person", "value": spec.Family}},
+	} {
+		payload := marshalStatic(call.payload)
+		if _, err := eng.Handle(context.Background(), call.module, call.operation, payload); err != nil {
+			return fmt.Errorf("hyfaed: configure %s.%s: %w", call.module, call.operation, err)
+		}
+	}
+	return remirrorAvailability(spec)
+}
+
+func remirrorAvailability(spec *availabilitySpec) error {
+	blobs, err := allMediaBlobs(context.Background())
+	if err != nil {
+		return err
+	}
+	notes, err := store.Notes().ListByAuthor(context.Background(), spec.Family)
+	if err != nil {
+		return err
+	}
+	authored := map[string]bool{}
+	for _, note := range notes {
+		for _, attachment := range note.Media {
+			authored[attachment.SHA256] = true
+		}
+	}
+	for _, blob := range blobs {
+		if !authored[blob.SHA256] {
+			continue // availability mirrors family works, not the whole read cache
+		}
+		// Enqueueing the held blob preserves its identity and runs the existing
+		// background mirror fan-out with the device signer's NIP-98
+		// authorization. "off" intentionally leaves the blob P2P-only.
+		if _, err := eng.Handle(context.Background(), "media", "outbox.enqueue", marshalStatic(map[string]any{"cid": blob.CID})); err != nil {
+			return fmt.Errorf("hyfaed: re-mirror %s: %w", blob.SHA256, err)
+		}
+	}
+	return nil
+}
+
+func marshalStatic(value any) json.RawMessage {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		panic(err) // static config structures only; a marshal failure is a bug
+	}
+	return raw
+}

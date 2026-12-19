@@ -1,13 +1,13 @@
 # 01: Reusable headless engine composition and lifecycle
 
-Status: implementing
+Status: resolved
 
-Use the existing `cmd/hyfae_ffi` composition root through its normal executable
-entry point rather than duplicating the network lifecycle. `hyfaed` verifies the
-family roster before serving, disables social-authoring operations, and needs no
-inbound listener, public IP, domain, or TLS certificate.
+`hyfaed` runs through the existing `cmd/hyfae_ffi` composition root with no
+duplicate network lifecycle. Roster verification precedes storage open; revoked,
+malformed, and wrong-device rosters are refused. The independently sealed device
+persists across restart. Social writes and non-family follows are rejected;
+relay/media/retention resource operations remain. The node follows the family,
+installs an uncapped exact-person retention scope, and subscribes to its content.
 
-Acceptance: independent device identity persists across restarts; missing,
-revoked, malformed, or wrong-family rosters refuse service; relay/media resource
-workers start and stop cleanly; social post/DM/rating operations are refused;
-export and shutdown leave no background workers running.
+Verified by lifecycle tests, full engine suite, vet, and a real binary
+enrollment/configuration/export smoke.

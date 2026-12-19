@@ -226,6 +226,7 @@ _None._
 |---|---|
 | `pubkey` | `string` |
 | `npub` | `string` |
+| `anonymous` | `bool` |
 
 ## media
 
@@ -258,6 +259,18 @@ _None._
 | `notKeptReason` | `string` |
 
 ### media.outbox.cancel
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `cid` | `string` |
+
+**Response**
+
+_None._
+
+### media.outbox.enqueue
 
 **Request**
 

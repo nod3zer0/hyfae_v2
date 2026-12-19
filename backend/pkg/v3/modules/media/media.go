@@ -499,6 +499,7 @@ func (m *Media) Operations() []module.Operation {
 		module.Op("outbox.list", m.handleOutboxList),
 		module.Op("outbox.get", m.handleOutboxGet),
 		module.Op("outbox.retry", m.handleOutboxRetry),
+		module.Op("outbox.enqueue", m.handleOutboxEnqueue),
 		module.Op("outbox.cancel", m.handleOutboxCancel),
 	}
 }
@@ -548,6 +549,32 @@ type OutboxGetRequest struct {
 // OutboxListRequest caps the listing; 0 means a default page.
 type OutboxListRequest struct {
 	Limit int `json:"limit"`
+}
+
+// handleOutboxEnqueue starts (or resumes) mirroring for a blob the store
+// already holds. It never re-stores or rewrites the blob's identity. Uploaded
+// and pending rows deduplicate; a failed row resumes with the same upload path
+// as retry. This is the availability node's re-mirror primitive.
+func (m *Media) handleOutboxEnqueue(ctx context.Context, req OutboxGetRequest) (struct{}, error) {
+	if m.ownerStore == nil {
+		return struct{}{}, fmt.Errorf("media: outbox needs a store")
+	}
+	blob, err := m.ownerStore.Media().Get(ctx, req.CID)
+	if err != nil {
+		return struct{}{}, fmt.Errorf("media: enqueue upload: %w", err)
+	}
+	row, err := m.ownerStore.Media().OutboxGet(ctx, req.CID)
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		return struct{}{}, err
+	}
+	if err == nil && (row.State == repository.MediaUploadUploaded || row.State == repository.MediaUploadPending) {
+		return struct{}{}, nil
+	}
+	if err := m.ownerStore.Media().OutboxPut(ctx, req.CID, blob.SHA256, m.nowUnix()); err != nil {
+		return struct{}{}, err
+	}
+	go m.uploadToMirror(req.CID, blob.SHA256, blob.DataPath)
+	return struct{}{}, nil
 }
 
 // handleOutboxRetry re-queues a failed upload: the state resets to

@@ -541,6 +541,17 @@ func InitEngine(configJSON string) error {
 		// (locked, wrong passphrase, no account, a legacy plaintext key).
 		return initFailed("identity", err)
 	}
+	if config.Anonymous && config.Availability != nil {
+		return initFailed("config", fmt.Errorf("hyfae: anonymous and availability modes are mutually exclusive"))
+	}
+	if config.Availability != nil {
+		if err := verifyAvailability(config.Availability, id.Signer.Pubkey()); err != nil {
+			return initFailed("identity", err)
+		}
+		availabilitySession = true
+		availabilityFamily = config.Availability.Family
+		config.DisabledModules = append(config.DisabledModules, "dm", "rating", "moderation", "notification")
+	}
 	// The opened account, when this is an identified boot, stays available for
 	// the identity module's custody ops. Anonymous boots leave that handle nil.
 	anonymousSession = config.Anonymous
@@ -1443,6 +1454,8 @@ var (
 func forgetAccount() {
 	currentAccountPtr.Store(nil)
 	anonymousSession = false
+	availabilitySession = false
+	availabilityFamily = ""
 }
 
 // accountSnapshot copies this cycle's opened account, reading the atomic
@@ -2780,6 +2793,9 @@ type engineConfigSpec struct {
 	// Anonymous boots a public-read-only, session-only node: an ephemeral
 	// signer, an in-memory database, and the operation allowlist in anonymous.go.
 	Anonymous bool `json:"anonymous,omitempty"`
+	// Availability enables a family device's serving role. Roster is one
+	// master-signed kind-11007 event; the booting device must be active in it.
+	Availability *availabilitySpec `json:"availability,omitempty"`
 	// MediaCacheBudgetMB overrides the default media cache ceiling
 	// (the unpinned blob tier's byte cap). 0 keeps the built-in
 	// default; negative disables eviction entirely (unbounded cache —
@@ -3814,6 +3830,11 @@ func EnqueueRequest(reqJSON string) bool {
 	state := newRequestState(req)
 	if anonymousSession && !anonymousOperationAllowed(req.Module, req.Operation) {
 		emitError(state, "anonymous: this action needs an account")
+		state.finish()
+		return true
+	}
+	if availabilitySession && !availabilityOperationAllowed(req) {
+		emitError(state, "availability: operation is outside this node's serving role")
 		state.finish()
 		return true
 	}

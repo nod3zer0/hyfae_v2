@@ -227,6 +227,30 @@ func TestOutbox_Lifecycle(t *testing.T) {
 	}
 }
 
+func TestOutbox_EnqueueHeldBlobStartsAndDeduplicatesUpload(t *testing.T) {
+	var hits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net, nil)
+	resp := putAttachment(t, alice, "held.bin", []byte("held bytes"))
+	alice.mod.SetBlossomServer(srv.URL)
+	alice.handle(t, "outbox.enqueue", media.OutboxGetRequest{CID: resp.CID}, nil)
+	waitOutboxState(t, alice, resp.CID, repository.MediaUploadUploaded, 5*time.Second)
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("mirror hits after enqueue = %d, want one", got)
+	}
+	alice.handle(t, "outbox.enqueue", media.OutboxGetRequest{CID: resp.CID}, nil)
+	time.Sleep(50 * time.Millisecond)
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("uploaded row was uploaded again: %d hits", got)
+	}
+}
+
 func mustJSON(t *testing.T, v any) []byte {
 	t.Helper()
 	b, err := json.Marshal(v)
