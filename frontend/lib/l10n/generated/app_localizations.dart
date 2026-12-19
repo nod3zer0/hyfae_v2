@@ -1273,6 +1273,12 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get commonCancel;
 
+  /// Generic delete action label.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get commonDelete;
+
   /// Affordance under a long post clamped to its text window: expands the clamped prose to full length.
   ///
   /// In en, this message translates to:
@@ -4260,6 +4266,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No upcoming events held here yet.'**
   String get eventsEmpty;
+
+  /// Main-feed reason for an event whose organizer is trusted by the viewer's network.
+  ///
+  /// In en, this message translates to:
+  /// **'From your trusted network'**
+  String get eventFromNetwork;
+
+  /// Main-feed reason for an event with followed attendees.
+  ///
+  /// In en, this message translates to:
+  /// **'Friends are attending'**
+  String get eventFriendsAttending;
+
+  /// Main-feed reason for an event boosted by a followed person.
+  ///
+  /// In en, this message translates to:
+  /// **'Boosted by someone you follow'**
+  String get eventFriendBoosted;
+
+  /// Use device location for event proximity filtering.
+  ///
+  /// In en, this message translates to:
+  /// **'Use my location'**
+  String get eventsUseMyLocation;
+
+  /// Choose an event filter or alert location on the map.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose on map'**
+  String get eventsChooseLocation;
+
+  /// Radius selector for event proximity filtering and alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Proximity radius'**
+  String get eventsRadiusLabel;
+
+  /// Proximity radius in kilometers.
+  ///
+  /// In en, this message translates to:
+  /// **'Within {km} km'**
+  String eventsRadiusKm(int km);
+
+  /// Distance between the selected location and an event.
+  ///
+  /// In en, this message translates to:
+  /// **'{distance} away'**
+  String eventsDistance(Object distance);
+
+  /// Create a saved notification rule for nearby events.
+  ///
+  /// In en, this message translates to:
+  /// **'Create proximity alert'**
+  String get eventsCreateProximityAlert;
+
+  /// Title of the saved event proximity alert list.
+  ///
+  /// In en, this message translates to:
+  /// **'Proximity alerts'**
+  String get eventsProximityAlerts;
+
+  /// Empty state for saved event proximity alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'No proximity alerts yet. Create one from an event location filter.'**
+  String get eventsNoProximityAlerts;
+
+  /// Optional display name for a proximity alert.
+  ///
+  /// In en, this message translates to:
+  /// **'Alert name (optional)'**
+  String get eventsAlertNameLabel;
+
+  /// Validation error when saving an alert without a location.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a location first.'**
+  String get eventsAlertLocationRequired;
+
+  /// Notification title for an event matching a saved proximity alert.
+  ///
+  /// In en, this message translates to:
+  /// **'New event near your alert'**
+  String get notificationsEventNearby;
 
   /// Label after the accepted RSVP count.
   ///
@@ -11739,16 +11829,76 @@ abstract class AppLocalizations {
   /// **'Name'**
   String get circlesNameLabel;
 
-  /// Label of the member-key editor: one 64-hex nostr pubkey per line.
+  /// Label for the people selected as members of a local group or shared circle.
   ///
   /// In en, this message translates to:
-  /// **'Member pubkeys'**
+  /// **'Members'**
   String get circlesMembersLabel;
+
+  /// Button that opens the people search picker for a circle member list.
+  ///
+  /// In en, this message translates to:
+  /// **'Add person'**
+  String get circlesAddPerson;
+
+  /// Optional smart-group tag trust criterion.
+  ///
+  /// In en, this message translates to:
+  /// **'Also include people I trust in a tag'**
+  String get circlesTrustTagLabel;
+
+  /// Hint for the smart-group trust tag.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. gardening (optional)'**
+  String get circlesTrustTagHint;
+
+  /// Minimum viewer-relative trust required for smart membership.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum tag trust: {percent}%'**
+  String circlesTrustThreshold(int percent);
+
+  /// Smart membership summary on a local group.
+  ///
+  /// In en, this message translates to:
+  /// **'+ people trusted in #{tag} at {percent}% or more'**
+  String circlesSmartGroupSummary(Object tag, int percent);
+
+  /// Group author-filter section on tag feeds.
+  ///
+  /// In en, this message translates to:
+  /// **'Restrict this tag to a group'**
+  String get circlesGroupFilterLabel;
+
+  /// Choice clearing a tag feed's group filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone in this tag'**
+  String get circlesNoGroupFilter;
+
+  /// Number of explicit plus trust-derived members currently used by a group filter.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 effective member} other{{count} effective members}}'**
+  String circlesEffectiveMemberCount(int count);
+
+  /// Open a local group from the subscriptions group picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Open group'**
+  String get circlesOpenGroup;
+
+  /// Apply a local group as the current tag feed author filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter this tag by group'**
+  String get circlesFilterByGroup;
 
   /// Subtitle of a circle or group row: the roster size in keys.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 key} other{{count} keys}}'**
+  /// **'{count, plural, =1{1 member} other{{count} members}}'**
   String circlesMemberCount(num count);
 
   /// Hint inside the member-key editor field.
@@ -11925,6 +12075,60 @@ abstract class AppLocalizations {
   /// **'New post'**
   String get circlesComposeTitle;
 
+  /// Title of the encrypted circle comment composer.
+  ///
+  /// In en, this message translates to:
+  /// **'Comment privately'**
+  String get circlesCommentTitle;
+
+  /// Title of the encrypted circle quote composer.
+  ///
+  /// In en, this message translates to:
+  /// **'Quote in circle'**
+  String get circlesQuoteTitle;
+
+  /// Reply action on an encrypted circle post.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply'**
+  String get circlesReply;
+
+  /// Plain private repost action on a circle post.
+  ///
+  /// In en, this message translates to:
+  /// **'Boost'**
+  String get circlesBoost;
+
+  /// Quote-with-commentary action on a circle post.
+  ///
+  /// In en, this message translates to:
+  /// **'Quote'**
+  String get circlesQuote;
+
+  /// Compass rating action and confirmation for a circle post.
+  ///
+  /// In en, this message translates to:
+  /// **'Rate privately'**
+  String get circlesRate;
+
+  /// Overline for a private repost.
+  ///
+  /// In en, this message translates to:
+  /// **'Boosted in this circle'**
+  String get circlesBoosted;
+
+  /// Overline for a private quote post.
+  ///
+  /// In en, this message translates to:
+  /// **'Quoted in this circle'**
+  String get circlesQuoted;
+
+  /// Aggregate private circle rating summary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} private ratings · quality {quality} · agreement {agreement}'**
+  String circlesRatingsSummary(int count, Object quality, Object agreement);
+
   /// Label of the composer's body field.
   ///
   /// In en, this message translates to:
@@ -11970,7 +12174,7 @@ abstract class AppLocalizations {
   /// The local composer's recipient line: only the COUNT is shown to the composer. The post payload names no recipient, so no recipient learns the full list.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Delivers to 1 key.} other{Delivers to {count} keys.}}'**
+  /// **'{count, plural, =1{Delivers to 1 recipient.} other{Delivers to {count} recipients.}}'**
   String circlesComposeRecipientCount(num count);
 
   /// Error line when a media upload fails; the post is not published with the attachment missing.
@@ -12080,6 +12284,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not load device information.'**
   String get devicesLoadFailed;
+
+  /// Button opening the encrypted-backup QR for enrolling another device.
+  ///
+  /// In en, this message translates to:
+  /// **'Show device QR'**
+  String get devicesShowQrAction;
+
+  /// Title of the encrypted-backup QR screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Device enrollment QR'**
+  String get deviceQrTitle;
+
+  /// Explains choosing a backup password; the password is not inside the QR.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a password for the encrypted backup. It never leaves this device in the QR — the other device asks for it separately.'**
+  String get deviceQrPasswordBody;
+
+  /// Helper under the backup password field: separate from the sealing passphrase, retyped on the other device.
+  ///
+  /// In en, this message translates to:
+  /// **'Not the passphrase on this device. You will type it again on the other device.'**
+  String get deviceQrPasswordHelper;
+
+  /// Button that seals the key and renders the QR.
+  ///
+  /// In en, this message translates to:
+  /// **'Show QR'**
+  String get deviceQrShowAction;
+
+  /// Button hiding the QR and returning to the password form.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a new password'**
+  String get deviceQrHideAction;
+
+  /// Heading over the enrollment steps for the other device.
+  ///
+  /// In en, this message translates to:
+  /// **'On the other device'**
+  String get deviceQrInstructionsTitle;
+
+  /// Step-by-step instructions for scanning this QR on the other device.
+  ///
+  /// In en, this message translates to:
+  /// **'Install the app, then at the account screen choose Import encrypted backup, tap Scan QR, and point the camera at this code. Enter the backup password and choose a passphrase for that device.'**
+  String get deviceQrInstructionsBody;
+
+  /// Warning that the QR holds the encrypted key.
+  ///
+  /// In en, this message translates to:
+  /// **'The QR contains the encrypted account key. Anyone who scans it and knows the password can take over the account — show it only to your own device.'**
+  String get deviceQrWarning;
+
+  /// Button opening the camera to scan an encrypted backup QR on the import form.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan QR'**
+  String get accountGateScanQrAction;
 }
 
 class _AppLocalizationsDelegate

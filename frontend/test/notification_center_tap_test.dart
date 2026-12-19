@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/modules/notifications/notification_center_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/modules/feed/post_screen.dart';
+import 'package:frontend/modules/events/event_details_screen.dart';
 import 'package:frontend/shared/theme/hyfae_tokens.dart';
 import 'package:frontend/shared/widgets/relative_timestamp.dart';
 
@@ -301,7 +302,67 @@ void main() {
         (payload) => payload['postId'] == 'subscribed-post-1',
       ),
       isTrue,
-      reason: 'the screen asked the backend for exactly the post the notice named',
+      reason:
+          'the screen asked the backend for exactly the post the notice named',
     );
+  });
+
+  testWidgets('proximity alert notification opens the matching event', (
+    WidgetTester tester,
+  ) async {
+    final eventRequests = <Map<String, Object?>>[];
+    await pumpLocalizedApp(
+      tester,
+      const NotificationCenterScreen(),
+      responses: <String, Map<String, Object?>>{
+        'notification.list': <String, Object?>{
+          'items': <Object>[
+            <String, Object?>{
+              'id': 'near-1',
+              'module': 'calendar',
+              'type': 'calendar.proximity',
+              'payload': <String, Object?>{
+                'alertId': 'alert-1',
+                'alertName': 'Prague',
+                'eventId': 'event-1',
+                'title': 'Nearby concert',
+                'distanceMeters': 1200,
+              },
+              'createdAt': 200,
+              'read': false,
+            },
+          ],
+          'unreadCount': 1,
+        },
+        'calendar.get': <String, Object?>{
+          'event': <String, Object?>{
+            'id': 'event-1',
+            'coordinate': '31923:author:concert',
+            'author': 'author',
+            'title': 'Nearby concert',
+            'start': 2000000000,
+            'createdAt': 100,
+            'attending': 0,
+            'tentative': 0,
+            'tags': <Object>[],
+            'locations': <Object>[],
+          },
+        },
+        'calendar.attendees': <String, Object?>{'attendees': <Object>[]},
+      },
+      onSend: (request) {
+        if (request.module == 'calendar' && request.operation == 'get') {
+          eventRequests.add(request.payload);
+        }
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('New event near your alert'), findsOneWidget);
+    expect(find.textContaining('Nearby concert'), findsWidgets);
+
+    await tester.tap(find.text('New event near your alert'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EventDetailsScreen), findsOneWidget);
+    expect(eventRequests.single['eventId'], 'event-1');
   });
 }

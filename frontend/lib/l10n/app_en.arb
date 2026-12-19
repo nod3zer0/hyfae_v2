@@ -839,6 +839,8 @@
   "@commonCancel": {
     "description": "Generic cancel button label, used on destructive-action confirmation dialogs."
   },
+  "commonDelete": "Delete",
+  "@commonDelete": {"description": "Generic delete action label."},
   "postShowMore": "show more",
   "postLocalityNear": "Near you",
   "@postLocalityNear": {"description": "Composed feed reason for a followed or in-graph author."},
@@ -3288,6 +3290,40 @@
   "eventsPlaceHint": "City or area, e.g. Prague",
   "eventsApplyPlace": "Show events in this area",
   "eventsEmpty": "No upcoming events held here yet.",
+  "eventFromNetwork": "From your trusted network",
+  "@eventFromNetwork": {"description": "Main-feed reason for an event whose organizer is trusted by the viewer's network."},
+  "eventFriendsAttending": "Friends are attending",
+  "@eventFriendsAttending": {"description": "Main-feed reason for an event with followed attendees."},
+  "eventFriendBoosted": "Boosted by someone you follow",
+  "@eventFriendBoosted": {"description": "Main-feed reason for an event boosted by a followed person."},
+  "eventsUseMyLocation": "Use my location",
+  "@eventsUseMyLocation": {"description": "Use device location for event proximity filtering."},
+  "eventsChooseLocation": "Choose on map",
+  "@eventsChooseLocation": {"description": "Choose an event filter or alert location on the map."},
+  "eventsRadiusLabel": "Proximity radius",
+  "@eventsRadiusLabel": {"description": "Radius selector for event proximity filtering and alerts."},
+  "eventsRadiusKm": "Within {km} km",
+  "@eventsRadiusKm": {
+    "description": "Proximity radius in kilometers.",
+    "placeholders": {"km": {"type": "int"}}
+  },
+  "eventsDistance": "{distance} away",
+  "@eventsDistance": {
+    "description": "Distance between the selected location and an event.",
+    "placeholders": {"distance": {}}
+  },
+  "eventsCreateProximityAlert": "Create proximity alert",
+  "@eventsCreateProximityAlert": {"description": "Create a saved notification rule for nearby events."},
+  "eventsProximityAlerts": "Proximity alerts",
+  "@eventsProximityAlerts": {"description": "Title of the saved event proximity alert list."},
+  "eventsNoProximityAlerts": "No proximity alerts yet. Create one from an event location filter.",
+  "@eventsNoProximityAlerts": {"description": "Empty state for saved event proximity alerts."},
+  "eventsAlertNameLabel": "Alert name (optional)",
+  "@eventsAlertNameLabel": {"description": "Optional display name for a proximity alert."},
+  "eventsAlertLocationRequired": "Choose a location first.",
+  "@eventsAlertLocationRequired": {"description": "Validation error when saving an alert without a location."},
+  "notificationsEventNearby": "New event near your alert",
+  "@notificationsEventNearby": {"description": "Notification title for an event matching a saved proximity alert."},
   "eventsAttendingLabel": "attending",
   "eventsTentativeLabel": "tentative",
   "eventsJoin": "Join",
@@ -9465,11 +9501,42 @@
   "@circlesNameLabel": {
     "description": "Label of the name field in both the local group editor and the shared circle create form."
   },
-  "circlesMembersLabel": "Member pubkeys",
+  "circlesMembersLabel": "Members",
   "@circlesMembersLabel": {
-    "description": "Label of the member-key editor: one 64-hex nostr pubkey per line."
+    "description": "Label for the people selected as members of a local group or shared circle."
   },
-  "circlesMemberCount": "{count, plural, =1{1 key} other{{count} keys}}",
+  "circlesAddPerson": "Add person",
+  "@circlesAddPerson": {
+    "description": "Button that opens the people search picker for a circle member list."
+  },
+  "circlesTrustTagLabel": "Also include people I trust in a tag",
+  "@circlesTrustTagLabel": {"description": "Optional smart-group tag trust criterion."},
+  "circlesTrustTagHint": "e.g. gardening (optional)",
+  "@circlesTrustTagHint": {"description": "Hint for the smart-group trust tag."},
+  "circlesTrustThreshold": "Minimum tag trust: {percent}%",
+  "@circlesTrustThreshold": {
+    "description": "Minimum viewer-relative trust required for smart membership.",
+    "placeholders": {"percent": {"type": "int"}}
+  },
+  "circlesSmartGroupSummary": "+ people trusted in #{tag} at {percent}% or more",
+  "@circlesSmartGroupSummary": {
+    "description": "Smart membership summary on a local group.",
+    "placeholders": {"tag": {}, "percent": {"type": "int"}}
+  },
+  "circlesGroupFilterLabel": "Restrict this tag to a group",
+  "@circlesGroupFilterLabel": {"description": "Group author-filter section on tag feeds."},
+  "circlesNoGroupFilter": "Everyone in this tag",
+  "@circlesNoGroupFilter": {"description": "Choice clearing a tag feed's group filter."},
+  "circlesEffectiveMemberCount": "{count, plural, =1{1 effective member} other{{count} effective members}}",
+  "@circlesEffectiveMemberCount": {
+    "description": "Number of explicit plus trust-derived members currently used by a group filter.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "circlesOpenGroup": "Open group",
+  "@circlesOpenGroup": {"description": "Open a local group from the subscriptions group picker."},
+  "circlesFilterByGroup": "Filter this tag by group",
+  "@circlesFilterByGroup": {"description": "Apply a local group as the current tag feed author filter."},
+  "circlesMemberCount": "{count, plural, =1{1 member} other{{count} members}}",
   "@circlesMemberCount": {
     "description": "Subtitle of a circle or group row: the roster size in keys."
   },
@@ -9589,6 +9656,31 @@
   "@circlesComposeTitle": {
     "description": "Title of the composer for both shared-circle and local posts."
   },
+  "circlesCommentTitle": "Comment privately",
+  "@circlesCommentTitle": {"description": "Title of the encrypted circle comment composer."},
+  "circlesQuoteTitle": "Quote in circle",
+  "@circlesQuoteTitle": {"description": "Title of the encrypted circle quote composer."},
+  "circlesReply": "Reply",
+  "@circlesReply": {"description": "Reply action on an encrypted circle post."},
+  "circlesBoost": "Boost",
+  "@circlesBoost": {"description": "Plain private repost action on a circle post."},
+  "circlesQuote": "Quote",
+  "@circlesQuote": {"description": "Quote-with-commentary action on a circle post."},
+  "circlesRate": "Rate privately",
+  "@circlesRate": {"description": "Compass rating action and confirmation for a circle post."},
+  "circlesBoosted": "Boosted in this circle",
+  "@circlesBoosted": {"description": "Overline for a private repost."},
+  "circlesQuoted": "Quoted in this circle",
+  "@circlesQuoted": {"description": "Overline for a private quote post."},
+  "circlesRatingsSummary": "{count} private ratings · quality {quality} · agreement {agreement}",
+  "@circlesRatingsSummary": {
+    "description": "Aggregate private circle rating summary.",
+    "placeholders": {
+      "count": {"type": "int"},
+      "quality": {},
+      "agreement": {}
+    }
+  },
   "circlesComposeContentLabel": "Message",
   "@circlesComposeContentLabel": {
     "description": "Label of the composer's body field."
@@ -9617,7 +9709,7 @@
   "@circlesComposeAudienceLocal": {
     "description": "The local composer's audience line, naming the group."
   },
-  "circlesComposeRecipientCount": "{count, plural, =1{Delivers to 1 key.} other{Delivers to {count} keys.}}",
+  "circlesComposeRecipientCount": "{count, plural, =1{Delivers to 1 recipient.} other{Delivers to {count} recipients.}}",
   "@circlesComposeRecipientCount": {
     "description": "The local composer's recipient line: only the COUNT is shown to the composer. The post payload names no recipient, so no recipient learns the full list."
   },
@@ -9662,5 +9754,25 @@
   "devicesLoading": "Loading device information…",
   "@devicesLoading": {"description": "Loading state for the current sync installation ID."},
   "devicesLoadFailed": "Could not load device information.",
-  "@devicesLoadFailed": {"description": "Error state when sync installation information cannot be read."}
+  "@devicesLoadFailed": {"description": "Error state when sync installation information cannot be read."},
+  "devicesShowQrAction": "Show device QR",
+  "@devicesShowQrAction": {"description": "Button opening the encrypted-backup QR for enrolling another device."},
+  "deviceQrTitle": "Device enrollment QR",
+  "@deviceQrTitle": {"description": "Title of the encrypted-backup QR screen."},
+  "deviceQrPasswordBody": "Choose a password for the encrypted backup. It never leaves this device in the QR — the other device asks for it separately.",
+  "@deviceQrPasswordBody": {"description": "Explains choosing a backup password; the password is not inside the QR."},
+  "deviceQrPasswordHelper": "Not the passphrase on this device. You will type it again on the other device.",
+  "@deviceQrPasswordHelper": {"description": "Helper under the backup password field: separate from the sealing passphrase, retyped on the other device."},
+  "deviceQrShowAction": "Show QR",
+  "@deviceQrShowAction": {"description": "Button that seals the key and renders the QR."},
+  "deviceQrHideAction": "Enter a new password",
+  "@deviceQrHideAction": {"description": "Button hiding the QR and returning to the password form."},
+  "deviceQrInstructionsTitle": "On the other device",
+  "@deviceQrInstructionsTitle": {"description": "Heading over the enrollment steps for the other device."},
+  "deviceQrInstructionsBody": "Install the app, then at the account screen choose Import encrypted backup, tap Scan QR, and point the camera at this code. Enter the backup password and choose a passphrase for that device.",
+  "@deviceQrInstructionsBody": {"description": "Step-by-step instructions for scanning this QR on the other device."},
+  "deviceQrWarning": "The QR contains the encrypted account key. Anyone who scans it and knows the password can take over the account — show it only to your own device.",
+  "@deviceQrWarning": {"description": "Warning that the QR holds the encrypted key."},
+  "accountGateScanQrAction": "Scan QR",
+  "@accountGateScanQrAction": {"description": "Button opening the camera to scan an encrypted backup QR on the import form."}
 }

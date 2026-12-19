@@ -12,9 +12,35 @@ import 'feed_controller_base.dart';
 import 'feed_filter_provider.dart';
 import 'feed_provider.dart';
 
+class TagFeedQuery {
+  const TagFeedQuery(this.tag, {this.authors});
+
+  final String tag;
+  final List<String>? authors;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TagFeedQuery &&
+      other.tag == tag &&
+      _authorsEqual(other.authors, authors);
+
+  @override
+  int get hashCode =>
+      Object.hash(tag, authors == null ? null : Object.hashAll(authors!));
+}
+
+bool _authorsEqual(List<String>? a, List<String>? b) {
+  if (identical(a, b)) return true;
+  if (a == null || b == null || a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
 final tagFeedProvider = NotifierProvider.autoDispose
-    .family<TagFeedController, FeedState, String>(
-      (String tag) => TagFeedController(tag),
+    .family<TagFeedController, FeedState, TagFeedQuery>(
+      (TagFeedQuery query) => TagFeedController(query),
     );
 
 /// One tag's slice: the shared feed machinery lives in
@@ -22,9 +48,10 @@ final tagFeedProvider = NotifierProvider.autoDispose
 /// composition dials' rank params, the build-time widen decision, and
 /// the dial-move debounce.
 class TagFeedController extends FeedControllerBase {
-  TagFeedController(this.tag);
+  TagFeedController(this.query);
 
-  final String tag;
+  final TagFeedQuery query;
+  String get tag => query.tag;
   bool surfaceLegLive = false;
 
   /// The engine captured at build: the dispose rule makes ref unsafe
@@ -45,7 +72,9 @@ class TagFeedController extends FeedControllerBase {
   Timer? _filterDebounce;
 
   @override
-  String get cacheKey => 'tag:$tag';
+  String get cacheKey => query.authors == null
+      ? 'tag:$tag'
+      : 'tag:$tag:authors:${Object.hashAll(query.authors!)}';
 
   // Network-pooling ticket 11 (bug 02): the slice keeps its loaded
   // state across navigation — re-entering a tab re-renders instantly
@@ -74,6 +103,7 @@ class TagFeedController extends FeedControllerBase {
     final Map<String, Object?> rank = filter.toRankParams();
     return <String, Object?>{
       'tag': tag,
+      if (query.authors != null) 'authors': query.authors,
       if (filter.mediaOnly) 'hasMedia': true,
       if (rank.isNotEmpty) 'rank': rank,
       // The reopen gesture (only on build): forces the backend's

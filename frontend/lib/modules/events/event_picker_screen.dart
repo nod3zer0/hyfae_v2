@@ -12,7 +12,7 @@ class EventPickerScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final events = ref.watch(eventsProvider(''));
+    final events = ref.watch(eventsProvider(const EventFeedQuery()));
     return Scaffold(
       appBar: AppBar(
         title: Text(AppLocalizations.of(context).composeMentionEvent),

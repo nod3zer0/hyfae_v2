@@ -50,7 +50,9 @@ class _EventsMapScreenState extends ConsumerState<EventsMapScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final events = ref.watch(eventsProvider(widget.placeTag));
+    final events = ref.watch(
+      eventsProvider(EventFeedQuery(placeTag: widget.placeTag)),
+    );
     return events.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => Center(child: CopyableErrorText(error.toString())),

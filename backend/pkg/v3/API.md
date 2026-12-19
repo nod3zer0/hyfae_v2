@@ -76,6 +76,20 @@ Scope note: this lists the statically-registered modules. The composition root's
 | `notesGone` | `int` |
 | `published` | `bool` |
 
+### calendar.deleteProximityAlert
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `id` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `deleted` | `bool` |
+
 ### calendar.feed
 
 **Request**
@@ -83,8 +97,11 @@ Scope note: this lists the statically-registered modules. The composition root's
 | Field | Type |
 |---|---|
 | `placeTag` | `string` |
+| `authors` | `[]string` |
 | `attendingBy` | `[]string` |
 | `boostedBy` | `[]string` |
+| `nearGeohash` | `string` |
+| `radiusMeters` | `int64` |
 | `since` | `int64` |
 | `limit` | `int` |
 | `sort` | `string` |
@@ -110,6 +127,18 @@ Scope note: this lists the statically-registered modules. The composition root's
 |---|---|
 | `event` | `calendar.Event` |
 
+### calendar.proximityAlerts
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `alerts` | `[]calendar.ProximityAlert` |
+
 ### calendar.rsvp
 
 **Request**
@@ -127,6 +156,23 @@ Scope note: this lists the statically-registered modules. The composition root's
 | `status` | `string` |
 | `published` | `bool` |
 
+### calendar.setProximityAlert
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `id` | `string` |
+| `name` | `string` |
+| `geohash` | `string` |
+| `radiusMeters` | `int64` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `alert` | `calendar.ProximityAlert` |
+
 ## circle
 
 ### circle.addMember
@@ -143,6 +189,58 @@ Scope note: this lists the statically-registered modules. The composition root's
 | Field | Type |
 |---|---|
 | `circle` | `circle.CircleInfo` |
+
+### circle.boost
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `circleId` | `string` |
+| `content` | `string` |
+| `tags` | `[]string` |
+| `media` | `[]circle.MediaDescriptor` |
+| `lang` | `string` |
+| `translations` | `[]circle.PostTranslation` |
+| `mentionPubkeys` | `[]string` |
+| `geohash` | `string` |
+| `eventCoordinate` | `string` |
+| `quoteId` | `string` |
+| `repostOf` | `string` |
+| `parentId` | `string` |
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `post` | `circle.postEnvelope` |
+
+### circle.comment
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `circleId` | `string` |
+| `content` | `string` |
+| `tags` | `[]string` |
+| `media` | `[]circle.MediaDescriptor` |
+| `lang` | `string` |
+| `translations` | `[]circle.PostTranslation` |
+| `mentionPubkeys` | `[]string` |
+| `geohash` | `string` |
+| `eventCoordinate` | `string` |
+| `quoteId` | `string` |
+| `repostOf` | `string` |
+| `parentId` | `string` |
+| `postId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `post` | `circle.postEnvelope` |
 
 ### circle.create
 
@@ -231,6 +329,15 @@ _None._
 | `content` | `string` |
 | `tags` | `[]string` |
 | `media` | `[]circle.MediaDescriptor` |
+| `lang` | `string` |
+| `translations` | `[]circle.PostTranslation` |
+| `mentionPubkeys` | `[]string` |
+| `geohash` | `string` |
+| `eventCoordinate` | `string` |
+| `quoteId` | `string` |
+| `repostOf` | `string` |
+| `parentId` | `string` |
+| `postId` | `string` |
 
 **Response**
 
@@ -250,6 +357,13 @@ _None._
 | `content` | `string` |
 | `tags` | `[]string` |
 | `media` | `[]circle.LocalMediaInput` |
+| `lang` | `string` |
+| `translations` | `[]circle.PostTranslation` |
+| `mentionPubkeys` | `[]string` |
+| `geohash` | `string` |
+| `eventCoordinate` | `string` |
+| `quoteId` | `string` |
+| `repostOf` | `string` |
 
 **Response**
 
@@ -276,6 +390,25 @@ _None._
 | Field | Type |
 |---|---|
 | `descriptor` | `circle.MediaDescriptor` |
+
+### circle.rate
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `circleId` | `string` |
+| `postId` | `string` |
+| `agreement` | `float64` |
+| `quality` | `float64` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `numRaters` | `int` |
+| `avgQuality` | `float64` |
+| `avgAgreement` | `float64` |
 
 ### circle.removeMember
 

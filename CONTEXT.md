@@ -134,13 +134,24 @@ DocumentStore. Drafts, outbox events, subscriptions, settings, and local
 contact groups use deterministic revisions, tombstones, and visible conflicts.
 
 **Local contact group** — an owner-private list used as an author lens or a
-private recipient set. Local-group membership never enters a public relay
-filter and does not imply a shared roster or common membership feed.
+private recipient set. Besides explicit members, a group may include active
+authors whose viewer-relative trust in a chosen tag meets its threshold. The
+resolved set may filter a tag feed or receive private posts. Group identity,
+criteria, and membership never enter a public relay filter and do not imply a
+shared roster or common membership feed.
 
 **Shared circle** — a founder/admin-managed private group with signed
 membership history, membership/key epochs, join-forward key delivery, and
-one-to-many encrypted posts. Member removal rotates future keys; already
-downloaded plaintext is not revocable. Circle media addresses ciphertext only.
+one-to-many encrypted posts. Rich metadata, translations, comments,
+quotes/boosts, and per-member ratings stay inside the encrypted payload;
+feeds expose rating aggregates only. Member removal rotates future keys;
+already downloaded plaintext is not revocable. Circle media addresses
+ciphertext only.
+
+**Proximity alert** — an owner-local geohash/radius rule for upcoming calendar
+events. First-ingest matching events raise a local `calendar.proximity`
+notification once per event coordinate. The rule and its history are not
+published and do not provide remote push while the engine is offline.
 
 **Family mailbox** — the independently keyed availability node's retained raw
 NIP-59 envelopes addressed to the family. It supports later retrieval without

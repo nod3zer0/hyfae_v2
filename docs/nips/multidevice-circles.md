@@ -53,11 +53,13 @@ public notes. Relays carry the encrypted envelope only.
 Local groups use the `local-groups` sync stream with payload:
 
 ```json
-{"name": "Close friends", "members": ["<pubkey>", "..."]}
+{"name": "Close friends", "members": ["<pubkey>", "..."], "trustTag": "gardening", "minimumTrust": 0.6}
 ```
 
 They are private recipient lists and author lenses. Membership is never placed
-in an ordinary public relay filter. `circle.localFeed` returns only private
+in an ordinary public relay filter. `trustTag` and `minimumTrust` are optional:
+effective membership adds active tag authors whose viewer-relative trust meets
+the threshold, while the group definition remains local. `circle.localFeed` returns only private
 posts delivered to this reader. Local publication has no shared roster and no
 full recipient list in any delivery.
 
@@ -89,8 +91,15 @@ A shared-circle post is a signed kind-21014 event with:
 }
 ```
 
-Its content is NIP-44 ciphertext of a JSON payload containing body, tags, and
-media descriptors. It is delivered as a kind-21015 rumor to every current
+Its content is NIP-44 ciphertext of a JSON payload containing body, tags,
+media descriptors, optional `lang` and `translations`, `mentionPubkeys`,
+`geohash`, `eventCoordinate`, and optional `parentId`, `quoteId`, or `repostOf`.
+`circle.comment` requires a held parent in the same circle. `circle.boost`
+uses `repostOf` for an empty commentary body and `quoteId` otherwise; it never
+creates a public repost. A rating uses the same signed encrypted event shape
+with a `rating` object (`targetId`, `agreement`, `quality`) instead of a feed
+post. Ratings are stored per `(post, rater)` and exposed only as feed
+aggregates. It is delivered as a kind-21015 rumor to every current
 member, including self so other devices of the author converge. Roster/key
 self-delivery also lets a fresh device bootstrap.
 
@@ -131,6 +140,12 @@ Evidence pins protect these envelopes from ordinary cache eviction because
 outer authors are ephemeral. The node has no decryption or social-write path.
 
 ## Recovery and revocation
+
+Device enrollment may display a QR containing only a NIP-49 `ncryptsec`
+backup encrypted under a newly chosen backup password. The receiving device
+scans it into the encrypted-backup import form, enters that password, and
+chooses its own vault passphrase. The QR never contains plaintext key material
+or the backup password.
 
 Revoking a resource-only device requires only a newer family roster. An
 interactive device also holds the copied social key: sync access can be rotated,

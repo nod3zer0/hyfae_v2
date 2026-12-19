@@ -129,7 +129,7 @@ void main() {
 
       expect(find.text('Local groups'), findsOneWidget);
       expect(find.text('Friends'), findsOneWidget);
-      expect(find.text('1 key'), findsOneWidget);
+      expect(find.text('1 member'), findsOneWidget);
       expect(find.text('Shared circles'), findsOneWidget);
       final listCall = requests.firstWhere(
         (r) => r.module == 'sync' && r.operation == 'list',
@@ -159,14 +159,24 @@ void main() {
           ]),
           'merged': true,
         },
+        'search.query': {
+          'people': [
+            {'pubkey': selfKey, 'name': 'Self', 'avatarUrl': ''},
+          ],
+        },
       },
       onSend: requests.add,
     );
 
     final nameField = find.widgetWithText(TextField, 'Name');
     await tester.enterText(nameField, 'Close friends');
-    final memberField = find.widgetWithText(TextField, 'Member pubkeys');
-    await tester.enterText(memberField, '$peerKey\n$selfKey\n$peerKey');
+    await tester.tap(find.text('Add person'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'self');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Self').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
@@ -181,7 +191,7 @@ void main() {
     expect(payload['members'], [peerKey, selfKey]);
   });
 
-  testWidgets('invalid member key blocks the save locally', (tester) async {
+  testWidgets('smart group saves tag trust criteria', (tester) async {
     tester.view.physicalSize = const Size(1200, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -190,24 +200,31 @@ void main() {
     await _pump(
       tester,
       const LocalGroupEditorScreen(),
-      responses: const {},
+      responses: {
+        'sync.upsert': {
+          'record': _groupRecord('gardeners', 'Gardeners', []),
+          'merged': true,
+        },
+      },
       onSend: requests.add,
     );
 
-    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Group');
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Gardeners');
     await tester.enterText(
-      find.widgetWithText(TextField, 'Member pubkeys'),
-      'zzzz',
+      find.widgetWithText(TextField, 'Also include people I trust in a tag'),
+      '#gardening',
     );
+    await tester.pump();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Not a 64-hex pubkey'), findsOneWidget);
-    expect(
-      requests.where((r) => r.module == 'sync' && r.operation == 'upsert'),
-      isEmpty,
-      reason: 'an invalid key never reaches the engine',
+    final upsert = requests.firstWhere(
+      (r) => r.module == 'sync' && r.operation == 'upsert',
     );
+    final payload = upsert.payload['payload'] as Map;
+    expect(payload['trustTag'], 'gardening');
+    expect(payload['minimumTrust'], 0.5);
+    expect(payload['members'], isEmpty);
   });
 
   testWidgets('deleting a group writes a sync tombstone', (tester) async {
@@ -310,12 +327,15 @@ void main() {
         onSend: requests.add,
       );
 
-      await tester.tap(find.text('Add images'));
+      await tester.tap(find.text('Gallery'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(TextField, 'Message'),
         'first shared post',
       );
+      await tester.tap(find.text('add translation'));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField).at(1), 'první příspěvek');
       // enterText does not pump: the submit's onPressed is decided at
       // build, so a tap in the same frame hits the previous frame's
       // disabled button (the doctrine's recorded test-side failure).
@@ -337,6 +357,8 @@ void main() {
       final media = post.payload['media'] as List;
       expect((media.single as Map)['cid'], 'bafy-cipher');
       expect((media.single as Map)['decryptedSha256'], 'plainhash');
+      final translations = post.payload['translations'] as List;
+      expect((translations.single as Map)['content'], 'první příspěvek');
     },
   );
 
@@ -468,4 +490,65 @@ void main() {
       expect(find.textContaining('not a member'), findsOneWidget);
     },
   );
+
+  testWidgets('circle cards comment boost and rate through typed operations', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final requests = <EngineRequest>[];
+    await _pump(
+      tester,
+      const CircleDetailScreen(circleId: 'circle-1'),
+      responses: {
+        'circle.list': {
+          'circles': [_circleInfo()],
+        },
+        'circle.feed': {
+          'posts': [_circlePost()],
+        },
+        'circle.comment': {'post': _circlePost()},
+        'circle.boost': {'post': _circlePost()},
+        'circle.rate': {'numRaters': 1, 'avgQuality': 0.5, 'avgAgreement': 0},
+        'identity.whoami': {'pubkey': selfKey, 'npub': 'npub1self'},
+      },
+      onSend: requests.add,
+    );
+
+    await tester.tap(find.byTooltip('Reply'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Message'),
+      'private reply',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Publish'));
+    await tester.pumpAndSettle();
+    final comment = requests.firstWhere(
+      (r) => r.module == 'circle' && r.operation == 'comment',
+    );
+    expect(comment.payload['parentId'], 'post-1');
+    expect(comment.payload['content'], 'private reply');
+
+    await tester.tap(find.byTooltip('Boost'));
+    await tester.pumpAndSettle();
+    final boost = requests.firstWhere(
+      (r) => r.module == 'circle' && r.operation == 'boost',
+    );
+    expect(boost.payload['postId'], 'post-1');
+    expect(boost.payload['content'], '');
+
+    await tester.tap(find.byTooltip('Rate privately'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Rate privately'));
+    await tester.pumpAndSettle();
+    final rating = requests.firstWhere(
+      (r) => r.module == 'circle' && r.operation == 'rate',
+    );
+    expect(rating.payload['postId'], 'post-1');
+    expect(rating.payload['quality'], 0.5);
+    expect(rating.payload['agreement'], 0);
+  });
 }

@@ -22,6 +22,10 @@ class LocalEvent {
     this.numRaters = 0,
     this.repostCount = 0,
     this.repostedBySelf = false,
+    this.fromNetwork = false,
+    this.friendAttending = false,
+    this.friendBoosted = false,
+    this.distanceMeters = 0,
     this.ownStatus,
   });
 
@@ -55,6 +59,10 @@ class LocalEvent {
       numRaters: (json['numRaters'] as num?)?.toInt() ?? 0,
       repostCount: (json['repostCount'] as num?)?.toInt() ?? 0,
       repostedBySelf: json['repostedBySelf'] == true,
+      fromNetwork: json['fromNetwork'] == true,
+      friendAttending: json['friendAttending'] == true,
+      friendBoosted: json['friendBoosted'] == true,
+      distanceMeters: (json['distanceMeters'] as num?)?.toInt() ?? 0,
       ownStatus: own.isEmpty ? null : own,
     );
   }
@@ -79,6 +87,10 @@ class LocalEvent {
   final int numRaters;
   final int repostCount;
   final bool repostedBySelf;
+  final bool fromNetwork;
+  final bool friendAttending;
+  final bool friendBoosted;
+  final int distanceMeters;
   final String? ownStatus;
 
   DateTime get startTime => DateTime.fromMillisecondsSinceEpoch(start * 1000);

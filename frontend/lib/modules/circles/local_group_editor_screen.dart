@@ -2,19 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../modules/search/search_screen.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/copyable_error_text.dart';
+import '../../shared/widgets/person_mentions_bar.dart';
 import 'circle_models.dart';
 import 'circle_providers.dart';
+import 'widgets/member_picker_field.dart';
 
-/// The local group editor: a name and a member-key textarea, one
-/// 64-hex pubkey per line. Deliberately a simple editor — the member
-/// set of a local group is a handful of pasted keys, and the honesty
-/// the surface owes is in the validation, not in a roster UI.
+/// Local contact-group editor. Membership is selected through the app's
+/// people search; raw pubkeys are only an import/backup representation.
 class LocalGroupEditorScreen extends ConsumerStatefulWidget {
   const LocalGroupEditorScreen({super.key, this.group});
 
-  /// The group being edited, or null for a create.
   final LocalGroup? group;
 
   @override
@@ -25,7 +25,9 @@ class LocalGroupEditorScreen extends ConsumerStatefulWidget {
 class _LocalGroupEditorScreenState
     extends ConsumerState<LocalGroupEditorScreen> {
   final _name = TextEditingController();
-  final _members = TextEditingController();
+  final _members = PersonMentionsController();
+  final _trustTag = TextEditingController();
+  double _minimumTrust = 0.5;
   bool _saving = false;
   String? _error;
 
@@ -35,7 +37,11 @@ class _LocalGroupEditorScreenState
     final group = widget.group;
     if (group != null) {
       _name.text = group.name;
-      _members.text = group.members.join('\n');
+      _trustTag.text = group.trustTag;
+      _minimumTrust = group.minimumTrust;
+      for (final pubkey in group.members) {
+        _members.add(PersonHit(pubkey: pubkey, name: '', avatarUrl: ''));
+      }
     }
   }
 
@@ -43,19 +49,15 @@ class _LocalGroupEditorScreenState
   void dispose() {
     _name.dispose();
     _members.dispose();
+    _trustTag.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     final l10n = AppLocalizations.of(context);
-    final String name = _name.text.trim();
+    final name = _name.text.trim();
     if (name.isEmpty) {
       setState(() => _error = l10n.circlesNameLabel);
-      return;
-    }
-    final parsed = parseMemberKeys(_members.text);
-    if (parsed.invalid != null) {
-      setState(() => _error = l10n.circlesInvalidPubkey(parsed.invalid!));
       return;
     }
     setState(() {
@@ -71,7 +73,9 @@ class _LocalGroupEditorScreenState
           .upsertLocalGroup(
             recordId: recordId,
             name: name,
-            members: parsed.members,
+            members: _members.pubkeys,
+            trustTag: _trustTag.text.trim().replaceFirst(RegExp(r'^#'), ''),
+            minimumTrust: _minimumTrust,
             revision: widget.group?.revision,
           );
       ref.invalidate(localGroupsProvider);
@@ -109,10 +113,7 @@ class _LocalGroupEditorScreenState
       ),
     );
     if (confirmed != true || !mounted) return;
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
+    setState(() => _saving = true);
     try {
       await ref
           .read(circleServiceProvider)
@@ -143,37 +144,51 @@ class _LocalGroupEditorScreenState
             decoration: InputDecoration(labelText: l10n.circlesNameLabel),
           ),
           const SizedBox(height: HyfaeTokens.space3),
+          Text(l10n.circlesMembersLabel, style: HyfaeText.label),
+          const SizedBox(height: HyfaeTokens.space2),
+          MemberPickerField(controller: _members),
+          const SizedBox(height: HyfaeTokens.space4),
           TextField(
-            controller: _members,
-            minLines: 4,
-            maxLines: 10,
-            keyboardType: TextInputType.multiline,
+            controller: _trustTag,
+            onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              labelText: l10n.circlesMembersLabel,
-              hintText: l10n.circlesMembersHint,
+              labelText: l10n.circlesTrustTagLabel,
+              hintText: l10n.circlesTrustTagHint,
             ),
           ),
-          const SizedBox(height: HyfaeTokens.space3),
+          if (_trustTag.text.trim().isNotEmpty) ...[
+            const SizedBox(height: HyfaeTokens.space2),
+            Text(
+              l10n.circlesTrustThreshold((_minimumTrust * 100).round()),
+              style: HyfaeText.bodySmall,
+            ),
+            Slider(
+              value: _minimumTrust,
+              min: 0.05,
+              max: 1,
+              divisions: 19,
+              onChanged: (value) => setState(() => _minimumTrust = value),
+            ),
+          ],
+          const SizedBox(height: HyfaeTokens.space4),
           if (_error != null) ...[
             CopyableErrorText(_error!),
             const SizedBox(height: HyfaeTokens.space3),
           ],
           FilledButton.icon(
             onPressed: _saving ? null : _submit,
-            icon: const Icon(Icons.check),
+            icon: const Icon(Icons.save_outlined),
             label: Text(l10n.circlesSave),
           ),
-          if (editing) ...[
-            const SizedBox(height: HyfaeTokens.space3),
-            OutlinedButton.icon(
+          if (editing)
+            TextButton.icon(
               onPressed: _saving ? null : _delete,
-              icon: const Icon(Icons.delete_outline),
+              icon: const Icon(Icons.delete_outline, color: HyfaeTokens.red),
               label: Text(
                 l10n.circlesDelete,
                 style: const TextStyle(color: HyfaeTokens.red),
               ),
             ),
-          ],
         ],
       ),
     );

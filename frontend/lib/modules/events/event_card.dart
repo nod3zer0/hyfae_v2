@@ -152,6 +152,17 @@ class _EventCardState extends ConsumerState<EventCard>
                 ],
               ),
             ],
+            if (event.distanceMeters > 0) ...[
+              const SizedBox(height: HyfaeTokens.space1),
+              Text(
+                l10n.eventsDistance(
+                  event.distanceMeters >= 1000
+                      ? '${(event.distanceMeters / 1000).toStringAsFixed(event.distanceMeters < 10000 ? 1 : 0)} km'
+                      : '${event.distanceMeters} m',
+                ),
+                style: HyfaeText.caption,
+              ),
+            ],
             if (event.description.isNotEmpty) ...[
               const SizedBox(height: HyfaeTokens.space3),
               Text(event.description, style: HyfaeText.body),

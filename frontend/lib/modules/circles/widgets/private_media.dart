@@ -6,6 +6,7 @@ import '../../../shared/theme/app_theme.dart';
 import '../circle_providers.dart';
 import '../circle_models.dart';
 import '../circle_service.dart';
+import 'private_video.dart';
 
 /// One private attachment, rendered from bytes the backend decrypts.
 ///
@@ -64,6 +65,14 @@ class CirclePrivateMedia extends ConsumerWidget {
       data: (Uint8ListBytes bytes) {
         if (bytes.bytes.isEmpty) {
           return _failure(context, Exception('empty media payload'));
+        }
+        if (descriptor.mimeType.startsWith('video/')) {
+          return CirclePrivateVideo(
+            bytes: bytes.bytes,
+            mimeType: descriptor.mimeType,
+            width: width,
+            height: height,
+          );
         }
         return Image.memory(
           bytes.bytes,

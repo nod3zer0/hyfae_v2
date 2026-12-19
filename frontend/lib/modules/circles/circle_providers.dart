@@ -5,6 +5,7 @@ import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
+import '../feed/tag_people_provider.dart';
 import 'circle_models.dart';
 import 'circle_service.dart';
 
@@ -26,6 +27,59 @@ final localGroupConflictsProvider =
     FutureProvider.autoDispose<List<LocalGroupConflict>>(
       (ref) => ref.read(circleServiceProvider).localGroupConflicts(),
     );
+
+class FeedGroupFilterController extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void select(String? groupId) => state = groupId;
+}
+
+/// Selected local group used as an author filter on a tag feed.
+final feedGroupFilterProvider =
+    NotifierProvider<FeedGroupFilterController, String?>(
+      FeedGroupFilterController.new,
+    );
+
+/// Explicit members plus active people whose viewer-relative trust in the
+/// group's tag meets its threshold. Reads are local; no roster is published.
+final effectiveGroupMembersProvider = FutureProvider.autoDispose
+    .family<List<String>, String>((ref, groupId) async {
+      final groups = await ref.watch(localGroupsProvider.future);
+      final group = groups.firstWhere(
+        (row) => row.recordId == groupId,
+        orElse: () {
+          throw StateError('Unknown local group $groupId');
+        },
+      );
+      if (group.trustTag.isEmpty) return group.members;
+      final people = await ref.watch(tagPeopleProvider(group.trustTag).future);
+      final candidates = people.people.take(50).toList(growable: false);
+      final trustRows = await Future.wait(
+        candidates.map(
+          (person) => ref
+              .read(engineProvider)
+              .query(
+                module: BackendEndpoints.ratingModule,
+                operation: BackendEndpoints.ratingTrustForPerson,
+                payload: {
+                  'person': person.pubkey,
+                  'tags': [group.trustTag],
+                },
+                retries: 2,
+              ),
+        ),
+      );
+      final trusted = <String>[];
+      for (var i = 0; i < candidates.length; i++) {
+        final trust = (trustRows[i]['trust'] as Map?)?.cast<String, Object?>();
+        final score = trust?[group.trustTag];
+        if (score is num && score.toDouble() >= group.minimumTrust) {
+          trusted.add(candidates[i].pubkey);
+        }
+      }
+      return <String>{...group.members, ...trusted}.toList(growable: false);
+    });
 
 /// The member's shared circles.
 final circlesProvider = FutureProvider.autoDispose<List<CircleInfo>>(

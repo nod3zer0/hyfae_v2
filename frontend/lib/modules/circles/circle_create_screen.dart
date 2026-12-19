@@ -4,13 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/copyable_error_text.dart';
-import 'circle_models.dart';
+import '../../shared/widgets/person_mentions_bar.dart';
 import 'circle_providers.dart';
+import 'widgets/member_picker_field.dart';
 
-/// The shared circle create form: name, member pubkeys, and the
-/// founder's publicMailbox choice. The member editor is the same
-/// simple textarea the local editor uses — one 64-hex key per line,
-/// validated before anything is sent.
+/// Shared-circle creation: name, searched members, and the optional
+/// encrypted public mailbox. Founding members receive an epoch-0 key.
 class CircleCreateScreen extends ConsumerStatefulWidget {
   const CircleCreateScreen({super.key});
 
@@ -20,7 +19,7 @@ class CircleCreateScreen extends ConsumerStatefulWidget {
 
 class _CircleCreateScreenState extends ConsumerState<CircleCreateScreen> {
   final _name = TextEditingController();
-  final _members = TextEditingController();
+  final _members = PersonMentionsController();
   bool _publicMailbox = false;
   bool _creating = false;
   String? _error;
@@ -34,14 +33,9 @@ class _CircleCreateScreenState extends ConsumerState<CircleCreateScreen> {
 
   Future<void> _submit() async {
     final l10n = AppLocalizations.of(context);
-    final String name = _name.text.trim();
+    final name = _name.text.trim();
     if (name.isEmpty) {
       setState(() => _error = l10n.circlesNameLabel);
-      return;
-    }
-    final parsed = parseMemberKeys(_members.text);
-    if (parsed.invalid != null) {
-      setState(() => _error = l10n.circlesInvalidPubkey(parsed.invalid!));
       return;
     }
     setState(() {
@@ -53,7 +47,7 @@ class _CircleCreateScreenState extends ConsumerState<CircleCreateScreen> {
           .read(circleServiceProvider)
           .create(
             name: name,
-            members: parsed.members,
+            members: _members.pubkeys,
             publicMailbox: _publicMailbox,
           );
       ref.invalidate(circlesProvider);
@@ -78,16 +72,9 @@ class _CircleCreateScreenState extends ConsumerState<CircleCreateScreen> {
             decoration: InputDecoration(labelText: l10n.circlesNameLabel),
           ),
           const SizedBox(height: HyfaeTokens.space3),
-          TextField(
-            controller: _members,
-            minLines: 4,
-            maxLines: 10,
-            keyboardType: TextInputType.multiline,
-            decoration: InputDecoration(
-              labelText: l10n.circlesMembersLabel,
-              hintText: l10n.circlesMembersHint,
-            ),
-          ),
+          Text(l10n.circlesMembersLabel, style: HyfaeText.label),
+          const SizedBox(height: HyfaeTokens.space2),
+          MemberPickerField(controller: _members),
           const SizedBox(height: HyfaeTokens.space3),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,

@@ -18,7 +18,10 @@ the resource-plane boundary for `hyfaed`.
 
 Interactive devices hold the same social Nostr keypair, sealed separately in
 each platform vault. Provisioning uses recovery-phrase or encrypted-backup
-transfer; the key never travels through sync. Every device can sign and publish
+transfer; the key never travels through sync. A device QR contains only the
+NIP-49 `ncryptsec` ciphertext under a newly chosen backup password, and the
+other device scans it into the ordinary encrypted-backup import form. Neither
+the plaintext social key nor the backup password rides the QR. Every device can sign and publish
 offline, and replaceable events keep their ordinary `(kind, pubkey, d)`
 coordinates. One compromised interactive device is a social-account compromise
 and requires rotation; there is no per-device social-signature audit.
@@ -46,8 +49,12 @@ relays. Merge behavior is best-effort and deterministic, not transactional.
 ### Local contact groups
 
 Local groups are owner-private recipient lists and author lenses. Their
-membership never appears in a public tag filter. Local publication seals a
-separate payload to each recipient and carries no full recipient list. There is
+membership never appears in a public tag filter. In addition to explicit
+people, a synced group may carry `trustTag` and `minimumTrust`: effective
+membership then unions explicit people with active tag authors whose
+viewer-relative `rating.trust` meets that threshold. The resolved author set
+may scope a tag feed or private delivery, but group identity and criteria stay
+local. Local publication seals a separate payload to each recipient and carries no full recipient list. There is
 no shared local-group roster or common membership feed.
 
 ### Shared circles
@@ -64,7 +71,13 @@ can bootstrap. `publicMailbox=false` never publishes kind 21014 to an ordinary
 public relay; member delivery remains sealed. `publicMailbox=true` publishes
 ciphertext only.
 
-Posts and media are encrypted under the current epoch key. Local-post media
+Posts and media are encrypted under the current epoch key. Language,
+translations, mentions, geohash/event references, comment parent IDs, and
+quote/repost targets use the same encrypted payload. Plain boosts carry
+`repostOf`; commentary boosts carry `quoteId`. Circle ratings are also sealed
+updates keyed by post and rater, with only aggregate counts/means returned on
+decrypted feed rows. No rich metadata or rating becomes a public cleartext
+event. Local-post media
 uses per-media keys carried inside the private payload. CIDs and Blossom URLs
 address ciphertext only; decryption requires current membership. Every derived
 want, referral, cache, preview, notification, and media path inherits the same

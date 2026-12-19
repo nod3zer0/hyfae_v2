@@ -731,6 +731,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonCancel => 'Cancel';
 
   @override
+  String get commonDelete => 'Delete';
+
+  @override
   String get postShowMore => 'show more';
 
   @override
@@ -2634,6 +2637,53 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eventsEmpty => 'No upcoming events held here yet.';
+
+  @override
+  String get eventFromNetwork => 'From your trusted network';
+
+  @override
+  String get eventFriendsAttending => 'Friends are attending';
+
+  @override
+  String get eventFriendBoosted => 'Boosted by someone you follow';
+
+  @override
+  String get eventsUseMyLocation => 'Use my location';
+
+  @override
+  String get eventsChooseLocation => 'Choose on map';
+
+  @override
+  String get eventsRadiusLabel => 'Proximity radius';
+
+  @override
+  String eventsRadiusKm(int km) {
+    return 'Within $km km';
+  }
+
+  @override
+  String eventsDistance(Object distance) {
+    return '$distance away';
+  }
+
+  @override
+  String get eventsCreateProximityAlert => 'Create proximity alert';
+
+  @override
+  String get eventsProximityAlerts => 'Proximity alerts';
+
+  @override
+  String get eventsNoProximityAlerts =>
+      'No proximity alerts yet. Create one from an event location filter.';
+
+  @override
+  String get eventsAlertNameLabel => 'Alert name (optional)';
+
+  @override
+  String get eventsAlertLocationRequired => 'Choose a location first.';
+
+  @override
+  String get notificationsEventNearby => 'New event near your alert';
 
   @override
   String get eventsAttendingLabel => 'attending';
@@ -7591,15 +7641,57 @@ class AppLocalizationsEn extends AppLocalizations {
   String get circlesNameLabel => 'Name';
 
   @override
-  String get circlesMembersLabel => 'Member pubkeys';
+  String get circlesMembersLabel => 'Members';
+
+  @override
+  String get circlesAddPerson => 'Add person';
+
+  @override
+  String get circlesTrustTagLabel => 'Also include people I trust in a tag';
+
+  @override
+  String get circlesTrustTagHint => 'e.g. gardening (optional)';
+
+  @override
+  String circlesTrustThreshold(int percent) {
+    return 'Minimum tag trust: $percent%';
+  }
+
+  @override
+  String circlesSmartGroupSummary(Object tag, int percent) {
+    return '+ people trusted in #$tag at $percent% or more';
+  }
+
+  @override
+  String get circlesGroupFilterLabel => 'Restrict this tag to a group';
+
+  @override
+  String get circlesNoGroupFilter => 'Everyone in this tag';
+
+  @override
+  String circlesEffectiveMemberCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count effective members',
+      one: '1 effective member',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get circlesOpenGroup => 'Open group';
+
+  @override
+  String get circlesFilterByGroup => 'Filter this tag by group';
 
   @override
   String circlesMemberCount(num count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count keys',
-      one: '1 key',
+      other: '$count members',
+      one: '1 member',
     );
     return '$_temp0';
   }
@@ -7708,6 +7800,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get circlesComposeTitle => 'New post';
 
   @override
+  String get circlesCommentTitle => 'Comment privately';
+
+  @override
+  String get circlesQuoteTitle => 'Quote in circle';
+
+  @override
+  String get circlesReply => 'Reply';
+
+  @override
+  String get circlesBoost => 'Boost';
+
+  @override
+  String get circlesQuote => 'Quote';
+
+  @override
+  String get circlesRate => 'Rate privately';
+
+  @override
+  String get circlesBoosted => 'Boosted in this circle';
+
+  @override
+  String get circlesQuoted => 'Quoted in this circle';
+
+  @override
+  String circlesRatingsSummary(int count, Object quality, Object agreement) {
+    return '$count private ratings · quality $quality · agreement $agreement';
+  }
+
+  @override
   String get circlesComposeContentLabel => 'Message';
 
   @override
@@ -7737,8 +7858,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Delivers to $count keys.',
-      one: 'Delivers to 1 key.',
+      other: 'Delivers to $count recipients.',
+      one: 'Delivers to 1 recipient.',
     );
     return '$_temp0';
   }
@@ -7803,4 +7924,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get devicesLoadFailed => 'Could not load device information.';
+
+  @override
+  String get devicesShowQrAction => 'Show device QR';
+
+  @override
+  String get deviceQrTitle => 'Device enrollment QR';
+
+  @override
+  String get deviceQrPasswordBody =>
+      'Choose a password for the encrypted backup. It never leaves this device in the QR — the other device asks for it separately.';
+
+  @override
+  String get deviceQrPasswordHelper =>
+      'Not the passphrase on this device. You will type it again on the other device.';
+
+  @override
+  String get deviceQrShowAction => 'Show QR';
+
+  @override
+  String get deviceQrHideAction => 'Enter a new password';
+
+  @override
+  String get deviceQrInstructionsTitle => 'On the other device';
+
+  @override
+  String get deviceQrInstructionsBody =>
+      'Install the app, then at the account screen choose Import encrypted backup, tap Scan QR, and point the camera at this code. Enter the backup password and choose a passphrase for that device.';
+
+  @override
+  String get deviceQrWarning =>
+      'The QR contains the encrypted account key. Anyone who scans it and knows the password can take over the account — show it only to your own device.';
+
+  @override
+  String get accountGateScanQrAction => 'Scan QR';
 }

@@ -346,6 +346,31 @@ class HomeFeedController extends Notifier<FeedState> {
       final List<String> authors = (followed['pubkeys'] as List? ?? <String>[])
           .map((dynamic pk) => pk as String)
           .toList();
+      Map<String, Object?> recommended = const {};
+      try {
+        recommended = await engine.query(
+          module: BackendEndpoints.rendezvousModule,
+          operation: BackendEndpoints.rendezvousPeopleRecommend,
+          retries: 2,
+        );
+      } on Exception {
+        // WoT-organized events are an expansion of Home, not a prerequisite
+        // for followed/tag content or friend-attending events. No response
+        // means no additional trusted organizers, never fabricated trust.
+        recommended = const {};
+      }
+      if (!_stillCurrent(generation)) return;
+      final trustedEventAuthors = <String>{...authors};
+      for (final row
+          in (recommended['people'] as List? ?? const []).whereType<Map>()) {
+        final trust = row['trust'] ?? row['Trust'];
+        if ((trust is num && trust.toDouble() > 0) ||
+            row['vouchedByViewer'] == true) {
+          final pubkey = row['pubkey']?.toString() ?? '';
+          if (pubkey.isNotEmpty) trustedEventAuthors.add(pubkey);
+        }
+      }
+      final eventOrganizers = trustedEventAuthors.toList(growable: false);
 
       final List<Post> posts = <Post>[];
       final List<LocalEvent> events = <LocalEvent>[];
@@ -357,6 +382,7 @@ class HomeFeedController extends Notifier<FeedState> {
 
       if (authors.isEmpty &&
           tags.isEmpty &&
+          eventOrganizers.isEmpty &&
           (_allCursor == null || _allHasMore)) {
         // The unscoped All read is gone (materialized-pools spec, owner
         // decision 2026-12-02): the backend rejects a request naming no
@@ -398,10 +424,15 @@ class HomeFeedController extends Notifier<FeedState> {
         if (tags.isEmpty) {
           hidden = HiddenFeedSummary.fromJson(payload['hidden']);
         }
+        // With both scopes, their hidden sets can overlap, so neither
+        // response's count is a truthfully scoped Home total.
+      }
+      if (eventOrganizers.isNotEmpty) {
         final eventPayload = await engine.query(
           module: BackendEndpoints.calendarModule,
           operation: BackendEndpoints.calendarFeed,
           payload: <String, Object?>{
+            'authors': eventOrganizers,
             'attendingBy': authors,
             'boostedBy': authors,
             'limit': _pageSize,
@@ -410,8 +441,6 @@ class HomeFeedController extends Notifier<FeedState> {
         );
         if (!_stillCurrent(generation)) return;
         events.addAll(_parseEvents(eventPayload));
-        // With both scopes, their hidden sets can overlap, so neither
-        // response's count is a truthfully scoped Home total.
       }
       if (tags.isNotEmpty && (_tagsCursor == null || _tagsHasMore)) {
         final Map<String, Object?> payload = await engine.query(

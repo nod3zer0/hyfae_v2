@@ -223,13 +223,67 @@ type MediaDescriptor struct {
 	DecryptedSHA256 string `json:"decryptedSha256,omitempty"`
 }
 
+// Caps for the rich post metadata (lang, mentions, geohash, quote,
+// repost, threading): bounded like every other wire field so a payload
+// stays inside nip44's ceiling and a mention list cannot become a
+// recipient-list leak by size.
+const (
+	maxMentionsPerPost = 50
+	maxLangLen         = 16
+	maxGeohashLen      = 12 // NIP-52's geohash form
+)
+
+type PostTranslation struct {
+	Lang    string `json:"lang"`
+	Content string `json:"content"`
+}
+
+type RatingPayload struct {
+	TargetID  string  `json:"targetId"`
+	Agreement float64 `json:"agreement"`
+	Quality   float64 `json:"quality"`
+}
+
+type RatingRequest struct {
+	CircleID  string  `json:"circleId"`
+	PostID    string  `json:"postId"`
+	Agreement float64 `json:"agreement"`
+	Quality   float64 `json:"quality"`
+}
+
+type RatingSummary struct {
+	NumRaters    int     `json:"numRaters"`
+	AvgQuality   float64 `json:"avgQuality"`
+	AvgAgreement float64 `json:"avgAgreement"`
+}
+
 // PostPayload is the nip44 plaintext JSON inside a kind-21014 event:
-// body, tags, and encrypted media descriptors, plus — for local posts —
-// the individually delivered media keys.
+// body, tags, encrypted media descriptors, and the rich interaction
+// metadata — all inside the encrypted payload, never on the wire in the
+// clear — plus, for local posts, the individually delivered media keys.
 type PostPayload struct {
-	Body  string            `json:"body"`
-	Tags  []string          `json:"tags,omitempty"`
-	Media []MediaDescriptor `json:"media,omitempty"`
+	Body string   `json:"body"`
+	Tags []string `json:"tags,omitempty"`
+	// Lang is the post's self-reported language (NIP-32 label shape).
+	Lang         string            `json:"lang,omitempty"`
+	Translations []PostTranslation `json:"translations,omitempty"`
+	// MentionPubkeys are the members the post explicitly addresses;
+	// pubkeys only, inside the ciphertext.
+	MentionPubkeys []string          `json:"mentionPubkeys,omitempty"`
+	Media          []MediaDescriptor `json:"media,omitempty"`
+	// Geohash is the post's coarse location (NIP-52 `g` form).
+	Geohash string `json:"geohash,omitempty"`
+	// EventCoordinate is the NIP-52 calendar address the post references.
+	EventCoordinate string `json:"eventCoordinate,omitempty"`
+	// QuoteID is the id of the post this one quotes (commentary quote).
+	QuoteID string `json:"quoteId,omitempty"`
+	// RepostOf is the id of the post this one plain-reposts (no
+	// commentary). Mutually exclusive with a QuoteID.
+	RepostOf string `json:"repostOf,omitempty"`
+	// ParentID threads the post under another post in the same circle
+	// (a comment).
+	ParentID string         `json:"parentId,omitempty"`
+	Rating   *RatingPayload `json:"rating,omitempty"`
 }
 
 // LocalPostPayload is a local post's plaintext: the same shape as
@@ -237,10 +291,18 @@ type PostPayload struct {
 // the full recipient list because each delivery is sealed to one member
 // and the payload names no one but its reader.
 type LocalPostPayload struct {
-	Body      string            `json:"body"`
-	Tags      []string          `json:"tags,omitempty"`
-	Media     []MediaDescriptor `json:"media,omitempty"`
-	GroupName string            `json:"groupName,omitempty"`
+	Body            string            `json:"body"`
+	Tags            []string          `json:"tags,omitempty"`
+	Lang            string            `json:"lang,omitempty"`
+	Translations    []PostTranslation `json:"translations,omitempty"`
+	MentionPubkeys  []string          `json:"mentionPubkeys,omitempty"`
+	Media           []MediaDescriptor `json:"media,omitempty"`
+	Geohash         string            `json:"geohash,omitempty"`
+	EventCoordinate string            `json:"eventCoordinate,omitempty"`
+	QuoteID         string            `json:"quoteId,omitempty"`
+	RepostOf        string            `json:"repostOf,omitempty"`
+	ParentID        string            `json:"parentId,omitempty"`
+	GroupName       string            `json:"groupName,omitempty"`
 }
 
 // postEnvelope is the internal record for a post this node has stored
@@ -264,6 +326,29 @@ type postEnvelope struct {
 	// KeyEpoch is the circle epoch the post was written under (0 for
 	// local posts, which have no circle epoch).
 	KeyEpoch int64 `json:"keyEpoch,omitempty"`
+
+	// --- rich metadata, all decrypted-plaintext-only, never on the
+	// --- wire in the clear ---
+
+	// Lang is the post's self-reported language.
+	Lang         string            `json:"lang,omitempty"`
+	Translations []PostTranslation `json:"translations,omitempty"`
+	// MentionPubkeys are the members the post explicitly addresses.
+	MentionPubkeys []string `json:"mentionPubkeys,omitempty"`
+	// Geohash is the post's coarse location (NIP-52 `g` form).
+	Geohash string `json:"geohash,omitempty"`
+	// EventCoordinate is the NIP-52 calendar address the post references.
+	EventCoordinate string `json:"eventCoordinate,omitempty"`
+	// QuoteID is the id of the post this one quotes (commentary quote).
+	QuoteID string `json:"quoteId,omitempty"`
+	// RepostOf is the id of the post this one plain-reposts.
+	RepostOf string `json:"repostOf,omitempty"`
+	// ParentID threads the post under another post in the same circle
+	// (a comment).
+	ParentID     string  `json:"parentId,omitempty"`
+	NumRaters    int     `json:"numRaters,omitempty"`
+	AvgQuality   float64 `json:"avgQuality,omitempty"`
+	AvgAgreement float64 `json:"avgAgreement,omitempty"`
 }
 
 // localEnvelope is one delivered local post keyed for the private local
@@ -271,15 +356,23 @@ type postEnvelope struct {
 // and no recipient list is ever recorded — the feed returns what this
 // reader received, nothing about who else did.
 type localEnvelope struct {
-	ID          string            `json:"id"`
-	GroupID     string            `json:"groupId"`
-	GroupName   string            `json:"groupName"`
-	Author      string            `json:"author"`
-	Body        string            `json:"body"`
-	Tags        []string          `json:"tags,omitempty"`
-	Media       []MediaDescriptor `json:"media,omitempty"`
-	CreatedAt   int64             `json:"createdAt"`
-	DeliveredAt time.Time         `json:"deliveredAt"`
+	ID              string            `json:"id"`
+	GroupID         string            `json:"groupId"`
+	GroupName       string            `json:"groupName"`
+	Author          string            `json:"author"`
+	Body            string            `json:"body"`
+	Tags            []string          `json:"tags,omitempty"`
+	Lang            string            `json:"lang,omitempty"`
+	Translations    []PostTranslation `json:"translations,omitempty"`
+	MentionPubkeys  []string          `json:"mentionPubkeys,omitempty"`
+	Media           []MediaDescriptor `json:"media,omitempty"`
+	Geohash         string            `json:"geohash,omitempty"`
+	EventCoordinate string            `json:"eventCoordinate,omitempty"`
+	QuoteID         string            `json:"quoteId,omitempty"`
+	RepostOf        string            `json:"repostOf,omitempty"`
+	ParentID        string            `json:"parentId,omitempty"`
+	CreatedAt       int64             `json:"createdAt"`
+	DeliveredAt     time.Time         `json:"deliveredAt"`
 }
 
 // canonicalHistoryString is the exact byte string a MembershipEntry's

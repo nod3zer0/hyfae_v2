@@ -50,7 +50,7 @@ void main() {
           );
 
       final ProviderSubscription<FeedState> s = container.listen(
-        tagFeedProvider('golang'),
+        tagFeedProvider(TagFeedQuery('golang')),
         (_, _) {},
       );
       addTearDown(s.close);
@@ -93,7 +93,7 @@ void main() {
       addTearDown(container.dispose);
 
       final ProviderSubscription<FeedState> s = container.listen(
-        tagFeedProvider('golang'),
+        tagFeedProvider(TagFeedQuery('golang')),
         (_, _) {},
       );
       addTearDown(s.close);
@@ -144,7 +144,7 @@ void main() {
       addTearDown(container.dispose);
 
       final ProviderSubscription<FeedState> s = container.listen(
-        tagFeedProvider('golang'),
+        tagFeedProvider(TagFeedQuery('golang')),
         (_, _) {},
       );
       addTearDown(s.close);
@@ -218,7 +218,7 @@ void main() {
     addTearDown(container.dispose);
 
     final ProviderSubscription<FeedState> s = container.listen(
-      tagFeedProvider('golang'),
+      tagFeedProvider(TagFeedQuery('golang')),
       (_, _) {},
     );
     addTearDown(s.close);
@@ -291,7 +291,7 @@ void main() {
       addTearDown(container.dispose);
 
       final ProviderSubscription<FeedState> s = container.listen(
-        tagFeedProvider('golang'),
+        tagFeedProvider(TagFeedQuery('golang')),
         (_, _) {},
       );
       addTearDown(s.close);
@@ -320,7 +320,7 @@ void main() {
 
       // And the invalidate (pull-to-refresh on the tag slice) rebuilds
       // the provider — the same widen-carrying open request again.
-      container.invalidate(tagFeedProvider('golang'));
+      container.invalidate(tagFeedProvider(TagFeedQuery('golang')));
       for (int i = 0; i < 20; i++) {
         await Future<void>.delayed(Duration.zero);
       }

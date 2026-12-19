@@ -891,7 +891,7 @@ Object? _tapTarget(AppNotification n) {
     final String pubkey = n.payload['pubkey']?.toString() ?? '';
     return pubkey.isEmpty ? null : _ProfileRequestRef(pubkey);
   }
-  if (n.type == 'calendar.rsvp') {
+  if (n.type == 'calendar.rsvp' || n.type == 'calendar.proximity') {
     final eventId = n.payload['eventId']?.toString() ?? '';
     return eventId.isEmpty ? null : _EventRequestRef(eventId);
   }
@@ -1076,6 +1076,22 @@ _NotificationSpec _specFor(
             ? l10n.notificationsSearchAnswered(query)
             : l10n.notificationsSearchAnsweredGeneric,
         peer.isEmpty ? null : npub.shortPubkey(peer),
+      );
+    case 'calendar.proximity':
+      final meters = (p['distanceMeters'] as num?)?.toInt() ?? 0;
+      final alertName = p['alertName']?.toString() ?? '';
+      final title = p['title']?.toString() ?? '';
+      return _NotificationSpec(
+        Icons.near_me_outlined,
+        l10n.notificationsEventNearby,
+        [
+          if (title.isNotEmpty) title,
+          if (alertName.isNotEmpty) alertName,
+          if (meters > 0)
+            meters >= 1000
+                ? '${(meters / 1000).toStringAsFixed(1)} km'
+                : '$meters m',
+        ].join(' · '),
       );
     case 'calendar.rsvp':
       final status = p['status']?.toString() ?? '';

@@ -21,6 +21,7 @@ import '../../shared/providers/relay_list_provider.dart';
 import '../../shared/providers/people_recommend_provider.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../profile/network_provider.dart';
+import '../circles/circle_providers.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../../shared/widgets/network_ask_consent.dart';
 import '../../shared/providers/backfill_status_provider.dart';
@@ -266,7 +267,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ? (_slice as _TagSlice).tag
             : null;
         if (tag != null) {
-          ref.invalidate(tagFeedProvider(tag));
+          ref.invalidate(tagFeedProvider(_tagQuery(tag)));
         }
       },
     );
@@ -321,7 +322,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
     if (_slice is _TagSlice) {
       ref
-          .read(tagFeedProvider((_slice as _TagSlice).tag).notifier)
+          .read(tagFeedProvider(_tagQuery((_slice as _TagSlice).tag)).notifier)
           .setPageSize(pageSize);
     }
     if (_slice is _ObjectSlice) {
@@ -503,6 +504,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   // ~300ms viewport-idle debounce (per pkg/rendezvous/wantlist.go's own trigger
   // guidance) before issuing a backfill want, so fast scrolling doesn't hammer the
   // network with a want per scroll tick.
+  TagFeedQuery _tagQuery(String tag) {
+    final groupId = ref.read(feedGroupFilterProvider);
+    if (groupId == null) return TagFeedQuery(tag);
+    return TagFeedQuery(
+      tag,
+      authors:
+          ref.read(effectiveGroupMembersProvider(groupId)).value ?? const [],
+    );
+  }
+
   void _onScroll() {
     _scrollDebounce?.cancel();
     _scrollDebounce = Timer(
@@ -578,14 +589,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final tag = _slice is _TagSlice ? (_slice as _TagSlice).tag : null;
     if (tag == null) return;
 
-    final feedState = ref.read(tagFeedProvider(tag));
+    final feedState = ref.read(tagFeedProvider(_tagQuery(tag)));
     if (feedState.posts.isEmpty) return;
     // The held store pages first (the wire's hasMore/nextCursor
     // contract): what the node holds renders before anything is asked
     // across the network, and the want below only fires once the held
     // pages run out.
     if (feedState.pageHasMore) {
-      unawaited(ref.read(tagFeedProvider(tag).notifier).loadMore());
+      unawaited(ref.read(tagFeedProvider(_tagQuery(tag)).notifier).loadMore());
       return;
     }
 
@@ -630,7 +641,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       case _DiscoverySlice():
         await ref.read(discoveryFeedProvider.notifier).refresh();
       case _TagSlice(:final tag):
-        await ref.read(tagFeedProvider(tag).notifier).refresh();
+        await ref.read(tagFeedProvider(_tagQuery(tag)).notifier).refresh();
       case _ObjectSlice(:final target):
         await ref.read(objectFeedProvider(target).notifier).refresh();
       case _AggregateSlice(:final tags):
@@ -682,6 +693,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         .read(tagAggregatesProvider.notifier)
         .subscribedUnion(pinnedTags);
     final bool showingAll = _slice is _HomeSlice;
+    final groupFilterId = ref.watch(feedGroupFilterProvider);
+    if (_slice is _TagSlice && groupFilterId != null) {
+      ref.watch(effectiveGroupMembersProvider(groupFilterId));
+    }
     switch (_slice) {
       case _HomeSlice():
         feedState = ref.watch(
@@ -693,7 +708,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         // Stranger-only, locally sampled posts from post.discoveryFeed.
         feedState = ref.watch(discoveryFeedProvider);
       case _TagSlice(:final tag):
-        feedState = ref.watch(tagFeedProvider(tag));
+        feedState = ref.watch(tagFeedProvider(_tagQuery(tag)));
       case _ObjectSlice(:final target):
         feedState = ref.watch(objectFeedProvider(target));
       case _AggregateSlice(:final tags):
@@ -790,7 +805,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   // Rebuild the tag controller: build() re-requests with
                   // the widen flag (autoDispose family — invalidating is
                   // the reopen).
-                  ref.invalidate(tagFeedProvider(tag));
+                  ref.invalidate(tagFeedProvider(_tagQuery(tag)));
                 case _ObjectSlice(:final target):
                   // The object slice is honestly local: invalidating
                   // re-reads the store, never a network ask.
@@ -979,7 +994,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       .read(backfillStatusProvider.notifier)
                       .clear(_activeBackfillQueryId!);
                   if (_slice is _TagSlice) {
-                    ref.invalidate(tagFeedProvider((_slice as _TagSlice).tag));
+                    ref.invalidate(
+                      tagFeedProvider(_tagQuery((_slice as _TagSlice).tag)),
+                    );
                   } else if (_slice is _HomeSlice) {
                     ref.invalidate(
                       homeFeedProvider(
@@ -1254,6 +1271,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 // pin IS the follow).
                 FeedEventEntry(:final event) => EventCard(
                   event: event,
+                  roleLabel: event.friendAttending
+                      ? l10n.eventFriendsAttending
+                      : event.fromNetwork
+                      ? l10n.eventFromNetwork
+                      : event.friendBoosted
+                      ? l10n.eventFriendBoosted
+                      : null,
                   onOpen: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => EventDetailsScreen(eventId: event.id),
@@ -1366,7 +1390,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     if (undone) {
                       if (_slice is _TagSlice) {
                         ref.invalidate(
-                          tagFeedProvider((_slice as _TagSlice).tag),
+                          tagFeedProvider(_tagQuery((_slice as _TagSlice).tag)),
                         );
                       } else if (_slice is _HomeSlice) {
                         ref.invalidate(
@@ -1599,7 +1623,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetContext) => FeedFilterSheet(showDials: showDials),
+      builder: (sheetContext) => FeedFilterSheet(
+        showDials: showDials,
+        showGroups: _slice is _TagSlice,
+      ),
     );
   }
 

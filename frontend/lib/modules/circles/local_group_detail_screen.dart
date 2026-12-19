@@ -34,6 +34,9 @@ class _LocalGroupDetailScreenState
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final groups = ref.watch(localGroupsProvider);
+    final effectiveMembers = ref.watch(
+      effectiveGroupMembersProvider(widget.groupId),
+    );
     return groups.when(
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
@@ -56,7 +59,20 @@ class _LocalGroupDetailScreenState
           length: 2,
           child: Scaffold(
             appBar: AppBar(
-              title: Text(group.name),
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(group.name),
+                  if (group.trustTag.isNotEmpty)
+                    Text(
+                      l10n.circlesSmartGroupSummary(
+                        group.trustTag,
+                        (group.minimumTrust * 100).round(),
+                      ),
+                      style: HyfaeText.caption,
+                    ),
+                ],
+              ),
               actions: [
                 IconButton(
                   tooltip: l10n.circlesSave,
@@ -82,25 +98,38 @@ class _LocalGroupDetailScreenState
               ),
             ),
             floatingActionButton: FloatingActionButton.extended(
-              onPressed: () async {
-                final LocalGroup target = group!;
-                await Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => CircleComposerScreen.local(
-                      groupId: target.groupId,
-                      groupName: target.name,
-                      recipients: target.members,
-                    ),
-                  ),
-                );
-                if (mounted) ref.invalidate(localFeedProvider(target.groupId));
-              },
+              onPressed:
+                  !effectiveMembers.hasValue ||
+                      (effectiveMembers.value?.isEmpty ?? true)
+                  ? null
+                  : () async {
+                      final LocalGroup target = group!;
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => CircleComposerScreen.local(
+                            groupId: target.groupId,
+                            groupName: target.name,
+                            recipients: effectiveMembers.value!,
+                          ),
+                        ),
+                      );
+                      if (mounted) {
+                        ref.invalidate(localFeedProvider(target.groupId));
+                      }
+                    },
               icon: const Icon(Icons.lock_outline),
               label: Text(l10n.circlesPostToGroup),
             ),
             body: TabBarView(
               children: [
-                _LensTab(members: group.members),
+                if (effectiveMembers.isLoading)
+                  const Center(child: CircularProgressIndicator())
+                else if (effectiveMembers.hasError)
+                  Center(
+                    child: CopyableErrorText(effectiveMembers.error.toString()),
+                  )
+                else
+                  _LensTab(members: effectiveMembers.value ?? const []),
                 _PrivateTab(groupId: group.groupId),
               ],
             ),

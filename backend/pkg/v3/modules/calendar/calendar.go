@@ -45,6 +45,8 @@ type Calendar struct {
 	notes    repository.NoteRepository
 	ratings  repository.RatingRepository
 	reposts  repository.RepostRepository
+	docs     repository.DocumentRepository
+	now      func() time.Time
 	self     string
 }
 
@@ -61,7 +63,11 @@ var (
 
 func (c *Calendar) Provision(ctx module.Context) error {
 	c.identity, c.publish = ctx.Identity, ctx.Publish
+	c.now = ctx.Now
 	c.self = ""
+	if c.now == nil {
+		c.now = time.Now
+	}
 	if c.identity != nil {
 		c.self = c.identity.Pubkey()
 	}
@@ -69,6 +75,9 @@ func (c *Calendar) Provision(ctx module.Context) error {
 		c.notes = ctx.Store.Notes()
 		c.ratings = ctx.Store.Ratings()
 		c.reposts = ctx.Store.Reposts()
+		if ds, ok := ctx.Store.(repository.DocumentStore); ok {
+			c.docs = ds.Documents()
+		}
 	}
 	return nil
 }
@@ -88,27 +97,31 @@ func (c *Calendar) Validate() error {
 
 // Event is one latest held event revision plus its distinct latest RSVP tally.
 type Event struct {
-	ID             string                    `json:"id"`
-	Author         string                    `json:"author"`
-	D              string                    `json:"d"`
-	Coordinate     string                    `json:"coordinate"`
-	Title          string                    `json:"title"`
-	Summary        string                    `json:"summary"`
-	Description    string                    `json:"description"`
-	Locations      []string                  `json:"locations"`
-	Geohash        string                    `json:"g,omitempty"`
-	Start          int64                     `json:"start"`
-	End            int64                     `json:"end,omitempty"`
-	Tags           []string                  `json:"tags"`
-	PlaceTag       string                    `json:"placeTag,omitempty"`
-	CreatedAt      int64                     `json:"createdAt"`
-	Attending      int                       `json:"attending"`
-	Tentative      int                       `json:"tentative"`
-	OwnStatus      string                    `json:"ownStatus,omitempty"`
-	Media          []network.MediaAttachment `json:"media,omitempty"`
-	NumRaters      int                       `json:"numRaters"`
-	RepostCount    int                       `json:"repostCount"`
-	RepostedBySelf bool                      `json:"repostedBySelf"`
+	ID              string                    `json:"id"`
+	Author          string                    `json:"author"`
+	D               string                    `json:"d"`
+	Coordinate      string                    `json:"coordinate"`
+	Title           string                    `json:"title"`
+	Summary         string                    `json:"summary"`
+	Description     string                    `json:"description"`
+	Locations       []string                  `json:"locations"`
+	Geohash         string                    `json:"g,omitempty"`
+	Start           int64                     `json:"start"`
+	End             int64                     `json:"end,omitempty"`
+	Tags            []string                  `json:"tags"`
+	PlaceTag        string                    `json:"placeTag,omitempty"`
+	CreatedAt       int64                     `json:"createdAt"`
+	Attending       int                       `json:"attending"`
+	Tentative       int                       `json:"tentative"`
+	OwnStatus       string                    `json:"ownStatus,omitempty"`
+	Media           []network.MediaAttachment `json:"media,omitempty"`
+	NumRaters       int                       `json:"numRaters"`
+	RepostCount     int                       `json:"repostCount"`
+	RepostedBySelf  bool                      `json:"repostedBySelf"`
+	FromNetwork     bool                      `json:"fromNetwork,omitempty"`
+	FriendAttending bool                      `json:"friendAttending,omitempty"`
+	FriendBoosted   bool                      `json:"friendBoosted,omitempty"`
+	DistanceMeters  int64                     `json:"distanceMeters,omitempty"`
 }
 
 type CreateRequest struct {
@@ -145,12 +158,15 @@ type GetResponse struct {
 }
 
 type FeedRequest struct {
-	PlaceTag    string   `json:"placeTag,omitempty"`
-	AttendingBy []string `json:"attendingBy,omitempty"`
-	BoostedBy   []string `json:"boostedBy,omitempty"`
-	Since       int64    `json:"since,omitempty"`
-	Limit       int      `json:"limit,omitempty"`
-	Sort        string   `json:"sort,omitempty"`
+	PlaceTag     string   `json:"placeTag,omitempty"`
+	Authors      []string `json:"authors,omitempty"`
+	AttendingBy  []string `json:"attendingBy,omitempty"`
+	BoostedBy    []string `json:"boostedBy,omitempty"`
+	NearGeohash  string   `json:"nearGeohash,omitempty"`
+	RadiusMeters int64    `json:"radiusMeters,omitempty"`
+	Since        int64    `json:"since,omitempty"`
+	Limit        int      `json:"limit,omitempty"`
+	Sort         string   `json:"sort,omitempty"`
 }
 
 type FeedResponse struct {
@@ -201,6 +217,9 @@ func (c *Calendar) Operations() []module.Operation {
 		module.Op("attendees", c.handleAttendees),
 		module.Op("delete", c.handleDelete),
 		module.Op("rsvp", c.handleRSVP),
+		module.Op("proximityAlerts", c.handleProximityAlerts),
+		module.Op("setProximityAlert", c.handleSetProximityAlert),
+		module.Op("deleteProximityAlert", c.handleDeleteProximityAlert),
 	}
 }
 
@@ -211,9 +230,7 @@ func (c *Calendar) Subscriptions() []module.Subscription {
 			Filter: func(module.Context) nostr.Filter {
 				return nostr.Filter{Kinds: []int{KindEvent}}
 			},
-			Handle: func(ctx module.Context, evt *nostr.Event) error {
-				return ctx.Store.Notes().Save(ctx, network.NoteFromEvent(*evt))
-			},
+			Handle: c.ingestEvent,
 		},
 		{
 			Name: "calendar-rsvps",
@@ -367,6 +384,17 @@ func (c *Calendar) handleFeed(ctx context.Context, req FeedRequest) (FeedRespons
 		since = time.Now().Unix()
 	}
 	place := normalizePlaceTag(req.PlaceTag)
+	var near *geoPoint
+	if req.NearGeohash != "" {
+		point, err := decodeGeohash(req.NearGeohash)
+		if err != nil {
+			return FeedResponse{}, fmt.Errorf("calendar: invalid proximity geohash: %w", err)
+		}
+		near = &point
+		if req.RadiusMeters <= 0 {
+			req.RadiusMeters = 25000
+		}
+	}
 	boosted, err := c.boostedEventIDs(ctx, req.BoostedBy)
 	if err != nil {
 		return FeedResponse{}, err
@@ -390,16 +418,31 @@ func (c *Calendar) handleFeed(ctx context.Context, req FeedRequest) (FeedRespons
 		if place != "" && !hasPlaceTag(event.Tags, place) {
 			continue
 		}
+		if near != nil {
+			if event.Geohash == "" {
+				continue
+			}
+			distance, err := distanceMeters(*near, event.Geohash)
+			if err != nil || distance > float64(req.RadiusMeters) {
+				continue
+			}
+			event.DistanceMeters = int64(distance + 0.5)
+		}
 		decorateEvent(&event, rsvps, c.self)
-		if len(req.AttendingBy) > 0 || len(req.BoostedBy) > 0 {
-			attended := len(req.AttendingBy) > 0 && eventAttendedBy(event, rsvps, req.AttendingBy)
-			if !attended && !boosted[event.ID] {
+		event.FromNetwork = pubkeyIn(req.Authors, event.Author)
+		event.FriendAttending = len(req.AttendingBy) > 0 && eventAttendedBy(event, rsvps, req.AttendingBy)
+		event.FriendBoosted = boosted[event.ID]
+		if len(req.Authors) > 0 || len(req.AttendingBy) > 0 || len(req.BoostedBy) > 0 {
+			if !event.FromNetwork && !event.FriendAttending && !event.FriendBoosted {
 				continue
 			}
 		}
 		out = append(out, event)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
+		if near != nil && out[i].DistanceMeters != out[j].DistanceMeters {
+			return out[i].DistanceMeters < out[j].DistanceMeters
+		}
 		if req.Sort != "soon" {
 			if out[i].Attending != out[j].Attending {
 				return out[i].Attending > out[j].Attending

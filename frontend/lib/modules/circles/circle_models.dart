@@ -140,6 +140,40 @@ class CircleMediaDescriptor {
   };
 }
 
+class CircleRatingSummary {
+  const CircleRatingSummary({
+    required this.numRaters,
+    required this.avgQuality,
+    required this.avgAgreement,
+  });
+
+  factory CircleRatingSummary.fromJson(Map<String, Object?> json) =>
+      CircleRatingSummary(
+        numRaters: (json['numRaters'] as num?)?.toInt() ?? 0,
+        avgQuality: (json['avgQuality'] as num?)?.toDouble() ?? 0,
+        avgAgreement: (json['avgAgreement'] as num?)?.toDouble() ?? 0,
+      );
+
+  final int numRaters;
+  final double avgQuality;
+  final double avgAgreement;
+}
+
+class CircleTranslation {
+  const CircleTranslation({required this.lang, required this.content});
+
+  factory CircleTranslation.fromJson(Map<String, Object?> json) =>
+      CircleTranslation(
+        lang: json['lang']?.toString() ?? '',
+        content: json['content']?.toString() ?? '',
+      );
+
+  final String lang;
+  final String content;
+
+  Map<String, Object?> toJson() => {'lang': lang, 'content': content};
+}
+
 /// A decrypted post in a shared circle's feed, as the backend stores it.
 class CirclePost {
   const CirclePost({
@@ -154,6 +188,17 @@ class CirclePost {
     this.media = const [],
     this.eventId = '',
     this.keyEpoch = 0,
+    this.lang = '',
+    this.translations = const [],
+    this.mentionPubkeys = const [],
+    this.geohash = '',
+    this.eventCoordinate = '',
+    this.quoteId = '',
+    this.repostOf = '',
+    this.parentId = '',
+    this.numRaters = 0,
+    this.avgQuality = 0,
+    this.avgAgreement = 0,
   });
 
   factory CirclePost.fromJson(Map<String, Object?> json) => CirclePost(
@@ -175,6 +220,22 @@ class CirclePost {
     createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
     eventId: json['eventId']?.toString() ?? '',
     keyEpoch: (json['keyEpoch'] as num?)?.toInt() ?? 0,
+    lang: json['lang']?.toString() ?? '',
+    translations: (json['translations'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => CircleTranslation.fromJson(row.cast<String, Object?>()))
+        .toList(growable: false),
+    mentionPubkeys: (json['mentionPubkeys'] as List? ?? const [])
+        .whereType<String>()
+        .toList(growable: false),
+    geohash: json['geohash']?.toString() ?? '',
+    eventCoordinate: json['eventCoordinate']?.toString() ?? '',
+    quoteId: json['quoteId']?.toString() ?? '',
+    repostOf: json['repostOf']?.toString() ?? '',
+    parentId: json['parentId']?.toString() ?? '',
+    numRaters: (json['numRaters'] as num?)?.toInt() ?? 0,
+    avgQuality: (json['avgQuality'] as num?)?.toDouble() ?? 0,
+    avgAgreement: (json['avgAgreement'] as num?)?.toDouble() ?? 0,
   );
 
   final String id;
@@ -192,6 +253,17 @@ class CirclePost {
 
   final String eventId;
   final int keyEpoch;
+  final String lang;
+  final List<CircleTranslation> translations;
+  final List<String> mentionPubkeys;
+  final String geohash;
+  final String eventCoordinate;
+  final String quoteId;
+  final String repostOf;
+  final String parentId;
+  final int numRaters;
+  final double avgQuality;
+  final double avgAgreement;
 }
 
 /// One delivered local post, keyed for the private local feed. No
@@ -207,6 +279,14 @@ class LocalPost {
     required this.createdAt,
     this.tags = const [],
     this.media = const [],
+    this.lang = '',
+    this.translations = const [],
+    this.mentionPubkeys = const [],
+    this.geohash = '',
+    this.eventCoordinate = '',
+    this.quoteId = '',
+    this.repostOf = '',
+    this.parentId = '',
   });
 
   factory LocalPost.fromJson(Map<String, Object?> json) => LocalPost(
@@ -225,6 +305,19 @@ class LocalPost {
         )
         .toList(growable: false),
     createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+    lang: json['lang']?.toString() ?? '',
+    translations: (json['translations'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => CircleTranslation.fromJson(row.cast<String, Object?>()))
+        .toList(growable: false),
+    mentionPubkeys: (json['mentionPubkeys'] as List? ?? const [])
+        .whereType<String>()
+        .toList(growable: false),
+    geohash: json['geohash']?.toString() ?? '',
+    eventCoordinate: json['eventCoordinate']?.toString() ?? '',
+    quoteId: json['quoteId']?.toString() ?? '',
+    repostOf: json['repostOf']?.toString() ?? '',
+    parentId: json['parentId']?.toString() ?? '',
   );
 
   final String id;
@@ -238,6 +331,15 @@ class LocalPost {
 
   DateTime get createdAtDateTime =>
       DateTime.fromMillisecondsSinceEpoch(createdAt * 1000);
+
+  final String lang;
+  final List<CircleTranslation> translations;
+  final List<String> mentionPubkeys;
+  final String geohash;
+  final String eventCoordinate;
+  final String quoteId;
+  final String repostOf;
+  final String parentId;
 }
 
 /// One record of the shared sync plane's `local-groups` stream: a
@@ -253,6 +355,8 @@ class LocalGroup {
     required this.deviceId,
     required this.deleted,
     required this.createdAt,
+    this.trustTag = '',
+    this.minimumTrust = 0.5,
   });
 
   factory LocalGroup.fromRecord(Map<String, Object?> record) {
@@ -269,6 +373,8 @@ class LocalGroup {
       deviceId: record['deviceId']?.toString() ?? '',
       deleted: record['deleted'] == true,
       createdAt: (record['createdAt'] as num?)?.toInt() ?? 0,
+      trustTag: payload['trustTag']?.toString() ?? '',
+      minimumTrust: (payload['minimumTrust'] as num?)?.toDouble() ?? 0.5,
     );
   }
 
@@ -279,6 +385,8 @@ class LocalGroup {
   final String deviceId;
   final bool deleted;
   final int createdAt;
+  final String trustTag;
+  final double minimumTrust;
 
   /// The groupId every local post op takes for this group.
   String get groupId => recordId;

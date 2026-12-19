@@ -10,15 +10,42 @@ import '../models/local_event.dart';
 import '../models/post.dart';
 import '../services/sync_service.dart';
 
+class EventFeedQuery {
+  const EventFeedQuery({
+    this.placeTag = '',
+    this.nearGeohash = '',
+    this.radiusMeters = 25000,
+  });
+
+  final String placeTag;
+  final String nearGeohash;
+  final int radiusMeters;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EventFeedQuery &&
+      other.placeTag == placeTag &&
+      other.nearGeohash == nearGeohash &&
+      other.radiusMeters == radiusMeters;
+
+  @override
+  int get hashCode => Object.hash(placeTag, nearGeohash, radiusMeters);
+}
+
 final eventsProvider = FutureProvider.autoDispose
-    .family<List<LocalEvent>, String>((ref, placeTag) async {
+    .family<List<LocalEvent>, EventFeedQuery>((ref, query) async {
       final payload = await ref
           .read(engineProvider)
           .query(
             module: BackendEndpoints.calendarModule,
             operation: BackendEndpoints.calendarFeed,
             payload: {
-              if (placeTag.trim().isNotEmpty) 'placeTag': placeTag.trim(),
+              if (query.placeTag.trim().isNotEmpty)
+                'placeTag': query.placeTag.trim(),
+              if (query.nearGeohash.isNotEmpty)
+                'nearGeohash': query.nearGeohash,
+              if (query.nearGeohash.isNotEmpty)
+                'radiusMeters': query.radiusMeters,
               'limit': 50,
             },
             retries: 2,
@@ -96,6 +123,46 @@ final attendeesProvider = FutureProvider.autoDispose
           .toList(growable: false);
     });
 
+class ProximityAlert {
+  const ProximityAlert({
+    required this.id,
+    required this.name,
+    required this.geohash,
+    required this.radiusMeters,
+    required this.createdAt,
+  });
+
+  factory ProximityAlert.fromJson(Map<String, Object?> json) => ProximityAlert(
+    id: json['id']?.toString() ?? '',
+    name: json['name']?.toString() ?? '',
+    geohash: json['geohash']?.toString() ?? '',
+    radiusMeters: (json['radiusMeters'] as num?)?.toInt() ?? 0,
+    createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+  );
+
+  final String id;
+  final String name;
+  final String geohash;
+  final int radiusMeters;
+  final int createdAt;
+}
+
+final proximityAlertsProvider =
+    FutureProvider.autoDispose<List<ProximityAlert>>((ref) async {
+      final payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.calendarModule,
+            operation: BackendEndpoints.calendarProximityAlerts,
+            payload: const {},
+            retries: 2,
+          );
+      return (payload['alerts'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => ProximityAlert.fromJson(row.cast<String, Object?>()))
+          .toList(growable: false);
+    });
+
 class EventService {
   static Future<LocalEvent> create(
     HyfaeEngine engine, {
@@ -158,6 +225,39 @@ class EventService {
       payload: {'eventId': eventId},
     );
     return payload['deleted'] == true;
+  }
+
+  static Future<ProximityAlert> setProximityAlert(
+    HyfaeEngine engine, {
+    String id = '',
+    String name = '',
+    required String geohash,
+    required int radiusMeters,
+  }) async {
+    final payload = await engine.query(
+      module: BackendEndpoints.calendarModule,
+      operation: BackendEndpoints.calendarSetProximityAlert,
+      payload: {
+        if (id.isNotEmpty) 'id': id,
+        if (name.trim().isNotEmpty) 'name': name.trim(),
+        'geohash': geohash,
+        'radiusMeters': radiusMeters,
+      },
+    );
+    return ProximityAlert.fromJson(
+      (payload['alert'] as Map).cast<String, Object?>(),
+    );
+  }
+
+  static Future<void> deleteProximityAlert(
+    HyfaeEngine engine,
+    String id,
+  ) async {
+    await engine.command(
+      module: BackendEndpoints.calendarModule,
+      operation: BackendEndpoints.calendarDeleteProximityAlert,
+      payload: {'id': id},
+    );
   }
 
   static Future<LocalEvent> rsvp(

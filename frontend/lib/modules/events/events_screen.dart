@@ -11,6 +11,9 @@ import 'event_card.dart';
 import 'event_create_screen.dart';
 import 'event_details_screen.dart';
 import 'events_map_screen.dart';
+import 'location_picker_screen.dart';
+import 'location_provider.dart';
+import 'proximity_alerts_screen.dart';
 
 class EventsScreen extends ConsumerStatefulWidget {
   const EventsScreen({super.key});
@@ -22,12 +25,47 @@ class EventsScreen extends ConsumerStatefulWidget {
 class _EventsScreenState extends ConsumerState<EventsScreen> {
   final _placeController = TextEditingController();
   String _place = '';
+  String _nearGeohash = '';
+  int _radiusMeters = 25000;
   int _index = 0;
+
+  EventFeedQuery get _query => EventFeedQuery(
+    placeTag: _place,
+    nearGeohash: _nearGeohash,
+    radiusMeters: _radiusMeters,
+  );
 
   @override
   void dispose() {
     _placeController.dispose();
     super.dispose();
+  }
+
+  Future<void> _useMyLocation() async {
+    try {
+      final point = await ref.read(currentLocationProvider)();
+      if (mounted) {
+        setState(
+          () =>
+              _nearGeohash = encodeGeohash(point.latitude, point.longitude, 5),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    }
+  }
+
+  Future<void> _chooseLocation() async {
+    final selection = await Navigator.of(context).push<EventLocationSelection>(
+      MaterialPageRoute(builder: (_) => const LocationPickerScreen()),
+    );
+    if (selection != null && mounted) {
+      setState(() => _nearGeohash = selection.geohash);
+    }
   }
 
   Future<void> _create() async {
@@ -47,25 +85,98 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.eventsTitle)),
+      appBar: AppBar(
+        title: Text(l10n.eventsTitle),
+        actions: [
+          IconButton(
+            tooltip: l10n.eventsProximityAlerts,
+            icon: const Icon(Icons.notifications_active_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const ProximityAlertsScreen(),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           if (_index != 1)
             Padding(
               padding: const EdgeInsets.all(HyfaeTokens.space3),
-              child: TextField(
-                controller: _placeController,
-                decoration: InputDecoration(
-                  hintText: l10n.eventsPlaceHint,
-                  prefixIcon: const Icon(Icons.place_outlined),
-                  suffixIcon: IconButton(
-                    tooltip: l10n.eventsApplyPlace,
-                    icon: const Icon(Icons.arrow_forward),
-                    onPressed: () =>
-                        setState(() => _place = _placeController.text.trim()),
+              child: Column(
+                children: [
+                  TextField(
+                    controller: _placeController,
+                    decoration: InputDecoration(
+                      hintText: l10n.eventsPlaceHint,
+                      prefixIcon: const Icon(Icons.place_outlined),
+                      suffixIcon: IconButton(
+                        tooltip: l10n.eventsApplyPlace,
+                        icon: const Icon(Icons.arrow_forward),
+                        onPressed: () => setState(
+                          () => _place = _placeController.text.trim(),
+                        ),
+                      ),
+                    ),
+                    onSubmitted: (value) =>
+                        setState(() => _place = value.trim()),
                   ),
-                ),
-                onSubmitted: (value) => setState(() => _place = value.trim()),
+                  if (_index == 0) ...[
+                    const SizedBox(height: HyfaeTokens.space2),
+                    Wrap(
+                      spacing: HyfaeTokens.space2,
+                      runSpacing: HyfaeTokens.space1,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _useMyLocation,
+                          icon: const Icon(Icons.my_location, size: 18),
+                          label: Text(l10n.eventsUseMyLocation),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _chooseLocation,
+                          icon: const Icon(Icons.map_outlined, size: 18),
+                          label: Text(l10n.eventsChooseLocation),
+                        ),
+                        DropdownButton<int>(
+                          value: _radiusMeters,
+                          items: [
+                            for (final km in [1, 5, 25, 100, 250])
+                              DropdownMenuItem(
+                                value: km * 1000,
+                                child: Text(l10n.eventsRadiusKm(km)),
+                              ),
+                          ],
+                          onChanged: (value) => setState(
+                            () => _radiusMeters = value ?? _radiusMeters,
+                          ),
+                        ),
+                        if (_nearGeohash.isNotEmpty) ...[
+                          InputChip(
+                            label: Text(_nearGeohash),
+                            onDeleted: () => setState(() => _nearGeohash = ''),
+                          ),
+                          ActionChip(
+                            avatar: const Icon(
+                              Icons.notifications_active_outlined,
+                              size: 18,
+                            ),
+                            label: Text(l10n.eventsCreateProximityAlert),
+                            onPressed: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => ProximityAlertEditScreen(
+                                  initialGeohash: _nearGeohash,
+                                  initialRadiusMeters: _radiusMeters,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ],
               ),
             ),
           Expanded(
@@ -104,7 +215,7 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
   }
 
   Widget _discover() {
-    final events = ref.watch(eventsProvider(_place));
+    final events = ref.watch(eventsProvider(_query));
     return events.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => Center(child: CopyableErrorText(error.toString())),
@@ -114,8 +225,8 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
         }
         return RefreshIndicator(
           onRefresh: () async {
-            ref.invalidate(eventsProvider(_place));
-            await ref.read(eventsProvider(_place).future);
+            ref.invalidate(eventsProvider(_query));
+            await ref.read(eventsProvider(_query).future);
           },
           child: ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),

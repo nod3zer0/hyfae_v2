@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../circles/circle_providers.dart';
 import '../feed_filter_provider.dart';
 import 'language_picker_section.dart';
 
@@ -26,9 +27,14 @@ import 'language_picker_section.dart';
 /// without promising a recomposition they never do. The presets row and
 /// the save-preset field go with the dials (a preset is a dial set).
 class FeedFilterSheet extends ConsumerStatefulWidget {
-  const FeedFilterSheet({super.key, this.showDials = true});
+  const FeedFilterSheet({
+    super.key,
+    this.showDials = true,
+    this.showGroups = false,
+  });
 
   final bool showDials;
+  final bool showGroups;
 
   @override
   ConsumerState<FeedFilterSheet> createState() => _FeedFilterSheetState();
@@ -123,6 +129,11 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
                   onChanged: (value) =>
                       _update(_draft.copyWith(mediaOnly: value)),
                 ),
+              ],
+
+              if (widget.showGroups) ...<Widget>[
+                const _GroupFilterSelector(),
+                const SizedBox(height: HyfaeTokens.space3),
               ],
 
               // Languages you understand (i18n ticket 07): the feed-side
@@ -261,6 +272,55 @@ class _Dial extends StatelessWidget {
             textAlign: TextAlign.end,
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _GroupFilterSelector extends ConsumerWidget {
+  const _GroupFilterSelector();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final groups = ref.watch(localGroupsProvider).value ?? const [];
+    final selected = ref.watch(feedGroupFilterProvider);
+    final selectedExists = groups.any((group) => group.recordId == selected);
+    final effectiveCount = selectedExists
+        ? ref.watch(effectiveGroupMembersProvider(selected!)).value?.length
+        : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.circlesGroupFilterLabel, style: HyfaeText.label),
+        DropdownButtonFormField<String>(
+          initialValue: selectedExists ? selected : '',
+          isExpanded: true,
+          items: [
+            DropdownMenuItem(value: '', child: Text(l10n.circlesNoGroupFilter)),
+            for (final group in groups)
+              DropdownMenuItem(
+                value: group.recordId,
+                child: Text(
+                  group.trustTag.isEmpty
+                      ? group.name
+                      : '${group.name} · #${group.trustTag}',
+                ),
+              ),
+          ],
+          onChanged: (value) => ref
+              .read(feedGroupFilterProvider.notifier)
+              .select(value == null || value.isEmpty ? null : value),
+        ),
+        if (selectedExists) ...[
+          const SizedBox(height: HyfaeTokens.space1),
+          Text(
+            effectiveCount == null
+                ? '…'
+                : l10n.circlesEffectiveMemberCount(effectiveCount),
+            style: HyfaeText.caption,
+          ),
+        ],
       ],
     );
   }

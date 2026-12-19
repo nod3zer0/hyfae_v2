@@ -157,12 +157,18 @@ abstract final class BackendEndpoints {
   static const String calendarAttendees = 'attendees';
   static const String calendarDelete = 'delete';
   static const String calendarRsvp = 'rsvp';
+  static const String calendarProximityAlerts = 'proximityAlerts';
+  static const String calendarSetProximityAlert = 'setProximityAlert';
+  static const String calendarDeleteProximityAlert = 'deleteProximityAlert';
 
   static const String circleCreate = 'create';
   static const String circleList = 'list';
   static const String circleAddMember = 'addMember';
   static const String circleRemoveMember = 'removeMember';
   static const String circlePost = 'post';
+  static const String circleComment = 'comment';
+  static const String circleBoost = 'boost';
+  static const String circleRate = 'rate';
   static const String circleFeed = 'feed';
   static const String circlePublishLocal = 'publishLocal';
   static const String circleLocalFeed = 'localFeed';
@@ -659,6 +665,9 @@ abstract final class BackendEndpoints {
       calendarAttendees,
       calendarDelete,
       calendarRsvp,
+      calendarProximityAlerts,
+      calendarSetProximityAlert,
+      calendarDeleteProximityAlert,
     ],
     circleModule: [
       circleCreate,
@@ -666,6 +675,9 @@ abstract final class BackendEndpoints {
       circleAddMember,
       circleRemoveMember,
       circlePost,
+      circleComment,
+      circleBoost,
+      circleRate,
       circleFeed,
       circlePublishLocal,
       circleLocalFeed,

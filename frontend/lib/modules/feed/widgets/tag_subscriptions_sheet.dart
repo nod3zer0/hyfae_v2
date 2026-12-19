@@ -10,6 +10,9 @@ import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/providers/tag_visit_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../post_screen.dart';
+import '../../circles/circle_providers.dart';
+import '../../circles/local_group_detail_screen.dart';
+import '../../circles/widgets/group_picker_sheet.dart';
 import 'tag_browser_sheet.dart';
 import 'tag_alias_sheet.dart';
 
@@ -80,19 +83,22 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
     // inventory): blocked rows struck, everything the section above
     // already lists (pins AND notice subscriptions) removed, so a tag
     // renders exactly once.
-    final List<TagCountView> census = (ref.watch(tagCountsProvider('')).value ??
-            const <TagCountView>[])
-        .where((TagCountView c) => !c.blocked)
-        .where((TagCountView c) =>
-            !pinned.contains(c.tag) && !subscriptions.containsKey(c.tag))
-        .toList(growable: false);
+    final List<TagCountView> census =
+        (ref.watch(tagCountsProvider('')).value ?? const <TagCountView>[])
+            .where((TagCountView c) => !c.blocked)
+            .where(
+              (TagCountView c) =>
+                  !pinned.contains(c.tag) && !subscriptions.containsKey(c.tag),
+            )
+            .toList(growable: false);
     // Watched threads: the thread-content kind of the same notice
     // subscriptions, listed in their own section (the merge's port).
-    final List<NoticeSubscriptionRow> watchedThreads = ref
-        .watch(noticeSubscriptionsProvider)
-        .value
-        ?.where((NoticeSubscriptionRow row) => row.kind == 'thread-content')
-        .toList(growable: false) ??
+    final List<NoticeSubscriptionRow> watchedThreads =
+        ref
+            .watch(noticeSubscriptionsProvider)
+            .value
+            ?.where((NoticeSubscriptionRow row) => row.kind == 'thread-content')
+            .toList(growable: false) ??
         const <NoticeSubscriptionRow>[];
 
     return Scaffold(
@@ -148,7 +154,10 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
                 HyfaeTokens.space4,
                 HyfaeTokens.space1,
               ),
-              child: Text(l10n.tagsWatchedThreadsSection, style: HyfaeText.label),
+              child: Text(
+                l10n.tagsWatchedThreadsSection,
+                style: HyfaeText.label,
+              ),
             ),
             for (final NoticeSubscriptionRow row in watchedThreads)
               _WatchedThreadRow(row: row),
@@ -303,7 +312,11 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
         ListTile(
           dense: true,
           visualDensity: VisualDensity.compact,
-          leading: const Icon(Icons.tag, size: 16, color: HyfaeColors.textMuted),
+          leading: const Icon(
+            Icons.tag,
+            size: 16,
+            color: HyfaeColors.textMuted,
+          ),
           title: Text('#${row.tag}', style: HyfaeText.body),
           // The provenance label (the sweep's Q8 rule, adopted in the
           // merge): the count says HELD — this node's own store — never
@@ -315,6 +328,21 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
           onTap: () => widget.onOpenTag(row.tag),
         ),
     ];
+  }
+
+  Future<void> _chooseGroup(String tag) async {
+    final result = await GroupPickerSheet.show(context);
+    if (result == null || !mounted) return;
+    if (result.filter) {
+      ref.read(feedGroupFilterProvider.notifier).select(result.group.recordId);
+      widget.onOpenTag(tag);
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => LocalGroupDetailScreen(groupId: result.group.recordId),
+      ),
+    );
   }
 
   Widget _tagRow(
@@ -359,6 +387,8 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
           switch (action) {
             case 'open':
               widget.onOpenTag(tag);
+            case 'group':
+              _chooseGroup(tag);
             case 'aliases':
               widget.onManageAliases?.call(tag);
             case 'unpin':
@@ -377,6 +407,10 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
               value: 'aliases',
               child: Text(l10n.tagAliasManageEntry),
             ),
+          PopupMenuItem<String>(
+            value: 'group',
+            child: Text(l10n.circlesFilterByGroup),
+          ),
           PopupMenuItem<String>(
             value: 'unpin',
             child: Text(l10n.subscriptionsUnpin),

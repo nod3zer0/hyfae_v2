@@ -102,6 +102,14 @@ class CircleService {
     required String content,
     List<String> tags = const [],
     List<CircleMediaDescriptor> media = const [],
+    String lang = '',
+    List<CircleTranslation> translations = const [],
+    List<String> mentionPubkeys = const [],
+    String geohash = '',
+    String eventCoordinate = '',
+    String quoteId = '',
+    String repostOf = '',
+    String parentId = '',
   }) async {
     final payload = await _engine.query(
       module: BackendEndpoints.circleModule,
@@ -112,12 +120,113 @@ class CircleService {
         if (tags.isNotEmpty) 'tags': tags,
         if (media.isNotEmpty)
           'media': [for (final descriptor in media) descriptor.toJson()],
+        if (lang.isNotEmpty) 'lang': lang,
+        if (translations.isNotEmpty)
+          'translations': [for (final row in translations) row.toJson()],
+        if (mentionPubkeys.isNotEmpty) 'mentionPubkeys': mentionPubkeys,
+        if (geohash.isNotEmpty) 'geohash': geohash,
+        if (eventCoordinate.isNotEmpty) 'eventCoordinate': eventCoordinate,
+        if (quoteId.isNotEmpty) 'quoteId': quoteId,
+        if (repostOf.isNotEmpty) 'repostOf': repostOf,
+        if (parentId.isNotEmpty) 'parentId': parentId,
       },
       timeout: const Duration(seconds: 30),
     );
     return CirclePost.fromJson(
       ((payload['post'] as Map?) ?? const {}).cast<String, Object?>(),
     );
+  }
+
+  Future<CirclePost> comment({
+    required String circleId,
+    required String parentId,
+    required String content,
+    List<String> tags = const [],
+    List<CircleMediaDescriptor> media = const [],
+    String lang = '',
+    List<CircleTranslation> translations = const [],
+    List<String> mentionPubkeys = const [],
+    String geohash = '',
+    String eventCoordinate = '',
+  }) async {
+    final payload = await _engine.query(
+      module: BackendEndpoints.circleModule,
+      operation: BackendEndpoints.circleComment,
+      payload: <String, Object?>{
+        'circleId': circleId,
+        'parentId': parentId,
+        'content': content,
+        if (tags.isNotEmpty) 'tags': tags,
+        if (media.isNotEmpty)
+          'media': [for (final descriptor in media) descriptor.toJson()],
+        if (lang.isNotEmpty) 'lang': lang,
+        if (translations.isNotEmpty)
+          'translations': [for (final row in translations) row.toJson()],
+        if (mentionPubkeys.isNotEmpty) 'mentionPubkeys': mentionPubkeys,
+        if (geohash.isNotEmpty) 'geohash': geohash,
+        if (eventCoordinate.isNotEmpty) 'eventCoordinate': eventCoordinate,
+      },
+      timeout: const Duration(seconds: 30),
+    );
+    return CirclePost.fromJson(
+      ((payload['post'] as Map?) ?? const {}).cast<String, Object?>(),
+    );
+  }
+
+  Future<CirclePost> boost({
+    required String circleId,
+    required String postId,
+    String content = '',
+    List<String> tags = const [],
+    List<CircleMediaDescriptor> media = const [],
+    String lang = '',
+    List<CircleTranslation> translations = const [],
+    List<String> mentionPubkeys = const [],
+    String geohash = '',
+    String eventCoordinate = '',
+  }) async {
+    final payload = await _engine.query(
+      module: BackendEndpoints.circleModule,
+      operation: BackendEndpoints.circleBoost,
+      payload: <String, Object?>{
+        'circleId': circleId,
+        'postId': postId,
+        'content': content,
+        if (tags.isNotEmpty) 'tags': tags,
+        if (media.isNotEmpty)
+          'media': [for (final descriptor in media) descriptor.toJson()],
+        if (lang.isNotEmpty) 'lang': lang,
+        if (translations.isNotEmpty)
+          'translations': [for (final row in translations) row.toJson()],
+        if (mentionPubkeys.isNotEmpty) 'mentionPubkeys': mentionPubkeys,
+        if (geohash.isNotEmpty) 'geohash': geohash,
+        if (eventCoordinate.isNotEmpty) 'eventCoordinate': eventCoordinate,
+      },
+      timeout: const Duration(seconds: 30),
+    );
+    return CirclePost.fromJson(
+      ((payload['post'] as Map?) ?? const {}).cast<String, Object?>(),
+    );
+  }
+
+  Future<CircleRatingSummary> rate({
+    required String circleId,
+    required String postId,
+    required double agreement,
+    required double quality,
+  }) async {
+    final payload = await _engine.query(
+      module: BackendEndpoints.circleModule,
+      operation: BackendEndpoints.circleRate,
+      payload: <String, Object?>{
+        'circleId': circleId,
+        'postId': postId,
+        'agreement': agreement,
+        'quality': quality,
+      },
+      timeout: const Duration(seconds: 30),
+    );
+    return CircleRatingSummary.fromJson(payload);
   }
 
   Future<List<CirclePost>> feed({
@@ -193,6 +302,13 @@ class CircleService {
     required String content,
     List<String> tags = const [],
     List<LocalMediaInput> media = const [],
+    String lang = '',
+    List<CircleTranslation> translations = const [],
+    List<String> mentionPubkeys = const [],
+    String geohash = '',
+    String eventCoordinate = '',
+    String quoteId = '',
+    String repostOf = '',
   }) async {
     final payload = await _engine.query(
       module: BackendEndpoints.circleModule,
@@ -203,6 +319,14 @@ class CircleService {
         'recipients': recipients,
         'content': content,
         if (tags.isNotEmpty) 'tags': tags,
+        if (lang.isNotEmpty) 'lang': lang,
+        if (translations.isNotEmpty)
+          'translations': [for (final row in translations) row.toJson()],
+        if (mentionPubkeys.isNotEmpty) 'mentionPubkeys': mentionPubkeys,
+        if (geohash.isNotEmpty) 'geohash': geohash,
+        if (eventCoordinate.isNotEmpty) 'eventCoordinate': eventCoordinate,
+        if (quoteId.isNotEmpty) 'quoteId': quoteId,
+        if (repostOf.isNotEmpty) 'repostOf': repostOf,
         if (media.isNotEmpty)
           'media': [
             for (final input in media)
@@ -276,6 +400,8 @@ class CircleService {
     required String recordId,
     required String name,
     required List<String> members,
+    String trustTag = '',
+    double minimumTrust = 0.5,
     int? revision,
   }) async {
     final payload = await _engine.query(
@@ -284,7 +410,12 @@ class CircleService {
       payload: <String, Object?>{
         'stream': localGroupsStream,
         'recordId': recordId,
-        'payload': <String, Object?>{'name': name, 'members': members},
+        'payload': <String, Object?>{
+          'name': name,
+          'members': members,
+          if (trustTag.isNotEmpty) 'trustTag': trustTag,
+          if (trustTag.isNotEmpty) 'minimumTrust': minimumTrust,
+        },
         if (revision != null && revision > 0) 'revision': revision,
       },
       timeout: const Duration(seconds: 30),

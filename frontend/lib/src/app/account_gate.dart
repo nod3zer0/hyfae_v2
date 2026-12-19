@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/l10n/language_choice_row.dart';
+import '../../modules/profile/qr_scan_screen.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart';
 import '../../shared/widgets/avatar_widget.dart';
@@ -76,6 +77,12 @@ class AccountGate extends ConsumerStatefulWidget {
   /// derivation (137-169 ms, measured), so the primary action is briefly
   /// unresponsive on purpose and has to look that way.
   final bool busy;
+
+  /// Overridable in widget tests; production opens the app's real scanner.
+  static Future<String?> Function(BuildContext context) backupQrScanner =
+      (context) => Navigator.of(context).push<String>(
+        MaterialPageRoute<String>(builder: (_) => const QrScanScreen()),
+      );
 
   @override
   ConsumerState<AccountGate> createState() => _AccountGateState();
@@ -506,6 +513,23 @@ class _AccountGateState extends ConsumerState<AccountGate> {
   /// screen's business. Everything else about the blob is the engine's judgement,
   /// which is why there is no checksum here: a shape check that passed would
   /// still not tell the reader whether the file opens.
+  ///
+  /// The scanned backup. The raw string the scanner hands back is dropped
+  /// into the same field a paste fills, and the rest of the flow — the
+  /// prefix check, the backup password, the passphrase — is _submitBackup's
+  /// judgment alone: a scan is another way to type, not a second validator
+  /// (a payload the scanner misread fails the same prefix check a mistyped
+  /// paste does, and nothing here trusts the camera more than the keyboard).
+  Future<void> _scanBackupQr() async {
+    final String? raw = await AccountGate.backupQrScanner(context);
+    if (raw == null || raw.isEmpty) return;
+    if (!mounted) return;
+    setState(() {
+      _backup.text = raw;
+      _backupMissing = false;
+    });
+  }
+
   Future<void> _submitBackup() async {
     final String blob = _backup.text.trim();
     if (blob.isEmpty || !blob.toLowerCase().startsWith(_ncryptsecPrefix)) {
@@ -939,6 +963,14 @@ class _AccountGateState extends ConsumerState<AccountGate> {
                     ],
                     if (_mode == AccountGateMode.backup) ...<Widget>[
                       _backupField(l10n),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: widget.busy ? null : _scanBackupQr,
+                          icon: const Icon(Icons.qr_code_scanner),
+                          label: Text(l10n.accountGateScanQrAction),
+                        ),
+                      ),
                       const SizedBox(height: HyfaeTokens.space3),
                       _backupPasswordField(l10n),
                       const SizedBox(height: HyfaeTokens.space3),

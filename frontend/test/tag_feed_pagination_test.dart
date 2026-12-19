@@ -53,7 +53,7 @@ void main() {
     );
     addTearDown(container.dispose);
     final ProviderSubscription<FeedState> sub = container.listen(
-      tagFeedProvider('golang'),
+      tagFeedProvider(TagFeedQuery('golang')),
       (_, _) {},
     );
     addTearDown(sub.close);
@@ -88,7 +88,9 @@ void main() {
       requests,
     );
 
-    final FeedState state = container.read(tagFeedProvider('golang'));
+    final FeedState state = container.read(
+      tagFeedProvider(TagFeedQuery('golang')),
+    );
     expect(state.pageHasMore, isTrue);
     expect(state.pageCursor, <String, Object?>{
       'createdAt': 90,
@@ -151,7 +153,9 @@ void main() {
       'hidden': <String, Object?>{},
     };
 
-    await container.read(tagFeedProvider('golang').notifier).loadMore();
+    await container
+        .read(tagFeedProvider(TagFeedQuery('golang')).notifier)
+        .loadMore();
     await tester.pumpAndSettle();
 
     // The load-more read went past the first page's boundary (the next
@@ -168,7 +172,9 @@ void main() {
       'eventId': 'post-b',
     });
 
-    final FeedState state = container.read(tagFeedProvider('golang'));
+    final FeedState state = container.read(
+      tagFeedProvider(TagFeedQuery('golang')),
+    );
     expect(state.posts.map((Post p) => p.id), <String>[
       'post-a',
       'post-b',
@@ -183,12 +189,17 @@ void main() {
       overrides: [engineProvider.overrideWithValue(engine)],
     );
     addTearDown(container.dispose);
-    final sub = container.listen(tagFeedProvider('golang'), (_, _) {});
+    final sub = container.listen(
+      tagFeedProvider(TagFeedQuery('golang')),
+      (_, _) {},
+    );
     addTearDown(sub.close);
 
-    container.read(tagFeedProvider('golang'));
+    container.read(tagFeedProvider(TagFeedQuery('golang')));
     expect(engine.feeds, hasLength(1));
-    await container.read(tagFeedProvider('golang').notifier).refresh();
+    await container
+        .read(tagFeedProvider(TagFeedQuery('golang')).notifier)
+        .refresh();
 
     expect(engine.feeds, hasLength(2));
     expect(

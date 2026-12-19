@@ -32,7 +32,7 @@ void main() {
           .read(feedFilterProvider.notifier)
           .setFilter(const FeedFilter(mediaOnly: true));
       final subscription = container.listen<FeedState>(
-        tagFeedProvider('prague'),
+        tagFeedProvider(TagFeedQuery('prague')),
         (_, _) {},
       );
       addTearDown(subscription.close);

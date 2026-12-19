@@ -236,6 +236,8 @@
   "backfillStillFetching": "Načítání stále běží na pozadí — nové položky se objeví, jakmile dorazí",
   "welcomeTitle": "Vítej v Hyfae",
   "commonCancel": "Zrušit",
+  "commonDelete": "Smazat",
+  "@commonDelete": {"description": "Generic delete action label."},
   "postShowMore": "zobrazit více",
   "postLocalityNear": "Z vašeho okolí",
   "@postLocalityNear": {"description": "Composed feed reason for a followed or in-graph author."},
@@ -870,7 +872,41 @@
   "drawerEvents": "Události",
   "eventsPlaceHint": "Město nebo oblast, např. Praha",
   "eventsApplyPlace": "Zobrazit události v oblasti",
-  "eventsEmpty": "Zatím zde nejsou žádné nadcházející události.",
+  "eventsEmpty": "Zatím tu nejsou žádné nadcházející události.",
+  "eventFromNetwork": "Z vaší důvěryhodné sítě",
+  "@eventFromNetwork": {"description": "Main-feed reason for an event whose organizer is trusted by the viewer's network."},
+  "eventFriendsAttending": "Přátelé se zúčastní",
+  "@eventFriendsAttending": {"description": "Main-feed reason for an event with followed attendees."},
+  "eventFriendBoosted": "Posíleno někým, koho sledujete",
+  "@eventFriendBoosted": {"description": "Main-feed reason for an event boosted by a followed person."},
+  "eventsUseMyLocation": "Použít mou polohu",
+  "@eventsUseMyLocation": {"description": "Use device location for event proximity filtering."},
+  "eventsChooseLocation": "Vybrat na mapě",
+  "@eventsChooseLocation": {"description": "Choose an event filter or alert location on the map."},
+  "eventsRadiusLabel": "Poloměr okolí",
+  "@eventsRadiusLabel": {"description": "Radius selector for event proximity filtering and alerts."},
+  "eventsRadiusKm": "Do {km} km",
+  "@eventsRadiusKm": {
+    "description": "Proximity radius in kilometers.",
+    "placeholders": {"km": {"type": "int"}}
+  },
+  "eventsDistance": "Vzdálenost {distance}",
+  "@eventsDistance": {
+    "description": "Distance between the selected location and an event.",
+    "placeholders": {"distance": {}}
+  },
+  "eventsCreateProximityAlert": "Vytvořit upozornění na okolí",
+  "@eventsCreateProximityAlert": {"description": "Create a saved notification rule for nearby events."},
+  "eventsProximityAlerts": "Upozornění na okolí",
+  "@eventsProximityAlerts": {"description": "Title of the saved event proximity alert list."},
+  "eventsNoProximityAlerts": "Zatím nemáte upozornění na okolí. Vytvořte ho z filtru polohy událostí.",
+  "@eventsNoProximityAlerts": {"description": "Empty state for saved event proximity alerts."},
+  "eventsAlertNameLabel": "Název upozornění (volitelný)",
+  "@eventsAlertNameLabel": {"description": "Optional display name for a proximity alert."},
+  "eventsAlertLocationRequired": "Nejprve vyberte polohu.",
+  "@eventsAlertLocationRequired": {"description": "Validation error when saving an alert without a location."},
+  "notificationsEventNearby": "Nová událost poblíž vašeho upozornění",
+  "@notificationsEventNearby": {"description": "Notification title for an event matching a saved proximity alert."},
   "eventsAttendingLabel": "potvrzeno",
   "eventsTentativeLabel": "zvažuje",
   "eventsJoin": "Připojit se",
@@ -3435,11 +3471,42 @@
   "@circlesNameLabel": {
     "description": "Label of the name field in both the local group editor and the shared circle create form."
   },
-  "circlesMembersLabel": "Veřejné klíče členů",
+  "circlesMembersLabel": "Členové",
   "@circlesMembersLabel": {
-    "description": "Label of the member-key editor: one 64-hex nostr pubkey per line."
+    "description": "Label for the people selected as members of a local group or shared circle."
   },
-  "circlesMemberCount": "{count, plural, =1{1 klíč} few{{count} klíče} other{{count} klíčů}}",
+  "circlesAddPerson": "Přidat osobu",
+  "@circlesAddPerson": {
+    "description": "Button that opens the people search picker for a circle member list."
+  },
+  "circlesTrustTagLabel": "Zahrnout také lidi, kterým věřím ve štítku",
+  "@circlesTrustTagLabel": {"description": "Optional smart-group tag trust criterion."},
+  "circlesTrustTagHint": "např. zahradničení (volitelné)",
+  "@circlesTrustTagHint": {"description": "Hint for the smart-group trust tag."},
+  "circlesTrustThreshold": "Minimální důvěra ve štítku: {percent} %",
+  "@circlesTrustThreshold": {
+    "description": "Minimum viewer-relative trust required for smart membership.",
+    "placeholders": {"percent": {"type": "int"}}
+  },
+  "circlesSmartGroupSummary": "+ lidé s důvěrou ve štítku #{tag} alespoň {percent} %",
+  "@circlesSmartGroupSummary": {
+    "description": "Smart membership summary on a local group.",
+    "placeholders": {"tag": {}, "percent": {"type": "int"}}
+  },
+  "circlesGroupFilterLabel": "Omezit tento štítek na skupinu",
+  "@circlesGroupFilterLabel": {"description": "Group author-filter section on tag feeds."},
+  "circlesNoGroupFilter": "Všichni v tomto štítku",
+  "@circlesNoGroupFilter": {"description": "Choice clearing a tag feed's group filter."},
+  "circlesEffectiveMemberCount": "{count, plural, =1{1 efektivní člen} few{{count} efektivní členové} other{{count} efektivních členů}}",
+  "@circlesEffectiveMemberCount": {
+    "description": "Number of explicit plus trust-derived members currently used by a group filter.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "circlesOpenGroup": "Otevřít skupinu",
+  "@circlesOpenGroup": {"description": "Open a local group from the subscriptions group picker."},
+  "circlesFilterByGroup": "Filtrovat štítek podle skupiny",
+  "@circlesFilterByGroup": {"description": "Apply a local group as the current tag feed author filter."},
+  "circlesMemberCount": "{count, plural, =1{1 člen} few{{count} členové} other{{count} členů}}",
   "@circlesMemberCount": {
     "description": "Subtitle of a circle or group row: the roster size in keys."
   },
@@ -3559,6 +3626,31 @@
   "@circlesComposeTitle": {
     "description": "Title of the composer for both shared-circle and local posts."
   },
+  "circlesCommentTitle": "Soukromý komentář",
+  "@circlesCommentTitle": {"description": "Title of the encrypted circle comment composer."},
+  "circlesQuoteTitle": "Citovat v kroužku",
+  "@circlesQuoteTitle": {"description": "Title of the encrypted circle quote composer."},
+  "circlesReply": "Odpovědět",
+  "@circlesReply": {"description": "Reply action on an encrypted circle post."},
+  "circlesBoost": "Posílit",
+  "@circlesBoost": {"description": "Plain private repost action on a circle post."},
+  "circlesQuote": "Citovat",
+  "@circlesQuote": {"description": "Quote-with-commentary action on a circle post."},
+  "circlesRate": "Soukromě hodnotit",
+  "@circlesRate": {"description": "Compass rating action and confirmation for a circle post."},
+  "circlesBoosted": "Posíleno v tomto kroužku",
+  "@circlesBoosted": {"description": "Overline for a private repost."},
+  "circlesQuoted": "Citováno v tomto kroužku",
+  "@circlesQuoted": {"description": "Overline for a private quote post."},
+  "circlesRatingsSummary": "{count} soukromých hodnocení · kvalita {quality} · shoda {agreement}",
+  "@circlesRatingsSummary": {
+    "description": "Aggregate private circle rating summary.",
+    "placeholders": {
+      "count": {"type": "int"},
+      "quality": {},
+      "agreement": {}
+    }
+  },
   "circlesComposeContentLabel": "Zpráva",
   "@circlesComposeContentLabel": {
     "description": "Label of the composer's body field."
@@ -3587,7 +3679,7 @@
   "@circlesComposeAudienceLocal": {
     "description": "The local composer's audience line, naming the group."
   },
-  "circlesComposeRecipientCount": "{count, plural, =1{Doručí se 1 klíči.} other{Doručí se {count} klíčům.}}",
+  "circlesComposeRecipientCount": "{count, plural, =1{Doručí se 1 příjemci.} other{Doručí se {count} příjemcům.}}",
   "@circlesComposeRecipientCount": {
     "description": "The local composer's recipient line: only the COUNT is shown to the composer. The post payload names no recipient, so no recipient learns the full list."
   },
@@ -3632,5 +3724,25 @@
   "devicesLoading": "Načítání informací o zařízení…",
   "@devicesLoading": {"description": "Loading state for the current sync installation ID."},
   "devicesLoadFailed": "Informace o zařízení se nepodařilo načíst.",
-  "@devicesLoadFailed": {"description": "Error state when sync installation information cannot be read."}
+  "@devicesLoadFailed": {"description": "Error state when sync installation information cannot be read."},
+  "devicesShowQrAction": "Zobrazit QR zařízení",
+  "@devicesShowQrAction": {"description": "Button opening the encrypted-backup QR for enrolling another device."},
+  "deviceQrTitle": "QR pro přidání zařízení",
+  "@deviceQrTitle": {"description": "Title of the encrypted-backup QR screen."},
+  "deviceQrPasswordBody": "Zvolte heslo pro šifrovanou zálohu. V QR nikdy neodejde — druhé zařízení o něj nabídne samo.",
+  "@deviceQrPasswordBody": {"description": "Explains choosing a backup password; the password is not inside the QR."},
+  "deviceQrPasswordHelper": "Není to heslová fráze tohoto zařízení. Na druhém zařízení ji zadáte znovu.",
+  "@deviceQrPasswordHelper": {"description": "Helper under the backup password field: separate from the sealing passphrase, retyped on the other device."},
+  "deviceQrShowAction": "Zobrazit QR",
+  "@deviceQrShowAction": {"description": "Button that seals the key and renders the QR."},
+  "deviceQrHideAction": "Zadat nové heslo",
+  "@deviceQrHideAction": {"description": "Button hiding the QR and returning to the password form."},
+  "deviceQrInstructionsTitle": "Na druhém zařízení",
+  "@deviceQrInstructionsTitle": {"description": "Heading over the enrollment steps for the other device."},
+  "deviceQrInstructionsBody": "Nainstalujte aplikaci, pak na obrazovce účtu zvolte Importovat šifrovanou zálohu, klepněte na Naskenovat QR a namiřte kameru na tento kód. Zadejte heslo k záloze a zvolte heslovou frázi pro toto zařízení.",
+  "@deviceQrInstructionsBody": {"description": "Step-by-step instructions for scanning this QR on the other device."},
+  "deviceQrWarning": "QR obsahuje šifrovaný klíč účtu. Kdo ho naskenuje a zná heslo, může účet převzít — zobrazujte ho jen vlastnímu zařízení.",
+  "@deviceQrWarning": {"description": "Warning that the QR holds the encrypted key."},
+  "accountGateScanQrAction": "Naskenovat QR",
+  "@accountGateScanQrAction": {"description": "Button opening the camera to scan an encrypted backup QR on the import form."}
 }

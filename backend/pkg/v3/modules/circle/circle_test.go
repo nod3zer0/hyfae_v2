@@ -478,10 +478,13 @@ func TestCircle_LocalPostNoRecipientInference(t *testing.T) {
 
 	var posted circle.LocalPublishResponse
 	alice.handle(t, "publishLocal", circle.LocalPublishRequest{
-		GroupID:    "g1",
-		GroupName:  "project",
-		Recipients: []string{bob.pubkey(), carol.pubkey()},
-		Content:    "private note",
+		GroupID:      "g1",
+		GroupName:    "project",
+		Recipients:   []string{bob.pubkey(), carol.pubkey()},
+		Content:      "private note",
+		Lang:         "en",
+		Translations: []circle.PostTranslation{{Lang: "cs", Content: "soukromá poznámka"}},
+		Geohash:      "u2fkb",
 	}, &posted)
 	deliverBuffered(t, net)
 
@@ -504,12 +507,16 @@ func TestCircle_LocalPostNoRecipientInference(t *testing.T) {
 		t.Fatalf("no gift wraps delivered")
 	}
 
-	// Bob and carol each see the post in their private local feed.
-	for _, u := range []*user{bob, carol} {
+	// Sender and recipients all see the same local delivery shape. The
+	// sender-side write used to disappear from localFeed.
+	for _, u := range []*user{alice, bob, carol} {
 		var feed circle.LocalFeedResponse
 		u.handle(t, "localFeed", circle.LocalFeedRequest{GroupID: "g1"}, &feed)
 		if len(feed.Posts) != 1 || feed.Posts[0].Body != "private note" || feed.Posts[0].GroupName != "project" {
 			t.Fatalf("%s's local feed = %+v", u.pubkey()[:8], feed.Posts)
+		}
+		if feed.Posts[0].Lang != "en" || len(feed.Posts[0].Translations) != 1 || feed.Posts[0].Translations[0].Content != "soukromá poznámka" || feed.Posts[0].Geohash != "u2fkb" {
+			t.Fatalf("%s's rich local metadata = %+v", u.pubkey()[:8], feed.Posts[0])
 		}
 	}
 }

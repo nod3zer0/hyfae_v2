@@ -754,6 +754,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get commonCancel => 'Zrušit';
 
   @override
+  String get commonDelete => 'Smazat';
+
+  @override
   String get postShowMore => 'zobrazit více';
 
   @override
@@ -2714,7 +2717,55 @@ class AppLocalizationsCs extends AppLocalizations {
   String get eventsApplyPlace => 'Zobrazit události v oblasti';
 
   @override
-  String get eventsEmpty => 'Zatím zde nejsou žádné nadcházející události.';
+  String get eventsEmpty => 'Zatím tu nejsou žádné nadcházející události.';
+
+  @override
+  String get eventFromNetwork => 'Z vaší důvěryhodné sítě';
+
+  @override
+  String get eventFriendsAttending => 'Přátelé se zúčastní';
+
+  @override
+  String get eventFriendBoosted => 'Posíleno někým, koho sledujete';
+
+  @override
+  String get eventsUseMyLocation => 'Použít mou polohu';
+
+  @override
+  String get eventsChooseLocation => 'Vybrat na mapě';
+
+  @override
+  String get eventsRadiusLabel => 'Poloměr okolí';
+
+  @override
+  String eventsRadiusKm(int km) {
+    return 'Do $km km';
+  }
+
+  @override
+  String eventsDistance(Object distance) {
+    return 'Vzdálenost $distance';
+  }
+
+  @override
+  String get eventsCreateProximityAlert => 'Vytvořit upozornění na okolí';
+
+  @override
+  String get eventsProximityAlerts => 'Upozornění na okolí';
+
+  @override
+  String get eventsNoProximityAlerts =>
+      'Zatím nemáte upozornění na okolí. Vytvořte ho z filtru polohy událostí.';
+
+  @override
+  String get eventsAlertNameLabel => 'Název upozornění (volitelný)';
+
+  @override
+  String get eventsAlertLocationRequired => 'Nejprve vyberte polohu.';
+
+  @override
+  String get notificationsEventNearby =>
+      'Nová událost poblíž vašeho upozornění';
 
   @override
   String get eventsAttendingLabel => 'potvrzeno';
@@ -7829,16 +7880,60 @@ class AppLocalizationsCs extends AppLocalizations {
   String get circlesNameLabel => 'Název';
 
   @override
-  String get circlesMembersLabel => 'Veřejné klíče členů';
+  String get circlesMembersLabel => 'Členové';
+
+  @override
+  String get circlesAddPerson => 'Přidat osobu';
+
+  @override
+  String get circlesTrustTagLabel =>
+      'Zahrnout také lidi, kterým věřím ve štítku';
+
+  @override
+  String get circlesTrustTagHint => 'např. zahradničení (volitelné)';
+
+  @override
+  String circlesTrustThreshold(int percent) {
+    return 'Minimální důvěra ve štítku: $percent %';
+  }
+
+  @override
+  String circlesSmartGroupSummary(Object tag, int percent) {
+    return '+ lidé s důvěrou ve štítku #$tag alespoň $percent %';
+  }
+
+  @override
+  String get circlesGroupFilterLabel => 'Omezit tento štítek na skupinu';
+
+  @override
+  String get circlesNoGroupFilter => 'Všichni v tomto štítku';
+
+  @override
+  String circlesEffectiveMemberCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count efektivních členů',
+      few: '$count efektivní členové',
+      one: '1 efektivní člen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get circlesOpenGroup => 'Otevřít skupinu';
+
+  @override
+  String get circlesFilterByGroup => 'Filtrovat štítek podle skupiny';
 
   @override
   String circlesMemberCount(num count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count klíčů',
-      few: '$count klíče',
-      one: '1 klíč',
+      other: '$count členů',
+      few: '$count členové',
+      one: '1 člen',
     );
     return '$_temp0';
   }
@@ -7947,6 +8042,35 @@ class AppLocalizationsCs extends AppLocalizations {
   String get circlesComposeTitle => 'Nový příspěvek';
 
   @override
+  String get circlesCommentTitle => 'Soukromý komentář';
+
+  @override
+  String get circlesQuoteTitle => 'Citovat v kroužku';
+
+  @override
+  String get circlesReply => 'Odpovědět';
+
+  @override
+  String get circlesBoost => 'Posílit';
+
+  @override
+  String get circlesQuote => 'Citovat';
+
+  @override
+  String get circlesRate => 'Soukromě hodnotit';
+
+  @override
+  String get circlesBoosted => 'Posíleno v tomto kroužku';
+
+  @override
+  String get circlesQuoted => 'Citováno v tomto kroužku';
+
+  @override
+  String circlesRatingsSummary(int count, Object quality, Object agreement) {
+    return '$count soukromých hodnocení · kvalita $quality · shoda $agreement';
+  }
+
+  @override
   String get circlesComposeContentLabel => 'Zpráva';
 
   @override
@@ -7976,8 +8100,8 @@ class AppLocalizationsCs extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'Doručí se $count klíčům.',
-      one: 'Doručí se 1 klíči.',
+      other: 'Doručí se $count příjemcům.',
+      one: 'Doručí se 1 příjemci.',
     );
     return '$_temp0';
   }
@@ -8042,4 +8166,38 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get devicesLoadFailed => 'Informace o zařízení se nepodařilo načíst.';
+
+  @override
+  String get devicesShowQrAction => 'Zobrazit QR zařízení';
+
+  @override
+  String get deviceQrTitle => 'QR pro přidání zařízení';
+
+  @override
+  String get deviceQrPasswordBody =>
+      'Zvolte heslo pro šifrovanou zálohu. V QR nikdy neodejde — druhé zařízení o něj nabídne samo.';
+
+  @override
+  String get deviceQrPasswordHelper =>
+      'Není to heslová fráze tohoto zařízení. Na druhém zařízení ji zadáte znovu.';
+
+  @override
+  String get deviceQrShowAction => 'Zobrazit QR';
+
+  @override
+  String get deviceQrHideAction => 'Zadat nové heslo';
+
+  @override
+  String get deviceQrInstructionsTitle => 'Na druhém zařízení';
+
+  @override
+  String get deviceQrInstructionsBody =>
+      'Nainstalujte aplikaci, pak na obrazovce účtu zvolte Importovat šifrovanou zálohu, klepněte na Naskenovat QR a namiřte kameru na tento kód. Zadejte heslo k záloze a zvolte heslovou frázi pro toto zařízení.';
+
+  @override
+  String get deviceQrWarning =>
+      'QR obsahuje šifrovaný klíč účtu. Kdo ho naskenuje a zná heslo, může účet převzít — zobrazujte ho jen vlastnímu zařízení.';
+
+  @override
+  String get accountGateScanQrAction => 'Naskenovat QR';
 }

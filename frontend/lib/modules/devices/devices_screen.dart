@@ -10,6 +10,7 @@ import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../circles/circles_screen.dart';
 import '../settings/keys_security_screen.dart';
+import 'device_qr_screen.dart';
 
 final _deviceIdProvider = FutureProvider.autoDispose<String>((ref) async {
   final event = await ref
@@ -79,6 +80,15 @@ class DevicesScreen extends ConsumerWidget {
             spacing: HyfaeTokens.space2,
             runSpacing: HyfaeTokens.space2,
             children: [
+              FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const DeviceQrScreen(),
+                  ),
+                ),
+                icon: const Icon(Icons.qr_code_2),
+                label: Text(l10n.devicesShowQrAction),
+              ),
               FilledButton.icon(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(

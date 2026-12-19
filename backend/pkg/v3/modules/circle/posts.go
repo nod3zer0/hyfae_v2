@@ -61,6 +61,19 @@ func (c *Circle) handlePost(ctx context.Context, req PostRequest) (PostResponse,
 	if len(req.Content) > MaxPostContentLen {
 		return PostResponse{}, fmt.Errorf("circle: content exceeds the %d-byte cap", MaxPostContentLen)
 	}
+	if err := validateRichMetadata(req); err != nil {
+		return PostResponse{}, err
+	}
+	if strings.TrimSpace(req.Content) == "" && req.RepostOf == "" && req.Rating == nil {
+		return PostResponse{}, fmt.Errorf("circle: content is required")
+	}
+	for _, targetID := range []string{req.ParentID, req.QuoteID, req.RepostOf} {
+		if targetID != "" {
+			if _, err := c.findCirclePost(ctx, req.CircleID, targetID); err != nil {
+				return PostResponse{}, err
+			}
+		}
+	}
 
 	c.mu.Lock()
 	circleID := req.CircleID
@@ -73,7 +86,13 @@ func (c *Circle) handlePost(ctx context.Context, req PostRequest) (PostResponse,
 		c.recordMediaSidecar(ctx, circleID, m)
 	}
 
-	payload, err := json.Marshal(PostPayload{Body: req.Content, Tags: tags, Media: req.Media})
+	payload, err := json.Marshal(PostPayload{
+		Body: req.Content, Tags: tags, Media: req.Media,
+		Lang: req.Lang, Translations: req.Translations, MentionPubkeys: req.MentionPubkeys,
+		Geohash: req.Geohash, EventCoordinate: req.EventCoordinate,
+		QuoteID: req.QuoteID, RepostOf: req.RepostOf, ParentID: req.ParentID,
+		Rating: req.Rating,
+	})
 	if err != nil {
 		return PostResponse{}, err
 	}
@@ -115,8 +134,16 @@ func (c *Circle) handlePost(ctx context.Context, req PostRequest) (PostResponse,
 		CreatedAt: now,
 		EventID:   evt.ID,
 		KeyEpoch:  epoch,
+		Lang:      req.Lang, Translations: req.Translations, MentionPubkeys: req.MentionPubkeys,
+		Geohash: req.Geohash, EventCoordinate: req.EventCoordinate,
+		QuoteID: req.QuoteID, RepostOf: req.RepostOf, ParentID: req.ParentID,
 	}
-	if err := c.storeDecryptedPost(ctx, circleID, envelope, false); err != nil {
+	if req.Rating != nil {
+		err = c.storeCircleRating(ctx, circleID, c.self, *req.Rating)
+	} else {
+		err = c.storeDecryptedPost(ctx, circleID, envelope)
+	}
+	if err != nil {
 		return PostResponse{}, err
 	}
 
@@ -219,14 +246,11 @@ type postsBody struct {
 
 // storeDecryptedPost appends one decrypted post to the local store,
 // shared and local posts keyed apart by their document.
-func (c *Circle) storeDecryptedPost(ctx context.Context, groupID string, envelope postEnvelope, local bool) error {
+func (c *Circle) storeDecryptedPost(ctx context.Context, groupID string, envelope postEnvelope) error {
 	if c.docs == nil {
 		return fmt.Errorf("circle: no document store configured")
 	}
 	docID := postsDocID(groupID)
-	if local {
-		docID = localDocID()
-	}
 	d, err := c.docs.Get(ctx, RosterNamespace+groupID, docID)
 	if err != nil && !errors.Is(err, repository.ErrNotFound) {
 		return err
@@ -283,6 +307,9 @@ func (c *Circle) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse,
 		return FeedResponse{}, fmt.Errorf("circle: posts document corrupt: %w", err)
 	}
 	posts := body.Posts
+	if err := c.decorateRatings(ctx, req.CircleID, posts); err != nil {
+		return FeedResponse{}, err
+	}
 	sort.Slice(posts, func(i, j int) bool { return posts[i].CreatedAt < posts[j].CreatedAt })
 	if req.Limit > 0 && len(posts) > req.Limit {
 		posts = posts[len(posts)-req.Limit:]
@@ -310,6 +337,16 @@ func (c *Circle) handlePublishLocal(ctx context.Context, req LocalPublishRequest
 	}
 	if len(req.Content) > MaxPostContentLen {
 		return LocalPublishResponse{}, fmt.Errorf("circle: content exceeds the %d-byte cap", MaxPostContentLen)
+	}
+	if err := validateRichMetadata(PostRequest{
+		Content: req.Content, Lang: req.Lang, Translations: req.Translations, MentionPubkeys: req.MentionPubkeys,
+		Geohash: req.Geohash, EventCoordinate: req.EventCoordinate,
+		QuoteID: req.QuoteID, RepostOf: req.RepostOf,
+	}); err != nil {
+		return LocalPublishResponse{}, err
+	}
+	if strings.TrimSpace(req.Content) == "" && req.RepostOf == "" {
+		return LocalPublishResponse{}, fmt.Errorf("circle: content is required")
 	}
 	tags, err := normalizeTags(req.Tags)
 	if err != nil {
@@ -351,7 +388,12 @@ func (c *Circle) handlePublishLocal(ctx context.Context, req LocalPublishRequest
 	if err != nil {
 		return LocalPublishResponse{}, err
 	}
-	payload, err := json.Marshal(LocalPostPayload{Body: req.Content, Tags: tags, Media: media, GroupName: groupName})
+	payload, err := json.Marshal(LocalPostPayload{
+		Body: req.Content, Tags: tags, Media: media, GroupName: groupName,
+		Lang: req.Lang, Translations: req.Translations, MentionPubkeys: req.MentionPubkeys,
+		Geohash: req.Geohash, EventCoordinate: req.EventCoordinate,
+		QuoteID: req.QuoteID, RepostOf: req.RepostOf,
+	})
 	if err != nil {
 		return LocalPublishResponse{}, err
 	}
@@ -396,8 +438,11 @@ func (c *Circle) handlePublishLocal(ctx context.Context, req LocalPublishRequest
 		Media:     media,
 		CreatedAt: now,
 		EventID:   rumor.ID,
+		Lang:      req.Lang, Translations: req.Translations, MentionPubkeys: req.MentionPubkeys,
+		Geohash: req.Geohash, EventCoordinate: req.EventCoordinate,
+		QuoteID: req.QuoteID, RepostOf: req.RepostOf,
 	}
-	if err := c.storeDecryptedPost(ctx, groupID, envelope, true); err != nil {
+	if err := c.storeLocalPost(ctx, envelope); err != nil {
 		return LocalPublishResponse{}, err
 	}
 
@@ -451,6 +496,10 @@ func (c *Circle) handleLocalFeed(ctx context.Context, req LocalFeedRequest) (Loc
 			Media:       dp.Post.Media,
 			CreatedAt:   dp.Post.CreatedAt,
 			DeliveredAt: dp.DeliveredAt,
+			Lang:        dp.Post.Lang, Translations: dp.Post.Translations, MentionPubkeys: dp.Post.MentionPubkeys,
+			Geohash: dp.Post.Geohash, EventCoordinate: dp.Post.EventCoordinate,
+			QuoteID: dp.Post.QuoteID, RepostOf: dp.Post.RepostOf,
+			ParentID: dp.Post.ParentID,
 		})
 	}
 	sort.Slice(posts, func(i, j int) bool { return posts[i].CreatedAt < posts[j].CreatedAt })
@@ -849,8 +898,57 @@ func (c *Circle) ingestCirclePost(ctx context.Context, evt nostr.Event, dTag str
 		CreatedAt: int64(evt.CreatedAt),
 		EventID:   evt.ID,
 		KeyEpoch:  epoch,
+		Lang:      payload.Lang, Translations: payload.Translations, MentionPubkeys: payload.MentionPubkeys,
+		Geohash: payload.Geohash, EventCoordinate: payload.EventCoordinate,
+		QuoteID: payload.QuoteID, RepostOf: payload.RepostOf, ParentID: payload.ParentID,
 	}
-	return c.storeDecryptedPost(ctx, circleID, envelope, false)
+	if payload.Rating != nil {
+		return c.storeCircleRating(ctx, circleID, evt.PubKey, *payload.Rating)
+	}
+	return c.storeDecryptedPost(ctx, circleID, envelope)
+}
+
+// storeLocalPost stores one sender- or recipient-side local delivery in the
+// same namespace and {post, deliveredAt} shape localFeed reads.
+func (c *Circle) storeLocalPost(ctx context.Context, envelope postEnvelope) error {
+	if c.docs == nil {
+		return fmt.Errorf("circle: no document store configured")
+	}
+	d, err := c.docs.Get(ctx, RosterNamespace, localDocID())
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		return err
+	}
+	var body struct {
+		Rev   int64            `json:"rev"`
+		Posts []deliveredLocal `json:"posts"`
+	}
+	rev := int64(1)
+	if err == nil {
+		if err := json.Unmarshal([]byte(d.Body), &body); err != nil {
+			return fmt.Errorf("circle: local posts document corrupt: %w", err)
+		}
+		rev = d.Revision + 1
+	}
+	for _, existing := range body.Posts {
+		if existing.Post.ID == envelope.ID {
+			return nil
+		}
+	}
+	for _, m := range envelope.Media {
+		c.recordLocalMediaDescriptor(ctx, envelope.GroupID, m)
+	}
+	body.Posts = append(body.Posts, deliveredLocal{Post: envelope, DeliveredAt: c.now()})
+	body.Rev = rev
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	return c.docs.Put(ctx, repository.Document{
+		Namespace: RosterNamespace,
+		ID:        localDocID(),
+		Body:      string(raw),
+		Revision:  rev,
+	})
 }
 
 // ingestLocalPost stores a delivered local post: decrypt with the
@@ -889,51 +987,12 @@ func (c *Circle) ingestLocalPost(ctx context.Context, evt nostr.Event, group str
 		Media:     payload.Media,
 		CreatedAt: int64(evt.CreatedAt),
 		EventID:   evt.ID,
+		Lang:      payload.Lang, Translations: payload.Translations, MentionPubkeys: payload.MentionPubkeys,
+		Geohash: payload.Geohash, EventCoordinate: payload.EventCoordinate,
+		QuoteID: payload.QuoteID, RepostOf: payload.RepostOf,
+		ParentID: payload.ParentID,
 	}
-	// The local feed's store: envelope plus the delivery timestamp,
-	// collapsed on the post id (at-least-once).
-	if c.docs == nil {
-		return nil
-	}
-	d, err := c.docs.Get(ctx, RosterNamespace, localDocID())
-	if err != nil && !errors.Is(err, repository.ErrNotFound) {
-		return err
-	}
-	var body struct {
-		Rev   int64            `json:"rev"`
-		Posts []deliveredLocal `json:"posts"`
-	}
-	rev := int64(1)
-	if err == nil {
-		if err := json.Unmarshal([]byte(d.Body), &body); err != nil {
-			return fmt.Errorf("circle: local posts document corrupt: %w", err)
-		}
-		rev = d.Revision + 1
-	}
-	for _, existing := range body.Posts {
-		if existing.Post.ID == envelope.ID {
-			return nil
-		}
-	}
-	// The delivered descriptors are this recipient's media sidecars:
-	// per-media key and nonce arrive only inside the individually
-	// sealed payload, so storing them here is what authorizes the
-	// recipient's later media fetch.
-	for _, m := range payload.Media {
-		c.recordLocalMediaDescriptor(ctx, group, m)
-	}
-	body.Posts = append(body.Posts, deliveredLocal{Post: envelope, DeliveredAt: c.now()})
-	body.Rev = rev
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return err
-	}
-	return c.docs.Put(ctx, repository.Document{
-		Namespace: RosterNamespace,
-		ID:        localDocID(),
-		Body:      string(raw),
-		Revision:  rev,
-	})
+	return c.storeLocalPost(ctx, envelope)
 }
 
 func tagValue(tags nostr.Tags, key string) string {

@@ -150,10 +150,20 @@ type MutationResponse struct {
 }
 
 type PostRequest struct {
-	CircleID string            `json:"circleId"`
-	Content  string            `json:"content"`
-	Tags     []string          `json:"tags,omitempty"`
-	Media    []MediaDescriptor `json:"media,omitempty"`
+	CircleID        string            `json:"circleId"`
+	Content         string            `json:"content"`
+	Tags            []string          `json:"tags,omitempty"`
+	Media           []MediaDescriptor `json:"media,omitempty"`
+	Lang            string            `json:"lang,omitempty"`
+	Translations    []PostTranslation `json:"translations,omitempty"`
+	MentionPubkeys  []string          `json:"mentionPubkeys,omitempty"`
+	Geohash         string            `json:"geohash,omitempty"`
+	EventCoordinate string            `json:"eventCoordinate,omitempty"`
+	QuoteID         string            `json:"quoteId,omitempty"`
+	RepostOf        string            `json:"repostOf,omitempty"`
+	ParentID        string            `json:"parentId,omitempty"`
+	PostID          string            `json:"postId,omitempty"`
+	Rating          *RatingPayload    `json:"-"`
 }
 
 type PostResponse struct {
@@ -170,12 +180,19 @@ type FeedResponse struct {
 }
 
 type LocalPublishRequest struct {
-	GroupID    string            `json:"groupId"`
-	GroupName  string            `json:"groupName"`
-	Recipients []string          `json:"recipients"`
-	Content    string            `json:"content"`
-	Tags       []string          `json:"tags,omitempty"`
-	Media      []LocalMediaInput `json:"media,omitempty"`
+	GroupID         string            `json:"groupId"`
+	GroupName       string            `json:"groupName"`
+	Recipients      []string          `json:"recipients"`
+	Content         string            `json:"content"`
+	Tags            []string          `json:"tags,omitempty"`
+	Media           []LocalMediaInput `json:"media,omitempty"`
+	Lang            string            `json:"lang,omitempty"`
+	Translations    []PostTranslation `json:"translations,omitempty"`
+	MentionPubkeys  []string          `json:"mentionPubkeys,omitempty"`
+	Geohash         string            `json:"geohash,omitempty"`
+	EventCoordinate string            `json:"eventCoordinate,omitempty"`
+	QuoteID         string            `json:"quoteId,omitempty"`
+	RepostOf        string            `json:"repostOf,omitempty"`
 }
 
 // LocalMediaInput is one local post attachment: the plaintext bytes come
@@ -246,6 +263,9 @@ func (c *Circle) Operations() []module.Operation {
 		module.Op("addMember", c.handleAddMember),
 		module.Op("removeMember", c.handleRemoveMember),
 		module.Op("post", c.handlePost),
+		module.Op("comment", c.handleComment),
+		module.Op("boost", c.handleBoost),
+		module.Op("rate", c.handleRate),
 		module.Op("feed", c.handleFeed),
 		module.Op("publishLocal", c.handlePublishLocal),
 		module.Op("localFeed", c.handleLocalFeed),
