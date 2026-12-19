@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/events_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/copyable_error_text.dart';
+import '../../shared/widgets/tag_selection_field.dart';
+import 'location_provider.dart';
+import 'location_picker_screen.dart';
 
 class EventCreateScreen extends ConsumerStatefulWidget {
   const EventCreateScreen({super.key});
@@ -19,7 +23,10 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
   final _description = TextEditingController();
   final _location = TextEditingController();
   final _place = TextEditingController();
-  final _tags = TextEditingController();
+  final List<String> _tags = [];
+  LatLng? _point;
+  bool _approximate = true;
+  bool _locating = false;
   late DateTime _start;
   DateTime? _end;
   bool _saving = false;
@@ -39,8 +46,46 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
     _description.dispose();
     _location.dispose();
     _place.dispose();
-    _tags.dispose();
     super.dispose();
+  }
+
+  String? get _geohash {
+    final point = _point;
+    if (point == null) return null;
+    return encodeGeohash(point.latitude, point.longitude, _approximate ? 5 : 7);
+  }
+
+  Future<void> _useGps() async {
+    if (_locating) return;
+    setState(() => _locating = true);
+    try {
+      final point = await ref.read(currentLocationProvider)();
+      if (mounted) setState(() => _point = point);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).eventLocationFailed),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  Future<void> _chooseOnMap() async {
+    final selection = await Navigator.of(context).push<EventLocationSelection>(
+      MaterialPageRoute(
+        builder: (_) => LocationPickerScreen(
+          initialPoint: _point,
+          approximate: _approximate,
+        ),
+      ),
+    );
+    if (selection != null && mounted) {
+      setState(() => _point = selection.point);
+    }
   }
 
   Future<void> _pickTime(bool start) async {
@@ -99,18 +144,14 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
       _error = null;
     });
     try {
-      final tags = _tags.text
-          .split(',')
-          .map((tag) => tag.trim())
-          .where((tag) => tag.isNotEmpty)
-          .toList(growable: false);
       await EventService.create(
         ref.read(engineProvider),
         title: _title.text,
         description: _description.text,
         location: _location.text,
+        geohash: _geohash,
         placeTag: _place.text,
-        tags: tags,
+        tags: _tags,
         start: _start.millisecondsSinceEpoch ~/ 1000,
         end: _end == null ? null : _end!.millisecondsSinceEpoch ~/ 1000,
       );
@@ -147,15 +188,70 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
             controller: _location,
             decoration: InputDecoration(labelText: l10n.eventLocationLabel),
           ),
+          const SizedBox(height: HyfaeTokens.space2),
+          Wrap(
+            spacing: HyfaeTokens.space2,
+            children: [
+              TextButton.icon(
+                onPressed: _locating ? null : _useGps,
+                icon: _locating
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.my_location),
+                label: Text(l10n.eventUseGps),
+              ),
+              TextButton.icon(
+                onPressed: _chooseOnMap,
+                icon: const Icon(Icons.map_outlined),
+                label: Text(l10n.eventChooseMap),
+              ),
+            ],
+          ),
+          SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(
+                value: true,
+                label: Text(l10n.eventApproximate),
+                icon: const Icon(Icons.location_searching),
+              ),
+              ButtonSegment(
+                value: false,
+                label: Text(l10n.eventPrecise),
+                icon: const Icon(Icons.location_pin),
+              ),
+            ],
+            selected: {_approximate},
+            onSelectionChanged: (selection) =>
+                setState(() => _approximate = selection.first),
+          ),
+          if (_geohash != null)
+            Padding(
+              padding: const EdgeInsets.only(top: HyfaeTokens.space2),
+              child: Text(
+                'Geohash: $_geohash '
+                '(${_approximate ? l10n.eventApproximate : l10n.eventPrecise})',
+                style: HyfaeText.caption,
+              ),
+            ),
           const SizedBox(height: HyfaeTokens.space3),
           TextField(
             controller: _place,
             decoration: InputDecoration(labelText: l10n.eventPlaceTagLabel),
           ),
           const SizedBox(height: HyfaeTokens.space3),
-          TextField(
-            controller: _tags,
-            decoration: InputDecoration(labelText: l10n.eventTagsLabel),
+          TagSelectionField(
+            key: const ValueKey('event-tag-selector'),
+            selectedTags: _tags,
+            onChanged: (tags) => setState(() {
+              _tags
+                ..clear()
+                ..addAll(tags);
+            }),
+            addButtonLabel: l10n.composeAddTagsButton,
+            searchHint: l10n.composeTagSearchHint,
           ),
           const SizedBox(height: HyfaeTokens.space3),
           ListTile(

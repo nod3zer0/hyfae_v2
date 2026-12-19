@@ -2693,6 +2693,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventEndBeforeStart => 'End must be later than start';
 
   @override
+  String get eventUseGps => 'Use current location';
+
+  @override
+  String get eventChooseMap => 'Choose on map';
+
+  @override
+  String get eventApproximate => 'Approximate area';
+
+  @override
+  String get eventPrecise => 'Precise venue';
+
+  @override
+  String get eventConfirmLocation => 'Use this location';
+
+  @override
+  String get eventLocationFailed =>
+      'Could not read your location. Choose a point on the map or enter the area manually.';
+
+  @override
   String get notificationsEventAccepted => 'Someone joined your event';
 
   @override

@@ -92,7 +92,7 @@ func TestCalendar_CreateUsesNIP52TimeBasedShape(t *testing.T) {
 	var created calendar.CreateResponse
 	alice.handle(t, "create", calendar.CreateRequest{
 		D: "weekend-festival", Title: "Local festival", Description: "Two days of music",
-		Location: "Riverside", PlaceTag: "New York", Tags: []string{"Music", "festival"},
+		Location: "Riverside", Geohash: "u2fkb", PlaceTag: "New York", Tags: []string{"Music", "festival"},
 		Start: start, End: start + 90000,
 	}, &created)
 	wire := net.OfKind(calendar.KindEvent)
@@ -105,6 +105,9 @@ func TestCalendar_CreateUsesNIP52TimeBasedShape(t *testing.T) {
 	}
 	if evt.Tags.Find("start")[1] != strconv.FormatInt(start, 10) || evt.Tags.Find("end")[1] != strconv.FormatInt(start+90000, 10) {
 		t.Fatalf("event time tags = %+v", evt.Tags)
+	}
+	if evt.Tags.Find("g")[1] != "u2fkb" {
+		t.Fatalf("event geohash tag = %+v, want u2fkb", evt.Tags.Find("g"))
 	}
 	dayTags := collectTags(evt.Tags, "D")
 	if len(dayTags) != 2 || dayTags[0][1] != strconv.FormatInt(start/86400, 10) || dayTags[1][1] != strconv.FormatInt((start+90000-1)/86400, 10) {

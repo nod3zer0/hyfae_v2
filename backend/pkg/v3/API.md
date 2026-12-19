@@ -17,6 +17,7 @@ Scope note: this lists the statically-registered modules. The composition root's
 | `summary` | `string` |
 | `description` | `string` |
 | `location` | `string` |
+| `g` | `string` |
 | `placeTag` | `string` |
 | `tags` | `[]string` |
 | `start` | `int64` |

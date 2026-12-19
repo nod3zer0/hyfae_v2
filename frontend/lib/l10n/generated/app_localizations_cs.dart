@@ -2774,6 +2774,25 @@ class AppLocalizationsCs extends AppLocalizations {
   String get eventEndBeforeStart => 'Konec musí být později než začátek';
 
   @override
+  String get eventUseGps => 'Použít aktuální polohu';
+
+  @override
+  String get eventChooseMap => 'Vybrat na mapě';
+
+  @override
+  String get eventApproximate => 'Přibližná oblast';
+
+  @override
+  String get eventPrecise => 'Přesné místo';
+
+  @override
+  String get eventConfirmLocation => 'Použít tuto polohu';
+
+  @override
+  String get eventLocationFailed =>
+      'Polohu se nepodařilo zjistit. Vyberte bod na mapě nebo zadejte oblast ručně.';
+
+  @override
   String get notificationsEventAccepted => 'Někdo se připojil k vaší události';
 
   @override

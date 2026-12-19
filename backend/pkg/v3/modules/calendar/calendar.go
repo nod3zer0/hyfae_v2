@@ -92,6 +92,7 @@ type Event struct {
 	Summary     string   `json:"summary"`
 	Description string   `json:"description"`
 	Locations   []string `json:"locations"`
+	Geohash     string   `json:"g,omitempty"`
 	Start       int64    `json:"start"`
 	End         int64    `json:"end,omitempty"`
 	Tags        []string `json:"tags"`
@@ -107,6 +108,7 @@ type CreateRequest struct {
 	Summary     string   `json:"summary,omitempty"`
 	Description string   `json:"description"`
 	Location    string   `json:"location,omitempty"`
+	Geohash     string   `json:"g,omitempty"`
 	PlaceTag    string   `json:"placeTag"`
 	Tags        []string `json:"tags,omitempty"`
 	Start       int64    `json:"start"`
@@ -229,6 +231,12 @@ func (c *Calendar) handleCreate(ctx context.Context, req CreateRequest) (CreateR
 	}
 	if location := strings.TrimSpace(req.Location); location != "" {
 		tags = append(tags, nostr.Tag{"location", location})
+	}
+	if req.Geohash != "" {
+		if !validGeohash(req.Geohash) {
+			return CreateResponse{}, fmt.Errorf("calendar: invalid geohash")
+		}
+		tags = append(tags, nostr.Tag{"g", req.Geohash})
 	}
 	seenTags := map[string]bool{}
 	for _, candidate := range append([]string{place}, req.Tags...) {
@@ -508,7 +516,7 @@ func eventFromNote(note network.Note) (Event, bool) {
 	if len(note.Raw) == 0 || json.Unmarshal(note.Raw, &evt) != nil || evt.Kind != KindEvent {
 		return Event{}, false
 	}
-	var title, d, summary string
+	var title, d, summary, geohash string
 	var start, end int64
 	locations := []string{}
 	for _, tag := range evt.Tags {
@@ -530,6 +538,8 @@ func eventFromNote(note network.Note) (Event, bool) {
 			if strings.TrimSpace(tag[1]) != "" {
 				locations = append(locations, tag[1])
 			}
+		case "g":
+			geohash = tag[1]
 		}
 	}
 	if title == "" || d == "" || start <= 0 {
@@ -539,7 +549,7 @@ func eventFromNote(note network.Note) (Event, bool) {
 		ID: evt.ID, Author: evt.PubKey, D: d,
 		Coordinate: fmt.Sprintf("%d:%s:%s", KindEvent, evt.PubKey, d),
 		Title:      title, Summary: summary, Description: evt.Content,
-		Locations: locations, Start: start, End: end, Tags: append([]string(nil), note.Tags...),
+		Locations: locations, Geohash: geohash, Start: start, End: end, Tags: append([]string(nil), note.Tags...),
 		CreatedAt: int64(evt.CreatedAt),
 	}, true
 }
@@ -580,6 +590,18 @@ func hasPlaceTag(tags []string, place string) bool {
 		}
 	}
 	return false
+}
+
+func validGeohash(value string) bool {
+	if value == "" || len(value) > 12 {
+		return false
+	}
+	for _, r := range value {
+		if !strings.ContainsRune("0123456789bcdefghjkmnpqrstuvwxyz", r) {
+			return false
+		}
+	}
+	return true
 }
 
 func validStatus(status string) bool {

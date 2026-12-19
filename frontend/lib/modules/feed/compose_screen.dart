@@ -13,6 +13,7 @@ import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/media_sources.dart';
 import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/person_mentions_bar.dart';
+import '../../shared/widgets/tag_selection_field.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/media_provider.dart';
 import '../../shared/providers/topic_provider.dart';
@@ -22,7 +23,6 @@ import 'edition_display.dart';
 import 'post_language_provider.dart';
 import 'suggest_tags_provider.dart';
 import 'post_mutations.dart';
-import 'widgets/tag_alias_sheet.dart';
 
 class ComposeScreen extends ConsumerStatefulWidget {
   const ComposeScreen({
@@ -89,7 +89,6 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   /// thought, not the spelling).
   final List<_ComposeTab> _tabs = <_ComposeTab>[];
   int _activeTab = 0;
-  final TextEditingController _tagSearchController = TextEditingController();
   final TextEditingController _mentionController = TextEditingController();
   final PersonMentionsController _personMentions = PersonMentionsController();
   final FocusNode _composerFocusNode = FocusNode();
@@ -102,7 +101,6 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   double _intentX = 0.0;
   double _intentY = 0.0;
   final List<String> _selectedTags = [];
-  bool _showTagSearch = false;
   bool _showMention = false;
 
   final List<XFile> _selectedMedia = [];
@@ -124,7 +122,6 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     for (final _ComposeTab tab in _tabs) {
       tab.controller.dispose();
     }
-    _tagSearchController.dispose();
     _mentionController.dispose();
     for (final controller in _mediaMirrorControllers) {
       controller.dispose();
@@ -189,17 +186,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   void _addTag(String tag) {
     final normalized = tag.trim().toLowerCase();
     if (normalized.isNotEmpty && !_selectedTags.contains(normalized)) {
-      setState(() {
-        _selectedTags.add(normalized);
-        _tagSearchController.clear();
-        // Multi-pick (2026-12-09 live finding): picking one tag kept the
-        // search OPEN only when the field still had text — but every
-        // pick cleared it, so the second tap re-landed on the closed
-        // "+ Add tags" button and the picker closed after every pick.
-        // Stay open while the user is mid-picking; the close mark (or a
-        // pick with an empty field followed by outside work) closes it.
-        _showTagSearch = true;
-      });
+      setState(() => _selectedTags.add(normalized));
     }
   }
 
@@ -231,10 +218,6 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     if (place != null && mounted) {
       _addTag(place.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '-'));
     }
-  }
-
-  void _removeTag(String tag) {
-    setState(() => _selectedTags.remove(tag));
   }
 
   /// Adds a translation tab (i18n ticket 10), defaulted to the OTHER
@@ -734,18 +717,11 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    // Local suggestions from recently used tags — flat tags need no
-    // gatekeeper (ticket 29); any free-text tag is legitimate.
-    final recentTags = ref.watch(tagSuggestionsProvider);
     // KNN suggestions for the current draft (tag-suggestion ticket 02):
     // corpus-similarity-ranked, unlike recentTags' recency ranking.
     final suggestions = ref.watch(tagSuggestProvider);
     // The browser tier's model-download phase (idle on native).
     final downloadPhase = ref.watch(modelDownloadProvider);
-    final query = _tagSearchController.text.toLowerCase();
-    final filtered = query.isEmpty
-        ? recentTags
-        : recentTags.where((t) => t.contains(query)).toList();
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.composeTitle)),
@@ -1210,42 +1186,6 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                 ),
               ],
 
-              if (_selectedTags.isNotEmpty) ...[
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: _selectedTags.map((tag) {
-                    return GestureDetector(
-                      // Long-press → declare an alias for this tag
-                      // spelling (shelf-mentions stories 9-11). Plain tap
-                      // stays the delete-icon's domain, so the gesture is
-                      // additive.
-                      onLongPress: () {
-                        TagAliasSheet.show(context, seedTag: tag);
-                      },
-                      child: Chip(
-                        label: Text(
-                          '#$tag',
-                          style: const TextStyle(
-                            color: HyfaeColors.accent,
-                            fontSize: 11,
-                          ),
-                        ),
-                        deleteIcon: const Icon(Icons.close, size: 14),
-                        deleteIconColor: HyfaeColors.textMuted,
-                        onDeleted: () => _removeTag(tag),
-                        backgroundColor: HyfaeColors.accentDim,
-                        side: BorderSide(
-                          color: HyfaeColors.accent.withValues(alpha: 0.3),
-                        ),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 8),
-              ],
-
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
@@ -1255,153 +1195,18 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                 ),
               ),
 
-              // Tag search / add
-              if (_showTagSearch) ...[
-                TextField(
-                  controller: _tagSearchController,
-                  autofocus: true,
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: (value) {
-                    if (value.trim().isNotEmpty) {
-                      final normalized = value.trim().toLowerCase();
-                      _addTag(normalized);
-                    } else {
-                      // Enter on an empty field: done picking.
-                      setState(() => _showTagSearch = false);
-                    }
-                  },
-                  style: const TextStyle(color: HyfaeColors.text, fontSize: 12),
-                  decoration: InputDecoration(
-                    hintText: l10n.composeTagSearchHint,
-                    hintStyle: TextStyle(
-                      color: HyfaeColors.textMuted,
-                      fontSize: 12,
-                    ),
-                    prefixIcon: const Icon(
-                      Icons.tag,
-                      size: 16,
-                      color: HyfaeColors.textMuted,
-                    ),
-                    suffixIcon: IconButton(
-                      icon: const Icon(Icons.close, size: 16),
-                      onPressed: () => setState(() {
-                        _showTagSearch = false;
-                        _tagSearchController.clear();
-                      }),
-                    ),
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      vertical: 8,
-                      horizontal: 12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: HyfaeColors.border),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: HyfaeColors.border),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: HyfaeColors.accent),
-                    ),
-                  ),
-                ),
-                if (filtered.isNotEmpty || query.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Container(
-                    constraints: const BoxConstraints(maxHeight: 150),
-                    decoration: BoxDecoration(
-                      color: HyfaeColors.card,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: HyfaeColors.border, width: 0.5),
-                    ),
-                    child: Material(
-                      color: Colors.transparent,
-                      child: ListView(
-                        shrinkWrap: true,
-                        padding: EdgeInsets.zero,
-                        children: [
-                          ...filtered
-                              .where((t) => !_selectedTags.contains(t))
-                              .take(8)
-                              .map(
-                                (tag) => ListTile(
-                                  dense: true,
-                                  visualDensity: VisualDensity.compact,
-                                  title: Text(
-                                    '#$tag',
-                                    style: const TextStyle(
-                                      color: HyfaeColors.text,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  onTap: () => _addTag(tag),
-                                ),
-                              ),
-                          // Free-text tags are always legitimate — this row
-                          // just adds the typed tag to the post; it lands in
-                          // the local suggestions when the post succeeds.
-                          if (query.isNotEmpty &&
-                              !_selectedTags.contains(query))
-                            ListTile(
-                              dense: true,
-                              visualDensity: VisualDensity.compact,
-                              leading: const Icon(
-                                Icons.add,
-                                size: 14,
-                                color: HyfaeColors.accent,
-                              ),
-                              title: Text(
-                                l10n.composeAddTag(query),
-                                style: const TextStyle(
-                                  color: HyfaeColors.accent,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              onTap: () => _addTag(query),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 8),
-              ] else
-                InkWell(
-                  onTap: () => setState(() => _showTagSearch = true),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: HyfaeColors.card,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: HyfaeColors.border, width: 0.5),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.tag,
-                          size: 14,
-                          color: HyfaeColors.textMuted,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          l10n.composeAddTagsButton,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: HyfaeColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              TagSelectionField(
+                key: const ValueKey('compose-tag-selector'),
+                selectedTags: _selectedTags,
+                onChanged: (tags) => setState(() {
+                  _selectedTags
+                    ..clear()
+                    ..addAll(tags);
+                }),
+                addButtonLabel: l10n.composeAddTagsButton,
+                searchHint: l10n.composeTagSearchHint,
+                allowAliases: true,
+              ),
 
               const SizedBox(height: 12),
 

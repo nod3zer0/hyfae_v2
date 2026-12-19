@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:frontend/modules/events/event_create_screen.dart';
+import 'package:frontend/modules/events/location_provider.dart';
+import 'package:frontend/shared/widgets/tag_selection_field.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:frontend/modules/events/events_screen.dart';
 import 'package:frontend/modules/notifications/notification_center_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -83,7 +87,39 @@ void main() {
         'calendar.create': {'event': _event()},
       },
       onSend: requests.add,
+      overrides: [
+        currentLocationProvider.overrideWithValue(
+          () async => const LatLng(50.0755, 14.4378),
+        ),
+      ],
     );
+    await tester.tap(find.text('Use current location'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Geohash:'), findsOneWidget);
+
+    await tester.tap(find.text('Add tags'));
+    await tester.pump();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(TagSelectionField),
+        matching: find.byType(TextField),
+      ),
+      'music',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(TagSelectionField),
+        matching: find.byType(TextField),
+      ),
+      'local bands',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(find.text('#music'), findsOneWidget);
+    expect(find.text('#local bands'), findsOneWidget);
+
     await tester.enterText(
       find.widgetWithText(TextField, 'Title'),
       'Band night',
@@ -100,10 +136,6 @@ void main() {
       find.widgetWithText(TextField, 'City or area tag'),
       'Prague',
     );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Topics (comma separated)'),
-      'music, local bands',
-    );
     await tester.tap(find.text('Publish event'));
     await tester.pumpAndSettle();
     final create = requests.singleWhere((r) => r.operation == 'create');
@@ -113,8 +145,48 @@ void main() {
     expect(create.payload['location'], 'Music club');
     expect(create.payload['placeTag'], 'Prague');
     expect(create.payload['tags'], ['music', 'local bands']);
+    expect(create.payload['g'], isA<String>());
+    expect((create.payload['g'] as String).length, 5);
     expect(create.payload['start'], isA<int>());
     expect(create.payload['end'], isA<int>());
+  });
+
+  testWidgets('map selection publishes a confirmed geohash', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final requests = <EngineRequest>[];
+    await pumpLocalizedApp(
+      tester,
+      const EventCreateScreen(),
+      responses: {
+        'calendar.create': {'event': _event()},
+      },
+      onSend: requests.add,
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title'),
+      'Map meetup',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'City or area tag'),
+      'Prague',
+    );
+    await tester.tap(find.text('Choose on map'));
+    await tester.pumpAndSettle();
+    expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+    expect(find.textContaining('Geohash:'), findsOneWidget);
+    await tester.tap(find.byType(FlutterMap));
+    await tester.pump();
+    await tester.tap(find.text('Use this location'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Geohash:'), findsOneWidget);
+    await tester.tap(find.text('Publish event'));
+    await tester.pumpAndSettle();
+    final create = requests.singleWhere((r) => r.operation == 'create');
+    expect(create.payload['g'], isA<String>());
+    expect((create.payload['g'] as String).length, 5);
   });
 
   testWidgets('organizer RSVP notification opens event details', (

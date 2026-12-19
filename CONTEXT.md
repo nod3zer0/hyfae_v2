@@ -23,7 +23,9 @@ the same thread model.
 
 **Calendar event** — a NIP-52 kind-31923 time-based event with a title,
 start/end times, optional locations, and explicit place/topic tags. Place
-tags are discovery conventions, not verified geography. Feeds rank held
+tags are discovery conventions, not verified geography. An optional `g`
+geohash comes only from the user's explicit GPS or OpenStreetMap selection;
+approximate area precision is the default. Feeds rank held
 upcoming events by distinct latest RSVPs; they do not claim global attendance.
 
 **RSVP** — a NIP-52 kind-31925 response with status `accepted`, `tentative`,

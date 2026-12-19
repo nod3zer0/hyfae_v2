@@ -2110,8 +2110,14 @@ void main() {
     );
     await _settle(tester);
     expect(find.text('Create event'), findsOneWidget);
-    expect(find.text('Publish event'), findsOneWidget);
+    expect(find.text('Choose on map'), findsOneWidget);
     await _capture(tester, 'local_event_create');
+
+    await tester.tap(find.text('Choose on map'));
+    await _settle(tester);
+    expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+    expect(find.textContaining('Geohash:'), findsOneWidget);
+    await _capture(tester, 'event_location_picker');
   });
 
   testWidgets('locality reasons and the feed reach control', (tester) async {

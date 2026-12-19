@@ -8,6 +8,7 @@ class LocalEvent {
     required this.summary,
     required this.description,
     required this.locations,
+    required this.geohash,
     required this.start,
     required this.end,
     required this.tags,
@@ -30,6 +31,7 @@ class LocalEvent {
       locations: (json['locations'] as List? ?? const [])
           .whereType<String>()
           .toList(growable: false),
+      geohash: json['g']?.toString() ?? '',
       start: (json['start'] as num?)?.toInt() ?? 0,
       end: (json['end'] as num?)?.toInt(),
       tags: (json['tags'] as List? ?? const []).whereType<String>().toList(
@@ -50,6 +52,7 @@ class LocalEvent {
   final String summary;
   final String description;
   final List<String> locations;
+  final String geohash;
   final int start;
   final int? end;
   final List<String> tags;

@@ -4375,6 +4375,42 @@ abstract class AppLocalizations {
   /// **'End must be later than start'**
   String get eventEndBeforeStart;
 
+  /// Opt-in button that reads the device's current position for an event.
+  ///
+  /// In en, this message translates to:
+  /// **'Use current location'**
+  String get eventUseGps;
+
+  /// Open the OpenStreetMap event location picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose on map'**
+  String get eventChooseMap;
+
+  /// Privacy-preserving geohash precision for an event location.
+  ///
+  /// In en, this message translates to:
+  /// **'Approximate area'**
+  String get eventApproximate;
+
+  /// Higher geohash precision for an event location.
+  ///
+  /// In en, this message translates to:
+  /// **'Precise venue'**
+  String get eventPrecise;
+
+  /// Confirm the selected point on the event map.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this location'**
+  String get eventConfirmLocation;
+
+  /// GPS failure fallback for event location selection.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read your location. Choose a point on the map or enter the area manually.'**
+  String get eventLocationFailed;
+
   /// Organizer notification for an accepted RSVP.
   ///
   /// In en, this message translates to:

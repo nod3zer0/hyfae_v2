@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- mobile_scanner's camera leg: the QR scan entry (extend-network sheet) reads the other device's screen through it; without this the preview is a black frame -->
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Event location picker: requested only after the user taps Use current location. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <application
         android:label="hyfae"
         android:name="${applicationName}"
