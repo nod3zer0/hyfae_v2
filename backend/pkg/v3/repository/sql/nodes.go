@@ -30,6 +30,7 @@ func (r *sqlNodeRepo) Save(ctx context.Context, node social.Node) error {
 		AvatarUrl:    node.AvatarURL,
 		AvatarCid:    node.AvatarCID,
 		AvatarSha256: node.AvatarSHA256,
+		Website:      node.Website,
 		UpdatedAt:    node.UpdatedAt,
 	})
 }
@@ -49,6 +50,7 @@ func (r *sqlNodeRepo) Get(ctx context.Context, pubkey string) (social.Node, erro
 		AvatarURL:    row.AvatarUrl,
 		AvatarCID:    row.AvatarCid,
 		AvatarSHA256: row.AvatarSha256,
+		Website:      row.Website,
 		UpdatedAt:    row.UpdatedAt,
 	}, nil
 }
@@ -71,6 +73,7 @@ func (r *sqlNodeRepo) List(ctx context.Context) ([]social.Node, error) {
 			AvatarURL:    row.AvatarUrl,
 			AvatarCID:    row.AvatarCid,
 			AvatarSHA256: row.AvatarSha256,
+			Website:      row.Website,
 			UpdatedAt:    row.UpdatedAt,
 		}
 	}
@@ -101,6 +104,7 @@ func (r *sqlNodeRepo) Search(ctx context.Context, query string, limit int) ([]so
 			AvatarURL:    row.AvatarUrl,
 			AvatarCID:    row.AvatarCid,
 			AvatarSHA256: row.AvatarSha256,
+			Website:      row.Website,
 			UpdatedAt:    row.UpdatedAt,
 		}
 	}

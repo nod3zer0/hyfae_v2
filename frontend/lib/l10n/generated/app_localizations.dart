@@ -3811,6 +3811,30 @@ abstract class AppLocalizations {
   /// **'https://example.com/me.png'**
   String get profileEditorAvatarUrlHint;
 
+  /// Kind-0 public self-description field.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get profileEditorAboutLabel;
+
+  /// Hint for the public profile about field.
+  ///
+  /// In en, this message translates to:
+  /// **'Your work, places, or what people can ask you about'**
+  String get profileEditorAboutHint;
+
+  /// Public artist or project website field.
+  ///
+  /// In en, this message translates to:
+  /// **'Website'**
+  String get profileEditorWebsiteLabel;
+
+  /// Hint for the public website field.
+  ///
+  /// In en, this message translates to:
+  /// **'https://your-site.example'**
+  String get profileEditorWebsiteHint;
+
   /// Note under the editor explaining the kind-0 publish.
   ///
   /// In en, this message translates to:

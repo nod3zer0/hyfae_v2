@@ -210,6 +210,7 @@ type Node struct {
 	AvatarUrl    string
 	AvatarCid    string
 	AvatarSha256 string
+	Website      string
 	UpdatedAt    int64
 }
 

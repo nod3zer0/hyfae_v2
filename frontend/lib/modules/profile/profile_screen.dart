@@ -1221,6 +1221,26 @@ class _ProfileIdentityHeader extends ConsumerWidget {
               viewingOther ? l10n.profileExternalNode : l10n.profileLocalNode,
               style: const TextStyle(color: HyfaeColors.textDim, fontSize: 13),
             ),
+            if ((snapshot.data?.about ?? '').isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  snapshot.data!.about!,
+                  style: HyfaeText.bodySmall,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            if ((snapshot.data?.website ?? '').isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: SelectableText(
+                  snapshot.data!.website!,
+                  style: HyfaeText.bodySmall.copyWith(
+                    color: HyfaeTokens.accent,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
           ],
         );
       },

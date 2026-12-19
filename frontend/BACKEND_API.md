@@ -1839,6 +1839,8 @@ _None._
 |---|---|
 | `name` | `string` |
 | `avatarUrl` | `string` |
+| `about` | `string` |
+| `website` | `string` |
 | `avatarCid` | `string` |
 | `avatarSha256` | `string` |
 | `capabilities` | `[]string` |
@@ -1851,6 +1853,8 @@ _None._
 |---|---|
 | `name` | `string` |
 | `avatarUrl` | `string` |
+| `about` | `string` |
+| `website` | `string` |
 | `avatarCid` | `string` |
 | `avatarSha256` | `string` |
 

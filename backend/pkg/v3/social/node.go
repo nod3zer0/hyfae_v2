@@ -12,6 +12,7 @@ package social
 type Node struct {
 	Pubkey      string
 	Description string
+	Website     string
 	Name        string
 	AvatarURL   string
 	// The avatar's P2P identity (identity-presentation ticket 03's
@@ -21,7 +22,7 @@ type Node struct {
 	// same ladder post attachments ride.
 	AvatarCID    string
 	AvatarSHA256 string
-	UpdatedAt   int64
+	UpdatedAt    int64
 }
 
 func NewNode(pubkey, description string) Node {

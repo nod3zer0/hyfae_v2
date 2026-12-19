@@ -47,7 +47,7 @@ erDiagram
     %% The local node and every other node this node has ingested a profile for: one row per pubkey
     %% (repository.NodeRepository). A pubkey-shaped column elsewhere in this schema names a row
     %% here without an enforced foreign key, so the reference survives a profile that has not
-    %% arrived yet.
+    %% arrived yet. description stores kind-0 about; website stores the author's declared site.
 
     Nodes {
         string pubkey PK
@@ -56,6 +56,7 @@ erDiagram
         string avatar_url
         string avatar_cid
         string avatar_sha256
+        string website
         int updated_at
     }
     %% Follow lists (ticket 25). A follow is a one-way public declaration of interest (NIP-02

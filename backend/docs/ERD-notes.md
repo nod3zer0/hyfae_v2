@@ -25,7 +25,7 @@ belong to the central content graph.
 
 @group Identity and the social graph
 @table nodes
-@note nodes The local node and every other node this node has ingested a profile for: one row per pubkey (repository.NodeRepository). A pubkey-shaped column elsewhere in this schema names a row here without an enforced foreign key, so the reference survives a profile that has not arrived yet.
+@note nodes The local node and every other node this node has ingested a profile for: one row per pubkey (repository.NodeRepository). A pubkey-shaped column elsewhere in this schema names a row here without an enforced foreign key, so the reference survives a profile that has not arrived yet. description stores kind-0 about; website stores the author's declared site.
 @table follow_edges
 @table follow_lists
 @note follow_lists The version anchor for one follower's follow list. kind-3 is replaceable, so an edition carries the whole list and follow_edges is rewritten wholesale; this row remembers the highest updated_at ever seen so a stale replay cannot resurrect an edge the newest edition dropped (repository.FollowRepository).

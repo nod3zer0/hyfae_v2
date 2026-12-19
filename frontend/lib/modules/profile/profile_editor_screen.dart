@@ -28,6 +28,8 @@ class ProfileEditorScreen extends ConsumerStatefulWidget {
 class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _avatarController;
+  late final TextEditingController _aboutController;
+  late final TextEditingController _websiteController;
   // The avatar's P2P identity (ticket 03's parity fix): cid/sha256
   // always, the Blossom mirror URL only when a server took the
   // upload. The URL controller stays only as profile.set's channel.
@@ -44,6 +46,8 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
     super.initState();
     _nameController = TextEditingController();
     _avatarController = TextEditingController();
+    _aboutController = TextEditingController();
+    _websiteController = TextEditingController();
     _loadCurrent();
   }
 
@@ -51,6 +55,8 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
   void dispose() {
     _nameController.dispose();
     _avatarController.dispose();
+    _aboutController.dispose();
+    _websiteController.dispose();
     super.dispose();
   }
 
@@ -66,6 +72,8 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
       }
       _nameController.text = profile.nickname ?? '';
       _avatarController.text = profile.avatarUrl ?? '';
+      _aboutController.text = profile.about ?? '';
+      _websiteController.text = profile.website ?? '';
       _avatarCid = profile.avatarCid;
       _avatarSha256 = profile.avatarSha256;
     } catch (e) {
@@ -149,6 +157,8 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
         engine: ref.read(engineProvider),
         name: _nameController.text.trim(),
         avatarUrl: _avatarController.text.trim(),
+        about: _aboutController.text.trim(),
+        website: _websiteController.text.trim(),
         avatarCid: _avatarCid,
         avatarSha256: _avatarSha256,
       );
@@ -246,6 +256,27 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _aboutController,
+                  minLines: 3,
+                  maxLines: 6,
+                  decoration: InputDecoration(
+                    labelText: l10n.profileEditorAboutLabel,
+                    hintText: l10n.profileEditorAboutHint,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _websiteController,
+                  keyboardType: TextInputType.url,
+                  decoration: InputDecoration(
+                    labelText: l10n.profileEditorWebsiteLabel,
+                    hintText: l10n.profileEditorWebsiteHint,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
                 // The avatar URL field is deliberately gone (the
                 // owner: confusing) — the camera badge on the ring is
                 // the one door, and it carries the full attachment
@@ -299,6 +330,8 @@ Future<Profile?> ownProfile(Ref ref) async {
     pubkey: identity['pubkey'] as String,
     nickname: name.isEmpty ? null : name,
     avatarUrl: url.isEmpty ? null : url,
+    about: profile.about,
+    website: profile.website,
     avatarCid: profile.avatarCid,
     avatarSha256: profile.avatarSha256,
   );

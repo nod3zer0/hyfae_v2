@@ -2,39 +2,73 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frontend/modules/profile/profile_editor_screen.dart';
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
 
-// The profile editor's regression test: opening it must not throw.
-// The original bug (found live by the user): _loadCurrent ran from
-// initState and read AppLocalizations.of(context) BEFORE the awaits,
-// which throws the dependOnInheritedWidget assertion before initState
-// completes - the editor crashed on every open.
 void main() {
-  testWidgets('opening the editor loads the stored profile without '
-      'an inherited-lookup assertion', (tester) async {
+  testWidgets(
+    'opening the editor loads the stored profile without an assertion',
+    (tester) async {
+      await pumpLocalizedApp(
+        tester,
+        const ProfileEditorScreen(),
+        responses: <String, Map<String, Object?>>{
+          'identity.whoami': <String, Object?>{
+            'pubkey': 'localkey',
+            'npub': 'npub1localidentity0000000000000000000000',
+          },
+          'profile.get': <String, Object?>{
+            'name': 'nick',
+            'avatarUrl': '',
+            'about': 'Comics from Brno',
+            'website': 'https://artist.example',
+          },
+        },
+      );
+      await tester.pumpAndSettle();
+      // Three fields now: nickname, about, and website. The avatar URL
+      // field stays gone; the camera badge owns attachment upload.
+      expect(find.byType(TextField), findsNWidgets(3));
+      expect(find.widgetWithText(TextField, 'nick'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextField, 'Comics from Brno'),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(TextField, 'https://artist.example'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('editor saves about and website through profile.set', (
+    tester,
+  ) async {
+    final requests = <EngineRequest>[];
     await pumpLocalizedApp(
       tester,
       const ProfileEditorScreen(),
       responses: <String, Map<String, Object?>>{
         'identity.whoami': <String, Object?>{
-          'success': true,
           'pubkey': 'localkey',
           'npub': 'npub1localidentity0000000000000000000000',
         },
-        'profile.get': <String, Object?>{
-          'success': true,
-          'name': 'nick',
-          'avatarUrl': '',
-        },
+        'profile.get': <String, Object?>{'name': 'nick', 'avatarUrl': ''},
       },
+      onSend: requests.add,
     );
     await tester.pumpAndSettle();
-    // One TextField now (the nickname): the avatar URL field is gone
-    // (the owner's parity-fix direction — the camera badge on the
-    // ring is the one door, carrying the full attachment identity).
-    expect(find.byType(TextField), findsOneWidget);
-    // The loaded values landed in the field.
-    expect(find.widgetWithText(TextField, 'nick'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(1), 'Comics from Brno');
+    await tester.enterText(
+      find.byType(TextField).at(2),
+      'https://artist.example',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    final set = requests.singleWhere((r) => r.operation == 'set');
+    expect(set.module, 'profile');
+    expect(set.payload['about'], 'Comics from Brno');
+    expect(set.payload['website'], 'https://artist.example');
   });
 }

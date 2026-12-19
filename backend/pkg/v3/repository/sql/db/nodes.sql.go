@@ -20,7 +20,7 @@ func (q *Queries) DeleteNode(ctx context.Context, pubkey string) error {
 }
 
 const getNode = `-- name: GetNode :one
-SELECT pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, updated_at FROM nodes WHERE pubkey = ?
+SELECT pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, website, updated_at FROM nodes WHERE pubkey = ?
 `
 
 // One author's profile row. name/avatar_url are the NIP-01 kind-0
@@ -37,13 +37,14 @@ func (q *Queries) GetNode(ctx context.Context, pubkey string) (Node, error) {
 		&i.AvatarUrl,
 		&i.AvatarCid,
 		&i.AvatarSha256,
+		&i.Website,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const listNodes = `-- name: ListNodes :many
-SELECT pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, updated_at FROM nodes ORDER BY pubkey
+SELECT pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, website, updated_at FROM nodes ORDER BY pubkey
 `
 
 func (q *Queries) ListNodes(ctx context.Context) ([]Node, error) {
@@ -62,6 +63,7 @@ func (q *Queries) ListNodes(ctx context.Context) ([]Node, error) {
 			&i.AvatarUrl,
 			&i.AvatarCid,
 			&i.AvatarSha256,
+			&i.Website,
 			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -78,14 +80,15 @@ func (q *Queries) ListNodes(ctx context.Context) ([]Node, error) {
 }
 
 const saveNode = `-- name: SaveNode :exec
-INSERT INTO nodes (pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO nodes (pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, website, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(pubkey) DO UPDATE SET
     description = excluded.description,
     name = excluded.name,
     avatar_url = excluded.avatar_url,
     avatar_cid = excluded.avatar_cid,
     avatar_sha256 = excluded.avatar_sha256,
+    website = excluded.website,
     updated_at = excluded.updated_at
 WHERE excluded.updated_at > nodes.updated_at
 `
@@ -97,6 +100,7 @@ type SaveNodeParams struct {
 	AvatarUrl    string
 	AvatarCid    string
 	AvatarSha256 string
+	Website      string
 	UpdatedAt    int64
 }
 
@@ -113,6 +117,7 @@ func (q *Queries) SaveNode(ctx context.Context, arg SaveNodeParams) error {
 		arg.AvatarUrl,
 		arg.AvatarCid,
 		arg.AvatarSha256,
+		arg.Website,
 		arg.UpdatedAt,
 	)
 	return err
@@ -191,13 +196,13 @@ func (q *Queries) SearchNodeEventIDs(ctx context.Context, arg SearchNodeEventIDs
 
 const searchNodes = `-- name: SearchNodes :many
 WITH matched AS (
-  SELECT pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, updated_at,
+  SELECT pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, website, updated_at,
          (name != '' AND lower(name) LIKE '%' || lower(?) || '%') AS name_match
   FROM nodes
   WHERE (name != '' AND lower(name) LIKE '%' || lower(?) || '%')
      OR (pubkey LIKE ? || '%')
 )
-SELECT pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, updated_at FROM matched
+SELECT pubkey, description, name, avatar_url, avatar_cid, avatar_sha256, website, updated_at FROM matched
 ORDER BY name_match DESC, name, pubkey
 LIMIT ?
 `
@@ -216,6 +221,7 @@ type SearchNodesRow struct {
 	AvatarUrl    string
 	AvatarCid    string
 	AvatarSha256 string
+	Website      string
 	UpdatedAt    int64
 }
 
@@ -249,6 +255,7 @@ func (q *Queries) SearchNodes(ctx context.Context, arg SearchNodesParams) ([]Sea
 			&i.AvatarUrl,
 			&i.AvatarCid,
 			&i.AvatarSha256,
+			&i.Website,
 			&i.UpdatedAt,
 		); err != nil {
 			return nil, err

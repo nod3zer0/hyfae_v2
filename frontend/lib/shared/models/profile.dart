@@ -3,6 +3,8 @@ class Profile {
     required this.pubkey,
     this.nickname,
     this.avatarUrl,
+    this.about,
+    this.website,
     // The avatar's P2P identity (identity-presentation ticket 03's
     // parity fix): the same content-addressed extensions post imeta
     // carries — when avatarUrl is empty and avatarSha256 is set, the
@@ -19,6 +21,8 @@ class Profile {
   final String pubkey;
   final String? nickname;
   final String? avatarUrl;
+  final String? about;
+  final String? website;
   final String? avatarCid;
   final String? avatarSha256;
   final double? wotScore;

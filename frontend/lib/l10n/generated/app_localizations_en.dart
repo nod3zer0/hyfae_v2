@@ -2363,6 +2363,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileEditorAvatarUrlHint => 'https://example.com/me.png';
 
   @override
+  String get profileEditorAboutLabel => 'About';
+
+  @override
+  String get profileEditorAboutHint =>
+      'Your work, places, or what people can ask you about';
+
+  @override
+  String get profileEditorWebsiteLabel => 'Website';
+
+  @override
+  String get profileEditorWebsiteHint => 'https://your-site.example';
+
+  @override
   String get profileEditorKind0Note =>
       'Your profile is published as a standard Nostr kind-0 event — any Nostr client will show it.';
 

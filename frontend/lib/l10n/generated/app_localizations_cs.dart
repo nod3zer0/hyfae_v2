@@ -2441,6 +2441,19 @@ class AppLocalizationsCs extends AppLocalizations {
   String get profileEditorAvatarUrlHint => 'https://example.com/me.png';
 
   @override
+  String get profileEditorAboutLabel => 'O sobě';
+
+  @override
+  String get profileEditorAboutHint =>
+      'Tvá tvorba, místa nebo témata, na která se lidé můžou ptát';
+
+  @override
+  String get profileEditorWebsiteLabel => 'Web';
+
+  @override
+  String get profileEditorWebsiteHint => 'https://tvujweb.example';
+
+  @override
   String get profileEditorKind0Note =>
       'Tvůj profil se publikuje jako standardní Nostr událost kind-0 — zobrazí ho jakýkoli Nostr klient.';
 

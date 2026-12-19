@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS nodes (
     -- avatar_url is empty -- the media plane resolves the bytes.
     avatar_cid    TEXT NOT NULL DEFAULT '',
     avatar_sha256 TEXT NOT NULL DEFAULT '',
+    website     TEXT NOT NULL DEFAULT '',
     updated_at  INTEGER NOT NULL DEFAULT 0
 );
 

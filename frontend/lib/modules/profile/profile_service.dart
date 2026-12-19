@@ -46,6 +46,8 @@ class ProfileService {
       pubkey: pubkey,
       nickname: payload['name']?.toString(),
       avatarUrl: payload['avatarUrl']?.toString(),
+      about: payload['about']?.toString(),
+      website: payload['website']?.toString(),
       avatarCid: payload['avatarCid']?.toString(),
       avatarSha256: payload['avatarSha256']?.toString(),
       capabilities: caps is List
@@ -61,6 +63,8 @@ class ProfileService {
     required HyfaeEngine engine,
     required String name,
     required String avatarUrl,
+    String? about,
+    String? website,
     String? avatarCid,
     String? avatarSha256,
   }) async {
@@ -77,6 +81,8 @@ class ProfileService {
       payload: <String, Object?>{
         'name': name,
         'avatarUrl': avatarUrl,
+        if (about != null && about.isNotEmpty) 'about': about,
+        if (website != null && website.isNotEmpty) 'website': website,
         if (avatarCid != null && avatarCid.isNotEmpty) 'avatarCid': avatarCid,
         if (avatarSha256 != null && avatarSha256.isNotEmpty)
           'avatarSha256': avatarSha256,

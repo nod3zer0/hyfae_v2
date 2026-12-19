@@ -2995,6 +2995,14 @@
   "@profileEditorAvatarUrlHint": {
     "description": "Input hint under the avatar-URL field: a literal example URL, part of the copy because the guard pattern would otherwise flag the raw literal. Not user data; safe to translate if a locale ever needs it."
   },
+  "profileEditorAboutLabel": "About",
+  "@profileEditorAboutLabel": {"description": "Kind-0 public self-description field."},
+  "profileEditorAboutHint": "Your work, places, or what people can ask you about",
+  "@profileEditorAboutHint": {"description": "Hint for the public profile about field."},
+  "profileEditorWebsiteLabel": "Website",
+  "@profileEditorWebsiteLabel": {"description": "Public artist or project website field."},
+  "profileEditorWebsiteHint": "https://your-site.example",
+  "@profileEditorWebsiteHint": {"description": "Hint for the public website field."},
   "profileEditorKind0Note": "Your profile is published as a standard Nostr kind-0 event — any Nostr client will show it.",
   "@profileEditorKind0Note": {
     "description": "Note under the editor explaining the kind-0 publish."

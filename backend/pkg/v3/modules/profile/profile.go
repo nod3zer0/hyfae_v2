@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 
@@ -207,6 +208,8 @@ type Metadata struct {
 	Name        string `json:"name"`
 	DisplayName string `json:"display_name"`
 	Picture     string `json:"picture"`
+	About       string `json:"about,omitempty"`
+	Website     string `json:"website,omitempty"`
 	// The avatar's P2P identity (identity-presentation ticket 03's
 	// parity fix): the same content-addressed extensions post imeta
 	// carries. Standard clients read Picture (the HTTP mirror, when a
@@ -228,6 +231,8 @@ type GetRequest struct {
 type GetResponse struct {
 	Name      string `json:"name"`
 	AvatarURL string `json:"avatarUrl"`
+	About     string `json:"about,omitempty"`
+	Website   string `json:"website,omitempty"`
 	// The P2P identity (identity-presentation ticket 03): set when
 	// the kind-0 carried the extensions and the URL is empty or stale.
 	AvatarCID    string `json:"avatarCid,omitempty"`
@@ -244,6 +249,8 @@ type GetResponse struct {
 type SetRequest struct {
 	Name      string `json:"name"`
 	AvatarURL string `json:"avatarUrl"`
+	About     string `json:"about,omitempty"`
+	Website   string `json:"website,omitempty"`
 	// The upload fan-out's attachment identity (ticket 03's parity
 	// fix): when the Blossom upload did not happen or failed, the URL
 	// is empty and these carry the avatar -- P2P resolvable, the same
@@ -307,6 +314,7 @@ func (p *Profile) handleGet(ctx context.Context, req GetRequest) (GetResponse, e
 	}
 	return GetResponse{
 		Name: node.Name, AvatarURL: node.AvatarURL,
+		About: node.Description, Website: node.Website,
 		AvatarCID: node.AvatarCID, AvatarSHA256: node.AvatarSHA256,
 		Capabilities: caps,
 	}, nil
@@ -321,10 +329,21 @@ func (p *Profile) handleGet(ctx context.Context, req GetRequest) (GetResponse, e
 func (p *Profile) handleSet(ctx context.Context, req SetRequest) (SetResponse, error) {
 	name := strings.TrimSpace(req.Name)
 	avatar := strings.TrimSpace(req.AvatarURL)
+	about := strings.TrimSpace(req.About)
+	website := strings.TrimSpace(req.Website)
+	if len(about) > 4000 {
+		return SetResponse{}, fmt.Errorf("profile: about is limited to 4000 bytes")
+	}
+	if website != "" {
+		parsed, err := url.Parse(website)
+		if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" || len(website) > 2048 {
+			return SetResponse{}, fmt.Errorf("profile: website must be an http(s) URL")
+		}
+	}
 	avatarCID := strings.TrimSpace(req.AvatarCID)
 	avatarSHA := strings.TrimSpace(req.AvatarSHA256)
 	content, err := json.Marshal(Metadata{
-		Name: name, DisplayName: "", Picture: avatar,
+		Name: name, DisplayName: "", Picture: avatar, About: about, Website: website,
 		AvatarCID: avatarCID, AvatarSHA256: avatarSHA,
 	})
 	if err != nil {
@@ -333,6 +352,8 @@ func (p *Profile) handleSet(ctx context.Context, req SetRequest) (SetResponse, e
 	createdAt := p.now()
 	if err := p.nodes.Save(ctx, social.Node{
 		Pubkey:       p.self,
+		Description:  about,
+		Website:      website,
 		Name:         name,
 		AvatarURL:    avatar,
 		AvatarCID:    avatarCID,
@@ -402,6 +423,7 @@ func (p *Profile) CurrentMetadata() (nostr.Event, bool) {
 	}
 	content, err := json.Marshal(Metadata{
 		Name: node.Name, DisplayName: "", Picture: node.AvatarURL,
+		About: node.Description, Website: node.Website,
 		AvatarCID: node.AvatarCID, AvatarSHA256: node.AvatarSHA256,
 	})
 	if err != nil {
@@ -613,11 +635,15 @@ func (p *Profile) ingest(ctx context.Context, pubkey, content string, updatedAt 
 	if display := strings.TrimSpace(meta.DisplayName); display != "" {
 		name = display // NIP-01 precedence: display_name over name
 	}
-	if name == "" && strings.TrimSpace(meta.Picture) == "" {
+	about := strings.TrimSpace(meta.About)
+	website := strings.TrimSpace(meta.Website)
+	if name == "" && strings.TrimSpace(meta.Picture) == "" && about == "" && website == "" {
 		return false, nil // nothing this node reads; not worth a row
 	}
 	if err := p.nodes.Save(ctx, social.Node{
 		Pubkey:       pubkey,
+		Description:  about,
+		Website:      website,
 		Name:         name,
 		AvatarURL:    strings.TrimSpace(meta.Picture),
 		AvatarCID:    strings.TrimSpace(meta.AvatarCID),
