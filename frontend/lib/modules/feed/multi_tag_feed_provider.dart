@@ -92,8 +92,9 @@ class MultiTagFeedController extends FeedControllerBase {
     // untouched, the echo-chamber guardrail. Fresh weights land with
     // the next refresh, not a re-request per bump: a rating or visit
     // shifting ordering is a slow signal, not a live one.
+    final filter = ref.read(feedFilterProvider).filter;
     final Map<String, Object?> rank = <String, Object?>{
-      ...ref.read(feedFilterProvider).filter.toRankParams(),
+      ...filter.toRankParams(),
     };
     final Map<String, double> tagWeights = ref
         .read(interestProfileProvider.notifier)
@@ -107,6 +108,7 @@ class MultiTagFeedController extends FeedControllerBase {
       // semantic both aggregates and Home want; the all-of mode exists
       // on the wire but no surface here asks for it yet.
       'matchAll': false,
+      if (filter.mediaOnly) 'hasMedia': true,
       if (rank.isNotEmpty) 'rank': rank,
     };
   }

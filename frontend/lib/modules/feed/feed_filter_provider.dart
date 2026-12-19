@@ -28,12 +28,14 @@ class FeedFilter {
     this.agreement = 0.5,
     this.trust = 0.5,
     this.recency = 0.5,
+    this.mediaOnly = false,
   });
 
   final double quality;
   final double agreement;
   final double trust;
   final double recency;
+  final bool mediaOnly;
 
   static const FeedFilter neutral = FeedFilter(
     quality: 0.5,
@@ -47,31 +49,37 @@ class FeedFilter {
     double? agreement,
     double? trust,
     double? recency,
+    bool? mediaOnly,
   }) {
     return FeedFilter(
       quality: quality ?? this.quality,
       agreement: agreement ?? this.agreement,
       trust: trust ?? this.trust,
       recency: recency ?? this.recency,
+      mediaOnly: mediaOnly ?? this.mediaOnly,
     );
   }
 
-  bool get isNeutral =>
+  bool get dialsNeutral =>
       quality == 0.5 && agreement == 0.5 && trust == 0.5 && recency == 0.5;
 
+  bool get isNeutral => dialsNeutral && !mediaOnly;
+
   Map<String, Object?> toJson() => <String, Object?>{
-        'quality': quality,
-        'agreement': agreement,
-        'trust': trust,
-        'recency': recency,
-      };
+    'quality': quality,
+    'agreement': agreement,
+    'trust': trust,
+    'recency': recency,
+    'mediaOnly': mediaOnly,
+  };
 
   factory FeedFilter.fromJson(Map<String, Object?> m) => FeedFilter(
-        quality: (m['quality'] as num?)?.toDouble() ?? 0.5,
-        agreement: (m['agreement'] as num?)?.toDouble() ?? 0.5,
-        trust: (m['trust'] as num?)?.toDouble() ?? 0.5,
-        recency: (m['recency'] as num?)?.toDouble() ?? 0.5,
-      );
+    quality: (m['quality'] as num?)?.toDouble() ?? 0.5,
+    agreement: (m['agreement'] as num?)?.toDouble() ?? 0.5,
+    trust: (m['trust'] as num?)?.toDouble() ?? 0.5,
+    recency: (m['recency'] as num?)?.toDouble() ?? 0.5,
+    mediaOnly: m['mediaOnly'] == true,
+  );
 
   /// The composition params the tag feed provider rides on post.feed's
   /// rank block (ticket 04's answer 4: the dials re-meant). Quality ->
@@ -81,7 +89,7 @@ class FeedFilter {
   /// window 30) — "neutral" is the default composition, not
   /// "unranked": the tag feed is composed at every dial position.
   Map<String, Object?> toRankParams() {
-    if (isNeutral) {
+    if (dialsNeutral) {
       // Neutral maps to the backend's own composition defaults,
       // EXPLICITLY: an empty rank block reads as "no rank params" and
       // the backend degrades the feed to plain recency — the bug this
@@ -128,8 +136,8 @@ class FeedFilterState {
 /// network state).
 final feedFilterProvider =
     NotifierProvider<FeedFilterController, FeedFilterState>(
-  FeedFilterController.new,
-);
+      FeedFilterController.new,
+    );
 
 class FeedFilterController extends Notifier<FeedFilterState> {
   static const String _storageKey = 'feed_filter_presets';
@@ -150,8 +158,7 @@ class FeedFilterController extends Notifier<FeedFilterState> {
       final Map<String, FeedFilter> presets = <String, FeedFilter>{};
       decoded.forEach((name, value) {
         if (value is Map) {
-          presets[name] =
-              FeedFilter.fromJson(value.cast<String, Object?>());
+          presets[name] = FeedFilter.fromJson(value.cast<String, Object?>());
         }
       });
       // State is only written after the await (build calls this).
@@ -191,7 +198,8 @@ class FeedFilterController extends Notifier<FeedFilterState> {
     if (trimmed.isEmpty) return;
     final Map<String, FeedFilter> previous = state.presets;
     state = state.copyWith(
-        presets: <String, FeedFilter>{...state.presets, trimmed: state.filter});
+      presets: <String, FeedFilter>{...state.presets, trimmed: state.filter},
+    );
     try {
       await _persist();
     } on Exception catch (e) {

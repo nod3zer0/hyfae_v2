@@ -3276,7 +3276,17 @@
       }
     }
   },
-  "notificationsTitle": "notifications",
+  "notificationsTitle": "Notifications",
+  "notificationsActiveThreads": "Active discussions",
+  "@notificationsActiveThreads": {"description": "Notification center section of held posts with recent comments."},
+  "notificationsActiveThreadsScope": "Held posts with comments in the last 7 days",
+  "@notificationsActiveThreadsScope": {"description": "Scope label clarifying that active discussions are local observations only."},
+  "notificationsReplyToYourComment": "Reply to your comment",
+  "@notificationsReplyToYourComment": {"description": "Notification title for a direct reply to the user's nested comment."},
+  "notificationsPostQuoted": "Your post was quoted",
+  "@notificationsPostQuoted": {"description": "Notification title when another author quotes the user's post."},
+  "notificationsPostReposted": "Your post was reposted",
+  "@notificationsPostReposted": {"description": "Notification title when another author reposts the user's post."},
   "@notificationsTitle": {
     "description": "App-bar title of the notification center. Lowercase in English on purpose."
   },
@@ -4234,6 +4244,10 @@
     }
   },
   "composeAddTagsButton": "Add tags",
+  "composeAddPlace": "Add place",
+  "@composeAddPlace": {"description": "Composer action adding a place as a normal topic tag."},
+  "composePlaceHint": "City, region, or place",
+  "@composePlaceHint": {"description": "Place name input hint in the composer."},
   "@composeAddTagsButton": {
     "description": "Collapsed button that opens the compose screen's tag search field."
   },
@@ -4381,6 +4395,8 @@
     "description": "Button saving the current dial positions as a named preset. Deliberately lowercase in the current design; keep the casing the source uses."
   },
   "filterDone": "Done",
+  "filterMediaOnly": "Media posts only",
+  "@filterMediaOnly": {"description": "Feed filter switch restricting tag feeds to posts with attachments."},
   "@filterDone": {
     "description": "Close button of the feed-filter sheet (the dials live-apply, so this only closes it)."
   },

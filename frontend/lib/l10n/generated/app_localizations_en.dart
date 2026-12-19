@@ -2609,7 +2609,23 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get notificationsTitle => 'notifications';
+  String get notificationsTitle => 'Notifications';
+
+  @override
+  String get notificationsActiveThreads => 'Active discussions';
+
+  @override
+  String get notificationsActiveThreadsScope =>
+      'Held posts with comments in the last 7 days';
+
+  @override
+  String get notificationsReplyToYourComment => 'Reply to your comment';
+
+  @override
+  String get notificationsPostQuoted => 'Your post was quoted';
+
+  @override
+  String get notificationsPostReposted => 'Your post was reposted';
 
   @override
   String get notificationsBellTooltip => 'notifications';
@@ -3333,6 +3349,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get composeAddTagsButton => 'Add tags';
 
   @override
+  String get composeAddPlace => 'Add place';
+
+  @override
+  String get composePlaceHint => 'City, region, or place';
+
+  @override
   String get composeMentionSet => 'Mention set';
 
   @override
@@ -3437,6 +3459,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get filterDone => 'Done';
+
+  @override
+  String get filterMediaOnly => 'Media posts only';
 
   @override
   String get filterLanguagesTitle => 'Languages you understand';

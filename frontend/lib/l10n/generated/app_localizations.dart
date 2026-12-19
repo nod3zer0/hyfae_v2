@@ -4210,8 +4210,38 @@ abstract class AppLocalizations {
   /// App-bar title of the notification center. Lowercase in English on purpose.
   ///
   /// In en, this message translates to:
-  /// **'notifications'**
+  /// **'Notifications'**
   String get notificationsTitle;
+
+  /// Notification center section of held posts with recent comments.
+  ///
+  /// In en, this message translates to:
+  /// **'Active discussions'**
+  String get notificationsActiveThreads;
+
+  /// Scope label clarifying that active discussions are local observations only.
+  ///
+  /// In en, this message translates to:
+  /// **'Held posts with comments in the last 7 days'**
+  String get notificationsActiveThreadsScope;
+
+  /// Notification title for a direct reply to the user's nested comment.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply to your comment'**
+  String get notificationsReplyToYourComment;
+
+  /// Notification title when another author quotes the user's post.
+  ///
+  /// In en, this message translates to:
+  /// **'Your post was quoted'**
+  String get notificationsPostQuoted;
+
+  /// Notification title when another author reposts the user's post.
+  ///
+  /// In en, this message translates to:
+  /// **'Your post was reposted'**
+  String get notificationsPostReposted;
 
   /// Tooltip of the app-bar notification bell.
   ///
@@ -5341,6 +5371,18 @@ abstract class AppLocalizations {
   /// **'Add tags'**
   String get composeAddTagsButton;
 
+  /// Composer action adding a place as a normal topic tag.
+  ///
+  /// In en, this message translates to:
+  /// **'Add place'**
+  String get composeAddPlace;
+
+  /// Place name input hint in the composer.
+  ///
+  /// In en, this message translates to:
+  /// **'City, region, or place'**
+  String get composePlaceHint;
+
   /// Label of the mention toggle while a post-id mention is active on the draft.
   ///
   /// In en, this message translates to:
@@ -5538,6 +5580,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Done'**
   String get filterDone;
+
+  /// Feed filter switch restricting tag feeds to posts with attachments.
+  ///
+  /// In en, this message translates to:
+  /// **'Media posts only'**
+  String get filterMediaOnly;
 
   /// Header of the understood-languages section in the feed-filter sheet: posts in languages not in this list are hidden from the feed.
   ///

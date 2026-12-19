@@ -68,7 +68,9 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  Expanded(child: Text(l10n.filterFeedTitle, style: HyfaeText.title)),
+                  Expanded(
+                    child: Text(l10n.filterFeedTitle, style: HyfaeText.title),
+                  ),
                   if (widget.showDials && !_draft.isNeutral)
                     TextButton(
                       // Live-apply the reset too: neutral is a real dial
@@ -78,101 +80,109 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
                     ),
                 ],
               ),
-            if (widget.showDials) ...<Widget>[
-            const SizedBox(height: HyfaeTokens.space2),
-            _Dial(
-              label: l10n.filterDialQuality,
-              value: _draft.quality,
-              onChanged: (v) => _update(_draft.copyWith(quality: v)),
-            ),
-            _Dial(
-              label: l10n.filterDialAgreement,
-              value: _draft.agreement,
-              onChanged: (v) => _update(_draft.copyWith(agreement: v)),
-            ),
-            _Dial(
-              label: l10n.filterDialTrust,
-              value: _draft.trust,
-              onChanged: (v) => _update(_draft.copyWith(trust: v)),
-            ),
-            _Dial(
-              label: l10n.filterDialRecency,
-              value: _draft.recency,
-              onChanged: (v) => _update(_draft.copyWith(recency: v)),
-            ),
-            const SizedBox(height: HyfaeTokens.space3),
-            ],
-
-            // Languages you understand (i18n ticket 07): the feed-side
-            // language filter. Deliberately NOT part of FeedFilter: the
-            // dials are composition params for the tag feed's ranking,
-            // this is an orthogonal every-slice filter — a preset must
-            // not be able to capture half a filter. The editor itself is
-            // the shared LanguagePickerSection (ticket 09): the settings
-            // screen hosts the same widget, one source of truth.
-            const LanguagePickerSection(),
-            const SizedBox(height: HyfaeTokens.space3),
-
-            // Presets row (composing-only with the dials: a preset is a
-            // dial set, meaningless on a language-only sheet)
-            if (widget.showDials && filterState.presets.isNotEmpty) ...<Widget>[
-              Text(l10n.filterPresetsHeader, style: HyfaeText.label),
-              const SizedBox(height: HyfaeTokens.space1),
-              Wrap(
-                spacing: HyfaeTokens.space2,
-                runSpacing: HyfaeTokens.space1,
-                children: <Widget>[
-                  for (final MapEntry<String, FeedFilter> entry
-                      in filterState.presets.entries)
-                    InputChip(
-                      label: Text(entry.key),
-                      selected: entry.value == _draft,
-                      onSelected: (_) => _update(entry.value),
-                      onDeleted: () => ref
-                          .read(feedFilterProvider.notifier)
-                          .deletePreset(entry.key),
-                    ),
-                ],
-              ),
-              const SizedBox(height: HyfaeTokens.space3),
-            ],
-
-            // Save-as-preset + apply row. The save field is composing-only
-            // (it saves a dial set); the Done close stays on every sheet.
-            Row(
-              children: <Widget>[
-                if (widget.showDials) ...<Widget>[
-                Expanded(
-                  child: TextField(
-                    controller: _saveNameController,
-                    style: HyfaeText.body,
-                    decoration: InputDecoration(
-                      hintText: l10n.filterPresetNameHint,
-                      isDense: true,
-                    ),
-                  ),
+              if (widget.showDials) ...<Widget>[
+                const SizedBox(height: HyfaeTokens.space2),
+                _Dial(
+                  label: l10n.filterDialQuality,
+                  value: _draft.quality,
+                  onChanged: (v) => _update(_draft.copyWith(quality: v)),
                 ),
-                const SizedBox(width: HyfaeTokens.space2),
-                OutlinedButton(
-                  onPressed: () async {
-                    await ref
-                        .read(feedFilterProvider.notifier)
-                        .savePreset(_saveNameController.text);
-                    if (mounted) _saveNameController.clear();
-                  },
-                  child: Text(l10n.filterSavePreset),
+                _Dial(
+                  label: l10n.filterDialAgreement,
+                  value: _draft.agreement,
+                  onChanged: (v) => _update(_draft.copyWith(agreement: v)),
                 ),
-                const SizedBox(width: HyfaeTokens.space2),
-                ],
-                // The dials already live-apply, so this only closes the
-                // sheet — kept as a button rather than swipe-to-dismiss
-                // because an explicit close reads clearer than a gesture.
-                FilledButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(l10n.filterDone),
+                _Dial(
+                  label: l10n.filterDialTrust,
+                  value: _draft.trust,
+                  onChanged: (v) => _update(_draft.copyWith(trust: v)),
+                ),
+                _Dial(
+                  label: l10n.filterDialRecency,
+                  value: _draft.recency,
+                  onChanged: (v) => _update(_draft.copyWith(recency: v)),
+                ),
+                const SizedBox(height: HyfaeTokens.space3),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.filterMediaOnly),
+                  value: _draft.mediaOnly,
+                  onChanged: (value) =>
+                      _update(_draft.copyWith(mediaOnly: value)),
                 ),
               ],
-            ),
+
+              // Languages you understand (i18n ticket 07): the feed-side
+              // language filter. Deliberately NOT part of FeedFilter: the
+              // dials are composition params for the tag feed's ranking,
+              // this is an orthogonal every-slice filter — a preset must
+              // not be able to capture half a filter. The editor itself is
+              // the shared LanguagePickerSection (ticket 09): the settings
+              // screen hosts the same widget, one source of truth.
+              const LanguagePickerSection(),
+              const SizedBox(height: HyfaeTokens.space3),
+
+              // Presets row (composing-only with the dials: a preset is a
+              // dial set, meaningless on a language-only sheet)
+              if (widget.showDials &&
+                  filterState.presets.isNotEmpty) ...<Widget>[
+                Text(l10n.filterPresetsHeader, style: HyfaeText.label),
+                const SizedBox(height: HyfaeTokens.space1),
+                Wrap(
+                  spacing: HyfaeTokens.space2,
+                  runSpacing: HyfaeTokens.space1,
+                  children: <Widget>[
+                    for (final MapEntry<String, FeedFilter> entry
+                        in filterState.presets.entries)
+                      InputChip(
+                        label: Text(entry.key),
+                        selected: entry.value == _draft,
+                        onSelected: (_) => _update(entry.value),
+                        onDeleted: () => ref
+                            .read(feedFilterProvider.notifier)
+                            .deletePreset(entry.key),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: HyfaeTokens.space3),
+              ],
+
+              // Save-as-preset + apply row. The save field is composing-only
+              // (it saves a dial set); the Done close stays on every sheet.
+              Row(
+                children: <Widget>[
+                  if (widget.showDials) ...<Widget>[
+                    Expanded(
+                      child: TextField(
+                        controller: _saveNameController,
+                        style: HyfaeText.body,
+                        decoration: InputDecoration(
+                          hintText: l10n.filterPresetNameHint,
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: HyfaeTokens.space2),
+                    OutlinedButton(
+                      onPressed: () async {
+                        await ref
+                            .read(feedFilterProvider.notifier)
+                            .savePreset(_saveNameController.text);
+                        if (mounted) _saveNameController.clear();
+                      },
+                      child: Text(l10n.filterSavePreset),
+                    ),
+                    const SizedBox(width: HyfaeTokens.space2),
+                  ],
+                  // The dials already live-apply, so this only closes the
+                  // sheet — kept as a button rather than swipe-to-dismiss
+                  // because an explicit close reads clearer than a gesture.
+                  FilledButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(l10n.filterDone),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -209,10 +219,7 @@ class _Dial extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: <Widget>[
-        SizedBox(
-          width: 88,
-          child: Text(label, style: HyfaeText.bodySmall),
-        ),
+        SizedBox(width: 88, child: Text(label, style: HyfaeText.bodySmall)),
         Expanded(
           child: SliderTheme(
             data: SliderTheme.of(context).copyWith(

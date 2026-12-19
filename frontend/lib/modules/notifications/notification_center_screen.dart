@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/providers/backfill_status_provider.dart';
+import '../../shared/providers/active_threads_provider.dart';
+import '../feed/widgets/post_card.dart';
 import '../../shared/providers/author_profiles_provider.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/notification_provider.dart';
@@ -74,6 +76,7 @@ class NotificationCenterScreen extends ConsumerWidget {
           : RefreshIndicator(
               color: HyfaeColors.accent,
               onRefresh: () async {
+                ref.invalidate(activeThreadsProvider);
                 await ref.read(notificationCenterProvider.notifier).markRead();
               },
               child: ListView(
@@ -86,6 +89,7 @@ class NotificationCenterScreen extends ConsumerWidget {
                   const _FetchingSection(),
                   const _NetworkSection(),
                   const _FlagsSection(),
+                  const _ActiveThreadsSection(),
                   if (state.items.isEmpty)
                     // _Message centers itself, but a ListView child
                     // is only as tall as its content, so the center
@@ -129,9 +133,7 @@ class NotificationCenterScreen extends ConsumerWidget {
                                 Navigator.of(context).push(
                                   MaterialPageRoute<void>(
                                     builder: (_) => switch (target) {
-                                      String() => PostScreen(
-                                        postId: target,
-                                      ),
+                                      String() => PostScreen(postId: target),
                                       _ProfileRequestRef() => ProfileScreen(
                                         authorPubkey: target.pubkey,
                                       ),
@@ -146,6 +148,52 @@ class NotificationCenterScreen extends ConsumerWidget {
                 ],
               ),
             ),
+    );
+  }
+}
+
+/// One section heading in the center's stacked layout.
+class _ActiveThreadsSection extends ConsumerWidget {
+  const _ActiveThreadsSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final threads = ref.watch(activeThreadsProvider);
+    return threads.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (error, _) => Padding(
+        padding: const EdgeInsets.all(16),
+        child: CopyableErrorText(error.toString()),
+      ),
+      data: (posts) {
+        if (posts.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _SectionHeader(l10n.notificationsActiveThreads),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                l10n.notificationsActiveThreadsScope,
+                style: HyfaeText.caption,
+              ),
+            ),
+            for (final post in posts)
+              PostCard(
+                post: post,
+                onOpen: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PostScreen(postId: post.id),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -697,9 +745,12 @@ class _NotificationSpec {
 String? _targetPostId(AppNotification n) {
   switch (n.type) {
     case 'post.commented':
+    case 'post.replyReceived':
       return n.payload['rootId'] as String?;
     case 'post.mentioned':
     case 'post.personMentioned':
+    case 'post.quoted':
+    case 'post.reposted':
     case 'post.rated':
       return n.payload['postId'] as String?;
     case 'pin.deletionAsk':
@@ -858,7 +909,11 @@ Object? _tapTarget(AppNotification n) {
   return null;
 }
 
-_NotificationSpec _specFor(AppNotification n, AppLocalizations l10n, WidgetRef ref) {
+_NotificationSpec _specFor(
+  AppNotification n,
+  AppLocalizations l10n,
+  WidgetRef ref,
+) {
   final p = n.payload;
   switch (n.type) {
     case 'follow.received':
@@ -877,8 +932,7 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n, WidgetRef r
       final AuthorProfile askerProfile = asker.isEmpty
           ? const AuthorProfile(pubkey: '')
           : ref.watch(avatarAwareAuthorProvider(asker));
-      final String askerName =
-          askerProfile.name ?? npub.shortPubkey(asker);
+      final String askerName = askerProfile.name ?? npub.shortPubkey(asker);
       return _NotificationSpec(
         Icons.bookmark_border,
         l10n.pinDeletionAskTitle(askerName),
@@ -895,6 +949,25 @@ _NotificationSpec _specFor(AppNotification n, AppLocalizations l10n, WidgetRef r
         Icons.comment_outlined,
         l10n.notificationsCommentOnYourPost,
         p['excerpt'] as String?,
+      );
+    case 'post.replyReceived':
+      return _NotificationSpec(
+        Icons.reply_outlined,
+        l10n.notificationsReplyToYourComment,
+        p['excerpt'] as String?,
+      );
+    case 'post.quoted':
+      final by = npub.shortPubkey((p['by'] as String?) ?? '');
+      return _NotificationSpec(
+        Icons.format_quote_outlined,
+        l10n.notificationsPostQuoted,
+        '$by: ${p['excerpt'] ?? ''}',
+      );
+    case 'post.reposted':
+      return _NotificationSpec(
+        Icons.repeat_outlined,
+        l10n.notificationsPostReposted,
+        npub.shortPubkey((p['by'] as String?) ?? ''),
       );
     case 'post.rated':
       final q = (p['quality'] as num?)?.toDouble();

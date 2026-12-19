@@ -144,6 +144,7 @@ abstract final class BackendEndpoints {
 
   static const String commentList = 'list';
   static const String commentCreate = 'create';
+  static const String commentActiveThreads = 'activeThreads';
 
   // ── rating ──────────────────────────────────────────────────────────────
 
@@ -622,7 +623,7 @@ abstract final class BackendEndpoints {
       postAnswerDeletionAsk,
       postPersonContent,
     ],
-    commentModule: [commentList, commentCreate],
+    commentModule: [commentList, commentCreate, commentActiveThreads],
     ratingModule: [
       ratingRate,
       ratingGet,

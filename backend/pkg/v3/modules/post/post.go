@@ -4578,6 +4578,8 @@ func (p *Post) Subscriptions() []module.Subscription {
 					}
 				}
 				note := noteFromEvent(*evt)
+				_, priorErr := ctx.Store.Notes().Get(ctx, evt.ID)
+				firstIngest := errors.Is(priorErr, repository.ErrNotFound)
 				if err := ctx.Store.Notes().Save(ctx, note); err != nil {
 					// A blocked tag is the user's standing verdict, not
 					// an ingest failure (wayfinder ticket 03): the gate
@@ -4602,6 +4604,22 @@ func (p *Post) Subscriptions() []module.Subscription {
 				// Grow the suggestion corpus with every ingested post,
 				// same best-effort shape as create's own embed.
 				p.embedNote(ctx, note)
+				if firstIngest && note.QuoteID != "" && ctx.Notify != nil {
+					if original, err := ctx.Store.Notes().Get(ctx, note.QuoteID); err == nil && original.Author.Node.Pubkey != evt.PubKey {
+						if err := ctx.Notify.Notify(ctx, module.Notification{
+							Type: "post.quoted",
+							For:  original.Author.Node.Pubkey,
+							Payload: struct {
+								PostID   string `json:"postId"`
+								OnPostID string `json:"onPostId"`
+								By       string `json:"by"`
+								Excerpt  string `json:"excerpt"`
+							}{PostID: evt.ID, OnPostID: original.ID, By: evt.PubKey, Excerpt: excerptOf(note.Content)},
+						}); err != nil && p.log != nil {
+							p.log.Error("post: notify incoming quote", "err", err)
+						}
+					}
+				}
 				// A p-tag person mention from another client is an inbox
 				// event too. Skip reply-shaped events: NIP-10 uses p tags
 				// for reply participants, and treating every participant
@@ -4726,15 +4744,33 @@ func (p *Post) Subscriptions() []module.Subscription {
 					return nil
 				}
 				targetID := targetTag[1]
-				if _, err := ctx.Store.Notes().Get(ctx, targetID); err != nil {
+				target, err := ctx.Store.Notes().Get(ctx, targetID)
+				if err != nil {
 					return nil // not a post we know about; ignore
 				}
-				return ctx.Store.Reposts().Save(ctx, repository.Repost{
+				_, priorErr := ctx.Store.Reposts().Get(ctx, targetID, evt.PubKey)
+				firstRepost := errors.Is(priorErr, repository.ErrNotFound)
+				if err := ctx.Store.Reposts().Save(ctx, repository.Repost{
 					PostID:         targetID,
 					ReposterPubkey: evt.PubKey,
 					RepostEventID:  evt.ID,
 					CreatedAt:      int64(evt.CreatedAt),
-				})
+				}); err != nil {
+					return err
+				}
+				if firstRepost && target.Author.Node.Pubkey != evt.PubKey && ctx.Notify != nil {
+					if err := ctx.Notify.Notify(ctx, module.Notification{
+						Type: "post.reposted",
+						For:  target.Author.Node.Pubkey,
+						Payload: struct {
+							PostID string `json:"postId"`
+							By     string `json:"by"`
+						}{PostID: targetID, By: evt.PubKey},
+					}); err != nil && p.log != nil {
+						p.log.Error("post: notify incoming repost", "err", err)
+					}
+				}
+				return nil
 			},
 		},
 		{

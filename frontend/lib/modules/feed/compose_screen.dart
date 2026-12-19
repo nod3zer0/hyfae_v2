@@ -203,6 +203,36 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     }
   }
 
+  Future<void> _addPlace() async {
+    final l10n = AppLocalizations.of(context);
+    var draft = '';
+    final place = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.composeAddPlace),
+        content: TextField(
+          autofocus: true,
+          decoration: InputDecoration(hintText: l10n.composePlaceHint),
+          onChanged: (value) => draft = value,
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(draft),
+            child: Text(l10n.composeAddPlace),
+          ),
+        ],
+      ),
+    );
+    if (place != null && mounted) {
+      _addTag(place.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '-'));
+    }
+  }
+
   void _removeTag(String tag) {
     setState(() => _selectedTags.remove(tag));
   }
@@ -1215,6 +1245,15 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                 ),
                 const SizedBox(height: 8),
               ],
+
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _addPlace,
+                  icon: const Icon(Icons.place_outlined, size: 16),
+                  label: Text(l10n.composeAddPlace),
+                ),
+              ),
 
               // Tag search / add
               if (_showTagSearch) ...[

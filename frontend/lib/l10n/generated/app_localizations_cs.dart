@@ -2690,7 +2690,23 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
-  String get notificationsTitle => 'oznámení';
+  String get notificationsTitle => 'Oznámení';
+
+  @override
+  String get notificationsActiveThreads => 'Aktivní diskuze';
+
+  @override
+  String get notificationsActiveThreadsScope =>
+      'Uložené příspěvky s komentáři za posledních 7 dní';
+
+  @override
+  String get notificationsReplyToYourComment => 'Odpověď na váš komentář';
+
+  @override
+  String get notificationsPostQuoted => 'Váš příspěvek byl citován';
+
+  @override
+  String get notificationsPostReposted => 'Váš příspěvek byl sdílen';
 
   @override
   String get notificationsBellTooltip => 'oznámení';
@@ -3434,6 +3450,12 @@ class AppLocalizationsCs extends AppLocalizations {
   String get composeAddTagsButton => 'Přidat štítky';
 
   @override
+  String get composeAddPlace => 'Přidat místo';
+
+  @override
+  String get composePlaceHint => 'Město, kraj nebo místo';
+
+  @override
   String get composeMentionSet => 'Zmínka nastavena';
 
   @override
@@ -3539,6 +3561,9 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get filterDone => 'Hotovo';
+
+  @override
+  String get filterMediaOnly => 'Pouze příspěvky s médii';
 
   @override
   String get filterLanguagesTitle => 'Jazyky, kterým rozumíte';

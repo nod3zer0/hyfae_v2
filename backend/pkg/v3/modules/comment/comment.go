@@ -215,6 +215,23 @@ type CreateResponse struct {
 	Published bool `json:"published"`
 }
 
+// ActiveThreadsRequest asks for the locally held posts with the most
+// comments inside a recency window. Since is unix seconds; zero means the
+// last seven days. The read never asks the network or claims completeness.
+type ActiveThreadsRequest struct {
+	Since int64 `json:"since,omitempty"`
+	Limit int   `json:"limit,omitempty"`
+}
+
+type ActiveThread struct {
+	Note         network.Note `json:"note"`
+	CommentCount int          `json:"commentCount"`
+}
+
+type ActiveThreadsResponse struct {
+	Threads []ActiveThread `json:"threads"`
+}
+
 // ListRequest asks for every comment in the thread rooted at RootID.
 type ListRequest struct {
 	RootID string `json:"rootId"`
@@ -269,7 +286,41 @@ func (c *Comment) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("create", c.handleCreate),
 		module.Op("list", c.handleList),
+		module.Op("activeThreads", c.handleActiveThreads),
 	}
+}
+
+func (c *Comment) handleActiveThreads(ctx context.Context, req ActiveThreadsRequest) (ActiveThreadsResponse, error) {
+	since := req.Since
+	if since == 0 {
+		since = time.Now().Add(-7 * 24 * time.Hour).Unix()
+	}
+	limit := req.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 50 {
+		limit = 50
+	}
+	counts, err := c.notes.HotCommented(ctx, since, 1, limit)
+	if err != nil {
+		return ActiveThreadsResponse{}, fmt.Errorf("comment: active threads: %w", err)
+	}
+	visible, err := c.notes.ListByKind(ctx, 1)
+	if err != nil {
+		return ActiveThreadsResponse{}, fmt.Errorf("comment: active thread visibility: %w", err)
+	}
+	byID := make(map[string]network.Note, len(visible))
+	for _, note := range visible {
+		byID[note.ID] = note
+	}
+	threads := make([]ActiveThread, 0, len(counts))
+	for _, count := range counts {
+		if root, ok := byID[count.PostID]; ok {
+			threads = append(threads, ActiveThread{Note: root, CommentCount: count.Count})
+		}
+	}
+	return ActiveThreadsResponse{Threads: threads}, nil
 }
 
 // handleCreate signs and publishes a plain NIP-22 comment tagged with the
@@ -710,27 +761,38 @@ func ingestComment(ctx module.Context, evt *nostr.Event) error {
 		return err
 	}
 
-	// ADR 0024's emission discipline: notify from ingest only (never a
-	// module's own write op — handleCreate's author already knows what they
-	// just wrote), and never the signer themselves — the one person this
-	// comment is definitively not news for.
-	if root.Author.Node.Pubkey != evt.PubKey {
+	// Notify the person whose contribution was actually answered. A
+	// top-level comment keeps the original post.commented contract; a
+	// nested reply notifies its parent author, not the root author again.
+	recipient := root.Author.Node.Pubkey
+	notificationType := "post.commented"
+	if parentID != rootID {
+		notificationType = "post.replyReceived"
+		if parent, err := ctx.Store.Notes().Get(ctx, parentID); err == nil {
+			recipient = parent.Author.Node.Pubkey
+		} else {
+			recipient = parentAuthor
+		}
+	}
+	if recipient != "" && recipient != evt.PubKey {
 		if err := ctx.Notify.Notify(ctx, module.Notification{
-			Type: "post.commented",
-			For:  root.Author.Node.Pubkey,
+			Type: notificationType,
+			For:  recipient,
 			Payload: struct {
 				CommentID string `json:"commentId"`
 				RootID    string `json:"rootId"`
+				ParentID  string `json:"parentId"`
 				Author    string `json:"author"`
 				Excerpt   string `json:"excerpt"`
 			}{
 				CommentID: evt.ID,
 				RootID:    rootID,
+				ParentID:  parentID,
 				Author:    evt.PubKey,
 				Excerpt:   excerpt(evt.Content, 140),
 			},
 		}); err != nil {
-			return fmt.Errorf("comment: notify post author: %w", err)
+			return fmt.Errorf("comment: notify reply recipient: %w", err)
 		}
 	}
 	return nil

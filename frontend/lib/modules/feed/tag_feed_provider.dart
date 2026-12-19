@@ -70,12 +70,11 @@ class TagFeedController extends FeedControllerBase {
     // defaults by omitting the overrides — the neutral position is the
     // ticket's default composition (floor 0.4, BoD 0.3, even split,
     // window 30), not "unranked".
-    final Map<String, Object?> rank = ref
-        .read(feedFilterProvider)
-        .filter
-        .toRankParams();
+    final filter = ref.read(feedFilterProvider).filter;
+    final Map<String, Object?> rank = filter.toRankParams();
     return <String, Object?>{
       'tag': tag,
+      if (filter.mediaOnly) 'hasMedia': true,
       if (rank.isNotEmpty) 'rank': rank,
       // The reopen gesture (only on build): forces the backend's
       // thin-feed widen past its staleness gate.

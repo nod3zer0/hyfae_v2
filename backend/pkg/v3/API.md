@@ -6,6 +6,21 @@ Scope note: this lists the statically-registered modules. The composition root's
 
 ## comment
 
+### comment.activeThreads
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `since` | `int64` |
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `threads` | `[]comment.ActiveThread` |
+
 ### comment.create
 
 **Request**

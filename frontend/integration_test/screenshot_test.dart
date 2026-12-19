@@ -31,6 +31,7 @@ import 'package:riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/modules/network/network_view_screen.dart';
+import 'package:frontend/modules/notifications/notification_center_screen.dart';
 import 'package:frontend/modules/profile/network_map_screen.dart';
 import 'package:frontend/modules/profile/profile_editor_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
@@ -308,6 +309,7 @@ Map<String, Map<String, Object?>> _responses({
           .where((Object n) => (n as Map<String, Object?>)['read'] == false)
           .length,
     },
+    'comment.activeThreads': <String, Object?>{'threads': <Object>[]},
     'post.discoveryFeed': <String, Object?>{'posts': <Object>[]},
     // The Archive Mode want a tag slice fires when it runs out of held
     // posts. It is a COMMAND, but `sendCommand` still awaits its event
@@ -2054,6 +2056,70 @@ void main() {
       reason: 'the compose shot must be the compose screen',
     );
     await _capture(tester, 'compose_screen');
+  });
+
+  testWidgets('active discussions and the artist media gallery', (
+    tester,
+  ) async {
+    await pumpLocalizedApp(
+      tester,
+      const NotificationCenterScreen(),
+      responses: <String, Map<String, Object?>>{
+        ..._responses(notifications: <Object>[]),
+        'comment.activeThreads': <String, Object?>{
+          'threads': <Object>[
+            <String, Object?>{
+              ..._postRow(
+                'active-discussion',
+                'The fermentation thread has a new technical answer.',
+                <String>['fermentation'],
+              ),
+              'commentCount': 4,
+            },
+          ],
+        },
+      },
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    expect(find.text('Active discussions'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _capture(tester, 'notifications_active_discussions');
+
+    final Map<String, Object?> mediaPost = _postRow(
+      'artist-panel',
+      'New inked panel.',
+      <String>['art'],
+    );
+    (mediaPost['note'] as Map<String, Object?>)['Media'] = <Object>[
+      <String, Object?>{
+        'url': 'https://img.example/panel.jpg',
+        'sha256':
+            'abababababababababababababababababababababababababababababababab',
+        'mimeType': 'image/jpeg',
+      },
+    ];
+    await pumpLocalizedApp(
+      tester,
+      const ProfileScreen(authorPubkey: _authorPubkey),
+      responses: <String, Map<String, Object?>>{
+        ..._responses(),
+        'post.feed': <String, Object?>{
+          'posts': <Object>[mediaPost],
+          'hasMore': false,
+        },
+      },
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    await tester.ensureVisible(find.text('Media'));
+    await tester.tap(find.text('Media'));
+    await _settle(tester);
+    expect(find.byType(SliverGrid), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _capture(tester, 'profile_media_gallery');
   });
 
   testWidgets('interaction state: the composer WITH content in it', (

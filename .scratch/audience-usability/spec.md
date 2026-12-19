@@ -1,9 +1,13 @@
 # Reader, artist, and friend-circle usability
 
-Status: queued after share/media foundations
+Status: reader, artist, place, and discussion slices implemented 2026-12-19;
+custom friend-circle membership remains queued
 
 ## Small, independently useful improvements
 
+- Place discovery: an explicit composer action adds a place as an ordinary
+  topic tag, and tag/place feeds offer a media-only switch. No GPS coordinate
+  or verified-location claim is emitted.
 - Media browse: an explicit media-only view over held posts, never a claim that
   remote content was exhaustively searched.
 - Artist identity: standard kind-0 `about` and `website`, plus an authored
