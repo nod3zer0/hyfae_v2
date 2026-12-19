@@ -13,6 +13,7 @@ import '../../../shared/services/post_pin_service.dart';
 import '../../../shared/widgets/avatar_widget.dart';
 import '../../../src/core/contracts/backend_endpoints.dart';
 import '../post_screen.dart';
+import '../../events/event_mention_card.dart';
 
 /// Fetch the original once, keyed by its event id. Only this outer
 /// block expands a quote: the original is displayed as text and an
@@ -66,6 +67,9 @@ class QuotedPostBlock extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (quoteId.startsWith('31923:')) {
+      return EventMentionCard(coordinate: quoteId);
+    }
     final AppLocalizations l10n = AppLocalizations.of(context);
     final AsyncValue<Post?> source = ref.watch(_quotedSourceProvider(quoteId));
     final Widget visual = source.when(

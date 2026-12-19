@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +45,13 @@ const Kind = 1
 // consumers can render it without re-fetching. NIP-18 restricts the shape
 // to kind:1 targets, which is exactly this module's own Kind.
 const KindRepost = 6
+
+// KindGenericRepost is NIP-18's kind:16 wrapper for non-kind:1 targets.
+// Calendar events use it with both the replaceable coordinate and target kind.
+const KindGenericRepost = 16
+
+// KindCalendarEvent is NIP-52's parameterized-replaceable time-based event.
+const KindCalendarEvent = 31923
 
 // KindContextAttach is the legacy parameterized-replaceable kind formerly used
 // for wiki-context attachments (ADR 0035). The wiki/fact-check product surface
@@ -1096,23 +1104,27 @@ func (p *Post) Operations() []module.Operation {
 	}
 }
 
+func calendarCoordinateFromNote(note network.Note) (string, error) {
+	if note.Kind != KindCalendarEvent {
+		return "", fmt.Errorf("post: event %q is not a NIP-52 calendar event", note.ID)
+	}
+	var evt nostr.Event
+	if len(note.Raw) == 0 || json.Unmarshal(note.Raw, &evt) != nil {
+		return "", fmt.Errorf("post: calendar event %q has no signed wire form", note.ID)
+	}
+	d := evt.Tags.GetD()
+	if d == "" {
+		return "", fmt.Errorf("post: calendar event %q has no d identifier", note.ID)
+	}
+	return fmt.Sprintf("%d:%s:%s", KindCalendarEvent, evt.PubKey, d), nil
+}
+
 func (p *Post) resolveCalendarCoordinate(ctx context.Context, eventID string) (string, error) {
 	note, err := p.notes.Get(ctx, eventID)
 	if err != nil {
 		return "", fmt.Errorf("post: look up calendar event %q: %w", eventID, err)
 	}
-	if note.Kind != 31923 {
-		return "", fmt.Errorf("post: event %q is not a NIP-52 calendar event", eventID)
-	}
-	var evt nostr.Event
-	if len(note.Raw) == 0 || json.Unmarshal(note.Raw, &evt) != nil {
-		return "", fmt.Errorf("post: calendar event %q has no signed wire form", eventID)
-	}
-	d := evt.Tags.GetD()
-	if d == "" {
-		return "", fmt.Errorf("post: calendar event %q has no d identifier", eventID)
-	}
-	return fmt.Sprintf("31923:%s:%s", evt.PubKey, d), nil
+	return calendarCoordinateFromNote(note)
 }
 
 // handleCreate signs and publishes a plain (unencrypted) kind:1 event
@@ -1216,19 +1228,26 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 		evt.Tags = append(evt.Tags, nostr.Tag{"e", translated.ID, "", "i18n"})
 	}
 
-	// Quote references must point to a held post: otherwise this would
-	// publish an edge the writer's own feed cannot render. The target is
-	// an ordinary post rather than a root/parent reply, and no comment
-	// rows or thread notifications participate.
+	// Quote references point to held posts or calendar events. Calendar quotes
+	// carry both the revision id (q) and replaceable address (a), so readers can
+	// render the current event without confusing the quote for a thread reply.
 	if req.QuoteID != "" {
 		original, err := p.notes.Get(ctx, req.QuoteID)
 		if err != nil {
 			return CreateResponse{}, fmt.Errorf("post: look up quoted post %q: %w", req.QuoteID, err)
 		}
-		if original.Kind != Kind {
-			return CreateResponse{}, fmt.Errorf("post: quoted event %q is not a post", req.QuoteID)
+		if original.Kind != Kind && original.Kind != KindCalendarEvent {
+			return CreateResponse{}, fmt.Errorf("post: quoted event %q is not a post or calendar event", req.QuoteID)
 		}
-		evt.Tags = append(evt.Tags, nostr.Tag{"q", original.ID})
+		if original.Kind == KindCalendarEvent {
+			coordinate, err := calendarCoordinateFromNote(original)
+			if err != nil {
+				return CreateResponse{}, err
+			}
+			evt.Tags = append(evt.Tags, nostr.Tag{"q", coordinate}, nostr.Tag{"a", coordinate})
+		} else {
+			evt.Tags = append(evt.Tags, nostr.Tag{"q", original.ID})
+		}
 	}
 
 	evt.Tags, err = network.AppendPersonMentionTags(evt.Tags, req.MentionPubkeys)
@@ -1395,23 +1414,32 @@ func (p *Post) handleGet(ctx context.Context, req GetRequest) (GetResponse, erro
 	return GetResponse{Post: engaged[0]}, nil
 }
 
-// handleRepost publishes a NIP-18 kind:6 wrapper carrying the target
-// post's original Raw bytes as its content — the repost is self-contained
-// on the wire, anyone receiving it can render the reposted note without
-// re-fetching. NIP-18 restricts the wrapper to kind:1 targets; anything
-// else (e.g. trying to repost a comment) is a request error, not a
-// silently-misfiled event.
-//
-// Idempotent per (post, self): a second repost by the same self upserts
-// to the same repository row and returns it without publishing again, so
-// double-tapping repost can never double-count.
+// handleRepost publishes a NIP-18 wrapper carrying the target's original Raw
+// bytes. Kind:1 posts use kind:6; NIP-52 calendar events use generic kind:16
+// with the target kind and replaceable coordinate. Both are self-contained on
+// the wire, and idempotent per (target, self).
 func (p *Post) handleRepost(ctx context.Context, req RepostRequest) (RepostResponse, error) {
 	target, err := p.notes.Get(ctx, req.PostID)
 	if err != nil {
 		return RepostResponse{}, fmt.Errorf("post: look up repost target %q: %w", req.PostID, err)
 	}
-	if target.Kind != Kind {
-		return RepostResponse{}, fmt.Errorf("post: can only repost a kind:%d note, got kind %d", Kind, target.Kind)
+	wrapperKind := KindRepost
+	tags := nostr.Tags{{"e", target.ID}, {"p", target.Author.Node.Pubkey}}
+	switch target.Kind {
+	case Kind:
+		// Ordinary posts retain the original kind:6 shape.
+	case KindCalendarEvent:
+		coordinate, err := calendarCoordinateFromNote(target)
+		if err != nil {
+			return RepostResponse{}, err
+		}
+		wrapperKind = KindGenericRepost
+		tags = append(tags,
+			nostr.Tag{"k", strconv.Itoa(target.Kind)},
+			nostr.Tag{"a", coordinate},
+		)
+	default:
+		return RepostResponse{}, fmt.Errorf("post: can only repost a kind:%d or kind:%d note, got kind %d", Kind, KindCalendarEvent, target.Kind)
 	}
 
 	existing, err := p.reposts.RepostedBy(ctx, []string{target.ID}, p.self)
@@ -1441,13 +1469,10 @@ func (p *Post) handleRepost(ctx context.Context, req RepostRequest) (RepostRespo
 
 	evt := nostr.Event{
 		PubKey:    p.self,
-		Kind:      KindRepost,
+		Kind:      wrapperKind,
 		Content:   string(target.Raw),
 		CreatedAt: nostr.Now(),
-		Tags: nostr.Tags{
-			{"e", target.ID},
-			{"p", target.Author.Node.Pubkey},
-		},
+		Tags:      tags,
 	}
 	if err := p.identity.Sign(&evt); err != nil {
 		return RepostResponse{}, fmt.Errorf("post: sign repost: %w", err)
@@ -4800,7 +4825,7 @@ func (p *Post) Subscriptions() []module.Subscription {
 			// not a repost index in its own right.
 			Name: "reposts",
 			Filter: func(module.Context) nostr.Filter {
-				return nostr.Filter{Kinds: []int{KindRepost}}
+				return nostr.Filter{Kinds: []int{KindRepost, KindGenericRepost}}
 			},
 			Handle: func(ctx module.Context, evt *nostr.Event) error {
 				targetTag := evt.Tags.Find("e")
@@ -4810,7 +4835,35 @@ func (p *Post) Subscriptions() []module.Subscription {
 				targetID := targetTag[1]
 				target, err := ctx.Store.Notes().Get(ctx, targetID)
 				if err != nil {
-					return nil // not a post we know about; ignore
+					if evt.Kind != KindGenericRepost {
+						return nil
+					}
+					var embedded nostr.Event
+					if json.Unmarshal([]byte(evt.Content), &embedded) != nil ||
+						embedded.Kind != KindCalendarEvent || embedded.ID != targetID {
+						return nil
+					}
+					target = network.NoteFromEvent(embedded)
+					if err := ctx.Store.Notes().Save(ctx, target); err != nil {
+						return nil
+					}
+				}
+				if evt.Kind == KindRepost && target.Kind != Kind {
+					return nil
+				}
+				if evt.Kind == KindGenericRepost {
+					kindTag := evt.Tags.Find("k")
+					if target.Kind != KindCalendarEvent || len(kindTag) < 2 || kindTag[1] != strconv.Itoa(target.Kind) {
+						return nil
+					}
+					coordinate, err := calendarCoordinateFromNote(target)
+					if err != nil {
+						return nil
+					}
+					addressTag := evt.Tags.Find("a")
+					if len(addressTag) < 2 || addressTag[1] != coordinate {
+						return nil
+					}
 				}
 				_, priorErr := ctx.Store.Reposts().Get(ctx, targetID, evt.PubKey)
 				firstRepost := errors.Is(priorErr, repository.ErrNotFound)

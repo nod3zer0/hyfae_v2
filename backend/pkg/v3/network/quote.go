@@ -23,6 +23,17 @@ func QuoteIDFromEvent(evt *nostr.Event) string {
 			continue
 		}
 		id := strings.TrimSpace(tag[1])
+		if strings.HasPrefix(id, "31923:") {
+			parts := strings.SplitN(id, ":", 3)
+			if len(parts) != 3 || parts[2] == "" {
+				return ""
+			}
+			decoded, err := hex.DecodeString(parts[1])
+			if err != nil || len(decoded) != 32 {
+				return ""
+			}
+			return id
+		}
 		decoded, err := hex.DecodeString(id)
 		if err != nil || len(decoded) != 32 {
 			return ""

@@ -58,6 +58,7 @@ import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/shared/diagnostics/diagnostics_store.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/providers/backfill_status_provider.dart';
+import 'package:frontend/shared/providers/media_provider.dart';
 import 'package:frontend/shared/providers/pinned_tags_provider.dart';
 import 'package:frontend/shared/theme/hyfae_tokens.dart';
 import 'package:frontend/shared/widgets/compass_grid.dart';
@@ -2064,6 +2065,19 @@ void main() {
   });
 
   testWidgets('local events discovery and creation', (tester) async {
+    final previousMediaReader = MediaPlane.readMedia;
+    MediaPlane.readMedia = (_) async {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, 96, 96),
+        Paint()..color = HyfaeTokens.accent,
+      );
+      final image = await recorder.endRecording().toImage(96, 96);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      return bytes!.buffer.asUint8List();
+    };
+    addTearDown(() => MediaPlane.readMedia = previousMediaReader);
     Map<String, Object?> event(String id, String title, int attending) =>
         <String, Object?>{
           'id': id,
@@ -2083,6 +2097,16 @@ void main() {
           'attending': attending,
           'tentative': 1,
           'ownStatus': 'accepted',
+          'numRaters': 2,
+          'repostCount': 3,
+          if (id == 'board-night')
+            'media': <Object>[
+              <String, Object?>{
+                'cid': 'bafy-event',
+                'sha256': 'aa11',
+                'mimeType': 'image/png',
+              },
+            ],
         };
     final responses = <String, Map<String, Object?>>{
       ..._responses(),
@@ -2112,6 +2136,7 @@ void main() {
       },
       'comment.list': <String, Object?>{'comments': <Object>[]},
       'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
+      'media.get': <String, Object?>{'path': '/engine/event-image'},
     };
     await pumpLocalizedApp(
       tester,
@@ -2169,6 +2194,8 @@ void main() {
     expect(find.text('Thread'), findsOneWidget);
     expect(find.text('Attendees'), findsOneWidget);
     expect(find.text('Post your reply'), findsOneWidget);
+    await tester.ensureVisible(find.text('Rate (2 raters)'));
+    await _settle(tester);
     await _capture(tester, 'event_details_thread');
   });
 

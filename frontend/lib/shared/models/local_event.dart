@@ -1,3 +1,5 @@
+import 'post.dart';
+
 class LocalEvent {
   const LocalEvent({
     required this.id,
@@ -16,6 +18,10 @@ class LocalEvent {
     required this.createdAt,
     required this.attending,
     required this.tentative,
+    this.media = const [],
+    this.numRaters = 0,
+    this.repostCount = 0,
+    this.repostedBySelf = false,
     this.ownStatus,
   });
 
@@ -42,6 +48,13 @@ class LocalEvent {
       createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
       attending: (json['attending'] as num?)?.toInt() ?? 0,
       tentative: (json['tentative'] as num?)?.toInt() ?? 0,
+      media: (json['media'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => MediaAttachment.fromJson(row.cast<String, Object?>()))
+          .toList(growable: false),
+      numRaters: (json['numRaters'] as num?)?.toInt() ?? 0,
+      repostCount: (json['repostCount'] as num?)?.toInt() ?? 0,
+      repostedBySelf: json['repostedBySelf'] == true,
       ownStatus: own.isEmpty ? null : own,
     );
   }
@@ -62,6 +75,10 @@ class LocalEvent {
   final int createdAt;
   final int attending;
   final int tentative;
+  final List<MediaAttachment> media;
+  final int numRaters;
+  final int repostCount;
+  final bool repostedBySelf;
   final String? ownStatus;
 
   DateTime get startTime => DateTime.fromMillisecondsSinceEpoch(start * 1000);

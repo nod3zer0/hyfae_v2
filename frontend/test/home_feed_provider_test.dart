@@ -297,6 +297,7 @@ void main() {
     final state = await _settled(container, key);
     expect(state.events.map((event) => event.id), ['event-1']);
     expect(engine.calendarPayloads.single['attendingBy'], ['friend']);
+    expect(engine.calendarPayloads.single['boostedBy'], ['friend']);
   });
 }
 

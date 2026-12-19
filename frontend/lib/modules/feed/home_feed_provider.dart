@@ -403,6 +403,7 @@ class HomeFeedController extends Notifier<FeedState> {
           operation: BackendEndpoints.calendarFeed,
           payload: <String, Object?>{
             'attendingBy': authors,
+            'boostedBy': authors,
             'limit': _pageSize,
           },
           retries: 2,

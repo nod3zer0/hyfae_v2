@@ -12,6 +12,22 @@ class MediaAttachment {
     this.blurhash,
   });
 
+  factory MediaAttachment.fromJson(Map<String, Object?> json) {
+    final url = json['url']?.toString();
+    return MediaAttachment(
+      url: (url == null || url.isEmpty) ? null : url,
+      cid: json['cid']?.toString(),
+      fallbackUrls: (json['fallbackUrls'] as List? ?? const [])
+          .whereType<String>()
+          .toList(growable: false),
+      sha256: json['sha256']?.toString(),
+      mimeType: json['mimeType']?.toString(),
+      width: (json['width'] as num?)?.toInt(),
+      height: (json['height'] as num?)?.toInt(),
+      blurhash: json['blurhash']?.toString(),
+    );
+  }
+
   // url is nullable: an attachment can be known only by its cid/sha256 —
   // still valid and still postable; the media plane resolves it on render
   // (local store, P2P, HTTP fallback; see media_provider.dart).

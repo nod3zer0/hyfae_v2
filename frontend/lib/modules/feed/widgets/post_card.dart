@@ -858,7 +858,8 @@ class _PostCardState extends ConsumerState<PostCard>
             ],
 
             if (display.eventCoordinate case final String coordinate)
-              EventMentionCard(coordinate: coordinate),
+              if (!(display.quoteId ?? '').startsWith('31923:'))
+                EventMentionCard(coordinate: coordinate),
 
             if (display.isBoostedByNetwork) ...<Widget>[
               const SizedBox(height: 6),
@@ -1220,7 +1221,7 @@ class _PostCardState extends ConsumerState<PostCard>
     // can't supply it either.
     final primaryUrl = media.primaryHttpUrl;
     if (primaryUrl == null) {
-      return _PlaneResolvedMedia(
+      return PlaneResolvedMedia(
         media: media,
         width: width,
         height: height,
@@ -1246,7 +1247,7 @@ class _PostCardState extends ConsumerState<PostCard>
       width: width ?? double.infinity,
       height: height,
       webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
-      errorBuilder: (_, __, ___) => _PlaneResolvedMedia(
+      errorBuilder: (_, __, ___) => PlaneResolvedMedia(
         media: media,
         width: width,
         height: height,
@@ -2120,8 +2121,9 @@ class _FlagPromptRowState extends ConsumerState<_FlagPromptRow> {
 /// HTTP hints — with every fetched byte sha256-verified). While resolving or
 /// unresolved it shows an honest placeholder, not a spinner pretending the
 /// bytes are on their way.
-class _PlaneResolvedMedia extends ConsumerStatefulWidget {
-  const _PlaneResolvedMedia({
+class PlaneResolvedMedia extends ConsumerStatefulWidget {
+  const PlaneResolvedMedia({
+    super.key,
     required this.media,
     this.width,
     this.height,
@@ -2137,11 +2139,10 @@ class _PlaneResolvedMedia extends ConsumerStatefulWidget {
   final String? authorPubkey;
 
   @override
-  ConsumerState<_PlaneResolvedMedia> createState() =>
-      _PlaneResolvedMediaState();
+  ConsumerState<PlaneResolvedMedia> createState() => _PlaneResolvedMediaState();
 }
 
-class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
+class _PlaneResolvedMediaState extends ConsumerState<PlaneResolvedMedia> {
   ResolvedMedia? _media;
   bool _resolved = false;
   // The didUpdateWidget guard below covers the recycled State that
@@ -2174,7 +2175,7 @@ class _PlaneResolvedMediaState extends ConsumerState<_PlaneResolvedMedia> {
   }
 
   @override
-  void didUpdateWidget(covariant _PlaneResolvedMedia oldWidget) {
+  void didUpdateWidget(covariant PlaneResolvedMedia oldWidget) {
     super.didUpdateWidget(oldWidget);
     // The feed's list builds without keys, so a recycled State can be
     // handed a different post's attachment — re-resolve rather than

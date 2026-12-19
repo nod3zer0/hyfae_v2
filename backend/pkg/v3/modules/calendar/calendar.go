@@ -43,6 +43,8 @@ type Calendar struct {
 	identity identity.Signer
 	publish  messaging.Publisher
 	notes    repository.NoteRepository
+	ratings  repository.RatingRepository
+	reposts  repository.RepostRepository
 	self     string
 }
 
@@ -65,6 +67,8 @@ func (c *Calendar) Provision(ctx module.Context) error {
 	}
 	if ctx.Store != nil {
 		c.notes = ctx.Store.Notes()
+		c.ratings = ctx.Store.Ratings()
+		c.reposts = ctx.Store.Reposts()
 	}
 	return nil
 }
@@ -84,36 +88,41 @@ func (c *Calendar) Validate() error {
 
 // Event is one latest held event revision plus its distinct latest RSVP tally.
 type Event struct {
-	ID          string   `json:"id"`
-	Author      string   `json:"author"`
-	D           string   `json:"d"`
-	Coordinate  string   `json:"coordinate"`
-	Title       string   `json:"title"`
-	Summary     string   `json:"summary"`
-	Description string   `json:"description"`
-	Locations   []string `json:"locations"`
-	Geohash     string   `json:"g,omitempty"`
-	Start       int64    `json:"start"`
-	End         int64    `json:"end,omitempty"`
-	Tags        []string `json:"tags"`
-	PlaceTag    string   `json:"placeTag,omitempty"`
-	CreatedAt   int64    `json:"createdAt"`
-	Attending   int      `json:"attending"`
-	Tentative   int      `json:"tentative"`
-	OwnStatus   string   `json:"ownStatus,omitempty"`
+	ID             string                    `json:"id"`
+	Author         string                    `json:"author"`
+	D              string                    `json:"d"`
+	Coordinate     string                    `json:"coordinate"`
+	Title          string                    `json:"title"`
+	Summary        string                    `json:"summary"`
+	Description    string                    `json:"description"`
+	Locations      []string                  `json:"locations"`
+	Geohash        string                    `json:"g,omitempty"`
+	Start          int64                     `json:"start"`
+	End            int64                     `json:"end,omitempty"`
+	Tags           []string                  `json:"tags"`
+	PlaceTag       string                    `json:"placeTag,omitempty"`
+	CreatedAt      int64                     `json:"createdAt"`
+	Attending      int                       `json:"attending"`
+	Tentative      int                       `json:"tentative"`
+	OwnStatus      string                    `json:"ownStatus,omitempty"`
+	Media          []network.MediaAttachment `json:"media,omitempty"`
+	NumRaters      int                       `json:"numRaters"`
+	RepostCount    int                       `json:"repostCount"`
+	RepostedBySelf bool                      `json:"repostedBySelf"`
 }
 
 type CreateRequest struct {
-	D           string   `json:"d,omitempty"`
-	Title       string   `json:"title"`
-	Summary     string   `json:"summary,omitempty"`
-	Description string   `json:"description"`
-	Location    string   `json:"location,omitempty"`
-	Geohash     string   `json:"g,omitempty"`
-	PlaceTag    string   `json:"placeTag"`
-	Tags        []string `json:"tags,omitempty"`
-	Start       int64    `json:"start"`
-	End         int64    `json:"end,omitempty"`
+	D           string                    `json:"d,omitempty"`
+	Title       string                    `json:"title"`
+	Summary     string                    `json:"summary,omitempty"`
+	Description string                    `json:"description"`
+	Media       []network.MediaAttachment `json:"media,omitempty"`
+	Location    string                    `json:"location,omitempty"`
+	Geohash     string                    `json:"g,omitempty"`
+	PlaceTag    string                    `json:"placeTag"`
+	Tags        []string                  `json:"tags,omitempty"`
+	Start       int64                     `json:"start"`
+	End         int64                     `json:"end,omitempty"`
 }
 
 type CreateResponse struct {
@@ -138,6 +147,7 @@ type GetResponse struct {
 type FeedRequest struct {
 	PlaceTag    string   `json:"placeTag,omitempty"`
 	AttendingBy []string `json:"attendingBy,omitempty"`
+	BoostedBy   []string `json:"boostedBy,omitempty"`
 	Since       int64    `json:"since,omitempty"`
 	Limit       int      `json:"limit,omitempty"`
 	Sort        string   `json:"sort,omitempty"`
@@ -289,6 +299,9 @@ func (c *Calendar) handleCreate(ctx context.Context, req CreateRequest) (CreateR
 		seenTags[tag] = true
 		tags = append(tags, nostr.Tag{"t", tag})
 	}
+	for _, m := range req.Media {
+		tags = append(tags, network.MediaToImetaTag(m))
+	}
 	createdAt := nostr.Now()
 	if existing, err := c.latestEvents(ctx); err == nil {
 		coordinate := fmt.Sprintf("%d:%s:%s", KindEvent, c.self, d)
@@ -330,7 +343,11 @@ func (c *Calendar) handleGet(ctx context.Context, req GetRequest) (GetResponse, 
 				return GetResponse{}, err
 			}
 			decorateEvent(&event, rsvps, c.self)
-			return GetResponse{Event: event}, nil
+			engaged := []Event{event}
+			if err := c.decorateEngagement(ctx, engaged); err != nil {
+				return GetResponse{}, err
+			}
+			return GetResponse{Event: engaged[0]}, nil
 		}
 	}
 	return GetResponse{}, fmt.Errorf("calendar: event %q not found", req.EventID)
@@ -350,6 +367,10 @@ func (c *Calendar) handleFeed(ctx context.Context, req FeedRequest) (FeedRespons
 		since = time.Now().Unix()
 	}
 	place := normalizePlaceTag(req.PlaceTag)
+	boosted, err := c.boostedEventIDs(ctx, req.BoostedBy)
+	if err != nil {
+		return FeedResponse{}, err
+	}
 	limit := req.Limit
 	if limit <= 0 {
 		limit = 20
@@ -370,8 +391,11 @@ func (c *Calendar) handleFeed(ctx context.Context, req FeedRequest) (FeedRespons
 			continue
 		}
 		decorateEvent(&event, rsvps, c.self)
-		if len(req.AttendingBy) > 0 && !eventAttendedBy(event, rsvps, req.AttendingBy) {
-			continue
+		if len(req.AttendingBy) > 0 || len(req.BoostedBy) > 0 {
+			attended := len(req.AttendingBy) > 0 && eventAttendedBy(event, rsvps, req.AttendingBy)
+			if !attended && !boosted[event.ID] {
+				continue
+			}
 		}
 		out = append(out, event)
 	}
@@ -391,6 +415,9 @@ func (c *Calendar) handleFeed(ctx context.Context, req FeedRequest) (FeedRespons
 	})
 	if len(out) > limit {
 		out = out[:limit]
+	}
+	if err := c.decorateEngagement(ctx, out); err != nil {
+		return FeedResponse{}, err
 	}
 	return FeedResponse{Events: out}, nil
 }
@@ -435,6 +462,9 @@ func (c *Calendar) handleAgenda(ctx context.Context, req AgendaRequest) (FeedRes
 	})
 	if len(out) > limit {
 		out = out[:limit]
+	}
+	if err := c.decorateEngagement(ctx, out); err != nil {
+		return FeedResponse{}, err
 	}
 	return FeedResponse{Events: out}, nil
 }
@@ -749,6 +779,51 @@ func decorateEvent(event *Event, rsvps map[string]rsvpRecord, self string) {
 	}
 }
 
+func (c *Calendar) boostedEventIDs(ctx context.Context, authors []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if c.reposts == nil {
+		return out, nil
+	}
+	for _, author := range authors {
+		rows, err := c.reposts.ListByReposter(ctx, author, 100)
+		if err != nil {
+			return nil, fmt.Errorf("calendar: list boosts by %q: %w", author, err)
+		}
+		for _, row := range rows {
+			out[row.PostID] = true
+		}
+	}
+	return out, nil
+}
+
+func (c *Calendar) decorateEngagement(ctx context.Context, events []Event) error {
+	if len(events) == 0 || c.ratings == nil || c.reposts == nil {
+		return nil
+	}
+	ids := make([]string, len(events))
+	for i, event := range events {
+		ids[i] = event.ID
+	}
+	ratings, err := c.ratings.SummaryForPosts(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("calendar: rating summaries: %w", err)
+	}
+	reposts, err := c.reposts.CountForPosts(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("calendar: repost counts: %w", err)
+	}
+	own, err := c.reposts.RepostedBy(ctx, ids, c.self)
+	if err != nil {
+		return fmt.Errorf("calendar: own reposts: %w", err)
+	}
+	for i := range events {
+		events[i].NumRaters = ratings[events[i].ID].NumRaters
+		events[i].RepostCount = reposts[events[i].ID]
+		events[i].RepostedBySelf = own[events[i].ID]
+	}
+	return nil
+}
+
 func eventFromNote(note network.Note) (Event, bool) {
 	var evt nostr.Event
 	if len(note.Raw) == 0 || json.Unmarshal(note.Raw, &evt) != nil || evt.Kind != KindEvent {
@@ -792,7 +867,7 @@ func eventFromNote(note network.Note) (Event, bool) {
 		Coordinate: fmt.Sprintf("%d:%s:%s", KindEvent, evt.PubKey, d),
 		Title:      title, Summary: summary, Description: evt.Content,
 		Locations: locations, Geohash: geohash, Start: start, End: end, Tags: append([]string(nil), note.Tags...),
-		PlaceTag: placeTag, CreatedAt: int64(evt.CreatedAt),
+		PlaceTag: placeTag, CreatedAt: int64(evt.CreatedAt), Media: note.Media,
 	}, true
 }
 

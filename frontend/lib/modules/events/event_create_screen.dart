@@ -5,17 +5,20 @@ import 'package:latlong2/latlong.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/events_provider.dart';
+import '../../shared/providers/media_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/copyable_error_text.dart';
+import '../../shared/widgets/image_attachments.dart';
 import '../../shared/widgets/tag_selection_field.dart';
 import '../../shared/models/local_event.dart';
 import 'location_provider.dart';
 import 'location_picker_screen.dart';
 
 class EventCreateScreen extends ConsumerStatefulWidget {
-  const EventCreateScreen({super.key, this.initialEvent});
+  const EventCreateScreen({super.key, this.initialEvent, this.imageController});
 
   final LocalEvent? initialEvent;
+  final ImageAttachmentsController? imageController;
 
   @override
   ConsumerState<EventCreateScreen> createState() => _EventCreateScreenState();
@@ -34,6 +37,12 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
   DateTime? _end;
   bool _saving = false;
   String? _error;
+  late final bool _ownsImageController = widget.imageController == null;
+  late final ImageAttachmentsController _images =
+      widget.imageController ??
+      ImageAttachmentsController(
+        initial: widget.initialEvent?.media ?? const [],
+      );
 
   @override
   void initState() {
@@ -64,6 +73,7 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
     _description.dispose();
     _location.dispose();
     _place.dispose();
+    if (_ownsImageController) _images.dispose();
     super.dispose();
   }
 
@@ -162,11 +172,13 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
       _error = null;
     });
     try {
+      final media = await _images.upload(ref.read(mediaPlaneProvider));
       await EventService.create(
         ref.read(engineProvider),
         d: widget.initialEvent?.d,
         title: _title.text,
         description: _description.text,
+        media: media,
         location: _location.text,
         geohash: _geohash,
         placeTag: _place.text,
@@ -214,6 +226,8 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
             maxLines: 6,
             decoration: InputDecoration(labelText: l10n.eventDescriptionLabel),
           ),
+          const SizedBox(height: HyfaeTokens.space3),
+          ImageAttachmentField(controller: _images, enabled: !_saving),
           const SizedBox(height: HyfaeTokens.space3),
           TextField(
             controller: _location,

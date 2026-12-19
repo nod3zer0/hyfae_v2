@@ -222,7 +222,7 @@ type state struct {
 	// appliedTags is moderation's per-viewer applied community-tag read,
 	// resolved as a sibling seam (see applied_tags.go). Nil in an engine
 	// without moderation: ratings credit author tags only.
-	appliedTags    appliedTagSource
+	appliedTags   appliedTagSource
 	aliasBackfill *network.Backfill
 }
 
@@ -1110,8 +1110,8 @@ func (r *Rating) handleFollowedAgreements(ctx context.Context, req FollowedAgree
 		}
 		out = append(out, FriendAgreement{
 			FollowedPubkey: pubkey,
-			Agreement:    rt.Agreement,
-			Trust:        averageTrust(st.engine, post.Tags, pubkey),
+			Agreement:      rt.Agreement,
+			Trust:          averageTrust(st.engine, post.Tags, pubkey),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -1272,6 +1272,14 @@ func (r *Rating) handleRate(ctx context.Context, req RateRequest) (RateResponse,
 		CreatedAt: nostr.Timestamp(Now().Unix()),
 	}
 	evt.Tags = append(evt.Tags, nostr.Tag{"e", post.ID}, nostr.Tag{"p", post.Author.Node.Pubkey})
+	if post.Kind == 31923 && len(post.Raw) > 0 {
+		var calendarEvent nostr.Event
+		if json.Unmarshal(post.Raw, &calendarEvent) == nil {
+			if d := calendarEvent.Tags.GetD(); d != "" {
+				evt.Tags = append(evt.Tags, nostr.Tag{"a", fmt.Sprintf("31923:%s:%s", calendarEvent.PubKey, d)})
+			}
+		}
+	}
 	for _, tag := range credited {
 		evt.Tags = append(evt.Tags, nostr.Tag{"t", tag})
 	}

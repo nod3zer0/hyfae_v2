@@ -45,6 +45,7 @@ Scope note: this lists the statically-registered modules. The composition root's
 | `title` | `string` |
 | `summary` | `string` |
 | `description` | `string` |
+| `media` | `[]network.MediaAttachment` |
 | `location` | `string` |
 | `g` | `string` |
 | `placeTag` | `string` |
@@ -83,6 +84,7 @@ Scope note: this lists the statically-registered modules. The composition root's
 |---|---|
 | `placeTag` | `string` |
 | `attendingBy` | `[]string` |
+| `boostedBy` | `[]string` |
 | `since` | `int64` |
 | `limit` | `int` |
 | `sort` | `string` |
@@ -151,6 +153,7 @@ Scope note: this lists the statically-registered modules. The composition root's
 | `rootId` | `string` |
 | `parentId` | `string` |
 | `content` | `string` |
+| `media` | `[]network.MediaAttachment` |
 | `quote` | `string` |
 | `prefix` | `string` |
 | `suffix` | `string` |

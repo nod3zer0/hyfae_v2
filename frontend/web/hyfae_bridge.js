@@ -596,7 +596,7 @@ function stringifyNip07(result) {
               anonymous: true,
               disableBootstrapRelays: !!disableBootstrapRelays,
               mediaHttpAllowPrivate: !!mediaHttpAllowPrivate,
-              base: location.href,
+              base: document.baseURI,
             });
           });
           if (ready.status !== 0) {
@@ -878,7 +878,7 @@ function stringifyNip07(result) {
             pubkey: extensionPubkey,
             disableBootstrapRelays: !!disableBootstrapRelays,
             mediaHttpAllowPrivate: !!mediaHttpAllowPrivate,
-            base: location.href,
+            base: document.baseURI,
           });
         });
         const ready = await reply;
@@ -1344,7 +1344,7 @@ function stringifyNip07(result) {
             t: "demoSeed",
             force: !!force,
             slots: publicSlots(slots),
-            base: location.href,
+            base: document.baseURI,
           });
         });
         if (!outcome.ok) {

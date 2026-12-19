@@ -83,12 +83,19 @@ class _EventsMapScreenState extends ConsumerState<EventsMapScreen> {
                     point: decodeGeohash(event.geohash),
                     width: 42,
                     height: 42,
-                    child: Tooltip(
-                      message: event.title,
-                      child: const Icon(
-                        Icons.event,
-                        size: 34,
-                        color: HyfaeTokens.accent,
+                    child: GestureDetector(
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => EventDetailsScreen(eventId: event.id),
+                        ),
+                      ),
+                      child: Tooltip(
+                        message: event.title,
+                        child: const Icon(
+                          Icons.event,
+                          size: 34,
+                          color: HyfaeTokens.accent,
+                        ),
                       ),
                     ),
                   ),

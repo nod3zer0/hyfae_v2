@@ -17,6 +17,8 @@ import '../../shared/widgets/network_ask_consent.dart';
 import '../../shared/widgets/person_mentions_bar.dart';
 import '../../shared/widgets/tag_chip.dart';
 import '../../shared/providers/notice_subscriptions_provider.dart';
+import '../../shared/providers/media_provider.dart';
+import '../../shared/widgets/image_attachments.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../src/core/contracts/backend_contracts.dart';
@@ -92,6 +94,7 @@ class PostScreen extends ConsumerStatefulWidget {
     this.relayHints = const [],
     this.onClose,
     this.rootHeader,
+    this.imageController,
     this.debugArmContextPoll = false,
   });
 
@@ -99,6 +102,7 @@ class PostScreen extends ConsumerStatefulWidget {
   final List<String> relayHints;
   final VoidCallback? onClose;
   final Widget? rootHeader;
+  final ImageAttachmentsController? imageController;
   final bool autoFocusReply;
 
   /// A root edition to open the thread on (i18n ticket 06, scope 7):
@@ -124,6 +128,9 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   ProviderSubscription<Map<String, BackfillQueryStatus>>? _backfillStatusSub;
   final TextEditingController _replyController = TextEditingController();
   final FocusNode _replyFocusNode = FocusNode();
+  late final bool _ownsImageController = widget.imageController == null;
+  late final ImageAttachmentsController _replyImages =
+      widget.imageController ?? ImageAttachmentsController();
 
   // The compass is required for submission but visually overwhelming
   // before the reader has started writing (the reply field is small,
@@ -215,6 +222,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
     _fetchPostAndReplies();
     _standContextLeg();
     _replyFocusNode.addListener(_onComposerFocus);
+    _replyImages.addListener(_onComposerFocus);
     if (widget.autoFocusReply) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -733,7 +741,9 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   // is mid-draft, hiding it would read as the mark being optional.
   void _onComposerFocus() {
     final bool active =
-        _replyFocusNode.hasFocus || _replyController.text.trim().isNotEmpty;
+        _replyFocusNode.hasFocus ||
+        _replyController.text.trim().isNotEmpty ||
+        _replyImages.hasContent;
     if (active != _composerActive && mounted) {
       setState(() => _composerActive = active);
     }
@@ -790,13 +800,16 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   }
 
   Future<void> _sendReply() async {
-    if (_replyController.text.trim().isEmpty) return;
+    if (_replyController.text.trim().isEmpty && !_replyImages.hasContent) {
+      return;
+    }
     // Captured before the awaits below: the snack-bars show after them,
     // and the context would be stale by then (lint).
     final AppLocalizations l10n = AppLocalizations.of(context);
 
     setState(() => _submitting = true);
     try {
+      final media = await _replyImages.upload(ref.read(mediaPlaneProvider));
       // A reply is a comment on the thread root, parented at whatever
       // post/reply is currently targeted.
       await ref
@@ -808,6 +821,10 @@ class _PostScreenState extends ConsumerState<PostScreen> {
               'rootId': widget.postId,
               'parentId': _replyTargetId,
               'content': _replyController.text,
+              if (media.isNotEmpty)
+                'media': media
+                    .map((attachment) => attachment.toJson())
+                    .toList(growable: false),
               if (_personMentions.pubkeys.isNotEmpty)
                 'mentionPubkeys': _personMentions.pubkeys,
               'agreement': _intentX.clamp(-1.0, 1.0),
@@ -816,6 +833,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
           );
       if (mounted) {
         _replyController.clear();
+        _replyImages.clear();
         setState(() {
           _intentX = 0.0;
           _intentY = 0.0;
@@ -848,6 +866,8 @@ class _PostScreenState extends ConsumerState<PostScreen> {
     _contextPoll?.cancel();
     _dropContextLeg();
     _replyFocusNode.removeListener(_onComposerFocus);
+    _replyImages.removeListener(_onComposerFocus);
+    if (_ownsImageController) _replyImages.dispose();
     _replyController.dispose();
     _replyFocusNode.dispose();
     _personMentions.dispose();
@@ -1492,6 +1512,18 @@ class _PostScreenState extends ConsumerState<PostScreen> {
                 ],
               ),
             ),
+
+          // Reply images use the same content-addressed media plane as posts.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ImageAttachmentField(
+                controller: _replyImages,
+                enabled: !_submitting,
+              ),
+            ),
+          ),
 
           // Reply bar
           Padding(

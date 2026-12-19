@@ -188,12 +188,13 @@ func (c *Comment) Validate() error {
 // any client can re-anchor from text alone. Empty for an ordinary
 // freeform comment; Quote alone (without prefix/suffix) is valid.
 type CreateRequest struct {
-	RootID   string `json:"rootId"`
-	ParentID string `json:"parentId"`
-	Content  string `json:"content"`
-	Quote    string `json:"quote"`
-	Prefix   string `json:"prefix"`
-	Suffix   string `json:"suffix"`
+	RootID   string                    `json:"rootId"`
+	ParentID string                    `json:"parentId"`
+	Content  string                    `json:"content"`
+	Media    []network.MediaAttachment `json:"media,omitempty"`
+	Quote    string                    `json:"quote"`
+	Prefix   string                    `json:"prefix"`
+	Suffix   string                    `json:"suffix"`
 	// [Owner, 2026-11-15] a social root comment needs an explicit
 	// quality-and-agreement rating of its immediate parent. Nil is
 	// accepted only for the wiki-specific/MR discussion roots that
@@ -392,6 +393,9 @@ func (c *Comment) handleCreate(ctx context.Context, req CreateRequest) (CreateRe
 			{"e", parentID},
 			{"k", strconv.Itoa(parentKind)},
 		},
+	}
+	for _, m := range req.Media {
+		evt.Tags = append(evt.Tags, network.MediaToImetaTag(m))
 	}
 	// Person mentions are validated before any companion rating is persisted.
 	// Keeping the parent-author p tag last preserves NIP-22 context for
@@ -829,6 +833,7 @@ func noteFromCommentEvent(evt nostr.Event, tags []string, replyTo *network.NoteR
 		Tags:      tags,
 		ReplyTo:   replyTo,
 		Mentions:  network.PersonMentionsFromEvent(&evt),
+		Media:     network.MediaFromEvent(&evt),
 		Raw:       raw,
 		Anchor:    network.AnchorFromEvent(&evt),
 	}

@@ -5,6 +5,7 @@ import '../../src/core/ffi/hyfae_engine.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 import '../models/local_event.dart';
+import '../models/post.dart';
 
 final eventsProvider = FutureProvider.autoDispose
     .family<List<LocalEvent>, String>((ref, placeTag) async {
@@ -98,6 +99,7 @@ class EventService {
     String? d,
     required String title,
     required String description,
+    List<MediaAttachment> media = const [],
     required String location,
     String? geohash,
     required String placeTag,
@@ -112,6 +114,8 @@ class EventService {
         if (d != null && d.isNotEmpty) 'd': d,
         'title': title.trim(),
         'description': description.trim(),
+        if (media.isNotEmpty)
+          'media': media.map((attachment) => attachment.toJson()).toList(),
         if (location.trim().isNotEmpty) 'location': location.trim(),
         if (geohash != null && geohash.isNotEmpty) 'g': geohash,
         'placeTag': placeTag.trim(),
