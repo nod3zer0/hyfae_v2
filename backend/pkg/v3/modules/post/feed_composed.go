@@ -122,6 +122,19 @@ func (p *Post) composedFeed(ctx context.Context, candidates []network.Note, rank
 					room = len(gap)
 				}
 				page.notes = append(page.notes, gap[:room]...)
+				if page.locality != nil {
+					rowsByID := make(map[string]repository.FeedPoolRow, len(rows))
+					for _, row := range rows {
+						rowsByID[row.Note.ID] = row
+					}
+					for _, note := range gap[:room] {
+						row, ok := rowsByID[note.ID]
+						if !ok {
+							row = repository.FeedPoolRow{Note: note, Unknown: true}
+						}
+						page.locality[note.ID] = classifyLocality(row, p.self)
+					}
+				}
 				if page.hasMore || len(gap) > room {
 					page.hasMore = true
 				}

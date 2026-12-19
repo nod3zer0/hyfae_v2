@@ -840,6 +840,12 @@
     "description": "Generic cancel button label, used on destructive-action confirmation dialogs."
   },
   "postShowMore": "show more",
+  "postLocalityNear": "Near you",
+  "@postLocalityNear": {"description": "Composed feed reason for a followed or in-graph author."},
+  "postLocalityWider": "Wider network",
+  "@postLocalityWider": {"description": "Composed feed reason for an author outside the viewer's near trust graph."},
+  "postLocalityExplore": "New to you",
+  "@postLocalityExplore": {"description": "Composed feed reason for an unknown, unrated author in deterministic exploration."},
   "@postShowMore": {
     "description": "Affordance under a long post clamped to its text window: expands the clamped prose to full length."
   },
@@ -4396,6 +4402,20 @@
   },
   "filterDone": "Done",
   "filterMediaOnly": "Media posts only",
+  "filterFeedReach": "Feed reach",
+  "@filterFeedReach": {"description": "Slider allocating feed exposure between nearby and wider authors."},
+  "filterReachNear": "Mostly near you",
+  "@filterReachNear": {"description": "Feed reach state favoring nearby authors."},
+  "filterReachBalanced": "Balanced near and wider",
+  "@filterReachBalanced": {"description": "Default balanced feed reach state."},
+  "filterReachWider": "Mostly wider network",
+  "@filterReachWider": {"description": "Feed reach state favoring authors outside the near graph."},
+  "feedSparseNear": "Not enough nearby posts; wider results filled this page.",
+  "@feedSparseNear": {"description": "Notice that the near exposure lane was sparse and other lanes filled the page."},
+  "feedSparseWider": "Not enough wider-network posts; nearby results filled this page.",
+  "@feedSparseWider": {"description": "Notice that the wider exposure lane was sparse."},
+  "feedSparseExplore": "Few new or uncertain authors were available for this page.",
+  "@feedSparseExplore": {"description": "Notice that the exploration exposure lane was sparse."},
   "@filterMediaOnly": {"description": "Feed filter switch restricting tag feeds to posts with attachments."},
   "@filterDone": {
     "description": "Close button of the feed-filter sheet (the dials live-apply, so this only closes it)."

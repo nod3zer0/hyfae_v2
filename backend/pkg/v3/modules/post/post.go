@@ -764,6 +764,20 @@ type FeedRankParams struct {
 	// design: the caller computes its own profile; the node never
 	// derives one for anyone.
 	TagWeights map[string]float64 `json:"tagWeights"`
+	// NearShare, WiderShare, and ExploreShare are exposure allocations,
+	// not score bonuses. Zero for all three selects the default 60/25/15
+	// split. Otherwise the positive shares normalize to one; a lane can be
+	// disabled explicitly with zero. Near means followed or in-graph,
+	// Explore means unknown and unrated, and Wider is everyone else.
+	NearShare    float64 `json:"nearShare"`
+	WiderShare   float64 `json:"widerShare"`
+	ExploreShare float64 `json:"exploreShare"`
+	// ExploreSeed makes newcomer rotation deterministic for this viewer
+	// and period (the frontend uses the UTC day). The backend combines it
+	// with the viewer identity; an empty seed still gives a stable order.
+	ExploreSeed string `json:"exploreSeed,omitempty"`
+	// exploreOrder is set only by the locality composer's Explore lane.
+	exploreOrder bool
 	// DisagreementZone is the 6c bridge-agreement visibility term's
 	// per-reader input: per RATER pubkey, the reader's disagreement
 	// weight with that rater (0 = not in the zone). The composed read
@@ -855,6 +869,10 @@ type FeedResponse struct {
 	// lower bound, echoed from the request while that fetch has no held rows yet.
 	HasMore    bool        `json:"hasMore"`
 	NextCursor *FeedCursor `json:"nextCursor,omitempty"`
+	// SparseLocality names requested lanes that could not fill their
+	// exposure share from held candidates. Other lanes may fill the page,
+	// but the fallback is visible rather than silent.
+	SparseLocality []string `json:"sparseLocality,omitempty"`
 	// Ask is at most one currently-eligible typed request served early in
 	// this composed page. NextCursor.Asks prevents re-serving it.
 	Ask *repository.FeedAsk `json:"ask,omitempty"`
@@ -930,6 +948,9 @@ type PostWithEngagement struct {
 	// feed row without an editions op call per card. Computed by the
 	// same connected-component walk the editions op answers with.
 	EditionRoot string `json:"editionRoot,omitempty"`
+	// Locality is the composed page's viewer-local reason: near, wider,
+	// or explore. Empty on recency and explicit legacy-quota reads.
+	Locality string `json:"locality,omitempty"`
 	// Blurred is this viewer's moderation render flag (ADR 0030): an
 	// applied-tier cw-* warning makes the card's content a tap-to-reveal
 	// blur, the engine's per-viewer verdict replacing the frontend's
@@ -2574,9 +2595,11 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			markBlurred(engaged, blurred)
 			stampRead(engaged, readSet)
 			stampResurfaced(engaged, resurfaced)
+			stampLocality(engaged, page.locality)
 			return FeedResponse{
 				Posts: engaged, ConsultedRelays: []string{}, Hidden: hidden.response(),
 				HasMore: page.hasMore, NextCursor: page.cursor, Ask: page.ask,
+				SparseLocality: page.sparseLocality,
 			}, nil
 		}
 		// A single-author full-history Shelf keeps the chronological ordering
@@ -2885,11 +2908,14 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		markBlurred(engaged, blurred)
 		stampRead(engaged, readSet)
 		stampResurfaced(engaged, resurfaced)
+		stampLocality(engaged, page.locality)
 		if consulted == nil {
 			consulted = []string{} // wire shape: always a JSON array
 		}
 		return FeedResponse{Posts: engaged, ConsultedRelays: consulted, Hidden: hidden.response(),
-			HasMore: hasMore, NextCursor: cursor, Ask: page.ask}, nil
+			HasMore: hasMore, NextCursor: cursor, Ask: page.ask,
+			SparseLocality: page.sparseLocality,
+		}, nil
 	}
 	// The page bound and its cursor (the Shelf read's own shape): one
 	// row past the page says another held page exists, and the last

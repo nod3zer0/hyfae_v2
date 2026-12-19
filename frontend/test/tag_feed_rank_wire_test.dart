@@ -116,12 +116,15 @@ void main() {
       // ("Rank by trust disabled in most feeds most of the time").
       // Neutral is the default composition: floor 0.4, BoD 0.3, even
       // split, window 30.
-      expect(payload['rank'], <String, Object?>{
-        'qualityFloor': 0.4,
-        'bodShare': 0.3,
-        'agreeSplit': 0.5,
-        'window': 30,
-      });
+      final rank = payload['rank'] as Map<String, dynamic>;
+      expect(rank['qualityFloor'], 0.4);
+      expect(rank['bodShare'], 0.3);
+      expect(rank['agreeSplit'], 0.5);
+      expect(rank['window'], 30);
+      expect(rank['nearShare'], 0.6);
+      expect(rank['widerShare'], 0.25);
+      expect(rank['exploreShare'], 0.15);
+      expect(rank['exploreSeed'], isA<String>());
     },
   );
 

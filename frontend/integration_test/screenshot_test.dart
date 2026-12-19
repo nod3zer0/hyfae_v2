@@ -50,6 +50,8 @@ import 'package:frontend/modules/feed/post_screen.dart';
 import 'package:frontend/modules/feed/widgets/interest_picker_sheet.dart';
 import 'package:frontend/modules/feed/widgets/moderation_sheet.dart';
 import 'package:frontend/modules/feed/widgets/post_card.dart';
+import 'package:frontend/modules/feed/widgets/feed_filter_sheet.dart';
+import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/shared/diagnostics/diagnostics_store.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/providers/backfill_status_provider.dart';
@@ -2056,6 +2058,52 @@ void main() {
       reason: 'the compose shot must be the compose screen',
     );
     await _capture(tester, 'compose_screen');
+  });
+
+  testWidgets('locality reasons and the feed reach control', (tester) async {
+    Post localityPost(RecommendationLocality locality, String id) => Post(
+      id: id,
+      author: const Profile(pubkey: _authorPubkey, nickname: _authorName),
+      content: 'A locally composed recommendation with an explicit reason.',
+      timestamp: DateTime.utc(2026, 12, 19),
+      tags: const <String>['art'],
+      locality: locality,
+    );
+
+    await pumpLocalizedApp(
+      tester,
+      Scaffold(
+        body: ListView(
+          children: <Widget>[
+            PostCard(post: localityPost(RecommendationLocality.near, 'near')),
+            PostCard(post: localityPost(RecommendationLocality.wider, 'wider')),
+            PostCard(
+              post: localityPost(RecommendationLocality.explore, 'explore'),
+            ),
+          ],
+        ),
+      ),
+      responses: _responses(),
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    expect(find.text('Near you'), findsOneWidget);
+    expect(find.text('Wider network'), findsOneWidget);
+    expect(find.text('New to you'), findsOneWidget);
+    await _capture(tester, 'locality_reasons');
+
+    await pumpLocalizedApp(
+      tester,
+      const Scaffold(body: FeedFilterSheet()),
+      responses: _responses(),
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    expect(find.text('Feed reach'), findsOneWidget);
+    expect(find.text('Balanced near and wider'), findsOneWidget);
+    await _capture(tester, 'feed_reach_control');
   });
 
   testWidgets('active discussions and the artist media gallery', (

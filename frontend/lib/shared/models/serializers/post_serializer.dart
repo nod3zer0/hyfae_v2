@@ -157,6 +157,12 @@ class PostSerializer {
       editionRoot: (engagement['editionRoot']?.toString().isEmpty ?? true)
           ? null
           : engagement['editionRoot']?.toString(),
+      locality: switch (engagement['locality']) {
+        'near' => RecommendationLocality.near,
+        'wider' => RecommendationLocality.wider,
+        'explore' => RecommendationLocality.explore,
+        _ => null,
+      },
       // Real kind-0 metadata when the backend ingested it
       // (kind-0-profiles ticket 03); the npub spelling of the pubkey
       // otherwise — never the old fabricated 8-hex stub, which made

@@ -82,12 +82,19 @@ void main() {
       // reported ("Rank by trust disabled in most feeds most of the
       // time"). Neutral now sends the defaults it means: floor 0.4,
       // BoD 0.3, even split, window 30.
-      expect(FeedFilter.neutral.toRankParams(), <String, Object?>{
-        'qualityFloor': 0.4,
-        'bodShare': 0.3,
-        'agreeSplit': 0.5,
-        'window': 30,
-      });
+      expect(
+        FeedFilter.neutral.toRankParams(now: DateTime.utc(2026, 12, 19)),
+        <String, Object?>{
+          'qualityFloor': 0.4,
+          'bodShare': 0.3,
+          'agreeSplit': 0.5,
+          'window': 30,
+          'nearShare': 0.6,
+          'widerShare': 0.25,
+          'exploreShare': 0.15,
+          'exploreSeed': '2026-12-19',
+        },
+      );
     },
   );
 
@@ -104,12 +111,19 @@ void main() {
         trust: 0.9,
         recency: 1.0,
       );
-      expect(dials.toRankParams(), <String, Object?>{
-        'qualityFloor': 0.8,
-        'bodShare': 0.9,
-        'agreeSplit': 0.25,
-        'window': 60,
-      });
+      expect(
+        dials.toRankParams(now: DateTime.utc(2026, 12, 19)),
+        <String, Object?>{
+          'qualityFloor': 0.8,
+          'bodShare': 0.9,
+          'agreeSplit': 0.25,
+          'window': 60,
+          'nearShare': 0.6,
+          'widerShare': 0.25,
+          'exploreShare': 0.15,
+          'exploreSeed': '2026-12-19',
+        },
+      );
 
       // The window formula's other end: a quarter-recency dial maps to a
       // quarter of the widest window (recency 0.5 is the neutral default,

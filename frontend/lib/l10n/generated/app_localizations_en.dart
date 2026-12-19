@@ -734,6 +734,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get postShowMore => 'show more';
 
   @override
+  String get postLocalityNear => 'Near you';
+
+  @override
+  String get postLocalityWider => 'Wider network';
+
+  @override
+  String get postLocalityExplore => 'New to you';
+
+  @override
   String get postShowLess => 'show less';
 
   @override
@@ -3462,6 +3471,30 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get filterMediaOnly => 'Media posts only';
+
+  @override
+  String get filterFeedReach => 'Feed reach';
+
+  @override
+  String get filterReachNear => 'Mostly near you';
+
+  @override
+  String get filterReachBalanced => 'Balanced near and wider';
+
+  @override
+  String get filterReachWider => 'Mostly wider network';
+
+  @override
+  String get feedSparseNear =>
+      'Not enough nearby posts; wider results filled this page.';
+
+  @override
+  String get feedSparseWider =>
+      'Not enough wider-network posts; nearby results filled this page.';
+
+  @override
+  String get feedSparseExplore =>
+      'Few new or uncertain authors were available for this page.';
 
   @override
   String get filterLanguagesTitle => 'Languages you understand';

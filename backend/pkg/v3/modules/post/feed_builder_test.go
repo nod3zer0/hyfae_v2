@@ -225,15 +225,16 @@ func TestPost_FeedBuilderTagWeightsReorderWithinPools(t *testing.T) {
 			pos(plain, boring), pos(plain, fav))
 	}
 
-	// Within the BoD pool: oldFav above newBoring under weights,
-	// below (recency) without them.
+	// Within Explore: cared-about tags still lead under weights. Without
+	// weights, the stable exploration seed owns the tie instead of recency.
 	if pos(weighted, oldFav) > pos(weighted, newBoring) {
-		t.Errorf("weighted order put oldFav (%d) below newBoring (%d): the BoD pool ranks interest first, recency the tiebreak",
+		t.Errorf("weighted order put oldFav (%d) below newBoring (%d): Explore ranks interest before its seeded rotation",
 			pos(weighted, oldFav), pos(weighted, newBoring))
 	}
-	if pos(plain, oldFav) < pos(plain, newBoring) {
-		t.Errorf("plain order put oldFav (%d) above newBoring (%d): without weights the BoD pool keeps recency",
-			pos(plain, oldFav), pos(plain, newBoring))
+	var plainAgain post.FeedResponse
+	alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &plainAgain)
+	if pos(plain, oldFav) != pos(plainAgain, oldFav) || pos(plain, newBoring) != pos(plainAgain, newBoring) {
+		t.Error("the same exploration seed changed BoD order between identical reads")
 	}
 
 	// The bounded-boost guardrail itself: a FULL weight cannot flip a
@@ -730,6 +731,7 @@ func TestPost_FeedBuilderRepostsReorderWithinPools(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
 	bob := newUser(t, net)
+	carol := newUser(t, net)
 
 	// Two same-tag posts, same crowd rating: only the repost counts
 	// differ. Timestamps spaced so the storage order is deterministic.
@@ -756,7 +758,9 @@ func TestPost_FeedBuilderRepostsReorderWithinPools(t *testing.T) {
 	var feed post.FeedResponse
 	deadline := time.Now().Add(12 * time.Second) // one 8s debounce window plus margin
 	for {
-		alice.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &feed)
+		// Carol is outside Alice's near graph, so these rated posts are
+		// Wider — the lane where bounded repost influence is allowed.
+		carol.handle(t, "feed", post.FeedRequest{Tag: "golang", Rank: &post.FeedRankParams{}}, &feed)
 		if len(feed.Posts) == 2 && feed.Posts[0].Note.ID == a && feed.Posts[1].Note.ID == b {
 			break
 		}

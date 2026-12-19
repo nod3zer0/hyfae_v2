@@ -102,6 +102,19 @@ class _FeedFilterSheetState extends ConsumerState<FeedFilterSheet> {
                   value: _draft.recency,
                   onChanged: (v) => _update(_draft.copyWith(recency: v)),
                 ),
+                _Dial(
+                  label: l10n.filterFeedReach,
+                  value: _draft.reach,
+                  onChanged: (v) => _update(_draft.copyWith(reach: v)),
+                ),
+                Text(
+                  _draft.reach < 0.35
+                      ? l10n.filterReachNear
+                      : _draft.reach > 0.65
+                      ? l10n.filterReachWider
+                      : l10n.filterReachBalanced,
+                  style: HyfaeText.caption,
+                ),
                 const SizedBox(height: HyfaeTokens.space3),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

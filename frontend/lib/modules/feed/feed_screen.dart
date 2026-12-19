@@ -51,6 +51,7 @@ import 'feed_tuning_provider.dart';
 import 'interest_profile_provider.dart';
 import 'trending_tags_provider.dart';
 import 'widgets/feed_filter_sheet.dart';
+import 'widgets/locality_sparse_notice.dart';
 import 'widgets/feed_tuning_card.dart';
 import 'widgets/interest_picker_sheet.dart';
 import 'hidden_feed_summary.dart';
@@ -1114,6 +1115,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 ),
               ),
             ),
+          if (feedState.sparseLocality.isNotEmpty &&
+              (_slice is _HomeSlice ||
+                  _slice is _TagSlice ||
+                  _slice is _AggregateSlice))
+            SliverToBoxAdapter(
+              child: LocalitySparseNotice(sparse: feedState.sparseLocality),
+            ),
           SliverList(
             delegate: SliverChildBuilderDelegate((
               BuildContext context,
@@ -1175,6 +1183,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           post,
                           PostCard(
                             post: post,
+                            showLocality:
+                                _slice is! _FriendsSlice &&
+                                _slice is! _DiscoverySlice,
                             // A rating changes the post's aggregate; re-run the
                             // ACTIVE slice's feed query so the compass badge
                             // re-renders (lvp-finishing ticket 03, symptom A) —

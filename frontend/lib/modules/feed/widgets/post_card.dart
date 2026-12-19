@@ -68,6 +68,7 @@ class PostCard extends ConsumerStatefulWidget {
     this.initialEdition,
     this.commenterAgreement,
     this.replyAgreementMean,
+    this.showLocality = true,
   });
 
   /// Explicit agreement by this comment's author with its immediate parent.
@@ -79,6 +80,7 @@ class PostCard extends ConsumerStatefulWidget {
   final double? replyAgreementMean;
 
   final Post post;
+  final bool showLocality;
   final VoidCallback? onOpen;
 
   /// Overrides where "Thread" navigates to — defaults to pushing a full-screen
@@ -602,6 +604,11 @@ class _PostCardState extends ConsumerState<PostCard>
               ],
             ),
             const SizedBox(height: 7),
+            if (widget.showLocality && display.locality != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _LocalityReason(locality: display.locality!),
+              ),
 
             // The edition switcher (scope 4): a compact row of language
             // chips, one per held member, rendered ONLY on a card whose
@@ -2507,6 +2514,40 @@ class _EditionChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The viewer-local exposure reason carried by a composed feed row.
+class _LocalityReason extends StatelessWidget {
+  const _LocalityReason({required this.locality});
+
+  final RecommendationLocality locality;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final (icon, label) = switch (locality) {
+      RecommendationLocality.near => (
+        Icons.people_outline,
+        l10n.postLocalityNear,
+      ),
+      RecommendationLocality.wider => (
+        Icons.public_outlined,
+        l10n.postLocalityWider,
+      ),
+      RecommendationLocality.explore => (
+        Icons.auto_awesome_outlined,
+        l10n.postLocalityExplore,
+      ),
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: HyfaeTokens.textSecondary),
+        const SizedBox(width: 5),
+        Text(label, style: HyfaeText.caption),
+      ],
     );
   }
 }

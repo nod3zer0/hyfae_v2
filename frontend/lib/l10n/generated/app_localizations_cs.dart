@@ -757,6 +757,15 @@ class AppLocalizationsCs extends AppLocalizations {
   String get postShowMore => 'zobrazit více';
 
   @override
+  String get postLocalityNear => 'Z vašeho okolí';
+
+  @override
+  String get postLocalityWider => 'Širší síť';
+
+  @override
+  String get postLocalityExplore => 'Nové pro vás';
+
+  @override
   String get postShowLess => 'zobrazit méně';
 
   @override
@@ -3564,6 +3573,30 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get filterMediaOnly => 'Pouze příspěvky s médii';
+
+  @override
+  String get filterFeedReach => 'Dosah feedu';
+
+  @override
+  String get filterReachNear => 'Hlavně z vašeho okolí';
+
+  @override
+  String get filterReachBalanced => 'Vyváženě okolí i širší síť';
+
+  @override
+  String get filterReachWider => 'Hlavně širší síť';
+
+  @override
+  String get feedSparseNear =>
+      'Příspěvků z vašeho okolí bylo málo; stránku doplnily širší výsledky.';
+
+  @override
+  String get feedSparseWider =>
+      'Příspěvků ze širší sítě bylo málo; stránku doplnily výsledky z vašeho okolí.';
+
+  @override
+  String get feedSparseExplore =>
+      'Pro tuto stránku bylo málo nových nebo nejistých autorů.';
 
   @override
   String get filterLanguagesTitle => 'Jazyky, kterým rozumíte';

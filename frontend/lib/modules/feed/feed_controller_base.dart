@@ -228,6 +228,10 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
       hidden: HiddenFeedSummary.fromJson(event.payload['hidden']),
       pageHasMore: event.payload['hasMore'] as bool? ?? false,
       pageCursor: event.payload['nextCursor'] as Map<String, Object?>?,
+      sparseLocality:
+          (event.payload['sparseLocality'] as List? ?? const <Object?>[])
+              .whereType<String>()
+              .toList(growable: false),
     );
     feedPageCache[cacheKey] = state;
     afterResult(parsed);

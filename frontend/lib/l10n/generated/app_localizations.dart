@@ -1279,6 +1279,24 @@ abstract class AppLocalizations {
   /// **'show more'**
   String get postShowMore;
 
+  /// Composed feed reason for a followed or in-graph author.
+  ///
+  /// In en, this message translates to:
+  /// **'Near you'**
+  String get postLocalityNear;
+
+  /// Composed feed reason for an author outside the viewer's near trust graph.
+  ///
+  /// In en, this message translates to:
+  /// **'Wider network'**
+  String get postLocalityWider;
+
+  /// Composed feed reason for an unknown, unrated author in deterministic exploration.
+  ///
+  /// In en, this message translates to:
+  /// **'New to you'**
+  String get postLocalityExplore;
+
   /// Affordance under an expanded long post: re-clamps the prose to its text window.
   ///
   /// In en, this message translates to:
@@ -5586,6 +5604,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Media posts only'**
   String get filterMediaOnly;
+
+  /// Slider allocating feed exposure between nearby and wider authors.
+  ///
+  /// In en, this message translates to:
+  /// **'Feed reach'**
+  String get filterFeedReach;
+
+  /// Feed reach state favoring nearby authors.
+  ///
+  /// In en, this message translates to:
+  /// **'Mostly near you'**
+  String get filterReachNear;
+
+  /// Default balanced feed reach state.
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced near and wider'**
+  String get filterReachBalanced;
+
+  /// Feed reach state favoring authors outside the near graph.
+  ///
+  /// In en, this message translates to:
+  /// **'Mostly wider network'**
+  String get filterReachWider;
+
+  /// Notice that the near exposure lane was sparse and other lanes filled the page.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough nearby posts; wider results filled this page.'**
+  String get feedSparseNear;
+
+  /// Notice that the wider exposure lane was sparse.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough wider-network posts; nearby results filled this page.'**
+  String get feedSparseWider;
+
+  /// Notice that the exploration exposure lane was sparse.
+  ///
+  /// In en, this message translates to:
+  /// **'Few new or uncertain authors were available for this page.'**
+  String get feedSparseExplore;
 
   /// Header of the understood-languages section in the feed-filter sheet: posts in languages not in this list are hidden from the feed.
   ///

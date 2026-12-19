@@ -23,6 +23,7 @@ class FeedState {
     this.shelf = const ShelfRetrievalState(),
     this.pageHasMore = false,
     this.pageCursor,
+    this.sparseLocality = const <String>[],
   });
 
   final List<Post> posts;
@@ -40,6 +41,7 @@ class FeedState {
   /// always was.
   final bool pageHasMore;
   final Map<String, Object?>? pageCursor;
+  final List<String> sparseLocality;
 
   FeedState copyWith({
     List<Post>? posts,
@@ -48,6 +50,7 @@ class FeedState {
     ShelfRetrievalState? shelf,
     bool? pageHasMore,
     Map<String, Object?>? pageCursor,
+    List<String>? sparseLocality,
   }) {
     return FeedState(
       posts: posts ?? this.posts,
@@ -56,6 +59,7 @@ class FeedState {
       shelf: shelf ?? this.shelf,
       pageHasMore: pageHasMore ?? this.pageHasMore,
       pageCursor: pageCursor ?? this.pageCursor,
+      sparseLocality: sparseLocality ?? this.sparseLocality,
     );
   }
 }
@@ -68,4 +72,3 @@ class FeedState {
 /// identity; the read still runs — the cache answers "what was held",
 /// the wire answers "what is new".
 final Map<String, FeedState> feedPageCache = <String, FeedState>{};
-

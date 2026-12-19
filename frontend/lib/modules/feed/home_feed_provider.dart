@@ -104,6 +104,16 @@ class PostIngestedSignal extends Notifier<int> {
   }
 }
 
+Set<String> _mergeSparseLocality(
+  Set<String>? current,
+  Map<String, Object?> payload,
+) {
+  final branch = (payload['sparseLocality'] as List? ?? const <Object?>[])
+      .whereType<String>()
+      .toSet();
+  return current == null ? branch : current.intersection(branch);
+}
+
 class HomeFeedController extends Notifier<FeedState> {
   HomeFeedController(this.tags, this.objects);
 
@@ -341,6 +351,7 @@ class HomeFeedController extends Notifier<FeedState> {
       HiddenFeedSummary hidden = _appending
           ? state.hidden
           : const HiddenFeedSummary();
+      Set<String>? sparseLocality;
 
       if (authors.isEmpty &&
           tags.isEmpty &&
@@ -377,6 +388,7 @@ class HomeFeedController extends Notifier<FeedState> {
           retries: 2,
         );
         if (!_stillCurrent(generation)) return;
+        sparseLocality = _mergeSparseLocality(sparseLocality, payload);
         posts.addAll(_parsePosts(payload));
         _authorsCursor =
             payload['nextCursor'] as Map<String, Object?>? ?? _authorsCursor;
@@ -412,6 +424,7 @@ class HomeFeedController extends Notifier<FeedState> {
           retries: 2,
         );
         if (!_stillCurrent(generation)) return;
+        sparseLocality = _mergeSparseLocality(sparseLocality, payload);
         posts.addAll(_parsePosts(payload));
         _tagsCursor =
             payload['nextCursor'] as Map<String, Object?>? ?? _tagsCursor;
@@ -458,10 +471,13 @@ class HomeFeedController extends Notifier<FeedState> {
           : _mergePosts(posts);
       _appending = false;
       if (!_stillCurrent(generation)) return;
+      final List<String> sparseList = (sparseLocality ?? <String>{}).toList()
+        ..sort();
       state = state.copyWith(
         posts: merged,
         loading: false,
         hidden: hidden,
+        sparseLocality: sparseList,
         pageHasMore:
             _authorsHasMore || _tagsHasMore || _objectsHasMore || _allHasMore,
       );

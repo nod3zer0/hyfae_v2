@@ -66,6 +66,8 @@ class CommunityTag {
   final String addedBy;
 }
 
+enum RecommendationLocality { near, wider, explore }
+
 class Post {
   const Post({
     required this.id,
@@ -87,6 +89,7 @@ class Post {
     this.quoteId,
     this.lang,
     this.editionRoot,
+    this.locality,
   });
 
   final String id;
@@ -149,6 +152,10 @@ class Post {
   /// editionRoot is absent; the card's lazy side-load covers those).
   final String? editionRoot;
 
+  /// Viewer-local exposure reason assigned by the composed backend feed.
+  /// Null on recency, author-history, and explicit legacy-quota reads.
+  final RecommendationLocality? locality;
+
   /// The feed card's attached-check marker (fact-checks ticket 07):
   /// null when no wiki article is attached to this post on this node.
 
@@ -174,6 +181,7 @@ class Post {
     String? quoteId,
     String? lang,
     String? editionRoot,
+    RecommendationLocality? locality,
   }) {
     return Post(
       id: id ?? this.id,
@@ -195,6 +203,7 @@ class Post {
       quoteId: quoteId ?? this.quoteId,
       lang: lang ?? this.lang,
       editionRoot: editionRoot ?? this.editionRoot,
+      locality: locality ?? this.locality,
     );
   }
 }

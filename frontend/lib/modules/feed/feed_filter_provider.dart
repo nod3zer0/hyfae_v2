@@ -28,6 +28,7 @@ class FeedFilter {
     this.agreement = 0.5,
     this.trust = 0.5,
     this.recency = 0.5,
+    this.reach = 0.5,
     this.mediaOnly = false,
   });
 
@@ -35,6 +36,7 @@ class FeedFilter {
   final double agreement;
   final double trust;
   final double recency;
+  final double reach;
   final bool mediaOnly;
 
   static const FeedFilter neutral = FeedFilter(
@@ -49,6 +51,7 @@ class FeedFilter {
     double? agreement,
     double? trust,
     double? recency,
+    double? reach,
     bool? mediaOnly,
   }) {
     return FeedFilter(
@@ -56,6 +59,7 @@ class FeedFilter {
       agreement: agreement ?? this.agreement,
       trust: trust ?? this.trust,
       recency: recency ?? this.recency,
+      reach: reach ?? this.reach,
       mediaOnly: mediaOnly ?? this.mediaOnly,
     );
   }
@@ -63,13 +67,14 @@ class FeedFilter {
   bool get dialsNeutral =>
       quality == 0.5 && agreement == 0.5 && trust == 0.5 && recency == 0.5;
 
-  bool get isNeutral => dialsNeutral && !mediaOnly;
+  bool get isNeutral => dialsNeutral && reach == 0.5 && !mediaOnly;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'quality': quality,
     'agreement': agreement,
     'trust': trust,
     'recency': recency,
+    'reach': reach,
     'mediaOnly': mediaOnly,
   };
 
@@ -78,6 +83,7 @@ class FeedFilter {
     agreement: (m['agreement'] as num?)?.toDouble() ?? 0.5,
     trust: (m['trust'] as num?)?.toDouble() ?? 0.5,
     recency: (m['recency'] as num?)?.toDouble() ?? 0.5,
+    reach: (m['reach'] as num?)?.toDouble() ?? 0.5,
     mediaOnly: m['mediaOnly'] == true,
   );
 
@@ -88,27 +94,55 @@ class FeedFilter {
   /// to the backend's defaults (floor 0.4, BoD 0.3, even split,
   /// window 30) — "neutral" is the default composition, not
   /// "unranked": the tag feed is composed at every dial position.
-  Map<String, Object?> toRankParams() {
-    if (dialsNeutral) {
-      // Neutral maps to the backend's own composition defaults,
-      // EXPLICITLY: an empty rank block reads as "no rank params" and
-      // the backend degrades the feed to plain recency — the bug this
-      // once shipped as ("Rank by trust disabled in most feeds most of
-      // the time"). Neutral is the default composition, not unranked.
-      return const <String, Object?>{
-        'qualityFloor': 0.4,
-        'bodShare': 0.3,
-        'agreeSplit': 0.5,
-        'window': 30,
-      };
-    }
-    return <String, Object?>{
-      'qualityFloor': quality,
-      'bodShare': trust,
-      'agreeSplit': agreement,
-      'window': (recency * 60).round(),
+  Map<String, Object?> toRankParams({DateTime? now}) {
+    final params = dialsNeutral
+        ? <String, Object?>{
+            // Neutral is the default composition, not unranked.
+            'qualityFloor': 0.4,
+            'bodShare': 0.3,
+            'agreeSplit': 0.5,
+            'window': 30,
+          }
+        : <String, Object?>{
+            'qualityFloor': quality,
+            'bodShare': trust,
+            'agreeSplit': agreement,
+            'window': (recency * 60).round(),
+          };
+    params.addAll(localityShares(reach));
+    params['exploreSeed'] = (now ?? DateTime.now())
+        .toUtc()
+        .toIso8601String()
+        .substring(0, 10);
+    return params;
+  }
+}
+
+Map<String, double> localityShares(double reach) {
+  final r = reach.clamp(0.0, 1.0).toDouble();
+  if (r == 0) {
+    return const {'nearShare': 0.85, 'widerShare': 0.05, 'exploreShare': 0.10};
+  }
+  if (r == 0.5) {
+    return const {'nearShare': 0.60, 'widerShare': 0.25, 'exploreShare': 0.15};
+  }
+  if (r == 1) {
+    return const {'nearShare': 0.15, 'widerShare': 0.85, 'exploreShare': 0};
+  }
+  if (r <= 0.5) {
+    final t = r * 2;
+    return {
+      'nearShare': 0.85 - 0.25 * t,
+      'widerShare': 0.05 + 0.20 * t,
+      'exploreShare': 0.10 + 0.05 * t,
     };
   }
+  final t = (r - 0.5) * 2;
+  return {
+    'nearShare': 0.60 - 0.45 * t,
+    'widerShare': 0.25 + 0.60 * t,
+    'exploreShare': 0.15 - 0.15 * t,
+  };
 }
 
 class FeedFilterState {

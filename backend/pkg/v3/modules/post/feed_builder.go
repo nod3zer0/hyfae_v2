@@ -52,12 +52,16 @@ type composedFeedPage struct {
 	ask     *repository.FeedAsk
 	hasMore bool
 	cursor  *FeedCursor
+	// locality maps each served note to near, wider, or explore. Nil on
+	// explicit legacy-quota reads; the default composed read populates it.
+	locality       map[string]string
+	sparseLocality []string
 }
 
 // composeFeedPage derives first-match pools from stored columns, then composes
 // one stable page. No ratings query, stance prediction or WoT rehydrate occurs
 // here: those are write-time materialization concerns.
-func composeFeedPage(rows []repository.FeedPoolRow, asks []repository.FeedAsk, self string, req FeedRankParams, before *FeedCursor, limit int) composedFeedPage {
+func composeEvidenceFeedPage(rows []repository.FeedPoolRow, asks []repository.FeedAsk, self string, req FeedRankParams, before *FeedCursor, limit int) composedFeedPage {
 	lim := feedLimit(limit)
 	servedPosts, servedAsks := cursorServed(before)
 
@@ -99,6 +103,9 @@ func composeFeedPage(rows []repository.FeedPoolRow, asks []repository.FeedAsk, s
 	}
 	for name, candidates := range pools {
 		sortPoolCandidates(candidates)
+		if req.exploreOrder {
+			sortExploreCandidates(candidates, req.ExploreSeed)
+		}
 		if len(candidates) > depth {
 			candidates = candidates[:depth]
 		}
