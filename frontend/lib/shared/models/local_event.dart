@@ -12,6 +12,7 @@ class LocalEvent {
     required this.start,
     required this.end,
     required this.tags,
+    required this.placeTag,
     required this.createdAt,
     required this.attending,
     required this.tentative,
@@ -37,6 +38,7 @@ class LocalEvent {
       tags: (json['tags'] as List? ?? const []).whereType<String>().toList(
         growable: false,
       ),
+      placeTag: json['placeTag']?.toString() ?? '',
       createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
       attending: (json['attending'] as num?)?.toInt() ?? 0,
       tentative: (json['tentative'] as num?)?.toInt() ?? 0,
@@ -56,6 +58,7 @@ class LocalEvent {
   final int start;
   final int? end;
   final List<String> tags;
+  final String placeTag;
   final int createdAt;
   final int attending;
   final int tentative;

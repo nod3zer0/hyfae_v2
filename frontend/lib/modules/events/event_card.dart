@@ -9,10 +9,18 @@ import '../../shared/theme/app_theme.dart';
 import 'event_time.dart';
 
 class EventCard extends ConsumerStatefulWidget {
-  const EventCard({super.key, required this.event, this.onOpen});
+  const EventCard({
+    super.key,
+    required this.event,
+    this.onOpen,
+    this.roleLabel,
+    this.onEdit,
+  });
 
   final LocalEvent event;
   final VoidCallback? onOpen;
+  final String? roleLabel;
+  final VoidCallback? onEdit;
 
   @override
   ConsumerState<EventCard> createState() => _EventCardState();
@@ -64,6 +72,11 @@ class _EventCardState extends ConsumerState<EventCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (widget.roleLabel != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(widget.roleLabel!, style: HyfaeText.caption),
+              ),
             Text(event.title, style: HyfaeText.heading),
             const SizedBox(height: HyfaeTokens.space2),
             Text(
@@ -135,6 +148,12 @@ class _EventCardState extends ConsumerState<EventCard> {
                     icon: Icon(interested ? Icons.check : Icons.star_outline),
                     label: Text(l10n.eventsInterested),
                   ),
+                  if (widget.onEdit != null)
+                    OutlinedButton.icon(
+                      onPressed: widget.onEdit,
+                      icon: const Icon(Icons.edit_outlined),
+                      label: Text(l10n.eventEditTitle),
+                    ),
                 ],
               ),
           ],

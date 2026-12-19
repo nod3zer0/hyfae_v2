@@ -62,6 +62,8 @@ Future<String?> createPostNow({
   List<String>? mentionPubkeys,
   String? lang,
   String? translateOf,
+  String? geohash,
+  String? eventId,
 
   /// Not a thread parent: an editing/translation preserves the source's
   /// NIP-18 q target independently of its own edition link.
@@ -83,6 +85,8 @@ Future<String?> createPostNow({
         'mentionPubkeys': mentionPubkeys,
       if (translateOf != null && translateOf.isNotEmpty)
         'translateOf': translateOf,
+      if (geohash != null && geohash.isNotEmpty) 'g': geohash,
+      if (eventId != null && eventId.isNotEmpty) 'eventId': eventId,
       if (lang != null && lang.isNotEmpty) 'lang': lang,
       if (quoteId != null && quoteId.isNotEmpty) 'quoteId': quoteId,
     },

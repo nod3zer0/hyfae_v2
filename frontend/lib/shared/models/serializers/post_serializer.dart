@@ -163,6 +163,9 @@ class PostSerializer {
         'explore' => RecommendationLocality.explore,
         _ => null,
       },
+      eventCoordinate: note['eventCoordinate']?.toString().isEmpty ?? true
+          ? null
+          : note['eventCoordinate']?.toString(),
       // Real kind-0 metadata when the backend ingested it
       // (kind-0-profiles ticket 03); the npub spelling of the pubkey
       // otherwise — never the old fabricated 8-hex stub, which made

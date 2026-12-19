@@ -8,11 +8,14 @@ import '../../shared/providers/events_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/tag_selection_field.dart';
+import '../../shared/models/local_event.dart';
 import 'location_provider.dart';
 import 'location_picker_screen.dart';
 
 class EventCreateScreen extends ConsumerStatefulWidget {
-  const EventCreateScreen({super.key});
+  const EventCreateScreen({super.key, this.initialEvent});
+
+  final LocalEvent? initialEvent;
 
   @override
   ConsumerState<EventCreateScreen> createState() => _EventCreateScreenState();
@@ -35,6 +38,21 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
   @override
   void initState() {
     super.initState();
+    final initial = widget.initialEvent;
+    if (initial != null) {
+      _title.text = initial.title;
+      _description.text = initial.description;
+      _location.text = initial.locations.join(' · ');
+      _place.text = initial.placeTag;
+      _tags.addAll(initial.tags.where((tag) => tag != initial.placeTag));
+      _start = initial.startTime;
+      _end = initial.endTime;
+      if (initial.geohash.isNotEmpty) {
+        _point = decodeGeohash(initial.geohash);
+        _approximate = initial.geohash.length <= 5;
+      }
+      return;
+    }
     final tomorrow = DateTime.now().add(const Duration(days: 1));
     _start = DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 18);
     _end = _start.add(const Duration(hours: 2));
@@ -146,6 +164,7 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
     try {
       await EventService.create(
         ref.read(engineProvider),
+        d: widget.initialEvent?.d,
         title: _title.text,
         description: _description.text,
         location: _location.text,
@@ -156,6 +175,12 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
         end: _end == null ? null : _end!.millisecondsSinceEpoch ~/ 1000,
       );
       ref.invalidate(eventsProvider);
+      ref.invalidate(agendaProvider);
+      final edited = widget.initialEvent;
+      if (edited != null) {
+        ref.invalidate(eventDetailsProvider(edited.id));
+        ref.invalidate(eventDetailsProvider(edited.coordinate));
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -168,7 +193,13 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.eventCreateTitle)),
+      appBar: AppBar(
+        title: Text(
+          widget.initialEvent == null
+              ? l10n.eventCreateTitle
+              : l10n.eventEditTitle,
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(HyfaeTokens.space4),
         children: [
@@ -283,7 +314,9 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
           FilledButton.icon(
             onPressed: _saving ? null : _submit,
             icon: const Icon(Icons.publish),
-            label: Text(l10n.eventPublish),
+            label: Text(
+              widget.initialEvent == null ? l10n.eventPublish : l10n.eventSave,
+            ),
           ),
         ],
       ),

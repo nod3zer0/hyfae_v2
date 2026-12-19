@@ -9,6 +9,9 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/models/post.dart';
+import '../../shared/models/local_event.dart';
+import '../events/event_picker_screen.dart';
+import 'place_selection_screen.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/media_sources.dart';
 import '../../shared/widgets/compass_grid.dart';
@@ -101,6 +104,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   double _intentX = 0.0;
   double _intentY = 0.0;
   final List<String> _selectedTags = [];
+  String? _placeGeohash;
+  LocalEvent? _mentionedEvent;
   bool _showMention = false;
 
   final List<XFile> _selectedMedia = [];
@@ -191,32 +196,21 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   }
 
   Future<void> _addPlace() async {
-    final l10n = AppLocalizations.of(context);
-    var draft = '';
-    final place = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.composeAddPlace),
-        content: TextField(
-          autofocus: true,
-          decoration: InputDecoration(hintText: l10n.composePlaceHint),
-          onChanged: (value) => draft = value,
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(draft),
-            child: Text(l10n.composeAddPlace),
-          ),
-        ],
-      ),
+    final selection = await Navigator.of(context).push<PostPlaceSelection>(
+      MaterialPageRoute(builder: (_) => const PlaceSelectionScreen()),
     );
-    if (place != null && mounted) {
-      _addTag(place.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '-'));
+    if (selection != null && mounted) {
+      setState(() => _placeGeohash = selection.geohash);
+      _addTag(selection.placeTag);
+    }
+  }
+
+  Future<void> _mentionEvent() async {
+    final event = await Navigator.of(context).push<LocalEvent>(
+      MaterialPageRoute(builder: (_) => const EventPickerScreen()),
+    );
+    if (event != null && mounted) {
+      setState(() => _mentionedEvent = event);
     }
   }
 
@@ -647,6 +641,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
           // post (held by construction) or the previous tab's note,
           // just saved by this very loop.
           translateOf: previousId,
+          geohash: _placeGeohash,
+          eventId: _mentionedEvent?.id,
           quoteId: widget.translateOf?.quoteId ?? widget.editOf?.quoteId,
           // The declared language (i18n ticket 03): the tab's state,
           // null emitting no NIP-32 tag at all — the honest
@@ -1186,14 +1182,32 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                 ),
               ],
 
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _addPlace,
-                  icon: const Icon(Icons.place_outlined, size: 16),
-                  label: Text(l10n.composeAddPlace),
-                ),
+              Wrap(
+                spacing: 4,
+                children: [
+                  TextButton.icon(
+                    onPressed: _addPlace,
+                    icon: const Icon(Icons.place_outlined, size: 16),
+                    label: Text(l10n.composeAddPlace),
+                  ),
+                  TextButton.icon(
+                    onPressed: _mentionEvent,
+                    icon: const Icon(Icons.event_available, size: 16),
+                    label: Text(l10n.composeMentionEvent),
+                  ),
+                ],
               ),
+              if (_placeGeohash != null)
+                InputChip(
+                  label: Text('Geohash: $_placeGeohash'),
+                  onDeleted: () => setState(() => _placeGeohash = null),
+                ),
+              if (_mentionedEvent != null)
+                InputChip(
+                  avatar: const Icon(Icons.event_available, size: 16),
+                  label: Text(_mentionedEvent!.title),
+                  onDeleted: () => setState(() => _mentionedEvent = null),
+                ),
 
               TagSelectionField(
                 key: const ValueKey('compose-tag-selector'),

@@ -6,6 +6,21 @@ Scope note: this lists the statically-registered modules. The composition root's
 
 ## calendar
 
+### calendar.agenda
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `since` | `int64` |
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `events` | `[]calendar.Event` |
+
 ### calendar.create
 
 **Request**
@@ -54,6 +69,7 @@ Scope note: this lists the statically-registered modules. The composition root's
 | Field | Type |
 |---|---|
 | `eventId` | `string` |
+| `coordinate` | `string` |
 
 **Response**
 
@@ -1383,6 +1399,8 @@ _None._
 | `lang` | `string` |
 | `translateOf` | `string` |
 | `quoteId` | `string` |
+| `g` | `string` |
+| `eventId` | `string` |
 
 **Response**
 

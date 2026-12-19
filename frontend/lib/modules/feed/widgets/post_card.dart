@@ -39,6 +39,7 @@ import '../../../shared/widgets/feed_video_player.dart';
 import '../../../shared/widgets/tag_chip.dart';
 import '../../../shared/widgets/object_chip.dart';
 import '../../../shared/widgets/wot_score_badge.dart';
+import '../../events/event_mention_card.dart';
 import '../trending_objects_provider.dart';
 import '../../profile/profile_screen.dart';
 import '../../../src/core/identity/identity_provider.dart';
@@ -855,6 +856,9 @@ class _PostCardState extends ConsumerState<PostCard>
                   ),
                 ),
             ],
+
+            if (display.eventCoordinate case final String coordinate)
+              EventMentionCard(coordinate: coordinate),
 
             if (display.isBoostedByNetwork) ...<Widget>[
               const SizedBox(height: 6),

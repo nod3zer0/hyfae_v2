@@ -2793,6 +2793,37 @@ class AppLocalizationsCs extends AppLocalizations {
       'Polohu se nepodařilo zjistit. Vyberte bod na mapě nebo zadejte oblast ručně.';
 
   @override
+  String get composeMentionEvent => 'Zmínit událost';
+
+  @override
+  String get composePlaceRequired => 'Zadejte město nebo oblast příspěvku';
+
+  @override
+  String get eventEditTitle => 'Upravit událost';
+
+  @override
+  String get eventSave => 'Uložit událost';
+
+  @override
+  String get eventOrganizing => 'Organizuji';
+
+  @override
+  String get agendaEmpty => 'Zatím nemáte vlastní ani zúčastněné události.';
+
+  @override
+  String get eventsMapEmpty =>
+      'Zatím zde nejsou žádné události s polohou na mapě.';
+
+  @override
+  String get eventsDiscover => 'Objevovat';
+
+  @override
+  String get eventsAgenda => 'Agenda';
+
+  @override
+  String get eventsMap => 'Mapa';
+
+  @override
   String get notificationsEventAccepted => 'Někdo se připojil k vaší události';
 
   @override

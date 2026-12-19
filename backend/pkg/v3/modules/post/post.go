@@ -566,6 +566,12 @@ type CreateRequest struct {
 	// NIP-18's `q` tag on an ordinary kind-1 post, never a comment
 	// kind:1111 or a thread root/parent reference.
 	QuoteID string `json:"quoteId"`
+	// Geohash optionally publishes the user's explicit GPS/map selection as
+	// a standard `g` tag, independently of the ordinary place topic tag.
+	Geohash string `json:"g,omitempty"`
+	// EventID names a held NIP-52 calendar event this post mentions. The
+	// create path resolves it to an `a` coordinate tag before signing.
+	EventID string `json:"eventId,omitempty"`
 }
 
 // CreateResponse echoes the persisted, tag-normalized post.
@@ -1090,6 +1096,25 @@ func (p *Post) Operations() []module.Operation {
 	}
 }
 
+func (p *Post) resolveCalendarCoordinate(ctx context.Context, eventID string) (string, error) {
+	note, err := p.notes.Get(ctx, eventID)
+	if err != nil {
+		return "", fmt.Errorf("post: look up calendar event %q: %w", eventID, err)
+	}
+	if note.Kind != 31923 {
+		return "", fmt.Errorf("post: event %q is not a NIP-52 calendar event", eventID)
+	}
+	var evt nostr.Event
+	if len(note.Raw) == 0 || json.Unmarshal(note.Raw, &evt) != nil {
+		return "", fmt.Errorf("post: calendar event %q has no signed wire form", eventID)
+	}
+	d := evt.Tags.GetD()
+	if d == "" {
+		return "", fmt.Errorf("post: calendar event %q has no d identifier", eventID)
+	}
+	return fmt.Sprintf("31923:%s:%s", evt.PubKey, d), nil
+}
+
 // handleCreate signs and publishes a plain (unencrypted) kind:1 event
 // carrying req.Tags as ordinary "t" tags, then persists it locally under
 // the same normalized tags a feed query matches against. Persisted before
@@ -1128,6 +1153,19 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 	}
 	for _, tag := range tags {
 		evt.Tags = append(evt.Tags, nostr.Tag{"t", tag})
+	}
+	if req.Geohash != "" {
+		if !network.ValidGeohash(req.Geohash) {
+			return CreateResponse{}, fmt.Errorf("post: invalid geohash")
+		}
+		evt.Tags = append(evt.Tags, nostr.Tag{"g", req.Geohash})
+	}
+	if req.EventID != "" {
+		coordinate, err := p.resolveCalendarCoordinate(ctx, req.EventID)
+		if err != nil {
+			return CreateResponse{}, err
+		}
+		evt.Tags = append(evt.Tags, nostr.Tag{"a", coordinate})
 	}
 	// Link objects (the objects feature, .scratch/objects/spec.md):
 	// absolute http(s) URLs extracted from the body at compose time,
@@ -4935,19 +4973,26 @@ func noteFromEvent(evt nostr.Event) network.Note {
 	// is still valid, verifiable wire bytes for serving this post to a
 	// peer later (ticket 13).
 	raw, _ := json.Marshal(evt)
+	eventCoordinate := ""
+	for _, tag := range evt.Tags {
+		if len(tag) >= 2 && tag[0] == "a" && strings.HasPrefix(tag[1], "31923:") {
+			eventCoordinate = tag[1]
+		}
+	}
 	return network.Note{
-		ID:        evt.ID,
-		Content:   evt.Content,
-		Timestamp: evt.CreatedAt.Time(),
-		Author:    social.Contact{Node: social.NewNode(evt.PubKey, "")},
-		Kind:      evt.Kind,
-		Tags:      normalizeTags(tags),
-		Raw:       raw,
-		Media:     network.MediaFromEvent(&evt),
-		URLs:      network.URLsFromEvent(&evt),
-		Lang:      network.LangFromEvent(&evt),
-		QuoteID:   network.QuoteIDFromEvent(&evt),
-		Mentions:  network.PersonMentionsFromEvent(&evt),
+		ID:              evt.ID,
+		Content:         evt.Content,
+		Timestamp:       evt.CreatedAt.Time(),
+		Author:          social.Contact{Node: social.NewNode(evt.PubKey, "")},
+		Kind:            evt.Kind,
+		Tags:            normalizeTags(tags),
+		Raw:             raw,
+		Media:           network.MediaFromEvent(&evt),
+		URLs:            network.URLsFromEvent(&evt),
+		Lang:            network.LangFromEvent(&evt),
+		QuoteID:         network.QuoteIDFromEvent(&evt),
+		EventCoordinate: eventCoordinate,
+		Mentions:        network.PersonMentionsFromEvent(&evt),
 	}
 }
 

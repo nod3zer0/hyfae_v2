@@ -4411,6 +4411,66 @@ abstract class AppLocalizations {
   /// **'Could not read your location. Choose a point on the map or enter the area manually.'**
   String get eventLocationFailed;
 
+  /// Composer action selecting a calendar event to reference.
+  ///
+  /// In en, this message translates to:
+  /// **'Mention event'**
+  String get composeMentionEvent;
+
+  /// Validation that a post place tag is required.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a city or area for this post'**
+  String get composePlaceRequired;
+
+  /// Edit own event screen and action.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit event'**
+  String get eventEditTitle;
+
+  /// Publish an event revision.
+  ///
+  /// In en, this message translates to:
+  /// **'Save event'**
+  String get eventSave;
+
+  /// Agenda role for events authored by the viewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizing'**
+  String get eventOrganizing;
+
+  /// Empty personal agenda state.
+  ///
+  /// In en, this message translates to:
+  /// **'No own or joined events yet.'**
+  String get agendaEmpty;
+
+  /// Empty event map state when held events have no geohash.
+  ///
+  /// In en, this message translates to:
+  /// **'No mappable events held here yet.'**
+  String get eventsMapEmpty;
+
+  /// Event discovery tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover'**
+  String get eventsDiscover;
+
+  /// Personal event agenda tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Agenda'**
+  String get eventsAgenda;
+
+  /// Event map tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Map'**
+  String get eventsMap;
+
   /// Organizer notification for an accepted RSVP.
   ///
   /// In en, this message translates to:

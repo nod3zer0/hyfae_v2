@@ -90,6 +90,7 @@ class Post {
     this.lang,
     this.editionRoot,
     this.locality,
+    this.eventCoordinate,
   });
 
   final String id;
@@ -155,6 +156,7 @@ class Post {
   /// Viewer-local exposure reason assigned by the composed backend feed.
   /// Null on recency, author-history, and explicit legacy-quota reads.
   final RecommendationLocality? locality;
+  final String? eventCoordinate;
 
   /// The feed card's attached-check marker (fact-checks ticket 07):
   /// null when no wiki article is attached to this post on this node.
@@ -182,6 +184,7 @@ class Post {
     String? lang,
     String? editionRoot,
     RecommendationLocality? locality,
+    String? eventCoordinate,
   }) {
     return Post(
       id: id ?? this.id,
@@ -204,6 +207,7 @@ class Post {
       lang: lang ?? this.lang,
       editionRoot: editionRoot ?? this.editionRoot,
       locality: locality ?? this.locality,
+      eventCoordinate: eventCoordinate ?? this.eventCoordinate,
     );
   }
 }

@@ -2712,6 +2712,36 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not read your location. Choose a point on the map or enter the area manually.';
 
   @override
+  String get composeMentionEvent => 'Mention event';
+
+  @override
+  String get composePlaceRequired => 'Enter a city or area for this post';
+
+  @override
+  String get eventEditTitle => 'Edit event';
+
+  @override
+  String get eventSave => 'Save event';
+
+  @override
+  String get eventOrganizing => 'Organizing';
+
+  @override
+  String get agendaEmpty => 'No own or joined events yet.';
+
+  @override
+  String get eventsMapEmpty => 'No mappable events held here yet.';
+
+  @override
+  String get eventsDiscover => 'Discover';
+
+  @override
+  String get eventsAgenda => 'Agenda';
+
+  @override
+  String get eventsMap => 'Map';
+
+  @override
   String get notificationsEventAccepted => 'Someone joined your event';
 
   @override

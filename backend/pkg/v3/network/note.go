@@ -101,6 +101,9 @@ type Note struct {
 	// kind-1 post in feeds, never a comment on the original.
 	QuoteID string `json:"quoteId,omitempty"`
 
+	// EventCoordinate is the NIP-52 calendar address referenced by an `a`
+	// tag, used when an ordinary post mentions an event.
+	EventCoordinate string `json:"eventCoordinate,omitempty"`
 	// Lang is the note's self-reported language (NIP-32 label, the
 	// i18n spec's ticket 03): empty means unspecified — never
 	// "English". Populated from the event's l tags at ingest and
@@ -122,6 +125,20 @@ type MediaAttachment struct {
 	Width        int      `json:"width,omitempty"`
 	Height       int      `json:"height,omitempty"`
 	Blurhash     string   `json:"blurhash,omitempty"`
+}
+
+// ValidGeohash reports whether value is a lowercase standard geohash of at
+// most 12 characters, the NIP-52 `g` tag's interoperable form.
+func ValidGeohash(value string) bool {
+	if value == "" || len(value) > 12 {
+		return false
+	}
+	for _, r := range value {
+		if !strings.ContainsRune("0123456789bcdefghjkmnpqrstuvwxyz", r) {
+			return false
+		}
+	}
+	return true
 }
 
 // NoteFromEvent builds the storage representation of a signed kind:1
@@ -172,6 +189,11 @@ func NoteFromEvent(evt nostr.Event) Note {
 	}
 	if d := evt.Tags.GetD(); d != "" {
 		n.DTag = d // the parameterized-replaceable address (watermark's ISO week, wiki articles)
+	}
+	for _, tag := range evt.Tags {
+		if len(tag) >= 2 && tag[0] == "a" && strings.HasPrefix(tag[1], "31923:") {
+			n.EventCoordinate = tag[1]
+		}
 	}
 	n.Lang = LangFromEvent(&evt)
 	n.QuoteID = QuoteIDFromEvent(&evt)

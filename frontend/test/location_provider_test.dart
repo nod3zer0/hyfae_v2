@@ -12,6 +12,12 @@ void main() {
     expect(precise.startsWith('u2fkb'), isTrue);
   });
 
+  test('decode recovers the selected area center', () {
+    final point = decodeGeohash('u2fkb');
+    expect(point.latitude, closeTo(50.0755, 0.01));
+    expect(point.longitude, closeTo(14.4378, 0.01));
+  });
+
   test('invalid precision is rejected', () {
     expect(() => encodeGeohash(50, 14, 0), throwsArgumentError);
     expect(() => encodeGeohash(50, 14, 13), throwsArgumentError);

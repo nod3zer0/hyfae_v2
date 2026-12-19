@@ -26,6 +26,24 @@ final eventsProvider = FutureProvider.autoDispose
           .toList(growable: false);
     });
 
+final agendaProvider = FutureProvider.autoDispose<List<LocalEvent>>((
+  ref,
+) async {
+  final payload = await ref
+      .read(engineProvider)
+      .query(
+        module: BackendEndpoints.calendarModule,
+        operation: BackendEndpoints.calendarAgenda,
+        payload: const {'limit': 100},
+        retries: 2,
+      );
+  return (payload['events'] as List? ?? const [])
+      .whereType<Map>()
+      .map((row) => LocalEvent.fromJson(row.cast<String, Object?>()))
+      .where((event) => event.id.isNotEmpty)
+      .toList(growable: false);
+});
+
 final eventDetailsProvider = FutureProvider.autoDispose
     .family<LocalEvent, String>((ref, eventId) async {
       final payload = await ref
@@ -33,7 +51,9 @@ final eventDetailsProvider = FutureProvider.autoDispose
           .query(
             module: BackendEndpoints.calendarModule,
             operation: BackendEndpoints.calendarGet,
-            payload: {'eventId': eventId},
+            payload: eventId.startsWith('31923:')
+                ? {'coordinate': eventId}
+                : {'eventId': eventId},
           );
       return LocalEvent.fromJson(
         (payload['event'] as Map).cast<String, Object?>(),
@@ -43,6 +63,7 @@ final eventDetailsProvider = FutureProvider.autoDispose
 class EventService {
   static Future<LocalEvent> create(
     HyfaeEngine engine, {
+    String? d,
     required String title,
     required String description,
     required String location,
@@ -56,6 +77,7 @@ class EventService {
       module: BackendEndpoints.calendarModule,
       operation: BackendEndpoints.calendarCreate,
       payload: {
+        if (d != null && d.isNotEmpty) 'd': d,
         'title': title.trim(),
         'description': description.trim(),
         if (location.trim().isNotEmpty) 'location': location.trim(),

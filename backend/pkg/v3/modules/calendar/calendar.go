@@ -96,6 +96,7 @@ type Event struct {
 	Start       int64    `json:"start"`
 	End         int64    `json:"end,omitempty"`
 	Tags        []string `json:"tags"`
+	PlaceTag    string   `json:"placeTag,omitempty"`
 	CreatedAt   int64    `json:"createdAt"`
 	Attending   int      `json:"attending"`
 	Tentative   int      `json:"tentative"`
@@ -121,7 +122,13 @@ type CreateResponse struct {
 }
 
 type GetRequest struct {
-	EventID string `json:"eventId"`
+	EventID    string `json:"eventId,omitempty"`
+	Coordinate string `json:"coordinate,omitempty"`
+}
+
+type AgendaRequest struct {
+	Since int64 `json:"since,omitempty"`
+	Limit int   `json:"limit,omitempty"`
 }
 
 type GetResponse struct {
@@ -155,6 +162,7 @@ func (c *Calendar) Operations() []module.Operation {
 		module.Op("create", c.handleCreate),
 		module.Op("get", c.handleGet),
 		module.Op("feed", c.handleFeed),
+		module.Op("agenda", c.handleAgenda),
 		module.Op("rsvp", c.handleRSVP),
 	}
 }
@@ -233,7 +241,7 @@ func (c *Calendar) handleCreate(ctx context.Context, req CreateRequest) (CreateR
 		tags = append(tags, nostr.Tag{"location", location})
 	}
 	if req.Geohash != "" {
-		if !validGeohash(req.Geohash) {
+		if !network.ValidGeohash(req.Geohash) {
 			return CreateResponse{}, fmt.Errorf("calendar: invalid geohash")
 		}
 		tags = append(tags, nostr.Tag{"g", req.Geohash})
@@ -247,9 +255,16 @@ func (c *Calendar) handleCreate(ctx context.Context, req CreateRequest) (CreateR
 		seenTags[tag] = true
 		tags = append(tags, nostr.Tag{"t", tag})
 	}
+	createdAt := nostr.Now()
+	if existing, err := c.latestEvents(ctx); err == nil {
+		coordinate := fmt.Sprintf("%d:%s:%s", KindEvent, c.self, d)
+		if prior, ok := existing[coordinate]; ok && nostr.Timestamp(prior.CreatedAt+1) > createdAt {
+			createdAt = nostr.Timestamp(prior.CreatedAt + 1)
+		}
+	}
 	evt := nostr.Event{
 		PubKey: c.self, Kind: KindEvent, Content: strings.TrimSpace(req.Description),
-		CreatedAt: nostr.Now(), Tags: tags,
+		CreatedAt: createdAt, Tags: tags,
 	}
 	if err := c.identity.Sign(&evt); err != nil {
 		return CreateResponse{}, fmt.Errorf("calendar: sign event: %w", err)
@@ -274,7 +289,8 @@ func (c *Calendar) handleGet(ctx context.Context, req GetRequest) (GetResponse, 
 		return GetResponse{}, err
 	}
 	for _, event := range events {
-		if event.ID == req.EventID {
+		if (req.EventID != "" && event.ID == req.EventID) ||
+			(req.Coordinate != "" && event.Coordinate == req.Coordinate) {
 			rsvps, err := c.latestRSVPs(ctx)
 			if err != nil {
 				return GetResponse{}, err
@@ -331,6 +347,50 @@ func (c *Calendar) handleFeed(ctx context.Context, req FeedRequest) (FeedRespons
 				return out[i].Tentative > out[j].Tentative
 			}
 		}
+		if out[i].Start != out[j].Start {
+			return out[i].Start < out[j].Start
+		}
+		return out[i].ID < out[j].ID
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return FeedResponse{Events: out}, nil
+}
+
+func (c *Calendar) handleAgenda(ctx context.Context, req AgendaRequest) (FeedResponse, error) {
+	events, err := c.latestEvents(ctx)
+	if err != nil {
+		return FeedResponse{}, err
+	}
+	rsvps, err := c.latestRSVPs(ctx)
+	if err != nil {
+		return FeedResponse{}, err
+	}
+	since := req.Since
+	if since == 0 {
+		since = time.Now().Unix()
+	}
+	limit := req.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	out := make([]Event, 0, len(events))
+	for _, event := range events {
+		if event.End != 0 {
+			if event.End < since {
+				continue
+			}
+		} else if event.Start < since {
+			continue
+		}
+		decorateEvent(&event, rsvps, c.self)
+		if event.Author != c.self && event.OwnStatus != StatusAccepted && event.OwnStatus != StatusTentative {
+			continue
+		}
+		out = append(out, event)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Start != out[j].Start {
 			return out[i].Start < out[j].Start
 		}
@@ -516,7 +576,7 @@ func eventFromNote(note network.Note) (Event, bool) {
 	if len(note.Raw) == 0 || json.Unmarshal(note.Raw, &evt) != nil || evt.Kind != KindEvent {
 		return Event{}, false
 	}
-	var title, d, summary, geohash string
+	var title, d, summary, geohash, placeTag string
 	var start, end int64
 	locations := []string{}
 	for _, tag := range evt.Tags {
@@ -540,6 +600,10 @@ func eventFromNote(note network.Note) (Event, bool) {
 			}
 		case "g":
 			geohash = tag[1]
+		case "t":
+			if placeTag == "" {
+				placeTag = tag[1]
+			}
 		}
 	}
 	if title == "" || d == "" || start <= 0 {
@@ -550,7 +614,7 @@ func eventFromNote(note network.Note) (Event, bool) {
 		Coordinate: fmt.Sprintf("%d:%s:%s", KindEvent, evt.PubKey, d),
 		Title:      title, Summary: summary, Description: evt.Content,
 		Locations: locations, Geohash: geohash, Start: start, End: end, Tags: append([]string(nil), note.Tags...),
-		CreatedAt: int64(evt.CreatedAt),
+		PlaceTag: placeTag, CreatedAt: int64(evt.CreatedAt),
 	}, true
 }
 
@@ -590,18 +654,6 @@ func hasPlaceTag(tags []string, place string) bool {
 		}
 	}
 	return false
-}
-
-func validGeohash(value string) bool {
-	if value == "" || len(value) > 12 {
-		return false
-	}
-	for _, r := range value {
-		if !strings.ContainsRune("0123456789bcdefghjkmnpqrstuvwxyz", r) {
-			return false
-		}
-	}
-	return true
 }
 
 func validStatus(status string) bool {

@@ -2073,16 +2073,25 @@ void main() {
           'summary': title,
           'description': 'A neighborhood gathering open to everyone.',
           'locations': <String>['Community hall'],
+          'g': 'u2fkb',
           'start': 2000000000,
           'end': 2000007200,
           'tags': <String>['prague', 'music'],
+          'placeTag': 'prague',
           'createdAt': 1999990000,
           'attending': attending,
           'tentative': 1,
+          'ownStatus': 'accepted',
         };
     final responses = <String, Map<String, Object?>>{
       ..._responses(),
       'calendar.feed': <String, Object?>{
+        'events': <Object>[
+          event('board-night', 'Board game night', 8),
+          event('band-night', 'Local band evening', 3),
+        ],
+      },
+      'calendar.agenda': <String, Object?>{
         'events': <Object>[
           event('board-night', 'Board game night', 8),
           event('band-night', 'Local band evening', 3),
@@ -2100,6 +2109,17 @@ void main() {
     expect(find.text('Board game night'), findsOneWidget);
     expect(find.text('8 attending · 1 tentative'), findsOneWidget);
     await _capture(tester, 'local_events_discovery');
+
+    await tester.tap(find.text('Agenda'));
+    await _settle(tester);
+    expect(find.text('Joined'), findsWidgets);
+    await _capture(tester, 'events_agenda');
+
+    await tester.tap(find.text('Map'));
+    await _settle(tester);
+    expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+    expect(find.byIcon(Icons.event), findsWidgets);
+    await _capture(tester, 'events_map');
 
     await pumpLocalizedApp(
       tester,

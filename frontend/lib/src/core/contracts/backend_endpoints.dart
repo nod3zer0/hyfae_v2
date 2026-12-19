@@ -151,6 +151,7 @@ abstract final class BackendEndpoints {
   static const String calendarCreate = 'create';
   static const String calendarGet = 'get';
   static const String calendarFeed = 'feed';
+  static const String calendarAgenda = 'agenda';
   static const String calendarRsvp = 'rsvp';
 
   // ── rating ──────────────────────────────────────────────────────────────
@@ -631,7 +632,13 @@ abstract final class BackendEndpoints {
       postPersonContent,
     ],
     commentModule: [commentList, commentCreate, commentActiveThreads],
-    calendarModule: [calendarCreate, calendarGet, calendarFeed, calendarRsvp],
+    calendarModule: [
+      calendarCreate,
+      calendarGet,
+      calendarFeed,
+      calendarAgenda,
+      calendarRsvp,
+    ],
     ratingModule: [
       ratingRate,
       ratingGet,

@@ -97,6 +97,20 @@ func TestHyfsim_LocalEventsRankPopularityByPlaceAndLatestRSVP(t *testing.T) {
 	if carolView.Events[0].OwnStatus != calendar.StatusAccepted {
 		t.Fatalf("Carol's own status = %q, want accepted", carolView.Events[0].OwnStatus)
 	}
+	var organizerAgenda calendar.FeedResponse
+	if err := world.Persona("organizer").ActJSON(context.Background(), "calendar", "agenda", calendar.AgendaRequest{Since: start - 1}, &organizerAgenda); err != nil {
+		t.Fatal(err)
+	}
+	if len(organizerAgenda.Events) != 3 {
+		t.Fatalf("organizer agenda = %d events, want all three own events", len(organizerAgenda.Events))
+	}
+	var aliceAgenda calendar.FeedResponse
+	if err := world.Persona("alice").ActJSON(context.Background(), "calendar", "agenda", calendar.AgendaRequest{Since: start - 1}, &aliceAgenda); err != nil {
+		t.Fatal(err)
+	}
+	if len(aliceAgenda.Events) != 2 {
+		t.Fatalf("alice agenda = %d events, want board night and small band", len(aliceAgenda.Events))
+	}
 	t.Logf("local events: praguePopular=%s attending=%d second=%s attending=%d brnoAttending=%d deterministic=true",
 		prague.Events[0].Title, prague.Events[0].Attending,
 		prague.Events[1].Title, prague.Events[1].Attending, brno.Events[0].Attending)

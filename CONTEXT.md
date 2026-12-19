@@ -32,6 +32,11 @@ upcoming events by distinct latest RSVPs; they do not claim global attendance.
 or `declined`. The latest response per person and event coordinate determines
 local attendance counts and the viewer's own displayed status.
 
+Posts may carry an explicit `g` geohash and an `a` calendar-event reference.
+Event details reuse the ordinary NIP-22 discussion thread. The personal
+Agenda lists events authored by the viewer or marked accepted/tentative;
+the event map plots held events that carry a geohash.
+
 **Identity** — a Nostr secp256k1 keypair. Multiple devices can restore the
 same identity, but cross-device synchronization and NIP-46 signing delegation
 are not implemented. The retired dual-key Yggdrasil identity is not part of

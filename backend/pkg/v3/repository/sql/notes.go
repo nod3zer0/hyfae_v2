@@ -2858,6 +2858,7 @@ func noteFromRow(row db.Note) network.Note {
 		n.Media, n.URLs = parsed.Media, parsed.URLs
 		n.Anchor, n.Lang = parsed.Anchor, parsed.Lang
 		n.QuoteID = parsed.QuoteID
+		n.EventCoordinate = parsed.EventCoordinate
 	}
 	if row.RootID.Valid {
 		n.ReplyTo = &network.NoteRef{
