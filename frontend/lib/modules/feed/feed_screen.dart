@@ -45,6 +45,8 @@ import 'friends_feed_provider.dart';
 import 'multi_tag_feed_provider.dart';
 import 'post_screen.dart';
 import '../events/events_screen.dart';
+import '../events/event_card.dart';
+import '../events/event_details_screen.dart';
 import 'tag_feed_provider.dart';
 import 'feed_filter_provider.dart';
 import 'feed_interleave.dart';
@@ -737,7 +739,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     // no door anywhere (the screenshot pass photographed it). The empty
     // copy names posts ("No posts yet"), so it stays true beside a
     // wiki card.
-    final bool empty = !loading && gatedPosts.isEmpty;
+    final bool empty =
+        !loading && gatedPosts.isEmpty && feedState.events.isEmpty;
 
     // The tag feed is COMPOSED by the backend now (main-functions
     // ticket 04): the dials ride post.feed's rank params as
@@ -766,7 +769,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     // The interleave is recomputed per build over the fetched page,
     // deterministic like everything the builder feeds.
     final List<FeedEntry> feedItems =
-        _slice is _HomeSlice && rankedPosts.isNotEmpty
+        _slice is _HomeSlice &&
+            (rankedPosts.isNotEmpty || feedState.events.isNotEmpty)
         ? _interleaveTailoring(rankedPosts, subscribed.toSet(), feedState)
         : <FeedEntry>[for (final Post post in rankedPosts) FeedPostEntry(post)];
 
@@ -1248,6 +1252,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 // funnel every other tag entry rides; its own button
                 // pins (one editable list — the card IS the doorway, the
                 // pin IS the follow).
+                FeedEventEntry(:final event) => EventCard(
+                  event: event,
+                  onOpen: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => EventDetailsScreen(eventId: event.id),
+                    ),
+                  ),
+                ),
                 FeedActivityEntry(:final active) => TagActivityCard(
                   tag: active.tag,
                   count: active.count,
@@ -1529,6 +1541,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
     return interleaveFeedItems(
       posts: posts,
+      events: feedState.events,
       trending: trending,
       subscribed: subscribed,
       blocked: blocked,

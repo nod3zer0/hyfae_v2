@@ -216,13 +216,15 @@ void main() {
           'unreadCount': 1,
         },
         'calendar.get': {'event': _event(ownStatus: 'accepted')},
+        'comment.list': {'comments': []},
+        'rating.disputesFor': {'disputes': []},
       },
     );
     await tester.pumpAndSettle();
     expect(find.text('Someone joined your event'), findsOneWidget);
     await tester.tap(find.text('Someone joined your event'));
     await tester.pumpAndSettle();
-    expect(find.text('Event details'), findsOneWidget);
+    expect(find.text('Thread'), findsOneWidget);
     expect(find.text('Board game night'), findsOneWidget);
     expect(find.text('Joined'), findsOneWidget);
   });

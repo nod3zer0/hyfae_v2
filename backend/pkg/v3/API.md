@@ -21,6 +21,20 @@ Scope note: this lists the statically-registered modules. The composition root's
 |---|---|
 | `events` | `[]calendar.Event` |
 
+### calendar.attendees
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `eventId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `attendees` | `[]calendar.Attendee` |
+
 ### calendar.create
 
 **Request**
@@ -45,6 +59,22 @@ Scope note: this lists the statically-registered modules. The composition root's
 | `event` | `calendar.Event` |
 | `published` | `bool` |
 
+### calendar.delete
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `eventId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `deleted` | `bool` |
+| `notesGone` | `int` |
+| `published` | `bool` |
+
 ### calendar.feed
 
 **Request**
@@ -52,6 +82,7 @@ Scope note: this lists the statically-registered modules. The composition root's
 | Field | Type |
 |---|---|
 | `placeTag` | `string` |
+| `attendingBy` | `[]string` |
 | `since` | `int64` |
 | `limit` | `int` |
 | `sort` | `string` |

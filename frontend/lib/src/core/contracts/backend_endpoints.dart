@@ -152,6 +152,8 @@ abstract final class BackendEndpoints {
   static const String calendarGet = 'get';
   static const String calendarFeed = 'feed';
   static const String calendarAgenda = 'agenda';
+  static const String calendarAttendees = 'attendees';
+  static const String calendarDelete = 'delete';
   static const String calendarRsvp = 'rsvp';
 
   // ── rating ──────────────────────────────────────────────────────────────
@@ -637,6 +639,8 @@ abstract final class BackendEndpoints {
       calendarGet,
       calendarFeed,
       calendarAgenda,
+      calendarAttendees,
+      calendarDelete,
       calendarRsvp,
     ],
     ratingModule: [

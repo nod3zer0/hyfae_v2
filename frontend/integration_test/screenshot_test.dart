@@ -24,6 +24,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // ignore: depend_on_referenced_packages
@@ -2097,6 +2098,20 @@ void main() {
           event('band-night', 'Local band evening', 3),
         ],
       },
+      'calendar.get': <String, Object?>{
+        'event': event('board-night', 'Board game night', 8),
+      },
+      'calendar.attendees': <String, Object?>{
+        'attendees': <Object>[
+          <String, Object?>{
+            'pubkey': _authorPubkey,
+            'status': 'accepted',
+            'createdAt': 1,
+          },
+        ],
+      },
+      'comment.list': <String, Object?>{'comments': <Object>[]},
+      'rating.disputesFor': <String, Object?>{'disputes': <Object>[]},
     };
     await pumpLocalizedApp(
       tester,
@@ -2109,17 +2124,6 @@ void main() {
     expect(find.text('Board game night'), findsOneWidget);
     expect(find.text('8 attending · 1 tentative'), findsOneWidget);
     await _capture(tester, 'local_events_discovery');
-
-    await tester.tap(find.text('Agenda'));
-    await _settle(tester);
-    expect(find.text('Joined'), findsWidgets);
-    await _capture(tester, 'events_agenda');
-
-    await tester.tap(find.text('Map'));
-    await _settle(tester);
-    expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
-    expect(find.byIcon(Icons.event), findsWidgets);
-    await _capture(tester, 'events_map');
 
     await pumpLocalizedApp(
       tester,
@@ -2138,6 +2142,34 @@ void main() {
     expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
     expect(find.textContaining('Geohash:'), findsOneWidget);
     await _capture(tester, 'event_location_picker');
+
+    await tester.pageBack();
+    await _settle(tester);
+    await pumpLocalizedApp(
+      tester,
+      const EventsScreen(),
+      responses: responses,
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    await tester.tap(find.text('Agenda'));
+    await _settle(tester);
+    expect(find.text('Joined'), findsWidgets);
+    await _capture(tester, 'events_agenda');
+
+    await tester.tap(find.text('Map'));
+    await _settle(tester);
+    expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+    expect(find.byIcon(Icons.event), findsWidgets);
+    await _capture(tester, 'events_map');
+
+    await tester.tapAt(tester.getCenter(find.byType(FlutterMap)));
+    await _settle(tester);
+    expect(find.text('Thread'), findsOneWidget);
+    expect(find.text('Attendees'), findsOneWidget);
+    expect(find.text('Post your reply'), findsOneWidget);
+    await _capture(tester, 'event_details_thread');
   });
 
   testWidgets('locality reasons and the feed reach control', (tester) async {

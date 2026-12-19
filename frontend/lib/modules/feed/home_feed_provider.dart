@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
+import '../../shared/models/local_event.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
@@ -347,6 +348,7 @@ class HomeFeedController extends Notifier<FeedState> {
           .toList();
 
       final List<Post> posts = <Post>[];
+      final List<LocalEvent> events = <LocalEvent>[];
       // On an append, the held scoped summary survives unless a sole branch ran and refreshed it — a skipped branch's default must not wipe it.
       HiddenFeedSummary hidden = _appending
           ? state.hidden
@@ -396,6 +398,17 @@ class HomeFeedController extends Notifier<FeedState> {
         if (tags.isEmpty) {
           hidden = HiddenFeedSummary.fromJson(payload['hidden']);
         }
+        final eventPayload = await engine.query(
+          module: BackendEndpoints.calendarModule,
+          operation: BackendEndpoints.calendarFeed,
+          payload: <String, Object?>{
+            'attendingBy': authors,
+            'limit': _pageSize,
+          },
+          retries: 2,
+        );
+        if (!_stillCurrent(generation)) return;
+        events.addAll(_parseEvents(eventPayload));
         // With both scopes, their hidden sets can overlap, so neither
         // response's count is a truthfully scoped Home total.
       }
@@ -469,12 +482,16 @@ class HomeFeedController extends Notifier<FeedState> {
       final List<Post> merged = _appending
           ? _mergePosts(<Post>[...state.posts, ...posts])
           : _mergePosts(posts);
+      final List<LocalEvent> mergedEvents = _appending
+          ? _mergeEvents(<LocalEvent>[...state.events, ...events])
+          : _mergeEvents(events);
       _appending = false;
       if (!_stillCurrent(generation)) return;
       final List<String> sparseList = (sparseLocality ?? <String>{}).toList()
         ..sort();
       state = state.copyWith(
         posts: merged,
+        events: mergedEvents,
         loading: false,
         hidden: hidden,
         sparseLocality: sparseList,
@@ -510,6 +527,25 @@ class HomeFeedController extends Notifier<FeedState> {
               PostSerializer.fromJson((raw as Map).cast<String, Object?>()),
         )
         .toList(growable: false);
+  }
+
+  static List<LocalEvent> _parseEvents(Map<String, Object?> payload) {
+    return (payload['events'] as List? ?? const <Object?>[])
+        .whereType<Map>()
+        .map((row) => LocalEvent.fromJson(row.cast<String, Object?>()))
+        .where((event) => event.id.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  List<LocalEvent> _mergeEvents(List<LocalEvent> events) {
+    final byId = <String, LocalEvent>{};
+    for (final event in events) {
+      byId[event.id] = event;
+    }
+    return byId.values.toList(growable: false)..sort((a, b) {
+      final byTime = b.createdAt.compareTo(a.createdAt);
+      return byTime != 0 ? byTime : b.id.compareTo(a.id);
+    });
   }
 
   /// Dedup by note id (the two reads overlap on followed authors who

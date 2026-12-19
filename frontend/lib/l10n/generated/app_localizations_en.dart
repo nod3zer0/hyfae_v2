@@ -2742,6 +2742,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventsMap => 'Map';
 
   @override
+  String get eventsAttendees => 'Attendees';
+
+  @override
+  String get eventsNoAttendees => 'No accepted or tentative attendees yet.';
+
+  @override
+  String get eventDeleteTitle => 'Delete event';
+
+  @override
+  String eventDeleteConfirm(String title) {
+    return 'Delete “$title”? This cannot be undone on this device.';
+  }
+
+  @override
   String get notificationsEventAccepted => 'Someone joined your event';
 
   @override

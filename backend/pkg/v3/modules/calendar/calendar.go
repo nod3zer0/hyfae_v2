@@ -136,14 +136,29 @@ type GetResponse struct {
 }
 
 type FeedRequest struct {
-	PlaceTag string `json:"placeTag,omitempty"`
-	Since    int64  `json:"since,omitempty"`
-	Limit    int    `json:"limit,omitempty"`
-	Sort     string `json:"sort,omitempty"`
+	PlaceTag    string   `json:"placeTag,omitempty"`
+	AttendingBy []string `json:"attendingBy,omitempty"`
+	Since       int64    `json:"since,omitempty"`
+	Limit       int      `json:"limit,omitempty"`
+	Sort        string   `json:"sort,omitempty"`
 }
 
 type FeedResponse struct {
 	Events []Event `json:"events"`
+}
+
+type Attendee struct {
+	Pubkey    string `json:"pubkey"`
+	Status    string `json:"status"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+type AttendeesRequest struct {
+	EventID string `json:"eventId"`
+}
+
+type AttendeesResponse struct {
+	Attendees []Attendee `json:"attendees"`
 }
 
 type RSVPRequest struct {
@@ -157,12 +172,24 @@ type RSVPResponse struct {
 	Published bool   `json:"published"`
 }
 
+type DeleteRequest struct {
+	EventID string `json:"eventId"`
+}
+
+type DeleteResponse struct {
+	Deleted   bool `json:"deleted"`
+	NotesGone int  `json:"notesGone"`
+	Published bool `json:"published"`
+}
+
 func (c *Calendar) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("create", c.handleCreate),
 		module.Op("get", c.handleGet),
 		module.Op("feed", c.handleFeed),
 		module.Op("agenda", c.handleAgenda),
+		module.Op("attendees", c.handleAttendees),
+		module.Op("delete", c.handleDelete),
 		module.Op("rsvp", c.handleRSVP),
 	}
 }
@@ -184,6 +211,13 @@ func (c *Calendar) Subscriptions() []module.Subscription {
 				return nostr.Filter{Kinds: []int{KindRSVP}}
 			},
 			Handle: c.ingestRSVP,
+		},
+		{
+			Name: "calendar-deletions",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{nostr.KindDeletion}}
+			},
+			Handle: c.ingestDeletion,
 		},
 	}
 }
@@ -336,6 +370,9 @@ func (c *Calendar) handleFeed(ctx context.Context, req FeedRequest) (FeedRespons
 			continue
 		}
 		decorateEvent(&event, rsvps, c.self)
+		if len(req.AttendingBy) > 0 && !eventAttendedBy(event, rsvps, req.AttendingBy) {
+			continue
+		}
 		out = append(out, event)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -400,6 +437,133 @@ func (c *Calendar) handleAgenda(ctx context.Context, req AgendaRequest) (FeedRes
 		out = out[:limit]
 	}
 	return FeedResponse{Events: out}, nil
+}
+
+func (c *Calendar) handleAttendees(ctx context.Context, req AttendeesRequest) (AttendeesResponse, error) {
+	events, err := c.latestEvents(ctx)
+	if err != nil {
+		return AttendeesResponse{}, err
+	}
+	var target Event
+	found := false
+	for _, event := range events {
+		if event.ID == req.EventID {
+			target, found = event, true
+			break
+		}
+	}
+	if !found {
+		return AttendeesResponse{}, fmt.Errorf("calendar: event %q not found", req.EventID)
+	}
+	rsvps, err := c.latestRSVPs(ctx)
+	if err != nil {
+		return AttendeesResponse{}, err
+	}
+	out := make([]Attendee, 0)
+	for _, rsvp := range rsvps {
+		if rsvp.Coordinate != target.Coordinate || rsvp.Status == StatusDeclined {
+			continue
+		}
+		out = append(out, Attendee{Pubkey: rsvp.Author, Status: rsvp.Status, CreatedAt: rsvp.CreatedAt})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Status != out[j].Status {
+			return out[i].Status == StatusAccepted
+		}
+		if out[i].CreatedAt != out[j].CreatedAt {
+			return out[i].CreatedAt < out[j].CreatedAt
+		}
+		return out[i].Pubkey < out[j].Pubkey
+	})
+	return AttendeesResponse{Attendees: out}, nil
+}
+
+func (c *Calendar) handleDelete(ctx context.Context, req DeleteRequest) (DeleteResponse, error) {
+	events, err := c.latestEvents(ctx)
+	if err != nil {
+		return DeleteResponse{}, err
+	}
+	var target Event
+	found := false
+	for _, event := range events {
+		if event.ID == req.EventID {
+			target, found = event, true
+			break
+		}
+	}
+	if !found {
+		return DeleteResponse{}, fmt.Errorf("calendar: event %q not found", req.EventID)
+	}
+	if target.Author != c.self {
+		return DeleteResponse{}, fmt.Errorf("calendar: cannot delete an event authored by someone else")
+	}
+	evt := nostr.Event{
+		PubKey: c.self, Kind: nostr.KindDeletion, CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{{"a", target.Coordinate}, {"e", target.ID}},
+	}
+	if err := c.identity.Sign(&evt); err != nil {
+		return DeleteResponse{}, fmt.Errorf("calendar: sign deletion: %w", err)
+	}
+	gone, err := c.deleteCoordinate(ctx, target.Coordinate, c.self)
+	if err != nil {
+		return DeleteResponse{}, err
+	}
+	published := true
+	if err := c.publish.Publish(ctx, evt); err != nil {
+		published = false
+	}
+	return DeleteResponse{Deleted: true, NotesGone: gone, Published: published}, nil
+}
+
+func (c *Calendar) ingestDeletion(ctx module.Context, evt *nostr.Event) error {
+	count := 0
+	for _, tag := range evt.Tags {
+		if len(tag) < 2 || (tag[0] != "a" && tag[0] != "e") {
+			continue
+		}
+		count++
+		if count > 256 {
+			break
+		}
+		if tag[0] == "a" {
+			if _, err := c.deleteCoordinate(ctx, tag[1], evt.PubKey); err != nil {
+				return err
+			}
+			continue
+		}
+		note, err := ctx.Store.Notes().Get(ctx, tag[1])
+		if err != nil {
+			continue
+		}
+		event, ok := eventFromNote(note)
+		if !ok || event.Author != evt.PubKey {
+			continue
+		}
+		if _, err := c.deleteCoordinate(ctx, event.Coordinate, evt.PubKey); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *Calendar) deleteCoordinate(ctx context.Context, coordinate, author string) (int, error) {
+	notes, err := c.notes.ListByKind(ctx, KindEvent)
+	if err != nil {
+		return 0, fmt.Errorf("calendar: list deletion candidates: %w", err)
+	}
+	gone := 0
+	for _, note := range notes {
+		event, ok := eventFromNote(note)
+		if !ok || event.Coordinate != coordinate || event.Author != author {
+			continue
+		}
+		n, err := c.notes.DeleteForAuthor(ctx, note.ID, author)
+		if err != nil {
+			return gone, fmt.Errorf("calendar: delete event revision: %w", err)
+		}
+		gone += n
+	}
+	return gone, nil
 }
 
 func (c *Calendar) handleRSVP(ctx context.Context, req RSVPRequest) (RSVPResponse, error) {
@@ -550,6 +714,20 @@ func (c *Calendar) latestRSVPs(ctx context.Context) (map[string]rsvpRecord, erro
 		}
 	}
 	return out, nil
+}
+
+func eventAttendedBy(event Event, rsvps map[string]rsvpRecord, authors []string) bool {
+	wanted := make(map[string]bool, len(authors))
+	for _, author := range authors {
+		wanted[author] = true
+	}
+	for _, rsvp := range rsvps {
+		if rsvp.Coordinate == event.Coordinate && wanted[rsvp.Author] &&
+			(rsvp.Status == StatusAccepted || rsvp.Status == StatusTentative) {
+			return true
+		}
+	}
+	return false
 }
 
 func decorateEvent(event *Event, rsvps map[string]rsvpRecord, self string) {

@@ -3337,6 +3337,19 @@
   "eventsAgenda": "Agenda",
   "@eventsAgenda": {"description": "Personal event agenda tab."},
   "eventsMap": "Map",
+  "eventsAttendees": "Attendees",
+  "@eventsAttendees": {"description": "Accepted and tentative attendee section on event details."},
+  "eventsNoAttendees": "No accepted or tentative attendees yet.",
+  "@eventsNoAttendees": {"description": "Empty attendee list state."},
+  "eventDeleteTitle": "Delete event",
+  "@eventDeleteTitle": {"description": "Delete own event action and confirmation title."},
+  "eventDeleteConfirm": "Delete “{title}”? This cannot be undone on this device.",
+  "@eventDeleteConfirm": {
+    "description": "Confirmation before publishing an event deletion request.",
+    "placeholders": {
+      "title": {"type": "String"}
+    }
+  },
   "@eventsMap": {"description": "Event map tab."},
   "@eventLocationFailed": {"description": "GPS failure fallback for event location selection."},
   "notificationsEventAccepted": "Someone joined your event",

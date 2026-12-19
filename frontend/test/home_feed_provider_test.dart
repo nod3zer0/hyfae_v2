@@ -280,6 +280,24 @@ void main() {
       expect(engine.feedAttempts, initialFeeds + 2);
     },
   );
+  test('home includes events accepted by followed people', () async {
+    final engine = _HomeEngine(
+      followed: const <String>['friend'],
+      tagPosts: const <String>[],
+      authorPosts: const <String>[],
+      friendEvents: const <String>['event-1'],
+    );
+    final container = ProviderContainer(
+      overrides: <Override>[engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+    const key = HomeFeedKey(<String>[], <ObjectRef>[]);
+    final sub = container.listen(homeFeedProvider(key), (_, _) {});
+    addTearDown(sub.close);
+    final state = await _settled(container, key);
+    expect(state.events.map((event) => event.id), ['event-1']);
+    expect(engine.calendarPayloads.single['attendingBy'], ['friend']);
+  });
 }
 
 Future<void> _until(bool Function() condition) async {
@@ -306,6 +324,7 @@ class _HomeEngine implements HyfaeEngine {
     required this.authorPosts,
     this.objectPosts = const <String>[],
     this.allPosts = const <String>[],
+    this.friendEvents = const <String>[],
     this.failFeed = false,
   });
 
@@ -314,6 +333,7 @@ class _HomeEngine implements HyfaeEngine {
   final List<String> authorPosts;
   final List<String> objectPosts;
   final List<String> allPosts;
+  final List<String> friendEvents;
 
   /// When true, every feed request answers the backend's rejection
   /// ("a feed request needs a tag...") — the probe a cold-graph test
@@ -324,6 +344,7 @@ class _HomeEngine implements HyfaeEngine {
   /// Every feed request's payload, in order — the regression pin reads
   /// this to assert the tag branch carries the composition params.
   final List<Map<String, Object?>> feedPayloads = <Map<String, Object?>>[];
+  final List<Map<String, Object?>> calendarPayloads = <Map<String, Object?>>[];
 
   final StreamController<EngineEvent> _controller =
       StreamController<EngineEvent>.broadcast();
@@ -390,6 +411,18 @@ class _HomeEngine implements HyfaeEngine {
           },
         );
       }
+    } else if (request.module == BackendEndpoints.calendarModule &&
+        request.operation == 'feed') {
+      calendarPayloads.add(request.payload);
+      event = EngineEvent(
+        type: 'result',
+        module: request.module,
+        operation: request.operation,
+        requestId: request.requestId,
+        payload: <String, Object?>{
+          'events': friendEvents.map(_event).toList(growable: false),
+        },
+      );
     } else {
       event = EngineEvent(
         type: 'ack',
@@ -439,6 +472,23 @@ class _ControlledHomeEngine extends _HomeEngine {
   }
 }
 
+Map<String, Object?> _event(String id) => <String, Object?>{
+  'id': id,
+  'author': 'organizer',
+  'd': id,
+  'coordinate': '31923:organizer:$id',
+  'title': 'Event $id',
+  'description': 'Friend event',
+  'locations': <String>['Hall'],
+  'g': 'u2fkb',
+  'start': 2000000000,
+  'end': 2000007200,
+  'tags': <String>['prague'],
+  'placeTag': 'prague',
+  'createdAt': 2000000000,
+  'attending': 2,
+  'tentative': 0,
+};
 Map<String, Object?> _post(String id) {
   final DateTime timestamp = switch (id) {
     'overlap' => DateTime.parse('2026-10-30T12:00:00Z'),

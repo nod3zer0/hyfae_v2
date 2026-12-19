@@ -4471,6 +4471,30 @@ abstract class AppLocalizations {
   /// **'Map'**
   String get eventsMap;
 
+  /// Accepted and tentative attendee section on event details.
+  ///
+  /// In en, this message translates to:
+  /// **'Attendees'**
+  String get eventsAttendees;
+
+  /// Empty attendee list state.
+  ///
+  /// In en, this message translates to:
+  /// **'No accepted or tentative attendees yet.'**
+  String get eventsNoAttendees;
+
+  /// Delete own event action and confirmation title.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete event'**
+  String get eventDeleteTitle;
+
+  /// Confirmation before publishing an event deletion request.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete “{title}”? This cannot be undone on this device.'**
+  String eventDeleteConfirm(String title);
+
   /// Organizer notification for an accepted RSVP.
   ///
   /// In en, this message translates to:

@@ -2824,6 +2824,21 @@ class AppLocalizationsCs extends AppLocalizations {
   String get eventsMap => 'Mapa';
 
   @override
+  String get eventsAttendees => 'Účastníci';
+
+  @override
+  String get eventsNoAttendees =>
+      'Zatím nemáte žádné potvrzené ani zvažované účastníky.';
+
+  @override
+  String get eventDeleteTitle => 'Smazat událost';
+
+  @override
+  String eventDeleteConfirm(String title) {
+    return 'Smazat „$title“? Na tomto zařízení to nejde vrátit zpět.';
+  }
+
+  @override
   String get notificationsEventAccepted => 'Někdo se připojil k vaší události';
 
   @override

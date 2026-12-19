@@ -91,12 +91,14 @@ class PostScreen extends ConsumerStatefulWidget {
     this.initialEdition,
     this.relayHints = const [],
     this.onClose,
+    this.rootHeader,
     this.debugArmContextPoll = false,
   });
 
   final String postId;
   final List<String> relayHints;
   final VoidCallback? onClose;
+  final Widget? rootHeader;
   final bool autoFocusReply;
 
   /// A root edition to open the thread on (i18n ticket 06, scope 7):
@@ -459,18 +461,29 @@ class _PostScreenState extends ConsumerState<PostScreen> {
       // All three are store-local reads (ticket 07), so a timeout can
       // only be a dropped/congested answer — the retry asks again.
       final results = await Future.wait<dynamic>([
-        engine.query(
-          module: BackendEndpoints.postModule,
-          operation: BackendEndpoints.postGet,
-          payload: <String, Object?>{
-            'postId': widget.postId,
-            '_priority': 'interactive',
-          },
-          // A missing durable row is a normal state, not a transient
-          // transport failure: retrying it only multiplies the work the
-          // explicit fetch path must then undo.
-          retries: 0,
-        ),
+        if (widget.rootHeader == null)
+          engine.query(
+            module: BackendEndpoints.postModule,
+            operation: BackendEndpoints.postGet,
+            payload: <String, Object?>{
+              'postId': widget.postId,
+              '_priority': 'interactive',
+            },
+            retries: 0,
+          )
+        else
+          Future.value(<String, Object?>{
+            'post': {
+              'note': {
+                'ID': widget.postId,
+                'Content': '',
+                'Author': {
+                  'Node': {'Pubkey': ''},
+                },
+                'Timestamp': DateTime.now().toUtc().toIso8601String(),
+              },
+            },
+          }),
         engine.query(
           module: BackendEndpoints.commentModule,
           operation: BackendEndpoints.commentList,
@@ -1094,35 +1107,37 @@ class _PostScreenState extends ConsumerState<PostScreen> {
                     Builder(
                       builder: (BuildContext context) {
                         final Post root = _rootPost!;
-                        return PostCard(
-                          post: root.copyWith(
-                            replyCount: childrenOf[widget.postId]?.length ?? 0,
-                          ),
-                          // The thread opens displaying the edition the feed
-                          // card was showing (initialEdition, scope 7) — reading
-                          // continues across the navigation.
-                          initialEdition: widget.initialEdition,
-                          replyAgreementMean: _agreementMeans[root.id],
-                          onOpen: () {},
-                          // Replying targets the edition being read (scope 7):
-                          // a Czech reader replying to the Czech edition threads
-                          // under that edition, not silently under the English
-                          // original. The card tells this screen which edition
-                          // is displayed at the moment "Thread" was tapped.
-                          onStartThread: (Post displayed) =>
-                              _setReplyTarget(displayed),
-                          onRated: _fetchPostAndReplies,
-                          // Deleting the thread's root post leaves this screen
-                          // nothing to show — the delete handler already
-                          // refreshed whatever feed lies beneath this route;
-                          // popping returns to it rather than to a "post not
-                          // found" error state.
-                          onDeleted: () {
-                            if (mounted) {
-                              Navigator.of(context).pop();
-                            }
-                          },
-                        );
+                        return widget.rootHeader ??
+                            PostCard(
+                              post: root.copyWith(
+                                replyCount:
+                                    childrenOf[widget.postId]?.length ?? 0,
+                              ),
+                              // The thread opens displaying the edition the feed
+                              // card was showing (initialEdition, scope 7) — reading
+                              // continues across the navigation.
+                              initialEdition: widget.initialEdition,
+                              replyAgreementMean: _agreementMeans[root.id],
+                              onOpen: () {},
+                              // Replying targets the edition being read (scope 7):
+                              // a Czech reader replying to the Czech edition threads
+                              // under that edition, not silently under the English
+                              // original. The card tells this screen which edition
+                              // is displayed at the moment "Thread" was tapped.
+                              onStartThread: (Post displayed) =>
+                                  _setReplyTarget(displayed),
+                              onRated: _fetchPostAndReplies,
+                              // Deleting the thread's root post leaves this screen
+                              // nothing to show — the delete handler already
+                              // refreshed whatever feed lies beneath this route;
+                              // popping returns to it rather than to a "post not
+                              // found" error state.
+                              onDeleted: () {
+                                if (mounted) {
+                                  Navigator.of(context).pop();
+                                }
+                              },
+                            );
                       },
                     ),
                     // The friend-split badge (subjective-logic ticket 09): one
@@ -1130,13 +1145,15 @@ class _PostScreenState extends ConsumerState<PostScreen> {
                     // own perception of conflict among their friends' stated
                     // stances. Thread view, not the rating sheet - surfacing
                     // it mid-rating would anchor the very stance it reports.
-                    FriendSplitBadge(postId: widget.postId),
+                    if (widget.rootHeader == null)
+                      FriendSplitBadge(postId: widget.postId),
                     // The "not specified" reading (i18n ticket 03): the card's
                     // language chip shows only a declared language, so the
                     // thread view carries the unobtrusive counterpart — a
                     // muted line naming what an absent label means, rather
                     // than the card rendering a silent default.
-                    if (_rootPost!.lang == null || _rootPost!.lang!.isEmpty)
+                    if (widget.rootHeader == null &&
+                        (_rootPost!.lang == null || _rootPost!.lang!.isEmpty))
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: Text(

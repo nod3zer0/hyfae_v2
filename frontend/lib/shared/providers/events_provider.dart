@@ -60,6 +60,38 @@ final eventDetailsProvider = FutureProvider.autoDispose
       );
     });
 
+class EventAttendee {
+  const EventAttendee({
+    required this.pubkey,
+    required this.status,
+    required this.createdAt,
+  });
+  factory EventAttendee.fromJson(Map<String, Object?> json) => EventAttendee(
+    pubkey: json['pubkey']?.toString() ?? '',
+    status: json['status']?.toString() ?? '',
+    createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+  );
+  final String pubkey;
+  final String status;
+  final int createdAt;
+}
+
+final attendeesProvider = FutureProvider.autoDispose
+    .family<List<EventAttendee>, String>((ref, eventId) async {
+      final payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.calendarModule,
+            operation: BackendEndpoints.calendarAttendees,
+            payload: {'eventId': eventId},
+          );
+      return (payload['attendees'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => EventAttendee.fromJson(row.cast<String, Object?>()))
+          .where((attendee) => attendee.pubkey.isNotEmpty)
+          .toList(growable: false);
+    });
+
 class EventService {
   static Future<LocalEvent> create(
     HyfaeEngine engine, {
@@ -91,6 +123,15 @@ class EventService {
     return LocalEvent.fromJson(
       (payload['event'] as Map).cast<String, Object?>(),
     );
+  }
+
+  static Future<bool> delete(HyfaeEngine engine, String eventId) async {
+    final payload = await engine.query(
+      module: BackendEndpoints.calendarModule,
+      operation: BackendEndpoints.calendarDelete,
+      payload: {'eventId': eventId},
+    );
+    return payload['deleted'] == true;
   }
 
   static Future<LocalEvent> rsvp(

@@ -920,6 +920,19 @@
   "eventsAgenda": "Agenda",
   "@eventsAgenda": {"description": "Personal event agenda tab."},
   "eventsMap": "Mapa",
+  "eventsAttendees": "Účastníci",
+  "@eventsAttendees": {"description": "Accepted and tentative attendee section on event details."},
+  "eventsNoAttendees": "Zatím nemáte žádné potvrzené ani zvažované účastníky.",
+  "@eventsNoAttendees": {"description": "Empty attendee list state."},
+  "eventDeleteTitle": "Smazat událost",
+  "@eventDeleteTitle": {"description": "Delete own event action and confirmation title."},
+  "eventDeleteConfirm": "Smazat „{title}“? Na tomto zařízení to nejde vrátit zpět.",
+  "@eventDeleteConfirm": {
+    "description": "Confirmation before publishing an event deletion request.",
+    "placeholders": {
+      "title": {"type": "String"}
+    }
+  },
   "@eventsMap": {"description": "Event map tab."},
   "@eventLocationFailed": {"description": "GPS failure fallback for event location selection."},
   "notificationsEventAccepted": "Někdo se připojil k vaší události",

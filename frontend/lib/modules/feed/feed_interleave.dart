@@ -1,4 +1,5 @@
 import '../../shared/models/post.dart';
+import '../../shared/models/local_event.dart';
 import 'feed_tuning_provider.dart';
 import 'trending_objects_provider.dart';
 import 'trending_tags_provider.dart';
@@ -14,6 +15,11 @@ sealed class FeedEntry {
 class FeedPostEntry extends FeedEntry {
   const FeedPostEntry(this.post);
   final Post post;
+}
+
+class FeedEventEntry extends FeedEntry {
+  const FeedEventEntry(this.event);
+  final LocalEvent event;
 }
 
 class FeedActivityEntry extends FeedEntry {
@@ -63,6 +69,7 @@ class FeedHiddenEntry extends FeedEntry {
 /// always yield the same page.
 List<FeedEntry> interleaveFeedItems({
   required List<Post> posts,
+  List<LocalEvent> events = const <LocalEvent>[],
   required List<TrendingTagView> trending,
   required Set<String> subscribed,
   required Set<String> blocked,
@@ -92,9 +99,7 @@ List<FeedEntry> interleaveFeedItems({
   final List<FeedEntry> objectRows = objects
       .where(
         (TrendingObjectView o) =>
-            o.count >= 2 &&
-            !o.blocked &&
-            !subscribedObjects.contains(o.ref),
+            o.count >= 2 && !o.blocked && !subscribedObjects.contains(o.ref),
       )
       .map((TrendingObjectView o) => FeedObjectEntry(o) as FeedEntry)
       .toList(growable: false);
@@ -107,8 +112,29 @@ List<FeedEntry> interleaveFeedItems({
   int activityCursor = 0;
   bool promptPlaced = false;
   bool hiddenPlaced = false;
-  for (int i = 0; i < posts.length; i++) {
-    out.add(FeedPostEntry(posts[i]));
+  final List<FeedEntry> content =
+      <FeedEntry>[
+        for (final post in posts) FeedPostEntry(post),
+        for (final event in events) FeedEventEntry(event),
+      ]..sort((a, b) {
+        final aTime = switch (a) {
+          FeedPostEntry(:final post) => post.timestamp,
+          FeedEventEntry(:final event) => DateTime.fromMillisecondsSinceEpoch(
+            event.createdAt * 1000,
+          ),
+          _ => DateTime.fromMillisecondsSinceEpoch(0),
+        };
+        final bTime = switch (b) {
+          FeedPostEntry(:final post) => post.timestamp,
+          FeedEventEntry(:final event) => DateTime.fromMillisecondsSinceEpoch(
+            event.createdAt * 1000,
+          ),
+          _ => DateTime.fromMillisecondsSinceEpoch(0),
+        };
+        return bTime.compareTo(aTime);
+      });
+  for (int i = 0; i < content.length; i++) {
+    out.add(content[i]);
     if (prompt != null && !promptPlaced && i == 2) {
       out.add(FeedTuningEntry(prompt));
       promptPlaced = true;

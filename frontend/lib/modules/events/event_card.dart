@@ -6,6 +6,7 @@ import '../../shared/engine_provider.dart';
 import '../../shared/models/local_event.dart';
 import '../../shared/providers/events_provider.dart';
 import '../../shared/theme/app_theme.dart';
+import '../feed/home_feed_provider.dart';
 import 'event_time.dart';
 
 class EventCard extends ConsumerStatefulWidget {
@@ -15,12 +16,14 @@ class EventCard extends ConsumerStatefulWidget {
     this.onOpen,
     this.roleLabel,
     this.onEdit,
+    this.onDelete,
   });
 
   final LocalEvent event;
   final VoidCallback? onOpen;
   final String? roleLabel;
   final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   @override
   ConsumerState<EventCard> createState() => _EventCardState();
@@ -39,6 +42,8 @@ class _EventCardState extends ConsumerState<EventCard> {
         status: status,
       );
       ref.invalidate(eventsProvider);
+      ref.invalidate(agendaProvider);
+      ref.invalidate(homeFeedProvider);
       ref.invalidate(eventDetailsProvider(widget.event.id));
     } catch (error) {
       if (mounted) {
@@ -153,6 +158,12 @@ class _EventCardState extends ConsumerState<EventCard> {
                       onPressed: widget.onEdit,
                       icon: const Icon(Icons.edit_outlined),
                       label: Text(l10n.eventEditTitle),
+                    ),
+                  if (widget.onDelete != null)
+                    OutlinedButton.icon(
+                      onPressed: widget.onDelete,
+                      icon: const Icon(Icons.delete_outline),
+                      label: Text(l10n.eventDeleteTitle),
                     ),
                 ],
               ),

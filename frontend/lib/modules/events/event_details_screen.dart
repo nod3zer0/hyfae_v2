@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../shared/models/local_event.dart';
 import '../../shared/providers/events_provider.dart';
 import '../../shared/widgets/copyable_error_text.dart';
-import '../../shared/providers/comment_thread_provider.dart';
-import '../../shared/widgets/comment_thread_widget.dart';
+import '../../src/core/identity/identity_provider.dart';
+import '../feed/post_screen.dart';
+import 'attendee_list.dart';
 import 'event_card.dart';
+import 'event_delete.dart';
 
 class EventDetailsScreen extends ConsumerWidget {
   const EventDetailsScreen({super.key, required this.eventId});
@@ -16,30 +19,51 @@ class EventDetailsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final event = ref.watch(eventDetailsProvider(eventId));
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(AppLocalizations.of(context).eventDetailsTitle),
-      ),
-      body: event.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: CopyableErrorText(error.toString())),
-        data: (value) => ListView(
-          padding: const EdgeInsets.only(bottom: 16),
-          children: [
-            EventCard(event: value),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: CommentThreadWidget(
-                root: CommentRoot(
-                  eventId: value.id,
-                  kind: 31923,
-                  authorPub: value.author,
-                ),
-              ),
-            ),
-          ],
+    return event.when(
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
+      error: (error, _) => Scaffold(
+        appBar: AppBar(
+          title: Text(AppLocalizations.of(context).eventDetailsTitle),
         ),
+        body: Center(child: CopyableErrorText(error.toString())),
       ),
+      data: (value) => PostScreen(
+        postId: value.id,
+        rootHeader: _EventRoot(event: value),
+      ),
+    );
+  }
+}
+
+class _EventRoot extends ConsumerWidget {
+  const _EventRoot({required this.event});
+
+  final LocalEvent event;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final self = ref.watch(identityProvider).value?['pubkey'] as String?;
+    final own = self != null && event.author == self;
+    return Column(
+      children: [
+        EventCard(
+          event: event,
+          onDelete: own
+              ? () async {
+                  final deleted = await deleteEventWithConfirmation(
+                    context,
+                    ref,
+                    event,
+                  );
+                  if (deleted && context.mounted) {
+                    Navigator.of(context).pop();
+                  }
+                }
+              : null,
+        ),
+        AttendeeList(eventId: event.id),
+      ],
     );
   }
 }

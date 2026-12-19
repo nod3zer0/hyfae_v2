@@ -7,6 +7,7 @@ import '../../shared/widgets/copyable_error_text.dart';
 import '../../src/core/identity/identity_provider.dart';
 import 'event_card.dart';
 import 'event_create_screen.dart';
+import 'event_delete.dart';
 import 'event_details_screen.dart';
 
 class AgendaScreen extends ConsumerWidget {
@@ -57,6 +58,12 @@ class AgendaScreen extends ConsumerWidget {
                     builder: (_) => EventDetailsScreen(eventId: event.id),
                   ),
                 ),
+                onDelete: own
+                    ? () async {
+                        await deleteEventWithConfirmation(context, ref, event);
+                        ref.invalidate(agendaProvider);
+                      }
+                    : null,
               );
             },
           ),

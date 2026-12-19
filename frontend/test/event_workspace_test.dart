@@ -48,6 +48,15 @@ void main() {
         'calendar.create': {'event': own},
         'calendar.get': {'event': own},
         'comment.list': {'comments': []},
+        'rating.disputesFor': {'disputes': []},
+        'calendar.attendees': {
+          'attendees': [
+            {'pubkey': 'alice', 'status': 'accepted', 'createdAt': 1},
+            {'pubkey': 'carol', 'status': 'tentative', 'createdAt': 2},
+          ],
+        },
+        'profile.get': {'name': 'Alice'},
+        'calendar.delete': {'deleted': true},
       },
       onSend: requests.add,
     );
@@ -69,19 +78,30 @@ void main() {
     expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.event));
     await tester.pumpAndSettle();
-    expect(find.text('Event details'), findsOneWidget);
+    expect(find.text('Thread'), findsOneWidget);
     expect(find.text('Board game night'), findsWidgets);
 
     await tester.enterText(
-      find.widgetWithText(TextField, 'Add a comment…'),
+      find.widgetWithText(TextField, 'Post your reply'),
       'I can bring a game',
     );
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.widgetWithText(FilledButton, 'Reply'));
     await tester.pumpAndSettle();
     final comment = requests.singleWhere(
       (r) => r.operation == 'create' && r.module == 'comment',
     );
     expect(comment.payload['rootId'], 'event-1');
     expect(comment.payload['content'], 'I can bring a game');
+
+    expect(find.text('Attendees'), findsOneWidget);
+    expect(find.text('Alice'), findsWidgets);
+    await tester.tap(find.text('Delete event'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete event'));
+    await tester.pumpAndSettle();
+    final delete = requests.singleWhere(
+      (r) => r.module == 'calendar' && r.operation == 'delete',
+    );
+    expect(delete.payload['eventId'], 'event-1');
   });
 }

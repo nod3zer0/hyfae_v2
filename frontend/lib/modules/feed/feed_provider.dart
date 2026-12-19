@@ -1,4 +1,5 @@
 import '../../shared/models/post.dart';
+import '../../shared/models/local_event.dart';
 import 'hidden_feed_summary.dart';
 
 enum ShelfAskPhase { idle, waiting, coalesced, arrived, noResult, failed }
@@ -18,6 +19,7 @@ class ShelfRetrievalState {
 class FeedState {
   const FeedState({
     this.posts = const <Post>[],
+    this.events = const <LocalEvent>[],
     this.loading = false,
     this.hidden = const HiddenFeedSummary(),
     this.shelf = const ShelfRetrievalState(),
@@ -27,6 +29,7 @@ class FeedState {
   });
 
   final List<Post> posts;
+  final List<LocalEvent> events;
   final bool loading;
   final HiddenFeedSummary hidden;
   final ShelfRetrievalState shelf;
@@ -45,6 +48,7 @@ class FeedState {
 
   FeedState copyWith({
     List<Post>? posts,
+    List<LocalEvent>? events,
     bool? loading,
     HiddenFeedSummary? hidden,
     ShelfRetrievalState? shelf,
@@ -54,6 +58,7 @@ class FeedState {
   }) {
     return FeedState(
       posts: posts ?? this.posts,
+      events: events ?? this.events,
       loading: loading ?? this.loading,
       hidden: hidden ?? this.hidden,
       shelf: shelf ?? this.shelf,
