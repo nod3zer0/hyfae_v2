@@ -474,6 +474,7 @@ class _PostCardState extends ConsumerState<PostCard>
     );
     final AppliedLabelView? spamHidden = _spamHidden(labels);
     final bool nsfwBlurred = _nsfwBlurred(labels);
+    final bool collapsed = display.collapsed && !_revealed;
 
     return InkWell(
       onTap: () {
@@ -711,6 +712,10 @@ class _PostCardState extends ConsumerState<PostCard>
                 flagCount: spamHidden.flagCount,
                 onReveal: () => setState(() => _revealed = true),
               )
+            else if (collapsed)
+              _CollapsedPostReveal(
+                onReveal: () => setState(() => _revealed = true),
+              )
             else
               SelectionArea(
                 child: nsfwBlurred
@@ -734,7 +739,9 @@ class _PostCardState extends ConsumerState<PostCard>
                       ),
               ),
 
-            if (spamHidden == null && (widget.post.quoteId ?? '').isNotEmpty)
+            if (spamHidden == null &&
+                !collapsed &&
+                (widget.post.quoteId ?? '').isNotEmpty)
               QuotedPostBlock(quoteId: widget.post.quoteId!),
             // Applied and prompted labels on this post (moderation,
             // wayfinder ticket 02): the value-based effects — the
@@ -802,7 +809,7 @@ class _PostCardState extends ConsumerState<PostCard>
                 },
               ),
 
-            if (display.media.isNotEmpty) ...<Widget>[
+            if (!collapsed && display.media.isNotEmpty) ...<Widget>[
               const SizedBox(height: 8),
               if (display.media.length == 1)
                 ClipRRect(
@@ -1797,15 +1804,6 @@ class _TrustedLabelBadge extends ConsumerWidget {
         style: HyfaeText.label.copyWith(color: fg, fontSize: 10),
       ),
     );
-    final bool canReview = ref
-        .watch(postLabelsProvider(postId))
-        .maybeWhen(
-          data: (PostLabelsView view) => view
-              .carriersFor(label)
-              .any((PostLabelView row) => row.voteEligible),
-          orElse: () => false,
-        );
-    if (!canReview) return badge;
     return Tooltip(
       message: AppLocalizations.of(context).postFlagReview,
       child: InkWell(
@@ -1813,6 +1811,39 @@ class _TrustedLabelBadge extends ConsumerWidget {
         onTap: () =>
             ModerationVoteSheet.show(context, postId: postId, label: label),
         child: badge,
+      ),
+    );
+  }
+}
+
+class _CollapsedPostReveal extends StatelessWidget {
+  const _CollapsedPostReveal({required this.onReveal});
+  final VoidCallback onReveal;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(HyfaeTokens.space3),
+      decoration: BoxDecoration(
+        color: HyfaeTokens.surface,
+        borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
+        border: Border.all(color: HyfaeColors.borderActive),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.postCollapsedByPolicy,
+            style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
+          ),
+          TextButton.icon(
+            onPressed: onReveal,
+            icon: const Icon(Icons.visibility_outlined),
+            label: Text(l10n.postHiddenShowAnyway),
+          ),
+        ],
       ),
     );
   }

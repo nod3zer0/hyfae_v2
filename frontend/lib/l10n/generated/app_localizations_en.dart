@@ -7958,4 +7958,537 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountGateScanQrAction => 'Scan QR';
+
+  @override
+  String connectedActionFailed(Object error) {
+    return 'Action failed: $error';
+  }
+
+  @override
+  String get connectedModerationSettings => 'Connected moderation';
+
+  @override
+  String get networkContextTitle => 'Network context';
+
+  @override
+  String get networkContextOpen => 'Inspect the evidence and who supplied it';
+
+  @override
+  String get networkContextNone => 'No trusted connections observed';
+
+  @override
+  String networkContextFollows(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count trusted follows',
+      one: '$count trusted follow',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String networkContextVouches(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count flagging-judgment vouches',
+      one: '$count flagging-judgment vouch',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String networkContextAttestations(Object observed, Object trusted) {
+    return 'Real-person attestation: $trusted trusted / $observed observed';
+  }
+
+  @override
+  String networkContextReports(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count direct trusted reports',
+      one: '$count direct trusted report',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String networkContextDisagreements(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count disagreements',
+      one: '$count disagreement',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String networkContextLists(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Included in $count curated lists you follow',
+      one: 'Included in $count curated list you follow',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String networkContextDistance(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count follow hops',
+      two: 'Two follow hops',
+      one: 'Direct follow',
+      zero: 'Trusted outside the follow graph',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get networkPositiveConnections => 'Positive connections';
+
+  @override
+  String networkContextFirstSeen(Object date) {
+    return 'First observed on this device: $date';
+  }
+
+  @override
+  String get networkContextFirstSeenUnknown =>
+      'First observed on this device: unknown';
+
+  @override
+  String get networkDirectReports => 'Direct reports';
+
+  @override
+  String get networkReportsNotEndorsements =>
+      'Reports and their evidence, independent of list curation';
+
+  @override
+  String get networkNoTrustedReports => 'No trusted direct reports observed';
+
+  @override
+  String networkReportVotes(Object agree, Object disagree) {
+    return '$agree agree · $disagree disagree';
+  }
+
+  @override
+  String get networkListEndorsements => 'Curator endorsements';
+
+  @override
+  String get networkEndorsementsSeparate =>
+      'List inclusion is curation, not another independent report';
+
+  @override
+  String get networkNoListEndorsements => 'No curated-list entries observed';
+
+  @override
+  String get networkListSubscribed => 'subscribed';
+
+  @override
+  String get networkListObserved => 'observed';
+
+  @override
+  String get networkLocalListRules => 'Local list rules';
+
+  @override
+  String get networkListException => 'Exclude this account from list effects';
+
+  @override
+  String get networkListExceptionExplainer =>
+      'Reports and list entries remain visible as evidence; only their local presentation effects stop.';
+
+  @override
+  String get reportDetailTitle => 'Report and evidence';
+
+  @override
+  String reportDetailVotes(Object agree, Object disagree) {
+    return '$agree agree · $disagree disagree';
+  }
+
+  @override
+  String get reportAgree => 'Agree';
+
+  @override
+  String get reportDisagree => 'Disagree';
+
+  @override
+  String get reportProposeToList => 'Propose to list';
+
+  @override
+  String get reportAddEvidence => 'Add evidence';
+
+  @override
+  String get reportRespond => 'Respond as reported account';
+
+  @override
+  String get reportResponseTitle => 'Public subject response';
+
+  @override
+  String get reportResponseHint => 'Explain your response to this report';
+
+  @override
+  String get reportEvidenceTitle => 'Evidence';
+
+  @override
+  String get reportEvidenceEmpty =>
+      'No held evidence posts are linked to this report.';
+
+  @override
+  String get reportResponsesTitle => 'Subject responses';
+
+  @override
+  String get reportResponsesEmpty => 'No subject responses observed.';
+
+  @override
+  String get reportListCitations => 'Curated-list citations';
+
+  @override
+  String get reportListCitationsEmpty =>
+      'No current curated list references this report.';
+
+  @override
+  String get reportListProposals => 'List proposals';
+
+  @override
+  String get labelChangeResponse => 'Change my response';
+
+  @override
+  String get labelDefinitionTitle => 'Custom label definition';
+
+  @override
+  String get labelDefinitionExplainer =>
+      'Describe a behavioral claim and recommend a local response. Reporters keep using the ordinary signed label and evidence flow.';
+
+  @override
+  String get labelValueLabel => 'Wire value';
+
+  @override
+  String get labelDisplayNameLabel => 'Display name';
+
+  @override
+  String get labelDescriptionLabel => 'Precise meaning';
+
+  @override
+  String get labelDescriptionHint =>
+      'Describe observable behavior, not nationality or disagreement';
+
+  @override
+  String get labelEvidenceGuidanceLabel => 'Evidence guidance';
+
+  @override
+  String get labelEvidenceGuidanceHint => 'What should a reporter demonstrate?';
+
+  @override
+  String get labelTargetsLabel => 'Valid targets';
+
+  @override
+  String labelTargetName(String target) {
+    String _temp0 = intl.Intl.selectLogic(target, {
+      'person': 'Account',
+      'post': 'Post',
+      'media': 'Media',
+      'object': 'Link object',
+      'other': '$target',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get labelRecommendedEffect => 'Recommended response';
+
+  @override
+  String get labelTagScopesLabel => 'Tag scopes';
+
+  @override
+  String get labelTagScopesHint => 'politics, news (empty means everywhere)';
+
+  @override
+  String get labelEffectPreviewTitle => 'Effect preview';
+
+  @override
+  String get labelRecommendationWarning =>
+      'This is a recommendation, never a command. Other readers keep their own settings, trust thresholds, and overrides. It cannot block storage or purge content.';
+
+  @override
+  String get labelEffectBadge => 'Badge only';
+
+  @override
+  String get labelEffectBlur => 'Blur';
+
+  @override
+  String get labelEffectCollapse => 'Collapse';
+
+  @override
+  String get labelEffectHide => 'Hide matching content';
+
+  @override
+  String get labelEffectHideAuthor => 'Hide author\'s posts';
+
+  @override
+  String get labelEffectHideAuthorTag => 'Hide author in selected tags';
+
+  @override
+  String get labelEffectDetach => 'Remove from selected tag feeds';
+
+  @override
+  String get labelEffectEverywhere => 'all feeds';
+
+  @override
+  String get labelPreviewBadge =>
+      'The label renders as evidence only; no content is hidden or blurred.';
+
+  @override
+  String labelPreviewBlur(Object scope) {
+    return 'Matching content is blurred until revealed. Scope: $scope.';
+  }
+
+  @override
+  String labelPreviewCollapse(Object scope) {
+    return 'Matching rows stay in place behind a reveal control. Scope: $scope.';
+  }
+
+  @override
+  String labelPreviewHide(Object scope) {
+    return 'Matching content leaves ordinary feeds but remains directly retrievable and logged. Scope: $scope.';
+  }
+
+  @override
+  String labelPreviewHideAuthor(Object scope) {
+    return 'The reported account\'s posts leave ordinary feeds; the profile and report thread remain accessible. Scope: $scope.';
+  }
+
+  @override
+  String labelPreviewHideAuthorTag(Object scope) {
+    return 'The reported account\'s posts leave only the selected tag feeds: $scope.';
+  }
+
+  @override
+  String labelPreviewDetach(Object scope) {
+    return 'Matching content leaves only the selected tag feeds: $scope.';
+  }
+
+  @override
+  String labelResponseTitle(Object value) {
+    return 'My response to $value';
+  }
+
+  @override
+  String get labelResponseExplainer =>
+      'Your override always wins over the label authors or curators recommendation. Reports and evidence do not change.';
+
+  @override
+  String get labelEditDefinition => 'Edit definition';
+
+  @override
+  String get labelMyResponse => 'My response';
+
+  @override
+  String get labelUseRecommendation => 'Use recommendation';
+
+  @override
+  String get labelResponseDefaultPreview =>
+      'A single unambiguous trusted recommendation applies. Unknown or conflicting recommendations stay badge-only.';
+
+  @override
+  String get labelResponsesSettingsTitle => 'Custom label responses';
+
+  @override
+  String get labelResponsesSettingsSubtitle =>
+      'Review definitions, adopt recommendations, or choose your own reversible effect.';
+
+  @override
+  String get labelResponsesEmpty => 'No custom label definitions observed yet.';
+
+  @override
+  String get curatedListsTitle => 'Curated moderation lists';
+
+  @override
+  String get curatedListsSettingsSubtitle =>
+      'Accountable curation over the same public reports and evidence';
+
+  @override
+  String get curatedListsEmpty => 'No curated lists observed';
+
+  @override
+  String get curatedListsEmptyExplainer =>
+      'Create a list to review existing account reports. Other people can propose entries, fork it, and choose their own local response.';
+
+  @override
+  String curatedListEntriesCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count listed reports',
+      one: '$count listed report',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String curatedListSubscription(Object policy) {
+    return 'Local policy: $policy';
+  }
+
+  @override
+  String get listCreateTitle => 'Create curated list';
+
+  @override
+  String get listEditTitle => 'Edit curated list';
+
+  @override
+  String get listForkTitle => 'Fork curated list';
+
+  @override
+  String get listNameLabel => 'List name';
+
+  @override
+  String get listScopeLabel => 'Declared scope';
+
+  @override
+  String get listScopeHint =>
+      'For example: documented coordinated spam, not disliked opinions';
+
+  @override
+  String get listPolicyLabel => 'Review policy';
+
+  @override
+  String get listPolicyHint =>
+      'What evidence is required for inclusion and removal?';
+
+  @override
+  String get listLocalAuthorityExplainer =>
+      'The list is a signed editorial view. Subscribers choose annotation, collapse, hide, or evidence-only locally; nobody gains network-wide removal authority.';
+
+  @override
+  String get listPickerTitle => 'Propose report to lists';
+
+  @override
+  String get listPickerEmpty =>
+      'No lists are available yet. Create or fetch a curated list first.';
+
+  @override
+  String get curatedListDetailTitle => 'Curated list';
+
+  @override
+  String get curatedListForkedFrom => 'Forked from';
+
+  @override
+  String get curatedListLocalPolicy => 'My policy for this list';
+
+  @override
+  String get curatedListLocalPolicyExplainer =>
+      'Personal verdicts and target exceptions override list effects.';
+
+  @override
+  String get listPolicyOff => 'Not subscribed';
+
+  @override
+  String get listPolicyEvidence => 'Evidence only';
+
+  @override
+  String get listPolicyAnnotate => 'Annotate';
+
+  @override
+  String get listPolicyCollapse => 'Collapse';
+
+  @override
+  String get listPolicyHide => 'Hide';
+
+  @override
+  String get listAddAccount => 'Report and propose account';
+
+  @override
+  String get listAddAccountTitle => 'Account to report';
+
+  @override
+  String get listAddAccountHint => 'Paste npub or hex pubkey';
+
+  @override
+  String get listForkAction => 'Fork';
+
+  @override
+  String get listEditAction => 'Edit';
+
+  @override
+  String get curatedListEntriesEmpty =>
+      'No accepted entries. Reports can still exist independently and be proposed below.';
+
+  @override
+  String get curatedListOpenReport => 'Open report';
+
+  @override
+  String get curatedListProposeRemoval => 'Propose removal';
+
+  @override
+  String curatedListPendingProposals(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pending proposals',
+      one: '$count pending proposal',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get curatedListNoPending => 'No pending proposals.';
+
+  @override
+  String get curatedListAccept => 'Accept';
+
+  @override
+  String get curatedListReject => 'Reject';
+
+  @override
+  String get curatedListDecisions => 'Decisions';
+
+  @override
+  String get curatedListAccepted => 'Accepted';
+
+  @override
+  String get curatedListRejected => 'Rejected; report remains independent';
+
+  @override
+  String get curatedListRevisionHistory => 'Revision history';
+
+  @override
+  String curatedListRevisionDiff(Object added, Object removed) {
+    return '+$added / -$removed entries';
+  }
+
+  @override
+  String get curatedListMetadataOnly =>
+      'Metadata-only revision; entry membership is unchanged.';
+
+  @override
+  String get moderationProposeLists => 'Also propose to curated lists';
+
+  @override
+  String moderationProposeListsSelected(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Propose to $count lists after reporting',
+      one: 'Propose to $count list after reporting',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get moderationProposeListsExplainer =>
+      'The report is public either way. List acceptance is a separate curator decision.';
+
+  @override
+  String moderationReportProposalFailed(Object error) {
+    return 'Report published, but list proposal failed: $error';
+  }
+
+  @override
+  String get postCollapsedByPolicy =>
+      'Collapsed by your moderation settings. The post is still held and can be revealed.';
 }

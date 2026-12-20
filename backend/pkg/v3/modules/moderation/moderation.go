@@ -265,28 +265,6 @@ func effectFor(value string) string {
 	}
 }
 
-// personEffectFor resolves one person value's viewer effect: the
-// acting set (harassment/spam/bot/impersonation) hides by default, and
-// the viewer's effectPrefs override wins exactly as the post path's
-// effectFor-over-prefOverrides composition does — hide, blur, or none.
-// Values outside the acting set stay badges whatever the prefs say.
-func (m *Moderation) personEffectFor(ctx context.Context, value string) string {
-	base := effectFor(value)
-	if base != EffectHide {
-		return base
-	}
-	switch pref := m.effectPrefs(ctx)[value]; pref {
-	case prefHide:
-		return EffectHide
-	case prefBlur:
-		return EffectBlur
-	case prefNone:
-		return EffectBadge
-	default:
-		return EffectHide
-	}
-}
-
 type Moderation struct {
 	identity identity.Signer
 	publish  messaging.Publisher
@@ -340,6 +318,10 @@ type Moderation struct {
 	// construct Moderation directly without a full Store, and Provision
 	// never fills both.
 	vouches repository.VouchListRepository
+	// artifacts stores signed curated-list revisions/proposals/decisions and
+	// custom-label definitions (ADR 0060). Production discovers it as an
+	// optional Store capability; direct test fixtures may inject it here.
+	artifacts repository.ModerationArtifactRepository
 	// now stamps the mute list's commits (follow's module clock): the
 	// ReplaceAll version and the wire edition's created_at both read
 	// it once, at commit time, never at send time.
@@ -559,6 +541,9 @@ type AppliedLabel struct {
 	// own-content claim (nsfw, spoiler), weighted at 1 by the
 	// self-label rule, never off-topic.
 	SelfLabel bool `json:"selfLabel"`
+	// Effect is the viewer-resolved typed presentation policy (ADR 0060).
+	// The frontend renders this rather than guessing from the label name.
+	Effect string `json:"effect"`
 }
 
 // PostLabelsResponse splits one post's labels by whether the viewer
@@ -710,6 +695,21 @@ func (m *Moderation) Operations() []module.Operation {
 		module.Op("personFlags", m.handlePersonFlags),
 		module.Op("personFlagInbox", m.handlePersonFlagInbox),
 		module.Op("votePerson", m.handleVotePerson),
+		// Connected moderation (ADR 0060): one report thread, curated-list
+		// curation over it, viewer-relative account context, and typed custom
+		// label recommendations subordinate to local effect preferences.
+		module.Op("networkContext", m.handleNetworkContext),
+		module.Op("reportDetail", m.handleReportDetail),
+		module.Op("reportResponse", m.handleReportResponse),
+		module.Op("curatedList.save", m.handleCuratedListSave),
+		module.Op("curatedList.index", m.handleCuratedListIndex),
+		module.Op("curatedList.get", m.handleCuratedListGet),
+		module.Op("curatedList.propose", m.handleCuratedListPropose),
+		module.Op("curatedList.decide", m.handleCuratedListDecide),
+		module.Op("curatedList.subscribe", m.handleCuratedListSubscribe),
+		module.Op("curatedList.exception", m.handleCuratedListException),
+		module.Op("labelDefinition.save", m.handleLabelDefinitionSave),
+		module.Op("labelDefinition.list", m.handleLabelDefinitionList),
 		// The flagger-influence gate and its management reads
 		// (moderation-ux tickets 05/06): the local, per-scope disable
 		// switch for one labeler's moderation influence, the roster of
@@ -915,8 +915,10 @@ func (m *Moderation) handlePostLabels(ctx context.Context, req PostLabelsRequest
 		CwBlur:         m.cwBlurList(ctx),
 	}
 	suppressed := m.labelSuppressionsFor(ctx, req.PostID)
+	catalog := m.loadLabelPolicyCatalog(ctx)
 	for key, row := range tallies {
 		row.applied.Suppressed = suppressed[key]
+		row.applied.Effect = catalog.resolve(key[1], LabelTargetPost).Effect
 		if appliesTally(row) {
 			out.Applied = append(out.Applied, row.applied)
 		} else if row.applied.Tally >= labelPromptP {
@@ -979,6 +981,7 @@ func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBa
 		return PostLabelsBatchResponse{}, fmt.Errorf("moderation: rehydrate trust graph: %w", err)
 	}
 	policy := m.loadFlaggerPolicy(ctx)
+	catalog := m.loadLabelPolicyCatalog(ctx)
 	// One follow graph and one pair memo per batch (the sweep's
 	// performance H4/H5, tickets 09/10): the same hoist FeedEffectsBatch
 	// uses — the frontend's per-page read pays each once, not per card.
@@ -1015,6 +1018,7 @@ func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBa
 				suppressed := m.labelSuppressionsFor(ctx, id)
 				for key, row := range tallies {
 					row.applied.Suppressed = suppressed[key]
+					row.applied.Effect = catalog.resolve(key[1], LabelTargetPost).Effect
 					if appliesTally(row) {
 						item.Applied = append(item.Applied, row.applied)
 					} else if row.applied.Tally >= labelPromptP {
@@ -2088,6 +2092,15 @@ func (m *Moderation) applyVote(ctx context.Context, evt nostr.Event, delta wot.E
 		return nil
 	}
 
+	// A kind-8825 event anchors either a post label or a person label.
+	// Route the person form to its own vote store; treating its original
+	// event id as a post id silently dropped every foreign person vote.
+	if lookup, ok := m.notes.(repository.PersonLabelEventLookup); ok {
+		if person, err := lookup.PersonLabelByEvent(ctx, postID); err == nil {
+			return m.applyPersonVote(ctx, evt, person.SubjectPubkey, delta)
+		}
+	}
+
 	// The exclusion gate rides the vote too (ticket 09): an excluded
 	// voter's verdict accrues nothing on the flagger — the switch stops
 	// their moderation voice, votes included. The vote itself is still
@@ -2501,16 +2514,32 @@ func (m *Moderation) handleUnflag(ctx context.Context, req UnflagRequest) (Unfla
 // pattern — post never imports moderation's package); the per-page
 // batch lives beside it (FeedEffectsBatch, ticket 16's M8). All-zero
 // with an empty detach set when the effects kill-switch is off.
-func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, blurred bool, detached map[string]bool) {
+func (m *Moderation) FeedEffects(ctx context.Context, postID string, mediaTagMode ...bool) (hidden, blurred, collapsed bool, detached map[string]bool) {
+	tagMode := len(mediaTagMode) > 0 && mediaTagMode[0]
 	detached = map[string]bool{}
 	if !m.effectsEnabled(ctx) {
-		return false, false, detached
+		return false, false, false, detached
 	}
 	tallies, _, _, err := m.tallyLabels(ctx, postID)
 	if err != nil {
-		return false, false, detached
+		return false, false, false, detached
 	}
-	return m.feedVerdicts(tallies, m.labelSuppressionsFor(ctx, postID), m.effectPrefs(ctx), m.cwSelected(ctx))
+	note, err := m.notes.Get(ctx, postID)
+	if err != nil {
+		return false, false, false, detached
+	}
+	catalog := m.loadLabelPolicyCatalog(ctx)
+	hidden, blurred, collapsed, detached = m.feedPresentationVerdicts(tallies, m.labelSuppressionsFor(ctx, postID), catalog, m.cwSelected(ctx), note)
+	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
+	if err == nil {
+		hiddenByID := map[string]bool{postID: hidden}
+		blurredByID := map[string]bool{postID: blurred}
+		collapsedByID := map[string]bool{postID: collapsed}
+		detachedByID := map[string]map[string]bool{postID: detached}
+		m.connectedPresentationBatch(ctx, []network.Note{note}, engine, m.followGraph(ctx), m.loadFlaggerPolicy(ctx), catalog, hiddenByID, blurredByID, collapsedByID, detachedByID, tagMode)
+		hidden, blurred, collapsed = hiddenByID[postID], blurredByID[postID], collapsedByID[postID]
+	}
+	return hidden, blurred, collapsed, detached
 }
 
 // FeedEffectsBatch is the per-page seam (moderation-ux ticket 16's M8):
@@ -2523,36 +2552,31 @@ func (m *Moderation) FeedEffects(ctx context.Context, postID string) (hidden, bl
 // sibling-seam pattern: post never imports moderation's package. Posts
 // whose tally fails read the zero verdict (render unfiltered), the
 // per-note path's own failure shape.
-func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string) (map[string]bool, map[string]bool, map[string]map[string]bool) {
+func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string, mediaTagMode ...bool) (map[string]bool, map[string]bool, map[string]bool, map[string]map[string]bool) {
+	tagMode := len(mediaTagMode) > 0 && mediaTagMode[0]
 	hidden := map[string]bool{}
 	blurred := map[string]bool{}
+	collapsed := map[string]bool{}
 	detached := map[string]map[string]bool{}
 	if !m.effectsEnabled(ctx) {
-		return hidden, blurred, detached
+		return hidden, blurred, collapsed, detached
 	}
 	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err != nil {
-		return hidden, blurred, detached
+		return hidden, blurred, collapsed, detached
 	}
 	policy := m.loadFlaggerPolicy(ctx)
-	prefs := m.effectPrefs(ctx)
+	catalog := m.loadLabelPolicyCatalog(ctx)
 	cwVerdicts := m.cwSelected(ctx)
-	// One follow graph and one pair memo per batch (the sweep's
-	// performance H4/H5, tickets 09/10): the graph is viewer-static and
-	// the co-flag pair stats repeat across posts a ring flagged together.
 	graph := m.followGraph(ctx)
 	pairMemo := map[[2]string][2]int{}
-	// Most feed candidates carry no moderation evidence. Discover those in two
-	// batch reads instead of paying author, structural-fact, label, vote, tag,
-	// and suppression queries for every post. Evidence-bearing posts keep the
-	// canonical tally path below, so their verdicts are unchanged.
 	labelRows, err := m.notes.ListLabelsForPosts(ctx, postIDs)
 	if err != nil {
-		return hidden, blurred, detached
+		return hidden, blurred, collapsed, detached
 	}
 	voteRows, err := m.notes.ListFlagVotesForPosts(ctx, postIDs)
 	if err != nil {
-		return hidden, blurred, detached
+		return hidden, blurred, collapsed, detached
 	}
 	hasEvidence := make(map[string]bool, len(labelRows)+len(voteRows))
 	for _, row := range labelRows {
@@ -2561,13 +2585,24 @@ func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string) (ma
 	for _, row := range voteRows {
 		hasEvidence[row.PostID] = true
 	}
+	notes := make([]network.Note, 0, len(postIDs))
 	for _, postID := range postIDs {
 		if _, done := hidden[postID]; done {
 			continue
 		}
+		note, noteErr := m.notes.Get(ctx, postID)
+		if noteErr != nil {
+			hidden[postID] = false
+			blurred[postID] = false
+			collapsed[postID] = false
+			detached[postID] = map[string]bool{}
+			continue
+		}
+		notes = append(notes, note)
 		if !hasEvidence[postID] {
 			hidden[postID] = false
 			blurred[postID] = false
+			collapsed[postID] = false
 			detached[postID] = map[string]bool{}
 			continue
 		}
@@ -2579,15 +2614,18 @@ func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string) (ma
 		if len(tallies) == 0 {
 			hidden[postID] = false
 			blurred[postID] = false
+			collapsed[postID] = false
 			detached[postID] = map[string]bool{}
 			continue
 		}
-		h, b, d := m.feedVerdicts(tallies, m.labelSuppressionsFor(ctx, postID), prefs, cwVerdicts)
+		h, b, c, d := m.feedPresentationVerdicts(tallies, m.labelSuppressionsFor(ctx, postID), catalog, cwVerdicts, note)
 		hidden[postID] = h
 		blurred[postID] = b
+		collapsed[postID] = c
 		detached[postID] = d
 	}
-	return hidden, blurred, detached
+	m.connectedPresentationBatch(ctx, notes, engine, graph, policy, catalog, hidden, blurred, collapsed, detached, tagMode)
+	return hidden, blurred, collapsed, detached
 }
 
 // CommentEffects is the comment thread's read-side seam
@@ -2610,7 +2648,7 @@ func (m *Moderation) CommentEffects(ctx context.Context, commentIDs []string) (m
 		return hidden, blurred, markers
 	}
 	policy := m.loadFlaggerPolicy(ctx)
-	prefs := m.effectPrefs(ctx)
+	catalog := m.loadLabelPolicyCatalog(ctx)
 	cwVerdicts := m.cwSelected(ctx)
 	graph := m.followGraph(ctx)
 	pairMemo := map[[2]string][2]int{}
@@ -2626,7 +2664,11 @@ func (m *Moderation) CommentEffects(ctx context.Context, commentIDs []string) (m
 		if err != nil {
 			continue // the zero verdict renders unfiltered, the batch's own shape
 		}
-		h, b, d := m.feedVerdicts(tallies, m.labelSuppressionsFor(ctx, id), prefs, cwVerdicts)
+		note, noteErr := m.notes.Get(ctx, id)
+		if noteErr != nil {
+			continue
+		}
+		h, b, d := m.feedVerdicts(tallies, m.labelSuppressionsFor(ctx, id), catalog, cwVerdicts, note)
 		if h {
 			hidden[id] = true
 			continue
@@ -2670,53 +2712,40 @@ func (m *Moderation) labelSuppressionsFor(ctx context.Context, postID string) ma
 func (m *Moderation) feedVerdicts(
 	tallies map[[2]string]*tallyRow,
 	suppressed map[[2]string]bool,
-	prefs map[string]string,
+	catalog *labelPolicyCatalog,
 	cwVerdicts map[string]bool,
+	note network.Note,
 ) (hidden, blurred bool, detached map[string]bool) {
-	detached = map[string]bool{}
-	for key, row := range tallies {
-		if !appliesTally(row) {
-			continue
-		}
-		if suppressed[key] {
-			continue
-		}
-		effect := effectFor(key[1])
-		if pref, ok := prefs[key[1]]; ok {
-			switch pref {
-			case prefNone:
-				continue
-			case prefBlur:
-				if effect == EffectDetach {
-					continue // blur on an off-topic value is badge-only
-				}
-				effect = EffectBlur
-			case prefHide:
-				if effect != EffectDetach {
-					effect = EffectHide
-				}
-			}
-		}
-		switch effect {
-		case EffectHide:
-			hidden = true
-		case EffectBlur:
-			// The cw-category consult gates only cw-* values (the
-			// flipped default, cw.go): blur is the viewer's recorded
-			// decision — an explicit demotion blurs even on a row the
-			// viewer's own agree vote opened; a category they never
-			// spoke about shows. Every other blur value (nsfw) keeps
-			// the table's verdict.
-			if !strings.HasPrefix(key[1], cwPrefix) || cwBlursFor(cwVerdicts, key[1]) {
-				blurred = true
-			}
-		case EffectDetach:
-			if tag, ok := OffTopicTag(key[1]); ok {
-				detached[tag] = true
-			}
-		}
-	}
+	hidden, blurred, _, detached = m.feedPresentationVerdicts(tallies, suppressed, catalog, cwVerdicts, note)
 	return hidden, blurred, detached
+}
+
+func (m *Moderation) feedPresentationVerdicts(
+	tallies map[[2]string]*tallyRow,
+	suppressed map[[2]string]bool,
+	catalog *labelPolicyCatalog,
+	cwVerdicts map[string]bool,
+	note network.Note,
+) (hidden, blurred, collapsed bool, detached map[string]bool) {
+	hiddenByID := map[string]bool{}
+	blurredByID := map[string]bool{}
+	collapsedByID := map[string]bool{}
+	detachedByID := map[string]map[string]bool{}
+	for key, row := range tallies {
+		if !appliesTally(row) || suppressed[key] {
+			continue
+		}
+		policy := catalog.resolve(key[1], LabelTargetPost)
+		if policy.Effect == EffectBlur && strings.HasPrefix(key[1], cwPrefix) && !cwBlursFor(cwVerdicts, key[1]) {
+			continue
+		}
+		applyPresentationEffect(policy.Effect, key[1], policy, note, hiddenByID, blurredByID, collapsedByID, detachedByID)
+	}
+	detached = detachedByID[note.ID]
+	if detached == nil {
+		detached = map[string]bool{}
+	}
+	return hiddenByID[note.ID], blurredByID[note.ID], collapsedByID[note.ID], detached
 }
 
 // DetachedTags reports which tags read-time assembly should detach from
@@ -2725,7 +2754,7 @@ func (m *Moderation) feedVerdicts(
 // path); the feed takes the full verdict from FeedEffects, of which
 // this is the detach leg. Empty when the effects kill-switch is off.
 func (m *Moderation) DetachedTags(ctx context.Context, postID string) map[string]bool {
-	_, _, detached := m.FeedEffects(ctx, postID)
+	_, _, _, detached := m.FeedEffects(ctx, postID)
 	return detached
 }
 
@@ -2943,6 +2972,15 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 					return nil // pure-distrust voter: nothing accrues, not even their label row
 				}
 				return m.applyVote(ctx, *evt, delta)
+			},
+		},
+		{
+			Name: "moderation-connected",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindModerationList, KindModerationLabelDefinition, KindModerationProposal, KindModerationDecision}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				return m.ingestConnectedArtifact(ctx, evt)
 			},
 		},
 		{

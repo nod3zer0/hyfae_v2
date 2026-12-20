@@ -29,6 +29,27 @@ func (q *Queries) DeletePersonLabelByEvent(ctx context.Context, arg DeletePerson
 	return result.RowsAffected()
 }
 
+const getPersonLabelByEvent = `-- name: GetPersonLabelByEvent :one
+SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id
+FROM person_labels WHERE event_id = ?
+`
+
+// One report by its signed event id (ADR 0060 report detail).
+func (q *Queries) GetPersonLabelByEvent(ctx context.Context, eventID string) (PersonLabel, error) {
+	row := q.db.QueryRowContext(ctx, getPersonLabelByEvent, eventID)
+	var i PersonLabel
+	err := row.Scan(
+		&i.SubjectPubkey,
+		&i.LabelerPubkey,
+		&i.Namespace,
+		&i.Value,
+		&i.Reason,
+		&i.CreatedAt,
+		&i.EventID,
+	)
+	return i, err
+}
+
 const listAllPersonLabels = `-- name: ListAllPersonLabels :many
 SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id
 FROM person_labels

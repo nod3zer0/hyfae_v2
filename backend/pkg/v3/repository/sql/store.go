@@ -68,6 +68,7 @@ type SQLStore struct {
 	tagActivity    *sqlTagActivityRepo
 	firstSeen      *sqlFirstSeenRepo
 	vouches        *sqlVouchListRepo
+	artifacts      *sqlModerationArtifactRepo
 	pools          *sqlFeedPoolRepo
 	asks           *sqlFeedAskRepo
 }
@@ -562,6 +563,7 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s.tagActivity = &sqlTagActivityRepo{q: q}
 	s.firstSeen = &sqlFirstSeenRepo{q: q}
 	s.vouches = &sqlVouchListRepo{q: q}
+	s.artifacts = &sqlModerationArtifactRepo{pool: pool, q: q}
 	s.pools = &sqlFeedPoolRepo{pool: pool, q: q, kick: make(chan struct{}, 1), wotCache: wot.NewCachedEngine()}
 	s.asks = &sqlFeedAskRepo{pool: pool}
 	s.notes.pools = s.pools
@@ -612,6 +614,7 @@ func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 	s.tagActivity = &sqlTagActivityRepo{q: q}
 	s.firstSeen = &sqlFirstSeenRepo{q: q}
 	s.vouches = &sqlVouchListRepo{q: q}
+	s.artifacts = &sqlModerationArtifactRepo{pool: nil, q: q}
 	s.documents = &sqlDocumentRepo{q: q}
 	return s
 }
@@ -700,6 +703,14 @@ func (s *SQLStore) FirstSeen() repository.FirstSeenRepository     { return s.fir
 func (s *SQLStore) Vouches() repository.VouchListRepository  { return s.vouches }
 func (s *SQLStore) FeedPools() repository.FeedPoolRepository { return s.pools }
 func (s *SQLStore) FeedAsks() repository.FeedAskRepository   { return s.asks }
+
+// ModerationArtifacts returns the optional public signed moderation history
+// and current curated-list projection (ADR 0060).
+func (s *SQLStore) ModerationArtifacts() repository.ModerationArtifactRepository {
+	return s.artifacts
+}
+
+var _ repository.ModerationArtifactStore = (*SQLStore)(nil)
 
 // WithTx runs fn inside a single SQLite transaction.
 // All repository calls inside fn share the same *sql.Tx via a new db.Queries

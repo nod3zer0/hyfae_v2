@@ -36,6 +36,10 @@ external relay or client supports the protocol.
 | 8805 | `modules/rating.KindAliasWithdrawal` | Same-signer withdrawal of one kind-8804 declaration, addressed by `e` and repeating both `t` tags | This registry and the alias module; original history is retained |
 | 8821 | `modules/dm.Kind` | One Hyfae-specific direct-message rumor, visible only inside NIP-59 gift wrap | ADR 0025 and [limitations](../limitations.md); not full NIP-17 |
 | 8825 | `modules/moderation.KindVote` | One published agree/disagree vote on a flagger's label | ADR 0030/0052/0055 |
+| 8826 | `modules/moderation.KindModerationProposal` | One public add/remove proposal for a curated list, or a subject response to an existing person report | ADR 0060 |
+| 8827 | `modules/moderation.KindModerationDecision` | One curator's public accept/reject decision on a list proposal | ADR 0060 |
+| 30012 | `modules/moderation.KindModerationList` | Parameterized-replaceable complete curated-list revision; `d` = list id | ADR 0060 |
+| 30013 | `modules/moderation.KindModerationLabelDefinition` | Parameterized-replaceable custom-label meaning, targets, evidence guidance, and recommended local effect; `d` = label value | ADR 0060 |
 
 Kinds 8804 and 8805 are wire history, not a global naming authority. Alias
 acceptance, grouping, display spelling, dismissal, and removal are computed

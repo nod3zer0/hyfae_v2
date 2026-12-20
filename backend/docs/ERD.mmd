@@ -10,7 +10,7 @@ erDiagram
     %% when this file and the schema disagree, the same way pkg/v3/API.md is
     %% gated against the module registry.
     %%
-    %% 74 tables, 6 enforced foreign keys, 17 soft references.
+    %% 78 tables, 7 enforced foreign keys, 17 soft references.
     %%
     %% Schema: pkg/v3/repository/sql/schema.sql, opened by pkg/v3/repository/sql.
     %% Each account slot has one engine database. The `p2p_*` names are historical:
@@ -650,6 +650,53 @@ erDiagram
         int agree
         int created_at
     }
+    %% Public signed moderation artifacts (ADR 0060). Every revision and decision remains available
+    %% as history; current list projections below make ordinary profile and feed reads cheap
+    %% without turning the projection into authority.
+    %%
+    %% Public signed connected-moderation history (ADR 0060): curated-list revisions, custom-label
+    %% definitions, proposals/responses and curator decisions. Every revision remains held; the
+    %% current list is only a derived projection over these events.
+
+    ModerationArtifacts {
+        string event_id PK
+        int kind
+        string author
+        string target_author
+        string coordinate
+        string subject_pubkey
+        string reference_id
+        string body
+        int created_at
+    }
+    %% Latest-revision projection for one curator/list coordinate. Replaceable-event timestamps and
+    %% event-id tie breaks decide which signed artifact projects; history remains in
+    %% moderation_artifacts.
+
+    ModerationListCurrent {
+        string author PK
+        string list_id PK
+        string revision_event_id FK
+        int updated_at
+    }
+    %% Orphan-tolerant like person_labels: the revision transaction replaces this projection
+    %% atomically; no database-level composite FK is needed.
+    %%
+    %% Current report citations for one curated list, replaced atomically with each accepted
+    %% revision. report_event_id is a soft reference to the canonical person report in
+    %% person_labels; evidence is never copied into a second thread.
+
+    ModerationListEntries {
+        string author PK
+        string list_id PK
+        string report_event_id PK
+        string subject_pubkey
+        string value
+        string proposal_event_id
+        string note
+        int added_at
+        int review_at
+    }
     %% Media labels (media-flags ticket 01): one labeler's current kind:1985 label on one
     %% attachment, targeted by NIP-92 imeta's x content hash. Like post_labels and person_labels
     %% there is deliberately no foreign key: a label can arrive before the media or its wrapping
@@ -1151,6 +1198,18 @@ erDiagram
     }
 
     %% === Messaging and local settings ===
+    %% Private module-owned JSON documents. Bodies are plaintext only inside the account's local
+    %% database; network transports carry their encrypted forms.
+    %%
+    %% Private module-owned JSON documents with optimistic revisions. This is local protected
+    %% state, not the public signed moderation-artifact plane.
+
+    Documents {
+        string namespace PK
+        string id PK
+        string body
+        int revision
+    }
     %% Direct messages (ticket 31 phase 2, ADR 0025): every decrypted DM rumor this node has seen
     %% -- its own sends and ingested gift wraps alike -- one row per message, append-only. The
     %% rumor id is the primary key because it is content-derived (GiftUnwrap recomputes it from the
@@ -1201,6 +1260,8 @@ erDiagram
     %% Each edge is one REFERENCES clause, labelled with the column that
     %% carries it. No edge here means no enforced integrity, not no
     %% relationship: see the soft references below.
+
+    ModerationArtifacts ||--o{ ModerationListCurrent : "revision_event_id"
 
     Notes ||--o| FeedPoolPosts : "note_id"
 

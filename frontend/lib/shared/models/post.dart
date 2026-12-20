@@ -107,6 +107,7 @@ class Post {
     this.editionRoot,
     this.locality,
     this.eventCoordinate,
+    this.collapsed = false,
   });
 
   final String id;
@@ -174,6 +175,10 @@ class Post {
   final RecommendationLocality? locality;
   final String? eventCoordinate;
 
+  /// Viewer-local read-time moderation presentation (ADR 0060). The row
+  /// remains visible behind an explicit reveal; it is not a deleted note.
+  final bool collapsed;
+
   /// The feed card's attached-check marker (fact-checks ticket 07):
   /// null when no wiki article is attached to this post on this node.
 
@@ -201,6 +206,7 @@ class Post {
     String? editionRoot,
     RecommendationLocality? locality,
     String? eventCoordinate,
+    bool? collapsed,
   }) {
     return Post(
       id: id ?? this.id,
@@ -224,6 +230,7 @@ class Post {
       editionRoot: editionRoot ?? this.editionRoot,
       locality: locality ?? this.locality,
       eventCoordinate: eventCoordinate ?? this.eventCoordinate,
+      collapsed: collapsed ?? this.collapsed,
     );
   }
 }

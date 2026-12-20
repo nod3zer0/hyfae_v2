@@ -1314,6 +1314,10 @@ type VouchListRepository interface {
 	UpsertVouchList(ctx context.Context, author string, pubkeys []string, updatedAt int64) error
 	// GetVouchList returns one author's edition; ErrNotFound when absent.
 	GetVouchList(ctx context.Context, author string) (VouchList, error)
+	// ListVouchLists returns every held author's current edition. Network
+	// context uses it to name who vouches for a subject; it never turns the
+	// foreign rows into this viewer's own role policy.
+	ListVouchLists(ctx context.Context) ([]VouchList, error)
 }
 
 // Document is one private, module-owned JSON document. Modules decide its

@@ -8,6 +8,8 @@ import '../../shared/providers/cw_categories_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../feed/widgets/content_warning_picker.dart' show normalizeCwCategory;
+import '../moderation/curated_lists_screen.dart';
+import '../moderation/label_responses_panel.dart';
 import 'flagger_roster_screen.dart';
 import 'hidden_content_log_screen.dart';
 
@@ -38,6 +40,19 @@ class ModerationScreen extends StatelessWidget {
               ModerationEffectsTile(),
               EffectPrefsPanel(),
               CwBlurPanel(),
+            ],
+          ),
+          _Section(
+            title: l10n.connectedModerationSettings,
+            children: <Widget>[
+              const LabelResponsesPanel(),
+              _NavRow(
+                icon: Icons.playlist_add_check,
+                title: l10n.curatedListsTitle,
+                subtitle: l10n.curatedListsSettingsSubtitle,
+                routeName: 'curated-moderation-lists',
+                builder: (_) => const CuratedListsScreen(),
+              ),
             ],
           ),
           _Section(
@@ -148,8 +163,7 @@ class ModerationEffectsTile extends ConsumerStatefulWidget {
       _ModerationEffectsTileState();
 }
 
-class _ModerationEffectsTileState
-    extends ConsumerState<ModerationEffectsTile> {
+class _ModerationEffectsTileState extends ConsumerState<ModerationEffectsTile> {
   bool? _enabled;
   bool _writing = false;
 
@@ -161,13 +175,15 @@ class _ModerationEffectsTileState
 
   Future<void> _load() async {
     try {
-      final Map<String, Object?> payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.moderationModule,
-        operation: BackendEndpoints.moderationGetEffects,
-        payload: const <String, Object?>{},
-        // Boot-window congestion: the read re-issues idempotently.
-        retries: 2,
-      );
+      final Map<String, Object?> payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.moderationModule,
+            operation: BackendEndpoints.moderationGetEffects,
+            payload: const <String, Object?>{},
+            // Boot-window congestion: the read re-issues idempotently.
+            retries: 2,
+          );
       if (mounted) {
         setState(() => _enabled = payload['enabled'] as bool? ?? true);
       }
@@ -181,11 +197,13 @@ class _ModerationEffectsTileState
     if (_writing) return;
     setState(() => _writing = true);
     try {
-      await ref.read(engineProvider).command(
-        module: BackendEndpoints.moderationModule,
-        operation: BackendEndpoints.moderationSetEffects,
-        payload: <String, Object?>{'enabled': value},
-      );
+      await ref
+          .read(engineProvider)
+          .command(
+            module: BackendEndpoints.moderationModule,
+            operation: BackendEndpoints.moderationSetEffects,
+            payload: <String, Object?>{'enabled': value},
+          );
       if (mounted) setState(() => _enabled = value);
     } catch (e) {
       // A failed write leaves the previous state showing, named rather
@@ -244,6 +262,7 @@ class _EffectPrefsPanelState extends ConsumerState<EffectPrefsPanel> {
   ];
 
   Map<String, String> _prefs = <String, String>{};
+  Map<String, List<String>> _scopes = <String, List<String>>{};
   bool _loaded = false;
   bool _writing = false;
   String? _error;
@@ -256,18 +275,28 @@ class _EffectPrefsPanelState extends ConsumerState<EffectPrefsPanel> {
 
   Future<void> _load() async {
     try {
-      final Map<String, Object?> payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.moderationModule,
-        operation: BackendEndpoints.moderationEffectPrefsGet,
-        // Boot-window congestion: the read re-issues idempotently.
-        retries: 2,
-      );
+      final Map<String, Object?> payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.moderationModule,
+            operation: BackendEndpoints.moderationEffectPrefsGet,
+            // Boot-window congestion: the read re-issues idempotently.
+            retries: 2,
+          );
       final Map<String, Object?> raw =
           (payload['prefs'] as Map? ?? <String, Object?>{})
               .cast<String, Object?>();
+      final rawScopes = (payload['scopes'] as Map? ?? <String, Object?>{})
+          .cast<String, Object?>();
       setState(() {
         _prefs = raw.map(
           (String key, Object? value) => MapEntry(key, value?.toString() ?? ''),
+        );
+        _scopes = rawScopes.map(
+          (key, value) => MapEntry(
+            key,
+            (value as List? ?? const []).map((tag) => tag.toString()).toList(),
+          ),
         );
         _loaded = true;
       });
@@ -292,11 +321,13 @@ class _EffectPrefsPanelState extends ConsumerState<EffectPrefsPanel> {
       _prefs = next;
     });
     try {
-      await ref.read(engineProvider).command(
-        module: BackendEndpoints.moderationModule,
-        operation: BackendEndpoints.moderationEffectPrefsSet,
-        payload: <String, Object?>{'prefs': _prefs},
-      );
+      await ref
+          .read(engineProvider)
+          .command(
+            module: BackendEndpoints.moderationModule,
+            operation: BackendEndpoints.moderationEffectPrefsSet,
+            payload: <String, Object?>{'prefs': _prefs, 'scopes': _scopes},
+          );
     } on Exception catch (error) {
       setState(() => _error = '$error');
       await _load();
@@ -346,9 +377,7 @@ class _EffectPrefsPanelState extends ConsumerState<EffectPrefsPanel> {
           const SizedBox(height: 2),
           Text(
             l10n.settingsEffectPrefsSubtitle,
-            style: HyfaeText.caption.copyWith(
-              color: HyfaeTokens.textSecondary,
-            ),
+            style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
           ),
           if (_error != null)
             Text(
@@ -367,32 +396,62 @@ class _EffectPrefsPanelState extends ConsumerState<EffectPrefsPanel> {
             )
           else
             for (final String value in _values)
-              Row(
-                children: <Widget>[
-                  SizedBox(
-                    width: 108,
-                    child: Text(_label(l10n, value), style: HyfaeText.bodySmall),
-                  ),
-                  Expanded(
-                    child: SegmentedButton<String>(
-                      segments: <ButtonSegment<String>>[
-                        for (final String choice in _choices)
-                          ButtonSegment<String>(
-                            value: choice,
-                            label: Text(
-                              _choiceLabel(l10n, choice),
-                              style: HyfaeText.caption,
-                            ),
-                          ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth < 420) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(_label(l10n, value), style: HyfaeText.bodySmall),
+                        Wrap(
+                          spacing: HyfaeTokens.space1,
+                          runSpacing: HyfaeTokens.space1,
+                          children: <Widget>[
+                            for (final String choice in _choices)
+                              ChoiceChip(
+                                label: Text(_choiceLabel(l10n, choice)),
+                                selected:
+                                    (_prefs[value] ?? 'default') == choice,
+                                onSelected: _writing
+                                    ? null
+                                    : (_) => _set(value, choice),
+                              ),
+                          ],
+                        ),
                       ],
-                      selected: <String>{_prefs[value] ?? 'default'},
-                      onSelectionChanged: _writing
-                          ? null
-                          : (Set<String> selection) =>
-                                _set(value, selection.single),
-                    ),
-                  ),
-                ],
+                    );
+                  }
+                  return Row(
+                    children: <Widget>[
+                      SizedBox(
+                        width: 108,
+                        child: Text(
+                          _label(l10n, value),
+                          style: HyfaeText.bodySmall,
+                        ),
+                      ),
+                      Expanded(
+                        child: SegmentedButton<String>(
+                          segments: <ButtonSegment<String>>[
+                            for (final String choice in _choices)
+                              ButtonSegment<String>(
+                                value: choice,
+                                label: Text(
+                                  _choiceLabel(l10n, choice),
+                                  style: HyfaeText.caption,
+                                ),
+                              ),
+                          ],
+                          selected: <String>{_prefs[value] ?? 'default'},
+                          onSelectionChanged: _writing
+                              ? null
+                              : (Set<String> selection) =>
+                                    _set(value, selection.single),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
           const SizedBox(height: HyfaeTokens.space2),
         ],
@@ -442,8 +501,7 @@ class _CwBlurPanelState extends ConsumerState<CwBlurPanel> {
       ..._starterCategories,
       ...seen.where((String c) => !_starterCategories.contains(c)),
       ..._verdicts.keys.where(
-        (String c) =>
-            !_starterCategories.contains(c) && !seen.contains(c),
+        (String c) => !_starterCategories.contains(c) && !seen.contains(c),
       ),
     ];
   }
@@ -456,12 +514,14 @@ class _CwBlurPanelState extends ConsumerState<CwBlurPanel> {
 
   Future<void> _load() async {
     try {
-      final Map<String, Object?> payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.moderationModule,
-        operation: BackendEndpoints.moderationCwSettingsGet,
-        // Boot-window congestion: the read re-issues idempotently.
-        retries: 2,
-      );
+      final Map<String, Object?> payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.moderationModule,
+            operation: BackendEndpoints.moderationCwSettingsGet,
+            // Boot-window congestion: the read re-issues idempotently.
+            retries: 2,
+          );
       final List<Object?> blurring =
           payload['blur'] as List<Object?>? ?? const <Object?>[];
       final List<Object?> showing =
@@ -494,8 +554,8 @@ class _CwBlurPanelState extends ConsumerState<CwBlurPanel> {
       // flipped default), so a first tap on a starter records the
       // demotion.
       final bool currentlyShowing = _verdicts[category] ?? true;
-      _verdicts = Map<String, bool>.of(_verdicts)..[category] =
-          !currentlyShowing;
+      _verdicts = Map<String, bool>.of(_verdicts)
+        ..[category] = !currentlyShowing;
       _writing = true;
     });
     try {
@@ -504,20 +564,22 @@ class _CwBlurPanelState extends ConsumerState<CwBlurPanel> {
       // backend's blur list derives from the labels read; the map is
       // the recorded decisions and the showing list is what it reports
       // back.)
-      await ref.read(engineProvider).command(
-        module: BackendEndpoints.moderationModule,
-        operation: BackendEndpoints.moderationCwSettingsSet,
-        payload: <String, Object?>{
-          'unblurred': <String>[
-            for (final MapEntry<String, bool> e in _verdicts.entries)
-              if (e.value) e.key,
-          ],
-          'blur': <String>[
-            for (final MapEntry<String, bool> e in _verdicts.entries)
-              if (!e.value) e.key,
-          ],
-        },
-      );
+      await ref
+          .read(engineProvider)
+          .command(
+            module: BackendEndpoints.moderationModule,
+            operation: BackendEndpoints.moderationCwSettingsSet,
+            payload: <String, Object?>{
+              'unblurred': <String>[
+                for (final MapEntry<String, bool> e in _verdicts.entries)
+                  if (e.value) e.key,
+              ],
+              'blur': <String>[
+                for (final MapEntry<String, bool> e in _verdicts.entries)
+                  if (!e.value) e.key,
+              ],
+            },
+          );
     } finally {
       setState(() => _writing = false);
     }
@@ -531,7 +593,8 @@ class _CwBlurPanelState extends ConsumerState<CwBlurPanel> {
     // category, matching _unblurred's contents).
     final Set<String> seen = <String>{
       for (final SeenCwCategory item
-          in ref.watch(seenCwCategoriesProvider).value ?? const <SeenCwCategory>[])
+          in ref.watch(seenCwCategoriesProvider).value ??
+              const <SeenCwCategory>[])
         normalizeCwCategory(item.value),
     }..removeWhere((String c) => c.isEmpty);
     final List<String> categories = _categories(seen);
@@ -549,9 +612,7 @@ class _CwBlurPanelState extends ConsumerState<CwBlurPanel> {
                     _verdicts.values.where((bool show) => show).length,
                   )
                 : l10n.settingsCwBlurLoading,
-            style: HyfaeText.caption.copyWith(
-              color: HyfaeTokens.textSecondary,
-            ),
+            style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
           ),
           const SizedBox(height: HyfaeTokens.space2),
           Wrap(

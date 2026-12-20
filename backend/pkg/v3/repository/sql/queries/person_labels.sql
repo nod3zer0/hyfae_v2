@@ -50,6 +50,11 @@ FROM person_labels
 WHERE labeler_pubkey = ?
 ORDER BY created_at DESC;
 
+-- One report by its signed event id (ADR 0060 report detail).
+-- name: GetPersonLabelByEvent :one
+SELECT subject_pubkey, labeler_pubkey, namespace, value, reason, created_at, event_id
+FROM person_labels WHERE event_id = ?;
+
 -- Person labels' retraction half (moderation-ux ticket 13): the shared
 -- registry keys the kind:5 deletion by the label's event id.
 -- name: DeletePersonLabelByEvent :execrows

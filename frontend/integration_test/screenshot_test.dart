@@ -48,6 +48,12 @@ import 'package:frontend/modules/settings/flagger_roster_screen.dart';
 import 'package:frontend/modules/feed/widgets/quoted_post_block.dart';
 import 'package:frontend/modules/settings/network_diagnostics_screen.dart';
 import 'package:frontend/modules/settings/settings_screen.dart';
+import 'package:frontend/modules/settings/moderation_screen.dart';
+import 'package:frontend/modules/moderation/network_context_screen.dart';
+import 'package:frontend/modules/moderation/curated_list_detail_screen.dart';
+import 'package:frontend/modules/moderation/connected_providers.dart';
+import 'package:frontend/modules/moderation/label_definition_editor_sheet.dart';
+import 'package:frontend/modules/moderation/connected_models.dart';
 import 'package:frontend/modules/settings/storage_scope_screen.dart';
 import 'package:frontend/modules/settings/storage_settings_screen.dart';
 import 'package:frontend/modules/feed/compose_screen.dart';
@@ -137,6 +143,175 @@ const String _namelessPubkey =
 /// truncated hex. A name makes that route a real one to photograph.
 const String _authorName = 'Marta Vosahlova';
 
+Map<String, Object?> _connectedReportLabel() => <String, Object?>{
+  'subjectPubkey': _authorPubkey,
+  'labelerPubkey': _selfPubkey,
+  'namespace': 'ugc',
+  'value': 'careful',
+  'reason': 'Coordinated reposting with the same deceptive wording',
+  'createdAt': 1700000000,
+  'eventId': 'report-careful',
+};
+
+Map<String, Object?> _connectedListEntry() => <String, Object?>{
+  'author': _selfPubkey,
+  'listId': 'connected-list',
+  'reportEventId': 'report-careful',
+  'subjectPubkey': _authorPubkey,
+  'value': 'careful',
+  'proposalEventId': 'proposal-careful',
+  'note': 'Evidence independently reviewed',
+  'addedAt': 1700000000,
+  'reviewAt': 0,
+};
+
+Map<String, Object?> _connectedList() => <String, Object?>{
+  'author': _selfPubkey,
+  'listId': 'connected-list',
+  'name': 'Reviewed manipulation',
+  'scope':
+      'Documented deceptive coordination, never nationality or disagreement',
+  'policy': 'Require concrete examples and a public review decision',
+  'forkedFrom': '',
+  'revisionEventId': 'revision-two',
+  'updatedAt': 1700000100,
+  'entries': <Object?>[_connectedListEntry()],
+  'subscription': 'collapse',
+};
+
+Map<String, Map<String, Object?>> _connectedResponses() =>
+    <String, Map<String, Object?>>{
+      'moderation.networkContext': <String, Object?>{
+        'pubkey': _authorPubkey,
+        'firstSeen': 1700000000,
+        'followers': <Object?>[
+          <String, Object?>{'pubkey': _selfPubkey, 'distance': 1},
+        ],
+        'vouchers': <Object?>[
+          <String, Object?>{'pubkey': _selfPubkey, 'distance': 1},
+        ],
+        'observedAttestationCount': 2,
+        'trustedAttestationCount': 1,
+        'trustedAttesters': <Object?>[
+          <String, Object?>{'pubkey': _selfPubkey, 'distance': 1},
+        ],
+        'reports': <Object?>[
+          <String, Object?>{
+            'label': _connectedReportLabel(),
+            'trusted': true,
+            'agreeVoters': <Object?>[
+              <String, Object?>{'pubkey': _selfPubkey, 'distance': 1},
+            ],
+            'disagreeVoters': <Object?>[
+              <String, Object?>{'pubkey': _namelessPubkey, 'distance': 2},
+            ],
+          },
+        ],
+        'listCitations': <Object?>[
+          <String, Object?>{
+            'author': _selfPubkey,
+            'listId': 'connected-list',
+            'listName': 'Reviewed manipulation',
+            'reportEventId': 'report-careful',
+            'value': 'careful',
+            'trustedCurator': true,
+            'subscribed': true,
+          },
+        ],
+        'listException': false,
+      },
+      'moderation.reportDetail': <String, Object?>{
+        'label': _connectedReportLabel(),
+        'agreeVoters': <Object?>[_selfPubkey],
+        'disagreeVoters': <Object?>[_namelessPubkey],
+        'evidence': <Object?>[
+          <String, Object?>{
+            'postId': 'p1',
+            'labelerPubkey': _selfPubkey,
+            'reason': _connectedReportLabel()['reason'],
+          },
+        ],
+        'responses': <Object?>[
+          <String, Object?>{
+            'eventId': 'response-one',
+            'author': _authorPubkey,
+            'reportEventId': 'report-careful',
+            'subjectPubkey': _authorPubkey,
+            'action': 'response',
+            'reason': 'My public response to the evidence',
+            'createdAt': 1700000200,
+          },
+        ],
+        'proposals': <Object?>[],
+        'citations': <Object?>[_connectedListEntry()],
+      },
+      'moderation.curatedList.index': <String, Object?>{
+        'items': <Object?>[_connectedList()],
+      },
+      'moderation.curatedList.get': <String, Object?>{
+        'list': _connectedList(),
+        'revisions': <Object?>[
+          <String, Object?>{
+            'eventId': 'revision-one',
+            'parentRevision': '',
+            'createdAt': 1700000000,
+            'entries': <Object?>[],
+          },
+          <String, Object?>{
+            'eventId': 'revision-two',
+            'parentRevision': 'revision-one',
+            'createdAt': 1700000100,
+            'entries': <Object?>[_connectedListEntry()],
+          },
+        ],
+        'proposals': <Object?>[
+          <String, Object?>{
+            'proposal': <String, Object?>{
+              'eventId': 'proposal-new',
+              'author': _namelessPubkey,
+              'listAuthor': _selfPubkey,
+              'listId': 'connected-list',
+              'reportEventId': 'report-new',
+              'subjectPubkey': _namelessPubkey,
+              'action': 'add',
+              'reason': 'Additional account for review',
+              'createdAt': 1700000300,
+            },
+          },
+        ],
+      },
+      'moderation.labelDefinition.list': <String, Object?>{
+        'items': <Object?>[
+          <String, Object?>{
+            'author': _selfPubkey,
+            'value': 'vatnik',
+            'displayName': 'Coordinated manipulation',
+            'description':
+                'Behavioral coordination or deception, not nationality',
+            'targets': <Object?>['person'],
+            'evidenceGuidance':
+                'Show coordination, impersonation, or deceptive repetition',
+            'effect': 'hide_author_tag',
+            'tagScopes': <Object?>['politics'],
+            'revisionEventId': 'definition-one',
+            'updatedAt': 1700000000,
+          },
+        ],
+      },
+      'moderation.effectPrefs.get': <String, Object?>{
+        'prefs': <String, Object?>{'vatnik': 'collapse'},
+        'scopes': <String, Object?>{
+          'vatnik': <Object?>['politics'],
+        },
+      },
+      'moderation.getEffects': <String, Object?>{'enabled': true},
+      'moderation.cwSettings.get': <String, Object?>{
+        'unblurred': <Object?>[],
+        'blur': <Object?>[],
+      },
+      'moderation.cwCategories': <String, Object?>{'categories': <Object?>[]},
+    };
+
 Map<String, Object?> _postRow(
   String id,
   String content,
@@ -197,6 +372,10 @@ Map<String, Map<String, Object?>> _responses({
       'npub': _selfNpub,
     },
     'follow.list': <String, Object?>{'success': true, 'pubkeys': follows},
+    // Home's event rail is part of the real surface; an un-canned calendar
+    // query fails the whole feed before the author card can render.
+    'calendar.feed': <String, Object?>{'events': <Object?>[]},
+    'calendar.agenda': <String, Object?>{'events': <Object?>[]},
     // ── The profile surface ────────────────────────────────────────────
     // The profile screen was never in the review set, and the ops below
     // are the reason it could not have been: `EngineHelper.sendQuery`
@@ -230,6 +409,45 @@ Map<String, Map<String, Object?>> _responses({
         },
       ],
       'untrusted': <Object>[],
+    },
+    'moderation.networkContext': <String, Object?>{
+      'pubkey': _authorPubkey,
+      'firstSeen': 1700000000,
+      'followers': <Object?>[
+        <String, Object?>{'pubkey': _selfPubkey, 'distance': 1},
+      ],
+      'vouchers': <Object?>[
+        <String, Object?>{'pubkey': _selfPubkey, 'distance': 1},
+      ],
+      'observedAttestationCount': 2,
+      'trustedAttestationCount': 1,
+      'trustedAttesters': <Object?>[
+        <String, Object?>{'pubkey': _selfPubkey, 'distance': 1},
+      ],
+      'reports': <Object?>[
+        <String, Object?>{
+          'label': _connectedReportLabel(),
+          'trusted': true,
+          'agreeVoters': <Object?>[
+            <String, Object?>{'pubkey': _selfPubkey, 'distance': 1},
+          ],
+          'disagreeVoters': <Object?>[
+            <String, Object?>{'pubkey': _namelessPubkey, 'distance': 2},
+          ],
+        },
+      ],
+      'listCitations': <Object?>[
+        <String, Object?>{
+          'author': _selfPubkey,
+          'listId': 'connected-list',
+          'listName': 'Reviewed manipulation',
+          'reportEventId': 'report-careful',
+          'value': 'careful',
+          'trustedCurator': true,
+          'subscribed': true,
+        },
+      ],
+      'listException': false,
     },
     'rating.history': <String, Object?>{'ratings': _ratingRows()},
     'rating.trustForPerson': <String, Object?>{
@@ -1045,6 +1263,29 @@ Future<void> _pumpFeed(
         sentOps?.add('${request.module}.${request.operation}'),
     outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
     noticeSubscriptions: noticeSubscriptions,
+  );
+  await _settle(tester);
+}
+
+Future<void> _pumpConnected(
+  WidgetTester tester,
+  Widget home, {
+  Size size = const Size(780, 1688),
+}) async {
+  SharedPreferences.setMockInitialValues(<String, Object>{
+    'app_locale_preference': 'en',
+  });
+  await tester.binding.setSurfaceSize(size);
+  final responses = <String, Map<String, Object?>>{
+    ..._responses(),
+    ..._connectedResponses(),
+  };
+  await pumpLocalizedApp(
+    tester,
+    home,
+    responses: responses,
+    appTheme: true,
+    outerWrap: (app) => RepaintBoundary(key: _shotRootKey, child: app),
   );
   await _settle(tester);
 }
@@ -3396,16 +3637,24 @@ void main() {
     await _capture(tester, 'profile_person_actions');
     await _popTop(tester);
 
-    // The trusted-label badge gets its own frame for the same reason: what
-    // is under review is whether a bare verdict WORD carries meaning
-    // without the reason that was written for it.
-    await _showAndExpectOnScreen(tester, find.text('careful'));
+    // Network context replaces the old bare-label strip: the compact card
+    // carries the direct-report count, then the detail names the actual label
+    // and keeps curator endorsements separate.
+    await _showAndExpectOnScreen(tester, find.text('Network context'));
+    expect(find.text('1 direct trusted report'), findsOneWidget);
     expect(
       tester.takeException(),
       isNull,
-      reason: 'the person-label badge must lay out',
+      reason: 'the account network-context card must lay out',
     );
+    await _capture(tester, 'profile_person_context');
+    await tester.tap(find.text('Network context'));
+    await _settle(tester);
+    expect(find.text('Direct reports'), findsOneWidget);
+    expect(find.text('Curator endorsements'), findsOneWidget);
+    expect(find.text('careful'), findsOneWidget);
     await _capture(tester, 'profile_person_flags');
+    await _popTop(tester);
 
     // Their expertise cloud: how THIS viewer rated this author, per tag.
     await tester.tap(find.text('Reputation'));
@@ -4238,6 +4487,128 @@ void main() {
         .findAncestorWidgetOfExactType<Material>();
     expect(surface?.color, HyfaeTokens.surface);
     await _capture(tester, 'report_sheet_over_media');
+  });
+
+  testWidgets('connected moderation: account evidence and canonical report', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpConnected(
+      tester,
+      const NetworkContextScreen(pubkey: _authorPubkey),
+    );
+    expect(find.text('Direct reports'), findsOneWidget);
+    expect(find.text('Curator endorsements'), findsOneWidget);
+    expect(find.text('careful'), findsOneWidget);
+    await _capture(tester, 'connected_network');
+
+    await tester.tap(find.text('careful'));
+    await _settle(tester);
+    expect(find.text('Report and evidence'), findsOneWidget);
+    expect(find.text('Evidence'), findsOneWidget);
+    expect(find.text('Curated-list citations'), findsOneWidget);
+    await _capture(tester, 'connected_report');
+
+    await tester.binding.setSurfaceSize(const Size(320, 900));
+    await _settle(tester);
+    expect(tester.takeException(), isNull);
+    await _capture(tester, 'connected_report_320');
+  });
+
+  testWidgets('connected moderation: list proposals and revision diffs', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpConnected(
+      tester,
+      const CuratedListDetailScreen(
+        listRef: CuratedListRef(author: _selfPubkey, listId: 'connected-list'),
+      ),
+    );
+    expect(find.text('Reviewed manipulation'), findsOneWidget);
+    expect(find.text('1 pending proposal'), findsOneWidget);
+    await _capture(tester, 'connected_list');
+
+    await _showAndExpectOnScreen(tester, find.text('Revision history'));
+    await tester.tap(find.text('Revision history'));
+    await _settle(tester);
+    expect(find.text('+1 / -0 entries'), findsWidgets);
+    await _capture(tester, 'connected_list_revisions');
+
+    await tester.binding.setSurfaceSize(const Size(320, 900));
+    await _settle(tester);
+    expect(tester.takeException(), isNull);
+    await _capture(tester, 'connected_list_320');
+  });
+
+  testWidgets('connected moderation: custom label editor and settings', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final definition = LabelDefinition.fromJson(
+      (_connectedResponses()['moderation.labelDefinition.list']!['items']
+                  as List<Object?>)
+              .single
+          as Map<String, Object?>,
+    );
+    await _pumpConnected(
+      tester,
+      Scaffold(body: LabelDefinitionEditorSheet(existing: definition)),
+    );
+    expect(find.text('Custom label definition'), findsOneWidget);
+    expect(find.text('Effect preview'), findsOneWidget);
+    expect(find.textContaining('selected tag feeds'), findsWidgets);
+    await _capture(tester, 'connected_label_editor');
+
+    await tester.binding.setSurfaceSize(const Size(320, 900));
+    await _settle(tester);
+    expect(tester.takeException(), isNull);
+    await _capture(tester, 'connected_label_editor_320');
+
+    await _pumpConnected(tester, const ModerationScreen());
+    await _showAndExpectOnScreen(tester, find.text('Custom label responses'));
+    expect(find.text('Coordinated manipulation'), findsOneWidget);
+    expect(find.text('Curated moderation lists'), findsOneWidget);
+    await _capture(tester, 'connected_moderation_settings');
+    await tester.binding.setSurfaceSize(const Size(320, 900));
+    await _settle(tester);
+    expect(tester.takeException(), isNull);
+    await _capture(tester, 'connected_moderation_settings_320');
+  });
+
+  testWidgets('connected moderation: collapsed post reveal at narrow width', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final post = Post(
+      id: 'collapsed-post',
+      author: const Profile(pubkey: _authorPubkey, nickname: _authorName),
+      content: 'This post remains held behind the local reveal decision.',
+      timestamp: DateTime.utc(2026, 1, 1),
+      collapsed: true,
+    );
+    await _pumpConnected(
+      tester,
+      Scaffold(
+        body: ListView(children: [PostCard(post: post)]),
+      ),
+      size: const Size(320, 900),
+    );
+    expect(
+      find.textContaining('Collapsed by your moderation settings'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('This post remains held behind the local reveal decision.'),
+      findsNothing,
+    );
+    await _capture(tester, 'connected_collapsed_post_320');
+    await tester.tap(find.text('Show anyway'));
+    await _settle(tester);
+    expect(
+      find.text('This post remains held behind the local reveal decision.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('account screen: local deletion confirmation', (tester) async {

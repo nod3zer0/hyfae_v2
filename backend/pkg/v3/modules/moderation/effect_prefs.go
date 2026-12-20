@@ -26,23 +26,30 @@ const (
 )
 
 func validEffectPref(pref string) bool {
-	return pref == prefHide || pref == prefBlur || pref == prefNone
+	switch pref {
+	case prefHide, prefBlur, prefNone, EffectCollapse, EffectHideAuthor, EffectHideAuthorTag, EffectDetach, EffectBadge:
+		return true
+	default:
+		return false
+	}
 }
 
 // EffectPrefsRequest sets the viewer's per-value preferences. Values not
 // named here read the defaults (effectFor); an empty map is the stock
 // behavior.
 type EffectPrefsRequest struct {
-	Prefs map[string]string `json:"prefs"`
+	Prefs  map[string]string   `json:"prefs"`
+	Scopes map[string][]string `json:"scopes,omitempty"`
 }
 
 // EffectPrefsResponse echoes the standing preferences.
 type EffectPrefsResponse struct {
-	Prefs map[string]string `json:"prefs"`
+	Prefs  map[string]string   `json:"prefs"`
+	Scopes map[string][]string `json:"scopes"`
 }
 
 func (m *Moderation) handleGetEffectPrefs(ctx context.Context, _ EffectPrefsRequest) (EffectPrefsResponse, error) {
-	return EffectPrefsResponse{Prefs: m.effectPrefs(ctx)}, nil
+	return EffectPrefsResponse{Prefs: m.effectPrefs(ctx), Scopes: m.effectScopes(ctx)}, nil
 }
 
 func (m *Moderation) handleSetEffectPrefs(ctx context.Context, req EffectPrefsRequest) (EffectPrefsResponse, error) {
@@ -57,36 +64,65 @@ func (m *Moderation) handleSetEffectPrefs(ctx context.Context, req EffectPrefsRe
 			return EffectPrefsResponse{}, fmt.Errorf("moderation: preference must be hide, blur, or none, got %q", pref)
 		}
 	}
-	raw, err := json.Marshal(req.Prefs)
+	scopes := map[string][]string{}
+	for value, tags := range req.Scopes {
+		if value == "" {
+			return EffectPrefsResponse{}, fmt.Errorf("moderation: scope value must not be empty")
+		}
+		scopes[value] = normalizedTagScopes(tags)
+	}
+	raw, err := json.Marshal(struct {
+		Prefs  map[string]string   `json:"prefs"`
+		Scopes map[string][]string `json:"scopes"`
+	}{Prefs: req.Prefs, Scopes: scopes})
 	if err != nil {
 		return EffectPrefsResponse{}, fmt.Errorf("moderation: marshal effect prefs: %w", err)
 	}
 	if err := m.settings.Save(ctx, effectPrefsSetting, string(raw)); err != nil {
 		return EffectPrefsResponse{}, fmt.Errorf("moderation: save effect prefs: %w", err)
 	}
-	return EffectPrefsResponse{Prefs: req.Prefs}, nil
+	return EffectPrefsResponse{Prefs: req.Prefs, Scopes: scopes}, nil
 }
 
 // effectPrefs reads the standing per-value preferences; absent,
 // unreadable, or malformed rows read as empty (the defaults), the same
 // fail-open direction the kill-switch and the cw selection chose.
-func (m *Moderation) effectPrefs(ctx context.Context) map[string]string {
+func (m *Moderation) effectPrefsDocument(ctx context.Context) (map[string]string, map[string][]string) {
+	prefs := map[string]string{}
+	scopes := map[string][]string{}
 	if m.settings == nil {
-		return map[string]string{}
+		return prefs, scopes
 	}
 	raw, err := m.settings.Get(ctx, effectPrefsSetting)
 	if err != nil || raw == "" {
-		return map[string]string{}
+		return prefs, scopes
 	}
-	var prefs map[string]string
-	if err := json.Unmarshal([]byte(raw), &prefs); err != nil {
-		return map[string]string{}
+	var document struct {
+		Prefs  map[string]string   `json:"prefs"`
+		Scopes map[string][]string `json:"scopes"`
 	}
-	out := map[string]string{}
-	for value, pref := range prefs {
+	if err := json.Unmarshal([]byte(raw), &document); err != nil {
+		return prefs, scopes
+	}
+	for value, pref := range document.Prefs {
 		if value != "" && validEffectPref(pref) {
-			out[value] = pref
+			prefs[value] = pref
 		}
 	}
-	return out
+	for value, tags := range document.Scopes {
+		if value != "" {
+			scopes[value] = normalizedTagScopes(tags)
+		}
+	}
+	return prefs, scopes
+}
+
+func (m *Moderation) effectPrefs(ctx context.Context) map[string]string {
+	prefs, _ := m.effectPrefsDocument(ctx)
+	return prefs
+}
+
+func (m *Moderation) effectScopes(ctx context.Context) map[string][]string {
+	_, scopes := m.effectPrefsDocument(ctx)
+	return scopes
 }

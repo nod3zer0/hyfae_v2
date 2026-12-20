@@ -437,6 +437,21 @@ abstract final class BackendEndpoints {
   static const String moderationPersonFlagInbox = 'personFlagInbox';
   static const String moderationVotePerson = 'votePerson';
 
+  // Connected moderation (ADR 0060): account evidence, curated-list curation
+  // over existing reports, local list policies, and custom label definitions.
+  static const String moderationNetworkContext = 'networkContext';
+  static const String moderationReportDetail = 'reportDetail';
+  static const String moderationReportResponse = 'reportResponse';
+  static const String moderationCuratedListSave = 'curatedList.save';
+  static const String moderationCuratedListIndex = 'curatedList.index';
+  static const String moderationCuratedListGet = 'curatedList.get';
+  static const String moderationCuratedListPropose = 'curatedList.propose';
+  static const String moderationCuratedListDecide = 'curatedList.decide';
+  static const String moderationCuratedListSubscribe = 'curatedList.subscribe';
+  static const String moderationCuratedListException = 'curatedList.exception';
+  static const String moderationLabelDefinitionSave = 'labelDefinition.save';
+  static const String moderationLabelDefinitionList = 'labelDefinition.list';
+
   // moderation-ux tickets 05/06: local hard gates over a labeler's
   // influence, and the viewer-relative roster/detail reads behind them.
   static const String moderationSetFlaggerExclusion = 'setFlaggerExclusion';
@@ -787,6 +802,18 @@ abstract final class BackendEndpoints {
       moderationPersonFlags,
       moderationPersonFlagInbox,
       moderationVotePerson,
+      moderationNetworkContext,
+      moderationReportDetail,
+      moderationReportResponse,
+      moderationCuratedListSave,
+      moderationCuratedListIndex,
+      moderationCuratedListGet,
+      moderationCuratedListPropose,
+      moderationCuratedListDecide,
+      moderationCuratedListSubscribe,
+      moderationCuratedListException,
+      moderationLabelDefinitionSave,
+      moderationLabelDefinitionList,
       moderationSetFlaggerExclusion,
       moderationFlaggerRoster,
       moderationFlaggerDetail,

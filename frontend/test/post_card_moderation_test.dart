@@ -33,11 +33,16 @@ Post _post() {
 Future<MockHyfaeEngine> _pumpCard(
   WidgetTester tester, {
   Map<String, Object?> postLabels = const <String, Object?>{},
+  bool collapsed = false,
 }) async {
   final MockHyfaeEngine engine = await pumpLocalizedApp(
     tester,
     Scaffold(
-      body: ListView(children: <Widget>[PostCard(post: _post())]),
+      body: ListView(
+        children: <Widget>[
+          PostCard(post: _post().copyWith(collapsed: collapsed)),
+        ],
+      ),
     ),
     responses: {
       'moderation.postLabels': postLabels,
@@ -391,6 +396,24 @@ void main() {
       surface!.color,
       HyfaeColors.surface,
       reason: 'media behind the modal must not bleed through its controls',
+    );
+  });
+
+  testWidgets('a collapsed policy keeps the row behind an explicit reveal', (
+    WidgetTester tester,
+  ) async {
+    await _pumpCard(tester, collapsed: true);
+    expect(find.text('a flagged post'), findsNothing);
+    expect(
+      find.textContaining('Collapsed by your moderation settings'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Show anyway'));
+    await tester.pumpAndSettle();
+    expect(find.text('a flagged post'), findsOneWidget);
+    expect(
+      find.textContaining('Collapsed by your moderation settings'),
+      findsNothing,
     );
   });
 }

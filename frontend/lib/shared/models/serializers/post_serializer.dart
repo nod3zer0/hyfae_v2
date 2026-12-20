@@ -121,6 +121,7 @@ class PostSerializer {
       tags: tags,
       urls: urls,
       communityTags: communityTags,
+      collapsed: engagement['collapsed'] == true,
       parentId: ((note['ReplyTo'] as Map?)?['ID'])?.toString(),
       // NIP-18 has its own q target; keeping it off ReplyTo is what
       // stops a quoted source becoming a thread comment.

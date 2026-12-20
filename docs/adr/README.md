@@ -86,3 +86,4 @@ has a later correction to its original “content-free” claim.
 | [0057](0057-family-device-identity.md) | Family devices have independent keys and master-signed rosters |
 | [0058](0058-multidevice-sync-and-circles.md) | Multidevice sync and encrypted circles |
 | [0059](0059-social-event-discovery-and-proximity-alerts.md) | Social event discovery and proximity alerts |
+| [0060](0060-connected-moderation-curation-and-label-policies.md) | Connected moderation: curated lists and viewer-local label policies |

@@ -8200,4 +8200,560 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get accountGateScanQrAction => 'Naskenovat QR';
+
+  @override
+  String connectedActionFailed(Object error) {
+    return 'Akce selhala: $error';
+  }
+
+  @override
+  String get connectedModerationSettings => 'Propojená moderace';
+
+  @override
+  String get networkContextTitle => 'Kontext sítě';
+
+  @override
+  String get networkContextOpen => 'Prozkoumat důkazy a jejich původce';
+
+  @override
+  String get networkContextNone =>
+      'Nebyla pozorována žádná důvěryhodná spojení';
+
+  @override
+  String networkContextFollows(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count důvěryhodných sledování',
+      many: '$count důvěryhodného sledování',
+      few: '$count důvěryhodná sledování',
+      one: '$count důvěryhodné sledování',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String networkContextVouches(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count potvrzení důvěry v moderování',
+      many: '$count potvrzení důvěry v moderování',
+      few: '$count potvrzení důvěry v moderování',
+      one: '$count potvrzení důvěry v moderování',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String networkContextAttestations(Object observed, Object trusted) {
+    return 'Potvrzení skutečné osoby: $trusted důvěryhodná / $observed pozorovaná';
+  }
+
+  @override
+  String networkContextReports(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count přímých důvěryhodných hlášení',
+      many: '$count přímého důvěryhodného hlášení',
+      few: '$count přímá důvěryhodná hlášení',
+      one: '$count přímé důvěryhodné hlášení',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String networkContextDisagreements(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nesouhlasů',
+      many: '$count nesouhlasu',
+      few: '$count nesouhlasy',
+      one: '$count nesouhlas',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String networkContextLists(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Účet je v $count sledovaných seznamech',
+      many: 'Účet je ve $count sledovaném seznamu',
+      few: 'Účet je ve $count sledovaných seznamech',
+      one: 'Účet je v $count sledovaném seznamu',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String networkContextDistance(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count kroků sledování',
+      two: 'Dva kroky sledování',
+      one: 'Přímé sledování',
+      zero: 'Důvěryhodné mimo graf sledování',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get networkPositiveConnections => 'Kladná spojení';
+
+  @override
+  String networkContextFirstSeen(Object date) {
+    return 'První pozorování na tomto zařízení: $date';
+  }
+
+  @override
+  String get networkContextFirstSeenUnknown =>
+      'První pozorování na tomto zařízení: neznámé';
+
+  @override
+  String get networkDirectReports => 'Přímá hlášení';
+
+  @override
+  String get networkReportsNotEndorsements =>
+      'Hlášení a jejich důkazy, nezávisle na kurátorovaných seznamech';
+
+  @override
+  String get networkNoTrustedReports =>
+      'Nebyla pozorována žádná důvěryhodná přímá hlášení';
+
+  @override
+  String networkReportVotes(Object agree, Object disagree) {
+    return '$agree souhlasí · $disagree nesouhlasí';
+  }
+
+  @override
+  String get networkListEndorsements => 'Doporučení kurátorů';
+
+  @override
+  String get networkEndorsementsSeparate =>
+      'Zápis v seznamu je kurátorství, nikoli další nezávislé hlášení';
+
+  @override
+  String get networkNoListEndorsements =>
+      'Nebyly pozorovány žádné zápisy v kurátorovaných seznamech';
+
+  @override
+  String get networkListSubscribed => 'sledovaný seznam';
+
+  @override
+  String get networkListObserved => 'pozorovaný seznam';
+
+  @override
+  String get networkLocalListRules => 'Místní pravidla seznamů';
+
+  @override
+  String get networkListException => 'Vyloučit tento účet z účinků seznamů';
+
+  @override
+  String get networkListExceptionExplainer =>
+      'Hlášení a zápisy zůstávají viditelné jako důkazy; zastaví se jen jejich místní účinky na zobrazení.';
+
+  @override
+  String get reportDetailTitle => 'Hlášení a důkazy';
+
+  @override
+  String reportDetailVotes(Object agree, Object disagree) {
+    return '$agree souhlasí · $disagree nesouhlasí';
+  }
+
+  @override
+  String get reportAgree => 'Souhlasím';
+
+  @override
+  String get reportDisagree => 'Nesouhlasím';
+
+  @override
+  String get reportProposeToList => 'Navrhnout do seznamu';
+
+  @override
+  String get reportAddEvidence => 'Přidat důkaz';
+
+  @override
+  String get reportRespond => 'Odpovědět jako hlášený účet';
+
+  @override
+  String get reportResponseTitle => 'Veřejná odpověď hlášeného účtu';
+
+  @override
+  String get reportResponseHint => 'Vysvětlete svoji odpověď na toto hlášení';
+
+  @override
+  String get reportEvidenceTitle => 'Důkazy';
+
+  @override
+  String get reportEvidenceEmpty =>
+      'S tímto hlášením nejsou spojeny žádné uložené důkazní příspěvky.';
+
+  @override
+  String get reportResponsesTitle => 'Odpovědi hlášeného účtu';
+
+  @override
+  String get reportResponsesEmpty =>
+      'Nebyly pozorovány žádné odpovědi hlášeného účtu.';
+
+  @override
+  String get reportListCitations => 'Odkazy z kurátorovaných seznamů';
+
+  @override
+  String get reportListCitationsEmpty =>
+      'Žádný aktuální kurátorovaný seznam na toto hlášení neodkazuje.';
+
+  @override
+  String get reportListProposals => 'Návrhy do seznamů';
+
+  @override
+  String get labelChangeResponse => 'Změnit mou reakci';
+
+  @override
+  String get labelDefinitionTitle => 'Definice vlastního označení';
+
+  @override
+  String get labelDefinitionExplainer =>
+      'Popište chování a doporučte místní reakci. Hlášení nadále používají obvyklé podepsané označení a důkazy.';
+
+  @override
+  String get labelValueLabel => 'Hodnota v protokolu';
+
+  @override
+  String get labelDisplayNameLabel => 'Zobrazený název';
+
+  @override
+  String get labelDescriptionLabel => 'Přesný význam';
+
+  @override
+  String get labelDescriptionHint =>
+      'Popište pozorovatelné chování, ne národnost nebo nesouhlas';
+
+  @override
+  String get labelEvidenceGuidanceLabel => 'Pokyny pro důkazy';
+
+  @override
+  String get labelEvidenceGuidanceHint => 'Co má hlásitel prokázat?';
+
+  @override
+  String get labelTargetsLabel => 'Platné cíle';
+
+  @override
+  String labelTargetName(String target) {
+    String _temp0 = intl.Intl.selectLogic(target, {
+      'person': 'Účet',
+      'post': 'Příspěvek',
+      'media': 'Médium',
+      'object': 'Odkazovaný objekt',
+      'other': '$target',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get labelRecommendedEffect => 'Doporučená reakce';
+
+  @override
+  String get labelTagScopesLabel => 'Rozsah štítků';
+
+  @override
+  String get labelTagScopesHint => 'politika, zprávy (prázdné znamená všude)';
+
+  @override
+  String get labelEffectPreviewTitle => 'Náhled účinku';
+
+  @override
+  String get labelRecommendationWarning =>
+      'Toto je doporučení, nikoli příkaz. Čtenáři si ponechávají vlastní nastavení, prahy důvěry a přepsání. Označení nemůže blokovat úložiště ani mazat obsah.';
+
+  @override
+  String get labelEffectBadge => 'Pouze odznak';
+
+  @override
+  String get labelEffectBlur => 'Rozmazat';
+
+  @override
+  String get labelEffectCollapse => 'Sbalit';
+
+  @override
+  String get labelEffectHide => 'Skrýt odpovídající obsah';
+
+  @override
+  String get labelEffectHideAuthor => 'Skrýt příspěvky autora';
+
+  @override
+  String get labelEffectHideAuthorTag => 'Skrýt autora ve vybraných štítcích';
+
+  @override
+  String get labelEffectDetach => 'Odebrat z vybraných kanálů štítků';
+
+  @override
+  String get labelEffectEverywhere => 'všechny kanály';
+
+  @override
+  String get labelPreviewBadge =>
+      'Označení se zobrazí pouze jako důkaz; nic se neskryje ani nerozmaže.';
+
+  @override
+  String labelPreviewBlur(Object scope) {
+    return 'Odpovídající obsah se rozmaže až do odhalení. Rozsah: $scope.';
+  }
+
+  @override
+  String labelPreviewCollapse(Object scope) {
+    return 'Odpovídající řádky zůstanou na místě za ovladačem odhalení. Rozsah: $scope.';
+  }
+
+  @override
+  String labelPreviewHide(Object scope) {
+    return 'Odpovídající obsah zmizí z běžných kanálů, ale zůstane přímo dostupný a zaznamenaný. Rozsah: $scope.';
+  }
+
+  @override
+  String labelPreviewHideAuthor(Object scope) {
+    return 'Příspěvky hlášeného účtu zmizí z běžných kanálů; profil a vlákno hlášení zůstanou dostupné. Rozsah: $scope.';
+  }
+
+  @override
+  String labelPreviewHideAuthorTag(Object scope) {
+    return 'Příspěvky hlášeného účtu zmizí pouze z vybraných kanálů štítků: $scope.';
+  }
+
+  @override
+  String labelPreviewDetach(Object scope) {
+    return 'Odpovídající obsah zmizí pouze z vybraných kanálů štítků: $scope.';
+  }
+
+  @override
+  String labelResponseTitle(Object value) {
+    return 'Moje reakce na $value';
+  }
+
+  @override
+  String get labelResponseExplainer =>
+      'Vaše přepsání má vždy přednost před doporučením autora označení nebo kurátora. Hlášení a důkazy se nemění.';
+
+  @override
+  String get labelEditDefinition => 'Upravit definici';
+
+  @override
+  String get labelMyResponse => 'Moje reakce';
+
+  @override
+  String get labelUseRecommendation => 'Použít doporučení';
+
+  @override
+  String get labelResponseDefaultPreview =>
+      'Použije se jedno jednoznačné důvěryhodné doporučení. Neznámá nebo konfliktní doporučení zůstanou pouze odznakem.';
+
+  @override
+  String get labelResponsesSettingsTitle => 'Reakce na vlastní označení';
+
+  @override
+  String get labelResponsesSettingsSubtitle =>
+      'Prohlédněte si definice, přijměte doporučení nebo zvolte vlastní vratný účinek.';
+
+  @override
+  String get labelResponsesEmpty =>
+      'Zatím nebyla pozorována žádná vlastní označení.';
+
+  @override
+  String get curatedListsTitle => 'Kurátorované seznamy moderace';
+
+  @override
+  String get curatedListsSettingsSubtitle =>
+      'Odpovědné kurátorství nad stejnými veřejnými hlášeními a důkazy';
+
+  @override
+  String get curatedListsEmpty =>
+      'Nebyly pozorovány žádné kurátorované seznamy';
+
+  @override
+  String get curatedListsEmptyExplainer =>
+      'Vytvořte seznam pro posuzování hlášení účtů. Ostatní mohou navrhovat zápisy, vytvořit odvětvění a zvolit vlastní místní reakci.';
+
+  @override
+  String curatedListEntriesCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hlášení v seznamu',
+      many: '$count hlášení v seznamu',
+      few: '$count hlášení v seznamu',
+      one: '$count hlášení v seznamu',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String curatedListSubscription(Object policy) {
+    return 'Místní pravidlo: $policy';
+  }
+
+  @override
+  String get listCreateTitle => 'Vytvořit kurátorovaný seznam';
+
+  @override
+  String get listEditTitle => 'Upravit kurátorovaný seznam';
+
+  @override
+  String get listForkTitle => 'Odvětvit kurátorovaný seznam';
+
+  @override
+  String get listNameLabel => 'Název seznamu';
+
+  @override
+  String get listScopeLabel => 'Deklarovaný rozsah';
+
+  @override
+  String get listScopeHint =>
+      'Například: doložená koordinovaná spamová kampaň, ne neoblíbené názory';
+
+  @override
+  String get listPolicyLabel => 'Pravidla posuzování';
+
+  @override
+  String get listPolicyHint =>
+      'Jaké důkazy jsou vyžadovány pro zařazení a odebrání?';
+
+  @override
+  String get listLocalAuthorityExplainer =>
+      'Seznam je podepsaný redakční pohled. Odběratelé si místně volí poznámku, sbalení, skrytí nebo pouze důkazy; nikdo nezískává právo mazat obsah v celé síti.';
+
+  @override
+  String get listPickerTitle => 'Navrhnout hlášení do seznamů';
+
+  @override
+  String get listPickerEmpty =>
+      'Zatím nejsou dostupné žádné seznamy. Nejprve vytvořte nebo načtěte kurátorovaný seznam.';
+
+  @override
+  String get curatedListDetailTitle => 'Kurátorovaný seznam';
+
+  @override
+  String get curatedListForkedFrom => 'Odvětvěno od';
+
+  @override
+  String get curatedListLocalPolicy => 'Moje pravidlo pro tento seznam';
+
+  @override
+  String get curatedListLocalPolicyExplainer =>
+      'Osobní rozhodnutí a výjimky účtů mají přednost před účinky seznamů.';
+
+  @override
+  String get listPolicyOff => 'Nesledováno';
+
+  @override
+  String get listPolicyEvidence => 'Pouze důkazy';
+
+  @override
+  String get listPolicyAnnotate => 'Poznámka';
+
+  @override
+  String get listPolicyCollapse => 'Sbalit';
+
+  @override
+  String get listPolicyHide => 'Skrýt';
+
+  @override
+  String get listAddAccount => 'Nahlásit a navrhnout účet';
+
+  @override
+  String get listAddAccountTitle => 'Účet k nahlášení';
+
+  @override
+  String get listAddAccountHint => 'Vložte npub nebo hex veřejný klíč';
+
+  @override
+  String get listForkAction => 'Odvětvit';
+
+  @override
+  String get listEditAction => 'Upravit';
+
+  @override
+  String get curatedListEntriesEmpty =>
+      'Žádné přijaté zápisy. Hlášení mohou nadále existovat samostatně a lze je navrhnout níže.';
+
+  @override
+  String get curatedListOpenReport => 'Otevřít hlášení';
+
+  @override
+  String get curatedListProposeRemoval => 'Navrhnout odebrání';
+
+  @override
+  String curatedListPendingProposals(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count čekajících návrhů',
+      many: '$count čekajícího návrhu',
+      few: '$count čekající návrhy',
+      one: '$count čekající návrh',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get curatedListNoPending => 'Žádné čekající návrhy.';
+
+  @override
+  String get curatedListAccept => 'Přijmout';
+
+  @override
+  String get curatedListReject => 'Odmítnout';
+
+  @override
+  String get curatedListDecisions => 'Rozhodnutí';
+
+  @override
+  String get curatedListAccepted => 'Přijato';
+
+  @override
+  String get curatedListRejected => 'Odmítnuto; hlášení zůstává nezávislé';
+
+  @override
+  String get curatedListRevisionHistory => 'Historie revizí';
+
+  @override
+  String curatedListRevisionDiff(Object added, Object removed) {
+    return '+$added / -$removed zápisů';
+  }
+
+  @override
+  String get curatedListMetadataOnly =>
+      'Revize pouze metadat; členství zápisů se nezměnilo.';
+
+  @override
+  String get moderationProposeLists =>
+      'Také navrhnout do kurátorovaných seznamů';
+
+  @override
+  String moderationProposeListsSelected(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Po nahlášení navrhnout do $count seznamů',
+      many: 'Po nahlášení navrhnout do $count seznamu',
+      few: 'Po nahlášení navrhnout do $count seznamů',
+      one: 'Po nahlášení navrhnout do $count seznamu',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get moderationProposeListsExplainer =>
+      'Hlášení je veřejné v každém případě. Přijetí do seznamu je samostatné rozhodnutí kurátora.';
+
+  @override
+  String moderationReportProposalFailed(Object error) {
+    return 'Hlášení bylo publikováno, ale návrh do seznamu selhal: $error';
+  }
+
+  @override
+  String get postCollapsedByPolicy =>
+      'Sbaleno vaším nastavením moderace. Příspěvek je stále uložen a lze jej odhalit.';
 }

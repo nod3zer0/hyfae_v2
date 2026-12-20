@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
-import '../../../shared/engine/engine_helper.dart';
 import '../../../shared/engine_provider.dart';
 import '../../../shared/services/post_pin_service.dart';
 import '../../../shared/models/post.dart';
@@ -15,6 +14,9 @@ import '../../../shared/providers/saved_posts_provider.dart';
 import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../src/core/contracts/backend_endpoints.dart';
+import '../../moderation/connected_providers.dart';
+import '../../moderation/curated_list_picker.dart';
+import '../../moderation/label_definition_editor_sheet.dart';
 import 'content_warning_picker.dart';
 import 'moderation_evidence_picker.dart';
 
@@ -48,6 +50,7 @@ class ModerationSheet extends ConsumerStatefulWidget {
     this.postAuthorPubkey,
     this.media = const <MediaAttachment>[],
     this.preselectCw = false,
+    this.proposalList,
   }) : assert(
          (postId == null) != (subjectPubkey == null),
          'exactly one target: postId (a post report) or subjectPubkey (a person report)',
@@ -77,6 +80,10 @@ class ModerationSheet extends ConsumerStatefulWidget {
   /// category chooser).
   final bool preselectCw;
 
+  /// Optional curated list to receive a proposal referencing the newly
+  /// published person report. The report remains valid without acceptance.
+  final CuratedListRef? proposalList;
+
   static Future<void> show(
     BuildContext context, {
     String? postId,
@@ -86,6 +93,7 @@ class ModerationSheet extends ConsumerStatefulWidget {
     String? postAuthorPubkey,
     List<MediaAttachment> media = const <MediaAttachment>[],
     bool preselectCw = false,
+    CuratedListRef? proposalList,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -98,6 +106,7 @@ class ModerationSheet extends ConsumerStatefulWidget {
         postAuthorPubkey: postAuthorPubkey,
         media: media,
         preselectCw: preselectCw,
+        proposalList: proposalList,
       ),
     );
   }
@@ -225,6 +234,9 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
   // flag.
   final Set<String> _evidenceSelection = <String>{};
   final Set<String> _selectedMediaHashes = <String>{};
+  late final Set<CuratedListRef> _proposalLists = <CuratedListRef>{
+    if (widget.proposalList != null) widget.proposalList!,
+  };
 
   List<MediaAttachment> get _addressableMedia => widget.media
       .where((item) => (item.sha256 ?? '').isNotEmpty)
@@ -327,7 +339,9 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
 
   Future<void> _submit() async {
     final _ReasonOption? selected = _selected;
-    if (_cwCategories.isEmpty && (selected == null || _submitting)) return;
+    if (_cwCategories.isEmpty && (_resolvedValues.isEmpty || _submitting)) {
+      return;
+    }
     if (_cwCategories.isNotEmpty && _submitting) return;
     final AppLocalizations l10n = AppLocalizations.of(context);
     // The off-topic option needs a picked tag — a bare off-topic/ with
@@ -366,6 +380,8 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
       return;
     }
     final List<String> values = _resolvedValues;
+    String? personReportEventId;
+    bool reportCompleted = false;
     setState(() => _submitting = true);
     try {
       // Pin-then-act (implicit-endorsement ticket 08): a discovery-ring
@@ -421,18 +437,21 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
       // one value; a CW post's pin backs the first warning).
       for (final request in requests) {
         for (final String value in values) {
-          await ref
-              .read(engineProvider)
-              .command(
-                module: BackendEndpoints.moderationModule,
-                operation: request.operation,
-                payload: <String, Object?>{
-                  ...request.payload,
-                  'namespace': selected?.namespace ?? 'annotation',
-                  'value': value,
-                  'reason': _reasonController.text.trim(),
-                },
-              );
+          final response = await connectedModerationCommand(
+            ref,
+            operation: request.operation,
+            payload: <String, Object?>{
+              ...request.payload,
+              'namespace': selected?.namespace ?? 'annotation',
+              'value': value,
+              'reason': _reasonController.text.trim(),
+            },
+          );
+          if (personReport &&
+              request.operation == BackendEndpoints.moderationFlagPerson) {
+            personReportEventId = ((response['label'] as Map?)?['eventId'])
+                ?.toString();
+          }
         }
       }
       // The evidence pins (pins-and-saves ticket 03): one per selected
@@ -452,6 +471,21 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
         }
         if (_evidenceSelection.isNotEmpty) {
           ref.invalidate(personContentProvider(evidenceAuthor));
+        }
+      }
+      reportCompleted = true;
+      if (personReportEventId != null && _proposalLists.isNotEmpty) {
+        await proposeReportToLists(
+          ref,
+          reportEventId: personReportEventId,
+          lists: _proposalLists,
+          reason: _reasonController.text.trim(),
+        );
+      }
+      if (personReport) {
+        ref.invalidate(networkContextProvider(widget.subjectPubkey!));
+        if (personReportEventId != null) {
+          ref.invalidate(reportDetailProvider(personReportEventId));
         }
       }
       // The viewer's own labels are trusted outright on their next reads.
@@ -477,9 +511,16 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
       }
     } catch (e) {
       if (mounted) {
+        if (reportCompleted) {
+          Navigator.of(context).pop();
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(l10n.moderationReportFailed(e.toString())),
+            content: Text(
+              reportCompleted
+                  ? l10n.moderationReportProposalFailed(e.toString())
+                  : l10n.moderationReportFailed(e.toString()),
+            ),
             backgroundColor: HyfaeColors.red,
           ),
         );
@@ -779,15 +820,65 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
             // Hidden in CW mode: the category IS the value (the picker's
             // own + control covers custom categories), and the bare text
             // field made the CW frame read like a report form.
-            if ((personReport || !_reportMedia) && !cwMode)
-              TextField(
-                controller: _customValueController,
-                style: HyfaeText.body,
-                decoration: InputDecoration(
-                  hintText: l10n.moderationCustomValueHint,
-                  isDense: true,
-                ),
+            if ((personReport || !_reportMedia) && !cwMode) ...<Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: TextField(
+                      controller: _customValueController,
+                      style: HyfaeText.body,
+                      decoration: InputDecoration(
+                        hintText: l10n.moderationCustomValueHint,
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.labelDefinitionTitle,
+                    onPressed: () async {
+                      final definition = await LabelDefinitionEditorSheet.show(
+                        context,
+                        initialValue: _customValueController.text.trim(),
+                      );
+                      if (definition == null || !mounted) return;
+                      setState(() {
+                        _selected = null;
+                        _customValueController.text = definition.value;
+                      });
+                    },
+                    icon: const Icon(Icons.tune),
+                  ),
+                ],
               ),
+              if (personReport)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.playlist_add),
+                  title: Text(
+                    _proposalLists.isEmpty
+                        ? l10n.moderationProposeLists
+                        : l10n.moderationProposeListsSelected(
+                            _proposalLists.length,
+                          ),
+                    style: HyfaeText.body,
+                  ),
+                  subtitle: Text(l10n.moderationProposeListsExplainer),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final selectedLists = await showCuratedListPicker(
+                      context,
+                      selected: _proposalLists,
+                    );
+                    if (!mounted) return;
+                    setState(() {
+                      _proposalLists
+                        ..clear()
+                        ..addAll(selectedLists);
+                    });
+                  },
+                ),
+            ],
             const SizedBox(height: HyfaeTokens.space3),
 
             TextField(
@@ -838,7 +929,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
               width: double.infinity,
               child: FilledButton.icon(
                 onPressed:
-                    (_selected == null && _cwCategories.isEmpty) ||
+                    (_resolvedValues.isEmpty && _cwCategories.isEmpty) ||
                         _submitting ||
                         (!personReport &&
                             !_reportAuthor &&

@@ -103,7 +103,15 @@ class PostLabelView {
 /// The value-based effect set (wayfinder ticket 02): what one applied
 /// label does to the post's rendering. Unknown values are badge-only —
 /// the extensible base set, open to extension without a wire change.
-enum ModerationEffect { badge, blur, hide }
+enum ModerationEffect {
+  badge,
+  blur,
+  hide,
+  collapse,
+  detach,
+  hideAuthor,
+  hideAuthorTag,
+}
 
 /// Resolves one label value's acting effect. Content warnings are
 /// value-based, not enumerated: the cw-* family (cw-violence,
@@ -130,6 +138,7 @@ class AppliedLabelView {
     required this.selfLabel,
     this.disagreeCount = 0,
     this.suppressed = false,
+    this.effectName = '',
   });
 
   factory AppliedLabelView.fromJson(Map<String, Object?> row) {
@@ -141,6 +150,7 @@ class AppliedLabelView {
       selfLabel: row['selfLabel'] as bool? ?? false,
       disagreeCount: (row['disagreeCount'] as num? ?? 0).toInt(),
       suppressed: row['suppressed'] as bool? ?? false,
+      effectName: row['effect'] as String? ?? '',
     );
   }
 
@@ -163,7 +173,19 @@ class AppliedLabelView {
   /// the feed no longer hides/blurs/detaches on it.
   final bool suppressed;
 
-  ModerationEffect get effect => moderationEffectFor(value);
+  /// Backend-resolved ADR 0060 effect. Empty only in older/mock fixtures;
+  /// those retain the built-in value table as a local fallback.
+  final String effectName;
+
+  ModerationEffect get effect => switch (effectName) {
+    'blur' => ModerationEffect.blur,
+    'hide' || 'hide_author' => ModerationEffect.hide,
+    'collapse' => ModerationEffect.collapse,
+    'detach' => ModerationEffect.detach,
+    'hide_author_tag' => ModerationEffect.hideAuthorTag,
+    'none' || 'badge' => ModerationEffect.badge,
+    _ => moderationEffectFor(value),
+  };
 }
 
 /// moderation.postLabels' full read: the trusted/untrusted split (the
@@ -241,9 +263,7 @@ class PostLabelsView {
   bool blursFor(AppliedLabelView label) {
     if (label.effect == ModerationEffect.blur &&
         label.value.startsWith('cw-')) {
-      return cwBlur.contains(
-        label.value.substring('cw-'.length).toLowerCase(),
-      );
+      return cwBlur.contains(label.value.substring('cw-'.length).toLowerCase());
     }
     return label.effect == ModerationEffect.blur;
   }
@@ -420,8 +440,7 @@ class PostLabelsStore extends Notifier<Map<String, PostLabelsView>> {
       for (final id in merged.keys.toList()) {
         final v = merged[id]!;
         final bool sameBlur =
-            v.cwBlur.length == cwBlur.length &&
-            cwBlur.every(v.cwBlur.contains);
+            v.cwBlur.length == cwBlur.length && cwBlur.every(v.cwBlur.contains);
         if (v.effectsEnabled == effectsEnabled && sameBlur) {
           continue;
         }

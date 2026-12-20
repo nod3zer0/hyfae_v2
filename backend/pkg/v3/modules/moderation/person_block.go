@@ -75,6 +75,9 @@ func (m *Moderation) FeedAuthorsFlagBlocked(ctx context.Context, pubkeys []strin
 	// The per-value prefs ride the same one-read-per-pass hoist: the
 	// person values' 'none' demotes acting verdicts to badges, the same
 	// dial the "What verdicts do" panel renders for post values.
+	// This predicate also backs the sender-standing ingest gate. Only the
+	// built-in person verdicts and the viewer's explicit preferences belong
+	// here; signed custom definitions and list policies are read-time only.
 	prefs := m.effectPrefs(ctx)
 	subjects := make([]string, 0, len(pubkeys))
 	seen := make(map[string]struct{}, len(pubkeys))
@@ -95,7 +98,10 @@ func (m *Moderation) FeedAuthorsFlagBlocked(ctx context.Context, pubkeys []strin
 	}
 	labelsBySubject := make(map[string][]repository.PersonLabel, len(subjects))
 	for _, label := range rows {
-		labelsBySubject[label.SubjectPubkey] = append(labelsBySubject[label.SubjectPubkey], label)
+		pref := prefs[label.Value]
+		if pref == "" || pref == prefHide || pref == EffectHideAuthor {
+			labelsBySubject[label.SubjectPubkey] = append(labelsBySubject[label.SubjectPubkey], label)
+		}
 	}
 	for _, pk := range subjects {
 		if personTallyApplies(engine, graph, labelsBySubject[pk], m.self, policy, prefs) {

@@ -919,6 +919,126 @@ _None._
 | `label` | `repository.PersonLabel` |
 | `published` | `bool` |
 
+### moderation.curatedList.decide
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `proposalEventId` | `string` |
+| `accept` | `bool` |
+| `note` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `decision` | `moderation.ModerationDecision` |
+| `list` | `moderation.CuratedListView` |
+| `published` | `bool` |
+
+### moderation.curatedList.exception
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+| `except` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+| `except` | `bool` |
+
+### moderation.curatedList.get
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `author` | `string` |
+| `listId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `list` | `moderation.CuratedListView` |
+| `revisions` | `[]moderation.CuratedListRevision` |
+| `proposals` | `[]moderation.CuratedListProposalView` |
+
+### moderation.curatedList.index
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `items` | `[]moderation.CuratedListView` |
+
+### moderation.curatedList.propose
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `author` | `string` |
+| `listId` | `string` |
+| `reportEventId` | `string` |
+| `action` | `string` |
+| `reason` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `proposal` | `moderation.ModerationProposal` |
+| `published` | `bool` |
+
+### moderation.curatedList.save
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `listId` | `string` |
+| `name` | `string` |
+| `scope` | `string` |
+| `policy` | `string` |
+| `forkedAuthor` | `string` |
+| `forkedListId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `list` | `moderation.CuratedListView` |
+| `published` | `bool` |
+
+### moderation.curatedList.subscribe
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `author` | `string` |
+| `listId` | `string` |
+| `policy` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `author` | `string` |
+| `listId` | `string` |
+| `policy` | `string` |
+
 ### moderation.cwCategories
 
 **Request**
@@ -982,12 +1102,14 @@ _None._
 | Field | Type |
 |---|---|
 | `prefs` | `map[string]string` |
+| `scopes` | `map[string][]string` |
 
 **Response**
 
 | Field | Type |
 |---|---|
 | `prefs` | `map[string]string` |
+| `scopes` | `map[string][]string` |
 
 ### moderation.effectPrefs.set
 
@@ -996,12 +1118,14 @@ _None._
 | Field | Type |
 |---|---|
 | `prefs` | `map[string]string` |
+| `scopes` | `map[string][]string` |
 
 **Response**
 
 | Field | Type |
 |---|---|
 | `prefs` | `map[string]string` |
+| `scopes` | `map[string][]string` |
 
 ### moderation.flag
 
@@ -1190,6 +1314,39 @@ _None._
 | `continues` | `[]moderation.Migration` |
 | `succeededBy` | `[]moderation.Migration` |
 
+### moderation.labelDefinition.list
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `items` | `[]moderation.LabelDefinition` |
+
+### moderation.labelDefinition.save
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `value` | `string` |
+| `displayName` | `string` |
+| `description` | `string` |
+| `targets` | `[]string` |
+| `evidenceGuidance` | `string` |
+| `effect` | `string` |
+| `tagScopes` | `[]string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `definition` | `moderation.LabelDefinition` |
+| `published` | `bool` |
+
 ### moderation.mediaFlags
 
 **Request**
@@ -1245,6 +1402,29 @@ _None._
 | Field | Type |
 |---|---|
 | `pubkeys` | `[]string` |
+
+### moderation.networkContext
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+| `firstSeen` | `int64` |
+| `followers` | `[]moderation.NetworkPerson` |
+| `vouchers` | `[]moderation.NetworkPerson` |
+| `observedAttestationCount` | `int` |
+| `trustedAttestationCount` | `int` |
+| `trustedAttesters` | `[]moderation.NetworkPerson` |
+| `reports` | `[]moderation.NetworkReport` |
+| `listCitations` | `[]moderation.NetworkListCitation` |
+| `listException` | `bool` |
 
 ### moderation.objectFlags
 
@@ -1341,6 +1521,42 @@ _None._
 | `attestedCount` | `int` |
 | `trustedCount` | `int` |
 | `trustedAttesters` | `[]string` |
+
+### moderation.reportDetail
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `reportEventId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `label` | `repository.PersonLabel` |
+| `agreeVoters` | `[]string` |
+| `disagreeVoters` | `[]string` |
+| `evidence` | `[]repository.PostLabel` |
+| `responses` | `[]moderation.ModerationProposal` |
+| `proposals` | `[]moderation.ModerationProposal` |
+| `citations` | `[]repository.ModerationListEntry` |
+
+### moderation.reportResponse
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `reportEventId` | `string` |
+| `reason` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `proposal` | `moderation.ModerationProposal` |
+| `published` | `bool` |
 
 ### moderation.setEffects
 

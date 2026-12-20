@@ -176,12 +176,8 @@ type Post struct {
 	// effectsBatch is the optional per-page verdict seam (ticket 16's
 	// M8): moderation's FeedEffectsBatch, one rehydrate per page.
 	effectsBatch interface {
-		FeedEffectsBatch(ctx context.Context, postIDs []string) (map[string]bool, map[string]bool, map[string]map[string]bool)
+		FeedEffectsBatch(ctx context.Context, postIDs []string, mediaTagMode ...bool) (map[string]bool, map[string]bool, map[string]bool, map[string]map[string]bool)
 	}
-	// mediaEffects is the tag-scoped attachment-label leg. One call per feed
-	// pass batches all hashes on the page; unlike FeedEffects its spam verdict
-	// never hides an untagged profile or an opened thread.
-	mediaEffects mediaTagEffectsProvider
 	// communityTags is a read-only enrichment. Moderation batches the page's
 	// e-targeted tag labels; the author's stored Note.Tags remain untouched.
 	communityTags communityTagProvider
@@ -253,7 +249,7 @@ type labelDetacher interface {
 // already answered with, so an engine whose moderation carries the
 // full method never pays for two passes per note.
 type feedEffectsProvider interface {
-	FeedEffects(ctx context.Context, postID string) (hidden, blurred bool, detached map[string]bool)
+	FeedEffects(ctx context.Context, postID string, mediaTagMode ...bool) (hidden, blurred, collapsed bool, detached map[string]bool)
 }
 
 // authorQuarantine is the author leg of the same moderation seam (ADR 0041):
@@ -273,14 +269,6 @@ type authorQuarantine interface {
 	// tallied to the applied tier under THIS viewer's trust. Same
 	// batch, same fail-open, same never-self rule.
 	FeedAuthorsFlagBlocked(ctx context.Context, pubkeys []string) map[string]bool
-}
-
-// mediaTagEffectsProvider is the attachment-label leg of the moderation seam.
-// It returns post IDs excluded from every tag feed by applied spam labels and
-// per-post tag sets detached by applied off-topic labels. Inputs are notes, not
-// hash lists, so post never reconstructs media rows or imports moderation.
-type mediaTagEffectsProvider interface {
-	MediaTagEffects(ctx context.Context, notes []network.Note) (spam map[string]bool, detached map[string]map[string]bool)
 }
 
 // communityTagProvider returns one tag -> strongest contributor map per post.
@@ -463,7 +451,7 @@ func (p *Post) Provision(ctx module.Context) error {
 	// uses the widest one it gets and never pays twice per note (see
 	// noteEffects). authors is asked per feed pass rather than per note, so
 	// it is resolved even in an engine whose moderation answers only this leg.
-	p.detacher, p.effects, p.mediaEffects, p.communityTags, p.authors = nil, nil, nil, nil, nil
+	p.detacher, p.effects, p.communityTags, p.authors = nil, nil, nil, nil
 	p.annotationTags = nil
 	if anyMod, err := ctx.Module("moderation"); err == nil {
 		if d, ok := anyMod.(labelDetacher); ok {
@@ -476,12 +464,9 @@ func (p *Post) Provision(ctx module.Context) error {
 		// engine whose moderation answers the batch pays one rehydrate +
 		// one exclusion load per feed page instead of one per note.
 		if e, ok := anyMod.(interface {
-			FeedEffectsBatch(ctx context.Context, postIDs []string) (map[string]bool, map[string]bool, map[string]map[string]bool)
+			FeedEffectsBatch(ctx context.Context, postIDs []string, mediaTagMode ...bool) (map[string]bool, map[string]bool, map[string]bool, map[string]map[string]bool)
 		}); ok {
 			p.effectsBatch = e
-		}
-		if media, ok := anyMod.(mediaTagEffectsProvider); ok {
-			p.mediaEffects = media
 		}
 		if ats, ok := anyMod.(annotationTagSource); ok {
 			p.annotationTags = ats
@@ -974,6 +959,9 @@ type PostWithEngagement struct {
 	// false here is a real "no warning", not a shrug: an engine without
 	// moderation leaves every card false.
 	Blurred bool `json:"blurred"`
+	// Collapsed keeps the row visible behind an explicit reveal affordance
+	// (ADR 0060); unlike hidden, it never disappears from the feed page.
+	Collapsed bool `json:"collapsed"`
 	// Read marks this card as one the viewer has already read (ADR
 	// 0031) — it appears here only through the feed's fallback, when
 	// the unread pool could not fill the requested page, so the UI can
@@ -2631,7 +2619,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			hidden.add(observed)
 			notes = observed.Notes
 		}
-		notes, blurred, verdictHidden := p.detachOffTopic(ctx, notes, tag)
+		notes, blurred, collapsed, verdictHidden := p.detachOffTopic(ctx, notes, tag)
 		hidden.addVerdicts(verdictHidden)
 		notes = mediaOnly(notes, req.HasMedia)
 		if req.Before != nil && req.Before.EventID == "" {
@@ -2656,6 +2644,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 				return FeedResponse{}, err
 			}
 			markBlurred(engaged, blurred)
+			markCollapsed(engaged, collapsed)
 			stampRead(engaged, readSet)
 			stampResurfaced(engaged, resurfaced)
 			stampLocality(engaged, page.locality)
@@ -2683,6 +2672,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			return FeedResponse{}, err
 		}
 		markBlurred(engaged, blurred)
+		markCollapsed(engaged, collapsed)
 		stampRead(engaged, readSet)
 		stampResurfaced(engaged, resurfaced)
 
@@ -2736,7 +2726,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		// object's slice is exactly where a hash's spam verdict must
 		// bite (the objects feature keeps the trust system untouched;
 		// these are the post-level verdicts it already runs).
-		notes, blurred, verdictHidden := p.moderateObjectSlice(ctx, notes)
+		notes, blurred, collapsed, verdictHidden := p.moderateObjectSlice(ctx, notes)
 		hidden.addVerdicts(verdictHidden)
 		notes = mediaOnly(notes, req.HasMedia)
 		// No network widen on an object slice: relays are queried by
@@ -2750,6 +2740,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			return FeedResponse{}, err
 		}
 		markBlurred(engaged, blurred)
+		markCollapsed(engaged, collapsed)
 		stampRead(engaged, readSet)
 		stampResurfaced(engaged, resurfaced)
 		return FeedResponse{
@@ -2939,7 +2930,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	if err != nil {
 		return FeedResponse{}, err
 	}
-	notes, blurred, verdictHidden := p.detachOffTopicSet(ctx, notes, expandedTagSet, req.MatchAll)
+	notes, blurred, collapsed, verdictHidden := p.detachOffTopicSet(ctx, notes, expandedTagSet, req.MatchAll)
 	hidden.addVerdicts(verdictHidden)
 	notes = mediaOnly(notes, req.HasMedia)
 	// ADR 0032's blend rides the same seam, but only on the default
@@ -2969,6 +2960,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			return FeedResponse{}, err
 		}
 		markBlurred(engaged, blurred)
+		markCollapsed(engaged, collapsed)
 		stampRead(engaged, readSet)
 		stampResurfaced(engaged, resurfaced)
 		stampLocality(engaged, page.locality)
@@ -2993,6 +2985,7 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 		return FeedResponse{}, err
 	}
 	markBlurred(engaged, blurred)
+	markCollapsed(engaged, collapsed)
 	stampRead(engaged, readSet)
 	stampResurfaced(engaged, resurfaced)
 	if consulted == nil {
@@ -3042,10 +3035,10 @@ func (p *Post) handleMarkRead(ctx context.Context, req MarkReadRequest) (MarkRea
 // where drift actually bit.
 type feedVerdicts struct {
 	p             *Post
-	mediaSpam     map[string]bool
-	mediaDetached map[string]map[string]bool
+	mediaTagMode  bool
 	hiddenByID    map[string]bool
 	blurredByID   map[string]bool
+	collapsedByID map[string]bool
 	detachedByID  map[string]map[string]bool
 }
 
@@ -3055,49 +3048,39 @@ type feedVerdicts struct {
 // authors themselves: the single-tag path must resolve its alias
 // group AFTER the drop, and the set path's guard is on tagSet length
 // rather than note count.
-func (p *Post) loadFeedVerdicts(ctx context.Context, notes []network.Note) *feedVerdicts {
-	if (p.effects == nil && p.detacher == nil && p.mediaEffects == nil) || len(notes) == 0 {
+func (p *Post) loadFeedVerdicts(ctx context.Context, notes []network.Note, mediaTagMode ...bool) *feedVerdicts {
+	if (p.effects == nil && p.detacher == nil) || len(notes) == 0 {
 		return nil
 	}
-	mediaSpam, mediaDetached := p.mediaTagVerdicts(ctx, notes)
+	tagMode := len(mediaTagMode) > 0 && mediaTagMode[0]
 	ids := make([]string, 0, len(notes))
 	for _, n := range notes {
 		ids = append(ids, n.ID)
 	}
-	v := &feedVerdicts{p: p, mediaSpam: mediaSpam, mediaDetached: mediaDetached}
+	v := &feedVerdicts{p: p, mediaTagMode: tagMode}
 	if p.effectsBatch != nil {
-		v.hiddenByID, v.blurredByID, v.detachedByID = p.effectsBatch.FeedEffectsBatch(ctx, ids)
+		v.hiddenByID, v.blurredByID, v.collapsedByID, v.detachedByID = p.effectsBatch.FeedEffectsBatch(ctx, ids, tagMode)
 	}
 	return v
 }
 
 // lookup resolves one note's hidden/blur/detached through the batch
 // when the engine answered it, falling back to the per-note call.
-func (v *feedVerdicts) lookup(ctx context.Context, n network.Note) (hidden, blur bool, detached map[string]bool) {
+func (v *feedVerdicts) lookup(ctx context.Context, n network.Note) (hidden, blur, collapse bool, detached map[string]bool) {
 	if v.hiddenByID != nil {
-		return v.hiddenByID[n.ID], v.blurredByID[n.ID], v.detachedByID[n.ID]
+		return v.hiddenByID[n.ID], v.blurredByID[n.ID], v.collapsedByID[n.ID], v.detachedByID[n.ID]
 	}
-	return v.p.noteEffects(ctx, n.ID)
+	return v.p.noteEffects(ctx, n.ID, v.mediaTagMode)
 }
 
-func (p *Post) noteEffects(ctx context.Context, id string) (hidden, blurred bool, detached map[string]bool) {
+func (p *Post) noteEffects(ctx context.Context, id string, mediaTagMode ...bool) (hidden, blurred, collapse bool, detached map[string]bool) {
 	if p.effects != nil {
-		return p.effects.FeedEffects(ctx, id)
+		return p.effects.FeedEffects(ctx, id, mediaTagMode...)
 	}
 	if p.detacher != nil {
-		return false, false, p.detacher.DetachedTags(ctx, id)
+		return false, false, false, p.detacher.DetachedTags(ctx, id)
 	}
-	return false, false, nil
-}
-
-// mediaTagVerdicts answers empty maps without a provider or an input page, so
-// media exclusion composes with noteEffects without a second nil branch at
-// every loop. Moderation performs one hash batch per invocation.
-func (p *Post) mediaTagVerdicts(ctx context.Context, notes []network.Note) (map[string]bool, map[string]map[string]bool) {
-	if p.mediaEffects == nil || len(notes) == 0 {
-		return nil, nil
-	}
-	return p.mediaEffects.MediaTagEffects(ctx, notes)
+	return false, false, false, nil
 }
 
 // dropFrozenAuthors removes the notes of authors this viewer holds a
@@ -3127,17 +3110,12 @@ func (p *Post) dropFrozenAuthors(ctx context.Context, notes []network.Note) []ne
 		}
 	}
 	frozen := p.authors.FeedAuthorsHidden(ctx, authors)
-	// The person-flag leg rides the same pass (the owner's "flag that
-	// blocks users for people who agree with the flag"): moderation's
-	// trust-weighted person verdict, batched on the same author list —
-	// two reasons to drop an author, one seam, one pass.
-	flagBlocked := p.authors.FeedAuthorsFlagBlocked(ctx, authors)
-	if len(frozen) == 0 && len(flagBlocked) == 0 {
+	if len(frozen) == 0 {
 		return notes
 	}
 	out := notes[:0]
 	for _, n := range notes {
-		if frozen[n.Author.Node.Pubkey] || flagBlocked[n.Author.Node.Pubkey] {
+		if frozen[n.Author.Node.Pubkey] {
 			continue
 		}
 		out = append(out, n)
@@ -3151,6 +3129,14 @@ func markBlurred(posts []PostWithEngagement, blurred map[string]bool) {
 	for i := range posts {
 		if blurred[posts[i].Note.ID] {
 			posts[i].Blurred = true
+		}
+	}
+}
+
+func markCollapsed(posts []PostWithEngagement, collapsed map[string]bool) {
+	for i := range posts {
+		if collapsed[posts[i].Note.ID] {
+			posts[i].Collapsed = true
 		}
 	}
 }
@@ -3196,15 +3182,17 @@ func stampResurfaced(posts []PostWithEngagement, resurfaced map[string]int) {
 // this pass — transparency ticket 12's feed-hidden verdict count, so a
 // trust-applied hide is counted like every other hiding action instead
 // of vanishing silently.
-func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note) ([]network.Note, map[string]bool, []string) {
+func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note, mediaTagMode ...bool) ([]network.Note, map[string]bool, map[string]bool, []string) {
+	tagMode := len(mediaTagMode) > 0 && mediaTagMode[0]
 	blurred := map[string]bool{}
+	collapsed := map[string]bool{}
 	verdictHidden := []string{}
 	// The author leg first, and deliberately before the guard: an engine whose
 	// moderation answers the quarantine but not the per-post verdict still
 	// honours the alarms it holds.
 	notes = p.dropFrozenAuthors(ctx, notes)
 	if p.effects == nil || len(notes) == 0 {
-		return notes, blurred, verdictHidden
+		return notes, blurred, collapsed, verdictHidden
 	}
 	// The batched read (the sweep's performance H2, ticket 07): the
 	// untagged feeds — "All" and Discovery — paid one full moderation
@@ -3218,11 +3206,12 @@ func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note) ([]ne
 		for _, n := range notes {
 			ids = append(ids, n.ID)
 		}
-		hiddenByID, blurredByID, _ := p.effectsBatch.FeedEffectsBatch(ctx, ids)
+		hiddenByID, blurredByID, collapsedByID, _ := p.effectsBatch.FeedEffectsBatch(ctx, ids, tagMode)
 		out := notes[:0]
 		for _, n := range notes {
 			hidden := hiddenByID != nil && hiddenByID[n.ID]
 			blur := blurredByID != nil && blurredByID[n.ID]
+			collapse := collapsedByID != nil && collapsedByID[n.ID]
 			if hidden {
 				verdictHidden = append(verdictHidden, n.ID)
 				continue
@@ -3230,13 +3219,16 @@ func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note) ([]ne
 			if blur {
 				blurred[n.ID] = true
 			}
+			if collapse {
+				collapsed[n.ID] = true
+			}
 			out = append(out, n)
 		}
-		return out, blurred, verdictHidden
+		return out, blurred, collapsed, verdictHidden
 	}
 	out := notes[:0]
 	for _, n := range notes {
-		hidden, blur, _ := p.effects.FeedEffects(ctx, n.ID)
+		hidden, blur, collapse, _ := p.effects.FeedEffects(ctx, n.ID, tagMode)
 		if hidden {
 			verdictHidden = append(verdictHidden, n.ID)
 			continue
@@ -3244,9 +3236,12 @@ func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note) ([]ne
 		if blur {
 			blurred[n.ID] = true
 		}
+		if collapse {
+			collapsed[n.ID] = true
+		}
 		out = append(out, n)
 	}
-	return out, blurred, verdictHidden
+	return out, blurred, collapsed, verdictHidden
 }
 
 // detachOffTopic is the single-tag feed's per-viewer pass: hide drops,
@@ -3256,13 +3251,14 @@ func (p *Post) moderateUntagged(ctx context.Context, notes []network.Note) ([]ne
 // in an engine without moderation or with the effects kill-switch off.
 // One verdict call per note (the no-IN-list idiom the detach seam
 // established) — a tag feed is capped small by construction.
-func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag string) ([]network.Note, map[string]bool, []string) {
+func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag string) ([]network.Note, map[string]bool, map[string]bool, []string) {
 	blurred := map[string]bool{}
+	collapsed := map[string]bool{}
 	verdictHidden := []string{}
 	notes = p.dropFrozenAuthors(ctx, notes) // author leg, ahead of the guard
-	v := p.loadFeedVerdicts(ctx, notes)
+	v := p.loadFeedVerdicts(ctx, notes, true)
 	if v == nil {
-		return notes, blurred, verdictHidden
+		return notes, blurred, collapsed, verdictHidden
 	}
 	group := []string{tag}
 	if tag != "" {
@@ -3272,16 +3268,14 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 	}
 	out := notes[:0]
 	for _, n := range notes {
-		hidden, blur, detached := v.lookup(ctx, n)
-		if hidden || v.mediaSpam[n.ID] {
-			if hidden {
-				verdictHidden = append(verdictHidden, n.ID)
-			}
+		hidden, blur, collapse, detached := v.lookup(ctx, n)
+		if hidden {
+			verdictHidden = append(verdictHidden, n.ID)
 			continue
 		}
 		detachedFromFeed := false
 		for _, member := range group {
-			detachedFromFeed = detachedFromFeed || detached[member] || v.mediaDetached[n.ID][member]
+			detachedFromFeed = detachedFromFeed || detached[member]
 		}
 		if tag != "" && detachedFromFeed {
 			continue
@@ -3289,9 +3283,12 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 		if blur {
 			blurred[n.ID] = true
 		}
+		if collapse {
+			collapsed[n.ID] = true
+		}
 		out = append(out, n)
 	}
-	return out, blurred, verdictHidden
+	return out, blurred, collapsed, verdictHidden
 }
 
 // detachOffTopicSet is detachOffTopic for a tag set, respecting the
@@ -3304,24 +3301,23 @@ func (p *Post) detachOffTopic(ctx context.Context, notes []network.Note, tag str
 // ("only this tag's assembly skips it") exists to prevent. Hide and
 // blur apply regardless of the tag arithmetic: a hidden note matched
 // no member worth listing.
-func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagSet []string, matchAll bool) ([]network.Note, map[string]bool, []string) {
+func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagSet []string, matchAll bool) ([]network.Note, map[string]bool, map[string]bool, []string) {
 	blurred := map[string]bool{}
+	collapsed := map[string]bool{}
 	verdictHidden := []string{}
 	notes = p.dropFrozenAuthors(ctx, notes) // author leg, ahead of the guard
 	if len(tagSet) == 0 {
-		return notes, blurred, verdictHidden
+		return notes, blurred, collapsed, verdictHidden
 	}
-	v := p.loadFeedVerdicts(ctx, notes)
+	v := p.loadFeedVerdicts(ctx, notes, true)
 	if v == nil {
-		return notes, blurred, verdictHidden
+		return notes, blurred, collapsed, verdictHidden
 	}
 	out := notes[:0]
 	for _, n := range notes {
-		hidden, blur, detached := v.lookup(ctx, n)
-		if hidden || v.mediaSpam[n.ID] {
-			if hidden {
-				verdictHidden = append(verdictHidden, n.ID)
-			}
+		hidden, blur, collapse, detached := v.lookup(ctx, n)
+		if hidden {
+			verdictHidden = append(verdictHidden, n.ID)
 			continue
 		}
 		// The members this note actually carries (an any-of match may
@@ -3342,12 +3338,15 @@ func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagS
 			if blur {
 				blurred[n.ID] = true
 			}
+			if collapse {
+				collapsed[n.ID] = true
+			}
 			out = append(out, n)
 			continue
 		}
 		revoked := 0
 		for tag := range carried {
-			if detached[tag] || v.mediaDetached[n.ID][tag] {
+			if detached[tag] {
 				revoked++
 			}
 		}
@@ -3361,9 +3360,12 @@ func (p *Post) detachOffTopicSet(ctx context.Context, notes []network.Note, tagS
 		if blur {
 			blurred[n.ID] = true
 		}
+		if collapse {
+			collapsed[n.ID] = true
+		}
 		out = append(out, n)
 	}
-	return out, blurred, verdictHidden
+	return out, blurred, collapsed, verdictHidden
 }
 
 // notesByTagSet assembles the tag-set feed: any-of unions each
@@ -3560,21 +3562,10 @@ func (p *Post) notesByObjectSet(ctx context.Context, objects []repository.Object
 // slice is exactly where a hash's spam verdict must bite. The trust
 // system itself stays untouched (the objects spec's Q4); these are the
 // post-level verdicts the feeds already run.
-func (p *Post) moderateObjectSlice(ctx context.Context, notes []network.Note) ([]network.Note, map[string]bool, []string) {
-	notes, blurred, verdictHidden := p.moderateUntagged(ctx, notes)
-	if p.mediaEffects == nil || len(notes) == 0 {
-		return notes, blurred, verdictHidden
-	}
-	mediaSpam, _ := p.mediaTagVerdicts(ctx, notes)
-	out := notes[:0]
-	for _, n := range notes {
-		if mediaSpam[n.ID] {
-			verdictHidden = append(verdictHidden, n.ID)
-			continue
-		}
-		out = append(out, n)
-	}
-	return out, blurred, verdictHidden
+func (p *Post) moderateObjectSlice(ctx context.Context, notes []network.Note) ([]network.Note, map[string]bool, map[string]bool, []string) {
+	// Object slices are media-tag surfaces: the one shared batch applies
+	// built-in media spam here and avoids a second hash-label read.
+	return p.moderateUntagged(ctx, notes, true)
 }
 
 // DiscoveryFeedRequest asks for the bounded cold-start sample
@@ -3630,7 +3621,7 @@ func (p *Post) handleDiscoveryFeed(ctx context.Context, req DiscoveryFeedRequest
 	// "no local-feed exclusion" is the stranger-surfacing rule, not a
 	// moderation exemption — a flag this viewer honors hides the post
 	// from discovery for them too.
-	notes, blurred, verdictHidden := p.moderateUntagged(ctx, notes)
+	notes, blurred, collapsed, verdictHidden := p.moderateUntagged(ctx, notes)
 	hidden.addVerdicts(verdictHidden)
 	notes = capFeed(notes, req.Limit)
 	engaged, err := p.attachEngagement(ctx, notes)
@@ -3638,6 +3629,7 @@ func (p *Post) handleDiscoveryFeed(ctx context.Context, req DiscoveryFeedRequest
 		return FeedResponse{}, err
 	}
 	markBlurred(engaged, blurred)
+	markCollapsed(engaged, collapsed)
 	return FeedResponse{Posts: engaged, ConsultedRelays: []string{}, Hidden: hidden.response()}, nil
 }
 

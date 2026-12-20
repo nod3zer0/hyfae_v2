@@ -40,6 +40,18 @@ func (r *sqlVouchListRepo) GetVouchList(ctx context.Context, author string) (rep
 	}, nil
 }
 
+func (r *sqlVouchListRepo) ListVouchLists(ctx context.Context) ([]repository.VouchList, error) {
+	rows, err := r.q.ListVouchLists(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.VouchList, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.VouchList{Author: row.Author, Pubkeys: row.Pubkeys, UpdatedAt: row.UpdatedAt})
+	}
+	return out, nil
+}
+
 // VouchPubkeys decodes the stored JSON array; an unparseable row reads
 // empty (fail-open, the settings kv's own rule) — the policy gate must
 // never hard-fail a read over a malformed row.

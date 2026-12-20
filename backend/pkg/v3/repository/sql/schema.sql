@@ -1279,16 +1279,48 @@ CREATE TABLE IF NOT EXISTS media_outbox (
 );
 CREATE INDEX IF NOT EXISTS idx_media_outbox_state ON media_outbox(state, updated_at);
 
--- documents: the DocumentRepository contract's plane (multidevice
--- circles, ADR 0058) -- a small namespace-keyed JSON-document store the
--- requesting module owns the merge and authorization semantics for.
--- body is the canonical JSON the module wrote; revision is the row's
--- optimistic-concurrency epoch, bumped by Put.
-CREATE TABLE IF NOT EXISTS documents (
-    namespace TEXT    NOT NULL,
-    id        TEXT    NOT NULL,
-    body      TEXT    NOT NULL,
-    revision  INTEGER NOT NULL,
-    PRIMARY KEY (namespace, id)
+-- Public signed moderation artifacts (ADR 0060). Every revision and decision
+-- remains available as history; current list projections below make ordinary
+-- profile and feed reads cheap without turning the projection into authority.
+CREATE TABLE IF NOT EXISTS moderation_artifacts (
+    event_id       TEXT PRIMARY KEY,
+    kind           INTEGER NOT NULL,
+    author         TEXT NOT NULL,
+    target_author  TEXT NOT NULL DEFAULT '',
+    coordinate     TEXT NOT NULL DEFAULT '',
+    subject_pubkey TEXT NOT NULL DEFAULT '',
+    reference_id   TEXT NOT NULL DEFAULT '',
+    body           TEXT NOT NULL,
+    created_at     INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_documents_revision ON documents(namespace, revision);
+CREATE INDEX IF NOT EXISTS idx_moderation_artifacts_replaceable
+    ON moderation_artifacts(kind, author, coordinate, created_at, event_id);
+CREATE INDEX IF NOT EXISTS idx_moderation_artifacts_reference
+    ON moderation_artifacts(kind, reference_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_moderation_artifacts_subject
+    ON moderation_artifacts(subject_pubkey, kind, created_at);
+
+CREATE TABLE IF NOT EXISTS moderation_list_current (
+    author            TEXT NOT NULL,
+    list_id           TEXT NOT NULL,
+    revision_event_id TEXT NOT NULL REFERENCES moderation_artifacts(event_id) ON DELETE CASCADE,
+    updated_at        INTEGER NOT NULL,
+    PRIMARY KEY (author, list_id)
+);
+
+CREATE TABLE IF NOT EXISTS moderation_list_entries (
+    author            TEXT NOT NULL,
+    list_id           TEXT NOT NULL,
+    report_event_id   TEXT NOT NULL,
+    subject_pubkey    TEXT NOT NULL,
+    value             TEXT NOT NULL,
+    proposal_event_id TEXT NOT NULL DEFAULT '',
+    note              TEXT NOT NULL DEFAULT '',
+    added_at          INTEGER NOT NULL,
+    review_at         INTEGER NOT NULL DEFAULT 0,
+    -- Orphan-tolerant like person_labels: the revision transaction replaces
+    -- this projection atomically; no database-level composite FK is needed.
+    PRIMARY KEY (author, list_id, report_event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_moderation_list_entries_subject
+    ON moderation_list_entries(subject_pubkey, author, list_id);

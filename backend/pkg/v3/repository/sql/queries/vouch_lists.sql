@@ -13,3 +13,6 @@ ON CONFLICT(author) DO UPDATE SET
 
 -- name: GetVouchList :one
 SELECT author, pubkeys, updated_at FROM vouch_lists WHERE author = ?;
+
+-- name: ListVouchLists :many
+SELECT author, pubkeys, updated_at FROM vouch_lists ORDER BY author ASC;

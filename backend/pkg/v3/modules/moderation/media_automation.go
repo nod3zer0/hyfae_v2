@@ -14,59 +14,6 @@ import (
 
 const suggestTagPrefix = "suggest/"
 
-// MediaTagEffects is the tag-feed half of media-label automation. It batches
-// every distinct attachment hash in the feed pass into one store read and one
-// trust-graph rehydration. Spam marks a whole note for tag-feed exclusion;
-// off-topic marks only the named tag. Callers deliberately keep these verdicts
-// out of untagged profiles and opened threads. The effects kill-switch and a
-// failed best-effort read both leave the feed unchanged.
-func (m *Moderation) MediaTagEffects(ctx context.Context, notes []network.Note) (map[string]bool, map[string]map[string]bool) {
-	spam := map[string]bool{}
-	detached := map[string]map[string]bool{}
-	if !m.effectsEnabled(ctx) || len(notes) == 0 {
-		return spam, detached
-	}
-	byPost, hashes := mediaHashesByPost(notes)
-	if len(hashes) == 0 {
-		return spam, detached
-	}
-	rows, err := m.notes.ListMediaLabelsForHashes(ctx, hashes)
-	if err != nil {
-		return spam, detached
-	}
-	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
-	if err != nil {
-		return spam, detached
-	}
-	graph := m.followGraph(ctx)
-	// The gate rides every weighting read (moderation-ux ticket 05):
-	// loaded once for this pass, passed to each contribution call.
-	excl := m.loadFlaggerPolicy(ctx).Excluded
-	byHash := mediaLabelsByHash(rows)
-	for _, note := range notes {
-		postTags := note.Tags
-		for _, hash := range byPost[note.ID] {
-			for key, row := range m.tallyMediaLabelsWith(excl, engine, graph, byHash[hash], postTags) {
-				if !appliesTally(row) {
-					continue
-				}
-				switch {
-				case key[1] == "spam":
-					spam[note.ID] = true
-				case isOffTopicValue(key[1]):
-					if tag, ok := OffTopicTag(key[1]); ok {
-						if detached[note.ID] == nil {
-							detached[note.ID] = map[string]bool{}
-						}
-						detached[note.ID][strings.ToLower(strings.TrimSpace(tag))] = true
-					}
-				}
-			}
-		}
-	}
-	return spam, detached
-}
-
 // MediaTagSuggestionsRequest asks which community tag proposals apply to one
 // held post through any of its content-addressed attachments.
 type MediaTagSuggestionsRequest struct {

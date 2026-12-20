@@ -20,6 +20,33 @@ func (q *Queries) GetVouchList(ctx context.Context, author string) (VouchList, e
 	return i, err
 }
 
+const listVouchLists = `-- name: ListVouchLists :many
+SELECT author, pubkeys, updated_at FROM vouch_lists ORDER BY author ASC
+`
+
+func (q *Queries) ListVouchLists(ctx context.Context) ([]VouchList, error) {
+	rows, err := q.db.QueryContext(ctx, listVouchLists)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []VouchList{}
+	for rows.Next() {
+		var i VouchList
+		if err := rows.Scan(&i.Author, &i.Pubkeys, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertVouchList = `-- name: UpsertVouchList :exec
 
 INSERT INTO vouch_lists (author, pubkeys, updated_at)

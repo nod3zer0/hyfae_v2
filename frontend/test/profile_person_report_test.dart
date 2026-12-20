@@ -19,6 +19,36 @@ void main() {
     List<Map<String, Object?>> trusted = const <Map<String, Object?>>[],
     List<Map<String, Object?>> untrusted = const <Map<String, Object?>>[],
   }) {
+    final networkReports = <Map<String, Object?>>[
+      for (final row in trusted)
+        <String, Object?>{
+          'label': <String, Object?>{
+            'subjectPubkey': row['SubjectPubkey'],
+            'labelerPubkey': row['LabelerPubkey'],
+            'namespace': row['Namespace'],
+            'value': row['Value'],
+            'reason': row['Reason'],
+            'eventId': 'report-${row['Value']}',
+          },
+          'trusted': true,
+          'agreeVoters': <Object?>[],
+          'disagreeVoters': <Object?>[],
+        },
+      for (final row in untrusted)
+        <String, Object?>{
+          'label': <String, Object?>{
+            'subjectPubkey': row['SubjectPubkey'],
+            'labelerPubkey': row['LabelerPubkey'],
+            'namespace': row['Namespace'],
+            'value': row['Value'],
+            'reason': row['Reason'],
+            'eventId': 'report-${row['Value']}',
+          },
+          'trusted': false,
+          'agreeVoters': <Object?>[],
+          'disagreeVoters': <Object?>[],
+        },
+    ];
     return <String, Map<String, Object?>>{
       'identity.whoami': <String, Object?>{
         'success': true,
@@ -34,6 +64,18 @@ void main() {
         'success': true,
         'trusted': trusted,
         'untrusted': untrusted,
+      },
+      'moderation.networkContext': <String, Object?>{
+        'pubkey': authorPubkey,
+        'firstSeen': 0,
+        'followers': <Object?>[],
+        'vouchers': <Object?>[],
+        'observedAttestationCount': 0,
+        'trustedAttestationCount': 0,
+        'trustedAttesters': <Object?>[],
+        'reports': networkReports,
+        'listCitations': <Object?>[],
+        'listException': false,
       },
       'profile.get': <String, Object?>{
         'success': true,
@@ -90,11 +132,9 @@ void main() {
       // is the first).
       await tester.tap(find.text('Spam'));
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
-      await tester.enterText(
-        find.byType(TextField).last,
-        'they spam my feed',
-      );
+      await tester.enterText(find.byType(TextField).last, 'they spam my feed');
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
+      await tester.ensureVisible(find.text('Submit report'));
       await tester.tap(find.text('Submit report'));
       await tester.pumpAndSettle(const Duration(seconds: 1));
 
@@ -126,7 +166,7 @@ void main() {
   });
 
   testWidgets(
-    'trusted person labels render as badges, untrusted ones never do',
+    'network context summarizes and opens only trusted direct reports',
     (WidgetTester tester) async {
       await pumpProfile(
         tester,
@@ -154,12 +194,16 @@ void main() {
         ),
       );
 
-      expect(find.text('harassment'), findsOneWidget);
+      expect(find.text('1 direct trusted report'), findsOneWidget);
       expect(
         find.text('spam'),
         findsNothing,
         reason: 'a stranger\'s report about a person never surfaces',
       );
+      await tester.tap(find.text('Network context'));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(find.text('harassment'), findsOneWidget);
+      expect(find.text('spam'), findsNothing);
     },
   );
 }

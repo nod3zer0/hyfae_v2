@@ -110,6 +110,21 @@ deletion log.
 moderation decisions. It includes structural observations and explicit vouch
 or flagging-skill signals; it is not a platform-appointed moderator role.
 
+**Network context** — a viewer-relative, inspectable summary of an account's
+trusted follows, moderation vouches, real-person attestations, first local
+observation, direct reports and disagreements, and curated-list endorsements.
+It is not a global reputation score.
+
+**Curated moderation list** — a curator's signed, revisioned editorial view
+referencing existing person reports. Public proposals, decisions, responses,
+and forks coordinate curation without copying report evidence. Subscriptions
+and target exceptions are viewer-local; no list has network-wide authority.
+
+**Label definition** — a signed description of an open-vocabulary label's
+meaning, valid targets, evidence guidance, and recommended typed local effect.
+Recommendations are data, never executable code or destructive verdicts;
+viewer overrides and the existing trust tally determine the actual effect.
+
 ## Tags and subscriptions
 
 **Tag** — a flat, global topic identifier. Tags act as topic communities but

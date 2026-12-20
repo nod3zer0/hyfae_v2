@@ -205,6 +205,37 @@ type MediaOutbox struct {
 	UpdatedAt int64
 }
 
+type ModerationArtifact struct {
+	EventID       string
+	Kind          int64
+	Author        string
+	TargetAuthor  string
+	Coordinate    string
+	SubjectPubkey string
+	ReferenceID   string
+	Body          string
+	CreatedAt     int64
+}
+
+type ModerationListCurrent struct {
+	Author          string
+	ListID          string
+	RevisionEventID string
+	UpdatedAt       int64
+}
+
+type ModerationListEntry struct {
+	Author          string
+	ListID          string
+	ReportEventID   string
+	SubjectPubkey   string
+	Value           string
+	ProposalEventID string
+	Note            string
+	AddedAt         int64
+	ReviewAt        int64
+}
+
 type MutedTag struct {
 	Tag     string
 	MutedAt int64

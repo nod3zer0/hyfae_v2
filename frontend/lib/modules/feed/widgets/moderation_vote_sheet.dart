@@ -6,6 +6,7 @@ import '../../../shared/engine_provider.dart';
 import '../../../shared/providers/post_labels_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/utils/npub.dart' as npub;
+import '../../moderation/label_response_sheet.dart';
 
 /// Applied/prompt flag review. Every selected verdict comes from the latest
 /// moderation.postLabels read; reopening never reconstructs it from a toggle.
@@ -197,6 +198,16 @@ class _ModerationVoteSheetState extends ConsumerState<ModerationVoteSheet> {
                     style: HyfaeText.caption.copyWith(
                       color: HyfaeTokens.textSecondary,
                     ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => LabelResponseSheet.show(
+                      context,
+                      value: widget.label.value,
+                      target: 'post',
+                      postId: widget.postId,
+                    ),
+                    icon: const Icon(Icons.tune),
+                    label: Text(l10n.labelChangeResponse),
                   ),
                   if (carriers.isNotEmpty) ...<Widget>[
                     const SizedBox(height: HyfaeTokens.space1),

@@ -89,6 +89,12 @@ belong to the central content graph.
 @table flag_votes
 @table person_labels
 @table person_flag_votes
+@table moderation_artifacts
+@note moderation_artifacts Public signed connected-moderation history (ADR 0060): curated-list revisions, custom-label definitions, proposals/responses and curator decisions. Every revision remains held; the current list is only a derived projection over these events.
+@table moderation_list_current
+@note moderation_list_current Latest-revision projection for one curator/list coordinate. Replaceable-event timestamps and event-id tie breaks decide which signed artifact projects; history remains in moderation_artifacts.
+@table moderation_list_entries
+@note moderation_list_entries Current report citations for one curated list, replaced atomically with each accepted revision. report_event_id is a soft reference to the canonical person report in person_labels; evidence is never copied into a second thread.
 @table media_labels
 @note media_labels NIP-32 x-target labels address an attachment by its SHA-256, not its wrapping note. No foreign key is intentional: labels may arrive before the media or post, so ingest retains them for the later per-hash read.
 @table blocked_tags
@@ -151,6 +157,8 @@ belong to the central content graph.
 @table p2p_reputation
 
 @group Messaging and local settings
+@table documents
+@note documents Private module-owned JSON documents with optimistic revisions. This is local protected state, not the public signed moderation-artifact plane.
 @table dm_messages
 @note dm_messages refs is a JSON array of validated NIP-19 event pointers copied from the signed DM rumor's hyfae-ref tags. References are resolved through ordinary public event fetch, never treated as access grants.
 @table notifications

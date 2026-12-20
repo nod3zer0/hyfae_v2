@@ -142,14 +142,14 @@ func (p *Post) handleShelf(ctx context.Context, req ShelfRequest) (ShelfResponse
 		}
 	}
 
-	var blurred map[string]bool
+	var blurred, collapsed map[string]bool
 	if tag != "" {
 		// A tagged shelf is one of the specified tag feeds. The untagged
 		// author shelf deliberately bypasses all media-hash automation.
 		// The shelf drops no hidden summary, so the verdict leg's count
 		// is intentionally discarded here — the feed surfaces carry it.
 		var verdictHidden []string
-		notes, blurred, verdictHidden = p.detachOffTopic(ctx, notes, tag)
+		notes, blurred, collapsed, verdictHidden = p.detachOffTopic(ctx, notes, tag)
 		_ = verdictHidden
 	}
 	engaged, err := p.attachEngagement(ctx, notes)
@@ -157,6 +157,7 @@ func (p *Post) handleShelf(ctx context.Context, req ShelfRequest) (ShelfResponse
 		return ShelfResponse{}, err
 	}
 	markBlurred(engaged, blurred)
+	markCollapsed(engaged, collapsed)
 	return ShelfResponse{Posts: engaged}, nil
 }
 

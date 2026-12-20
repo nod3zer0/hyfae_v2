@@ -1572,6 +1572,19 @@ func (r *sqlNoteRepo) ListPersonLabels(ctx context.Context, subjectPubkey string
 	return personLabelsFromRows(rows), err
 }
 
+// PersonLabelByEvent returns the canonical report behind one signed event id.
+func (r *sqlNoteRepo) PersonLabelByEvent(ctx context.Context, eventID string) (repository.PersonLabel, error) {
+	row, err := r.q.GetPersonLabelByEvent(ctx, eventID)
+	if err != nil {
+		return repository.PersonLabel{}, err
+	}
+	rows := personLabelsFromRows([]db.PersonLabel{row})
+	if len(rows) == 0 {
+		return repository.PersonLabel{}, repository.ErrNotFound
+	}
+	return rows[0], nil
+}
+
 func (r *sqlNoteRepo) ListPersonLabelsFor(ctx context.Context, subjectPubkeys []string) ([]repository.PersonLabel, error) {
 	if len(subjectPubkeys) == 0 {
 		return []repository.PersonLabel{}, nil

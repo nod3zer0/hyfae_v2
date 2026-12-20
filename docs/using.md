@@ -115,7 +115,28 @@ The post options/report surfaces distinguish:
 Flags can target a post, author, media, or another supported object and may
 carry content warnings or open-vocabulary labels. The Hidden content log and
 flagger roster make local effects and their sources inspectable. A hidden or
-blocked item is not deleted for everybody else.
+blocked item is not deleted for everybody else. Personal blocks and mutes are
+not published as blocklists.
+
+Another account's **Network context** separates trusted follows, moderation
+vouches, real-person attestations, direct reports and disagreements, and
+curated-list endorsements. Each count opens named evidence. First observed is
+this device's first local observation, not an account creation date; missing
+connections are reported as unknown rather than as distrust.
+
+**Curated moderation lists** add accountable curation over those same reports.
+Anyone can propose an existing report, a curator accepts or rejects it, and
+signed revisions, removal proposals, responses, diffs, and forks stay
+inspectable. A rejected proposal never deletes the report. Each subscriber
+chooses evidence-only, annotation, collapse, or hide locally; personal verdicts
+and per-account exceptions override list effects.
+
+Custom **label definitions** describe valid targets, evidence guidance, and a
+recommended response such as badge, blur, collapse, hide, tag-scoped author
+hiding, or tag detachment. **Moderation → Custom label responses** applies or
+overrides those recommendations. Unknown or conflicting recommendations remain
+badge-only. Label and list effects are reversible read-time presentation, never
+block/delete verdicts and never a network-wide takedown.
 
 ## People and search
 

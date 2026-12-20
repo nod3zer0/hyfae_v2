@@ -12344,6 +12344,798 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Scan QR'**
   String get accountGateScanQrAction;
+
+  /// Error shown when a connected-moderation write fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Action failed: {error}'**
+  String connectedActionFailed(Object error);
+
+  /// Settings section for curated lists and custom label responses.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected moderation'**
+  String get connectedModerationSettings;
+
+  /// Title of the viewer-relative account evidence surface.
+  ///
+  /// In en, this message translates to:
+  /// **'Network context'**
+  String get networkContextTitle;
+
+  /// Subtitle explaining that the account network-context card opens named evidence.
+  ///
+  /// In en, this message translates to:
+  /// **'Inspect the evidence and who supplied it'**
+  String get networkContextOpen;
+
+  /// Honest empty account-network state; does not call the account untrusted.
+  ///
+  /// In en, this message translates to:
+  /// **'No trusted connections observed'**
+  String get networkContextNone;
+
+  /// Count of trusted accounts following this account; follows mean interest, not endorsement.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} trusted follow} other{{count} trusted follows}}'**
+  String networkContextFollows(num count);
+
+  /// Count of trusted accounts vouching for this account's moderation judgment.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} flagging-judgment vouch} other{{count} flagging-judgment vouches}}'**
+  String networkContextVouches(num count);
+
+  /// Trusted and observed counts for real-person attestations.
+  ///
+  /// In en, this message translates to:
+  /// **'Real-person attestation: {trusted} trusted / {observed} observed'**
+  String networkContextAttestations(Object observed, Object trusted);
+
+  /// Count of direct trusted person reports, separate from curator endorsements.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} direct trusted report} other{{count} direct trusted reports}}'**
+  String networkContextReports(num count);
+
+  /// Count of trusted disagreement votes across direct reports.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} disagreement} other{{count} disagreements}}'**
+  String networkContextDisagreements(num count);
+
+  /// Count of subscribed curated lists containing this account.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Included in {count} curated list you follow} other{Included in {count} curated lists you follow}}'**
+  String networkContextLists(num count);
+
+  /// Viewer-relative graph distance for one evidence supplier.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Trusted outside the follow graph} =1{Direct follow} =2{Two follow hops} other{{count} follow hops}}'**
+  String networkContextDistance(num count);
+
+  /// Heading for follows, vouches, real-person attestations, and first observation.
+  ///
+  /// In en, this message translates to:
+  /// **'Positive connections'**
+  String get networkPositiveConnections;
+
+  /// Local first-observation date, explicitly not an account creation claim.
+  ///
+  /// In en, this message translates to:
+  /// **'First observed on this device: {date}'**
+  String networkContextFirstSeen(Object date);
+
+  /// Honest missing local first-observation state.
+  ///
+  /// In en, this message translates to:
+  /// **'First observed on this device: unknown'**
+  String get networkContextFirstSeenUnknown;
+
+  /// Heading for direct person reports rather than list endorsements.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct reports'**
+  String get networkDirectReports;
+
+  /// Explains the direct-report evidence class.
+  ///
+  /// In en, this message translates to:
+  /// **'Reports and their evidence, independent of list curation'**
+  String get networkReportsNotEndorsements;
+
+  /// Empty direct-report state.
+  ///
+  /// In en, this message translates to:
+  /// **'No trusted direct reports observed'**
+  String get networkNoTrustedReports;
+
+  /// Trusted vote counts on one direct person report.
+  ///
+  /// In en, this message translates to:
+  /// **'{agree} agree · {disagree} disagree'**
+  String networkReportVotes(Object agree, Object disagree);
+
+  /// Heading for curated-list entries, separate from direct reports.
+  ///
+  /// In en, this message translates to:
+  /// **'Curator endorsements'**
+  String get networkListEndorsements;
+
+  /// Explains why list citations are not added to direct report counts.
+  ///
+  /// In en, this message translates to:
+  /// **'List inclusion is curation, not another independent report'**
+  String get networkEndorsementsSeparate;
+
+  /// Empty curated-list endorsement state.
+  ///
+  /// In en, this message translates to:
+  /// **'No curated-list entries observed'**
+  String get networkNoListEndorsements;
+
+  /// The viewer subscribes to this curated list.
+  ///
+  /// In en, this message translates to:
+  /// **'subscribed'**
+  String get networkListSubscribed;
+
+  /// The list is held but not subscribed.
+  ///
+  /// In en, this message translates to:
+  /// **'observed'**
+  String get networkListObserved;
+
+  /// Heading for viewer-local list overrides.
+  ///
+  /// In en, this message translates to:
+  /// **'Local list rules'**
+  String get networkLocalListRules;
+
+  /// Toggle preventing every curated-list hide or collapse effect for this account.
+  ///
+  /// In en, this message translates to:
+  /// **'Exclude this account from list effects'**
+  String get networkListException;
+
+  /// Explains that target exceptions suppress effects, not evidence.
+  ///
+  /// In en, this message translates to:
+  /// **'Reports and list entries remain visible as evidence; only their local presentation effects stop.'**
+  String get networkListExceptionExplainer;
+
+  /// Title of one canonical account-report thread.
+  ///
+  /// In en, this message translates to:
+  /// **'Report and evidence'**
+  String get reportDetailTitle;
+
+  /// Held vote counts in report detail.
+  ///
+  /// In en, this message translates to:
+  /// **'{agree} agree · {disagree} disagree'**
+  String reportDetailVotes(Object agree, Object disagree);
+
+  /// Cast an agree vote on a person report.
+  ///
+  /// In en, this message translates to:
+  /// **'Agree'**
+  String get reportAgree;
+
+  /// Cast a disagreement vote on a person report.
+  ///
+  /// In en, this message translates to:
+  /// **'Disagree'**
+  String get reportDisagree;
+
+  /// Action proposing an existing report to curated lists.
+  ///
+  /// In en, this message translates to:
+  /// **'Propose to list'**
+  String get reportProposeToList;
+
+  /// Action adding held posts to the same report evidence thread.
+  ///
+  /// In en, this message translates to:
+  /// **'Add evidence'**
+  String get reportAddEvidence;
+
+  /// Action available only to the reported account's own key.
+  ///
+  /// In en, this message translates to:
+  /// **'Respond as reported account'**
+  String get reportRespond;
+
+  /// Title of the subject-response composer.
+  ///
+  /// In en, this message translates to:
+  /// **'Public subject response'**
+  String get reportResponseTitle;
+
+  /// Input hint for the reported account's public response.
+  ///
+  /// In en, this message translates to:
+  /// **'Explain your response to this report'**
+  String get reportResponseHint;
+
+  /// Heading for held evidence posts attached to the report.
+  ///
+  /// In en, this message translates to:
+  /// **'Evidence'**
+  String get reportEvidenceTitle;
+
+  /// Empty report-evidence state.
+  ///
+  /// In en, this message translates to:
+  /// **'No held evidence posts are linked to this report.'**
+  String get reportEvidenceEmpty;
+
+  /// Heading for public responses by the reported account.
+  ///
+  /// In en, this message translates to:
+  /// **'Subject responses'**
+  String get reportResponsesTitle;
+
+  /// Empty subject-response state.
+  ///
+  /// In en, this message translates to:
+  /// **'No subject responses observed.'**
+  String get reportResponsesEmpty;
+
+  /// Heading for lists referencing this exact report.
+  ///
+  /// In en, this message translates to:
+  /// **'Curated-list citations'**
+  String get reportListCitations;
+
+  /// Empty list-citation state.
+  ///
+  /// In en, this message translates to:
+  /// **'No current curated list references this report.'**
+  String get reportListCitationsEmpty;
+
+  /// Heading for add/remove proposals referencing this report.
+  ///
+  /// In en, this message translates to:
+  /// **'List proposals'**
+  String get reportListProposals;
+
+  /// Action opening the viewer-local label effect override.
+  ///
+  /// In en, this message translates to:
+  /// **'Change my response'**
+  String get labelChangeResponse;
+
+  /// Title of the custom-label meaning and recommendation editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom label definition'**
+  String get labelDefinitionTitle;
+
+  /// Explains custom-label definitions without a new report type.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe a behavioral claim and recommend a local response. Reporters keep using the ordinary signed label and evidence flow.'**
+  String get labelDefinitionExplainer;
+
+  /// Open-vocabulary value stored on signed labels.
+  ///
+  /// In en, this message translates to:
+  /// **'Wire value'**
+  String get labelValueLabel;
+
+  /// Human-readable custom-label name.
+  ///
+  /// In en, this message translates to:
+  /// **'Display name'**
+  String get labelDisplayNameLabel;
+
+  /// Custom-label description field.
+  ///
+  /// In en, this message translates to:
+  /// **'Precise meaning'**
+  String get labelDescriptionLabel;
+
+  /// Hint encouraging behavioral rather than identity-based moderation definitions.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe observable behavior, not nationality or disagreement'**
+  String get labelDescriptionHint;
+
+  /// Field telling reporters what evidence this custom label needs.
+  ///
+  /// In en, this message translates to:
+  /// **'Evidence guidance'**
+  String get labelEvidenceGuidanceLabel;
+
+  /// Hint for the custom-label evidence-requirements field.
+  ///
+  /// In en, this message translates to:
+  /// **'What should a reporter demonstrate?'**
+  String get labelEvidenceGuidanceHint;
+
+  /// Target types this custom label can describe.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid targets'**
+  String get labelTargetsLabel;
+
+  /// Localized custom-label target name.
+  ///
+  /// In en, this message translates to:
+  /// **'{target, select, person{Account} post{Post} media{Media} object{Link object} other{{target}}}'**
+  String labelTargetName(String target);
+
+  /// Label author's recommended local presentation effect.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended response'**
+  String get labelRecommendedEffect;
+
+  /// Optional comma-separated tags limiting a label effect.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag scopes'**
+  String get labelTagScopesLabel;
+
+  /// Tag-scope input hint.
+  ///
+  /// In en, this message translates to:
+  /// **'politics, news (empty means everywhere)'**
+  String get labelTagScopesHint;
+
+  /// Heading for the plain-language custom-effect preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Effect preview'**
+  String get labelEffectPreviewTitle;
+
+  /// Safety explanation under the custom-label recommendation editor.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a recommendation, never a command. Other readers keep their own settings, trust thresholds, and overrides. It cannot block storage or purge content.'**
+  String get labelRecommendationWarning;
+
+  /// No presentation action beyond a label badge.
+  ///
+  /// In en, this message translates to:
+  /// **'Badge only'**
+  String get labelEffectBadge;
+
+  /// Blur matching content until revealed.
+  ///
+  /// In en, this message translates to:
+  /// **'Blur'**
+  String get labelEffectBlur;
+
+  /// Collapse matching content behind a reveal control.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse'**
+  String get labelEffectCollapse;
+
+  /// Hide matching content from ordinary feeds without deleting it.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide matching content'**
+  String get labelEffectHide;
+
+  /// Hide the reported account's posts from ordinary feeds.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide author\'\'s posts'**
+  String get labelEffectHideAuthor;
+
+  /// Remove the author's posts only from selected tag feeds.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide author in selected tags'**
+  String get labelEffectHideAuthorTag;
+
+  /// Detach matching content from selected tag feeds.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from selected tag feeds'**
+  String get labelEffectDetach;
+
+  /// Scope text used when no tags limit an effect.
+  ///
+  /// In en, this message translates to:
+  /// **'all feeds'**
+  String get labelEffectEverywhere;
+
+  /// Preview for badge-only effect.
+  ///
+  /// In en, this message translates to:
+  /// **'The label renders as evidence only; no content is hidden or blurred.'**
+  String get labelPreviewBadge;
+
+  /// Preview for blur effect.
+  ///
+  /// In en, this message translates to:
+  /// **'Matching content is blurred until revealed. Scope: {scope}.'**
+  String labelPreviewBlur(Object scope);
+
+  /// Preview for collapse effect.
+  ///
+  /// In en, this message translates to:
+  /// **'Matching rows stay in place behind a reveal control. Scope: {scope}.'**
+  String labelPreviewCollapse(Object scope);
+
+  /// Preview for non-destructive hide effect.
+  ///
+  /// In en, this message translates to:
+  /// **'Matching content leaves ordinary feeds but remains directly retrievable and logged. Scope: {scope}.'**
+  String labelPreviewHide(Object scope);
+
+  /// Preview for account-level hide effect.
+  ///
+  /// In en, this message translates to:
+  /// **'The reported account\'\'s posts leave ordinary feeds; the profile and report thread remain accessible. Scope: {scope}.'**
+  String labelPreviewHideAuthor(Object scope);
+
+  /// Preview for tag-scoped account hiding.
+  ///
+  /// In en, this message translates to:
+  /// **'The reported account\'\'s posts leave only the selected tag feeds: {scope}.'**
+  String labelPreviewHideAuthorTag(Object scope);
+
+  /// Preview for tag detachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Matching content leaves only the selected tag feeds: {scope}.'**
+  String labelPreviewDetach(Object scope);
+
+  /// Title of the viewer-local response editor for one label.
+  ///
+  /// In en, this message translates to:
+  /// **'My response to {value}'**
+  String labelResponseTitle(Object value);
+
+  /// Explains local effect precedence.
+  ///
+  /// In en, this message translates to:
+  /// **'Your override always wins over the label author\'s or curator\'s recommendation. Reports and evidence do not change.'**
+  String get labelResponseExplainer;
+
+  /// Action editing your own custom-label definition.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit definition'**
+  String get labelEditDefinition;
+
+  /// Viewer-local effect selection field.
+  ///
+  /// In en, this message translates to:
+  /// **'My response'**
+  String get labelMyResponse;
+
+  /// Reset a label to its trusted recommended effect.
+  ///
+  /// In en, this message translates to:
+  /// **'Use recommendation'**
+  String get labelUseRecommendation;
+
+  /// Explains default trusted-definition resolution.
+  ///
+  /// In en, this message translates to:
+  /// **'A single unambiguous trusted recommendation applies. Unknown or conflicting recommendations stay badge-only.'**
+  String get labelResponseDefaultPreview;
+
+  /// Moderation-settings heading for custom definitions and overrides.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom label responses'**
+  String get labelResponsesSettingsTitle;
+
+  /// Subtitle for custom-label response settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Review definitions, adopt recommendations, or choose your own reversible effect.'**
+  String get labelResponsesSettingsSubtitle;
+
+  /// Empty custom-label settings state.
+  ///
+  /// In en, this message translates to:
+  /// **'No custom label definitions observed yet.'**
+  String get labelResponsesEmpty;
+
+  /// Title of the shareable curated-list index.
+  ///
+  /// In en, this message translates to:
+  /// **'Curated moderation lists'**
+  String get curatedListsTitle;
+
+  /// Settings navigation subtitle for curated lists.
+  ///
+  /// In en, this message translates to:
+  /// **'Accountable curation over the same public reports and evidence'**
+  String get curatedListsSettingsSubtitle;
+
+  /// Empty curated-list index state.
+  ///
+  /// In en, this message translates to:
+  /// **'No curated lists observed'**
+  String get curatedListsEmpty;
+
+  /// Explains how to start using curated lists.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a list to review existing account reports. Other people can propose entries, fork it, and choose their own local response.'**
+  String get curatedListsEmptyExplainer;
+
+  /// Current curated-list entry count.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} listed report} other{{count} listed reports}}'**
+  String curatedListEntriesCount(num count);
+
+  /// Current local policy shown on a list card.
+  ///
+  /// In en, this message translates to:
+  /// **'Local policy: {policy}'**
+  String curatedListSubscription(Object policy);
+
+  /// Create-list title and tooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Create curated list'**
+  String get listCreateTitle;
+
+  /// Edit-list title.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit curated list'**
+  String get listEditTitle;
+
+  /// Fork-list title.
+  ///
+  /// In en, this message translates to:
+  /// **'Fork curated list'**
+  String get listForkTitle;
+
+  /// Curated-list name field.
+  ///
+  /// In en, this message translates to:
+  /// **'List name'**
+  String get listNameLabel;
+
+  /// Curated-list scope field.
+  ///
+  /// In en, this message translates to:
+  /// **'Declared scope'**
+  String get listScopeLabel;
+
+  /// Curated-list scope input hint.
+  ///
+  /// In en, this message translates to:
+  /// **'For example: documented coordinated spam, not disliked opinions'**
+  String get listScopeHint;
+
+  /// Curated-list review-policy field.
+  ///
+  /// In en, this message translates to:
+  /// **'Review policy'**
+  String get listPolicyLabel;
+
+  /// Curated-list review-policy input hint.
+  ///
+  /// In en, this message translates to:
+  /// **'What evidence is required for inclusion and removal?'**
+  String get listPolicyHint;
+
+  /// Explains list curation and viewer-local enforcement.
+  ///
+  /// In en, this message translates to:
+  /// **'The list is a signed editorial view. Subscribers choose annotation, collapse, hide, or evidence-only locally; nobody gains network-wide removal authority.'**
+  String get listLocalAuthorityExplainer;
+
+  /// Title of the curated-list multi-select picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Propose report to lists'**
+  String get listPickerTitle;
+
+  /// Empty list-picker state.
+  ///
+  /// In en, this message translates to:
+  /// **'No lists are available yet. Create or fetch a curated list first.'**
+  String get listPickerEmpty;
+
+  /// Title of one curated-list detail screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Curated list'**
+  String get curatedListDetailTitle;
+
+  /// Link to the upstream list coordinate.
+  ///
+  /// In en, this message translates to:
+  /// **'Forked from'**
+  String get curatedListForkedFrom;
+
+  /// Viewer-local list subscription policy field.
+  ///
+  /// In en, this message translates to:
+  /// **'My policy for this list'**
+  String get curatedListLocalPolicy;
+
+  /// Explains local precedence over curated lists.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal verdicts and target exceptions override list effects.'**
+  String get curatedListLocalPolicyExplainer;
+
+  /// No local subscription to the list.
+  ///
+  /// In en, this message translates to:
+  /// **'Not subscribed'**
+  String get listPolicyOff;
+
+  /// List appears as evidence without feed effects.
+  ///
+  /// In en, this message translates to:
+  /// **'Evidence only'**
+  String get listPolicyEvidence;
+
+  /// List entries annotate accounts without hiding or collapsing.
+  ///
+  /// In en, this message translates to:
+  /// **'Annotate'**
+  String get listPolicyAnnotate;
+
+  /// Collapse listed accounts' posts behind a reveal.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse'**
+  String get listPolicyCollapse;
+
+  /// Hide listed accounts' posts locally without deleting them.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get listPolicyHide;
+
+  /// Action opening the ordinary account-report composer with this list preselected.
+  ///
+  /// In en, this message translates to:
+  /// **'Report and propose account'**
+  String get listAddAccount;
+
+  /// Title of the account-key input used by list-driven reporting.
+  ///
+  /// In en, this message translates to:
+  /// **'Account to report'**
+  String get listAddAccountTitle;
+
+  /// Account-key input hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste npub or hex pubkey'**
+  String get listAddAccountHint;
+
+  /// Action forking this list under the viewer's key.
+  ///
+  /// In en, this message translates to:
+  /// **'Fork'**
+  String get listForkAction;
+
+  /// Action editing the curator's own list metadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get listEditAction;
+
+  /// Empty current-list entry state.
+  ///
+  /// In en, this message translates to:
+  /// **'No accepted entries. Reports can still exist independently and be proposed below.'**
+  String get curatedListEntriesEmpty;
+
+  /// Open the original report and evidence thread.
+  ///
+  /// In en, this message translates to:
+  /// **'Open report'**
+  String get curatedListOpenReport;
+
+  /// Create a public removal proposal instead of silently deleting an entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Propose removal'**
+  String get curatedListProposeRemoval;
+
+  /// Pending list-proposal count.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} pending proposal} other{{count} pending proposals}}'**
+  String curatedListPendingProposals(num count);
+
+  /// Empty pending-proposal state.
+  ///
+  /// In en, this message translates to:
+  /// **'No pending proposals.'**
+  String get curatedListNoPending;
+
+  /// Curator accepts a list proposal.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept'**
+  String get curatedListAccept;
+
+  /// Curator rejects a list proposal without deleting its report.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get curatedListReject;
+
+  /// Heading for decided list proposals.
+  ///
+  /// In en, this message translates to:
+  /// **'Decisions'**
+  String get curatedListDecisions;
+
+  /// Proposal accepted state.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted'**
+  String get curatedListAccepted;
+
+  /// Proposal rejected state emphasizing report preservation.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected; report remains independent'**
+  String get curatedListRejected;
+
+  /// Heading for signed list revisions and diffs.
+  ///
+  /// In en, this message translates to:
+  /// **'Revision history'**
+  String get curatedListRevisionHistory;
+
+  /// Added and removed entry counts between adjacent revisions.
+  ///
+  /// In en, this message translates to:
+  /// **'+{added} / -{removed} entries'**
+  String curatedListRevisionDiff(Object added, Object removed);
+
+  /// Revision diff with no membership changes.
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata-only revision; entry membership is unchanged.'**
+  String get curatedListMetadataOnly;
+
+  /// Optional list-proposal affordance in the existing account-report composer.
+  ///
+  /// In en, this message translates to:
+  /// **'Also propose to curated lists'**
+  String get moderationProposeLists;
+
+  /// Selected list count in the report composer.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Propose to {count} list after reporting} other{Propose to {count} lists after reporting}}'**
+  String moderationProposeListsSelected(num count);
+
+  /// Explains report publication versus list acceptance.
+  ///
+  /// In en, this message translates to:
+  /// **'The report is public either way. List acceptance is a separate curator decision.'**
+  String get moderationProposeListsExplainer;
+
+  /// Honest partial-success error after report publication.
+  ///
+  /// In en, this message translates to:
+  /// **'Report published, but list proposal failed: {error}'**
+  String moderationReportProposalFailed(Object error);
+
+  /// Collapsed-post placeholder explaining local reversible presentation.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapsed by your moderation settings. The post is still held and can be revealed.'**
+  String get postCollapsedByPolicy;
 }
 
 class _AppLocalizationsDelegate

@@ -42,7 +42,6 @@ import 'mutes_provider.dart';
 import '../../shared/providers/participation_provider.dart';
 import '../../shared/providers/standing_roles_provider.dart';
 import '../../shared/providers/verdicts_provider.dart';
-import '../../shared/providers/person_labels_provider.dart';
 import '../feed/widgets/block_mute_sheet.dart';
 import '../feed/widgets/moderation_sheet.dart';
 import '../feed/feed_provider.dart';
@@ -52,6 +51,7 @@ import '../../shared/models/post.dart';
 import '../feed/widgets/post_card.dart';
 import '../feed/post_screen.dart';
 import '../../shared/widgets/network_ask_consent.dart';
+import '../moderation/network_context_screen.dart';
 
 /// The profile screen owns its [TabController] (not a
 /// [DefaultTabController]) for one reason: the expertise cloud's chip
@@ -748,16 +748,10 @@ class _PostsTab extends ConsumerWidget {
           // after it.
           if (viewingOther) _StandingActionsRow(authorPubkey: authorPubkey!),
 
-          // The trusted person-label surface (ticket 02): what people
-          // this viewer trusts say about this person. It now follows
-          // the viewer's own follow action: the verdicts of people you
-          // trust, after the relationship you control directly.
-          if (viewingOther) _PersonFlagsSection(authorPubkey: authorPubkey!),
-
-          // The real-person badge (moderation-standing ticket 07+08):
-          // how many of the people this viewer trusts attest this is a
-          // real person. Badge only — no gate anywhere reads it.
-          if (viewingOther) _RealPersonBadge(authorPubkey: authorPubkey!),
+          // Connected account evidence (ADR 0060): positive relationships,
+          // direct reports and curator endorsements stay separate, with named
+          // provenance one level down instead of a synthetic reputation score.
+          if (viewingOther) NetworkContextSection(authorPubkey: authorPubkey!),
 
           // The peer's media participation (fix-continuation Display):
           // the seed/leech classification and exchange ratio this
@@ -2625,61 +2619,6 @@ class _StandingActionsRowState extends ConsumerState<_StandingActionsRow> {
   }
 }
 
-/// The real-person badge (moderation-standing ticket 07+08): 'attested
-/// by N of M people you trust', read from moderation.realPersonStanding.
-/// Badge only — nothing gates on it. It renders only when the
-/// denominator is positive AND the numerator is: a zero numerator is a
-/// non-event ('nobody attested' describes almost every pubkey), and the
-/// denominator alone would claim a verdict shape the tally never had.
-class _RealPersonBadge extends ConsumerWidget {
-  const _RealPersonBadge({required this.authorPubkey});
-
-  final String authorPubkey;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<RealPersonStanding> standingAsync = ref.watch(
-      realPersonStandingProvider(authorPubkey),
-    );
-    return standingAsync.maybeWhen(
-      data: (RealPersonStanding standing) {
-        if (standing.trustedCount <= 0 || standing.attestedCount <= 0) {
-          return const SizedBox.shrink();
-        }
-        final AppLocalizations l10n = AppLocalizations.of(context);
-        return SizedBox(
-          width: double.infinity,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-            child: Row(
-              children: <Widget>[
-                Icon(
-                  Icons.verified_user_outlined,
-                  size: 16,
-                  color: HyfaeColors.accent,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    l10n.standingRealPersonBadge(
-                      standing.attestedCount,
-                      standing.trustedCount,
-                    ),
-                    style: HyfaeText.bodySmall.copyWith(
-                      color: HyfaeColors.textDim,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-      orElse: () => const SizedBox.shrink(),
-    );
-  }
-}
-
 /// The follow-list standing badge (moderation-standing ticket 06):
 /// 'vouched' on a followed person this viewer publicly vouches for,
 /// 'listening' on the followed rest. Pure display over the role state —
@@ -2697,108 +2636,6 @@ class _FollowStandingBadge extends StatelessWidget {
           ? l10n.profileFollowBadgeVouched
           : l10n.settingsFollowListListening,
       style: HyfaeText.caption.copyWith(color: HyfaeColors.textMuted),
-    );
-  }
-}
-
-/// The trusted person-label surface (block-and-report ticket 02): what
-/// people this viewer trusts say about this person — the same
-/// trust-weighted surfacing rule the post card's badge row runs (a
-/// stranger's report about a person never surfaces here). Rendered as
-/// a wrap of small badges; empty means nothing to show and the section
-/// renders nothing at all.
-class _PersonFlagsSection extends ConsumerWidget {
-  const _PersonFlagsSection({required this.authorPubkey});
-
-  final String authorPubkey;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<PersonFlagsView> flagsAsync = ref.watch(
-      personFlagsProvider(authorPubkey),
-    );
-    return flagsAsync.maybeWhen(
-      data: (PersonFlagsView view) {
-        if (view.trusted.isEmpty) {
-          return const SizedBox.shrink();
-        }
-        final AppLocalizations l10n = AppLocalizations.of(context);
-        // `width: double.infinity` is load-bearing, not a wrap for its own
-        // sake: the profile body's Column declares no crossAxisAlignment, so
-        // its default `center` makes every child shrink-wrap and float to the
-        // middle. Sections that reach the page margins do it because they
-        // stretch themselves; this one used to rely on its own padding, which
-        // is INSIDE the shrunk box — so the heading and its badges, perfectly
-        // aligned with each other, started ~70px to the right of every card
-        // above and below them. A screen's left edge is one line, and a section
-        // that misses it reads as content belonging to something else.
-        return SizedBox(
-          width: double.infinity,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  l10n.personFlagsTrustedHeading,
-                  style: const TextStyle(
-                    color: HyfaeColors.textDim,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: <Widget>[
-                    for (final PersonLabelView label in view.trusted)
-                      _personFlagBadge(label),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-      orElse: () => const SizedBox.shrink(),
-    );
-  }
-
-  /// One trusted person's label.
-  ///
-  /// The `color` below used to do three jobs at once: the fill tint, the
-  /// border, and the WORD. The third is the one that broke. A neutral label
-  /// (neither a warning nor an appreciation) fell through to
-  /// [HyfaeColors.textMuted], so a word in the decoration tier was printed on
-  /// a 12% tint of the same decoration color over a card — a composite, not a
-  /// token, which is the pair the compass pass wrote a rule about:
-  /// **measure the pair against the composite the user sees**. The arithmetic
-  /// is printed by `theme_contrast_test.dart`: 1.94:1, i.e. the sentence "here
-  /// is what people you trust say about this person" rendered its actual
-  /// content below every threshold in the app.
-  ///
-  /// Now: the hue stays on the graphics (the tint, the border) and the word
-  /// wears the primary tier, which clears 9:1 on all three composites. And
-  /// `Colors.orangeAccent` is [HyfaeColors.amber] — the palette's own warning
-  /// hue, so a warning is the same amber everywhere else in the app.
-  Widget _personFlagBadge(PersonLabelView label) {
-    final Color color = label.isWarning
-        ? HyfaeColors.amber
-        : label.isPositive
-        ? HyfaeColors.accent
-        : HyfaeColors.borderActive;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Text(
-        label.value,
-        style: const TextStyle(color: HyfaeColors.text, fontSize: 11),
-      ),
     );
   }
 }
