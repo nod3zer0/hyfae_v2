@@ -6,8 +6,10 @@ import '../../../shared/providers/author_profiles_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/utils/npub.dart' as npub;
 import '../../../shared/widgets/avatar_widget.dart';
+import '../../../shared/widgets/feed_card_header.dart';
+import '../../../shared/widgets/feed_card_surface.dart';
+import '../../../shared/widgets/action_button.dart';
 import '../../../shared/widgets/compass_grid.dart';
-import '../../../shared/widgets/relative_timestamp.dart';
 import '../../events/event_mention_card.dart';
 import '../circle_models.dart';
 import '../circle_providers.dart';
@@ -36,6 +38,8 @@ class CirclePostCard extends ConsumerStatefulWidget {
     this.onBoost,
     this.onQuote,
     this.onShare,
+    this.canRate = true,
+    this.isPublic = false,
   });
 
   final String circleId;
@@ -57,6 +61,8 @@ class CirclePostCard extends ConsumerStatefulWidget {
   final ValueChanged<CirclePost>? onBoost;
   final ValueChanged<CirclePost>? onQuote;
   final ValueChanged<CirclePost>? onShare;
+  final bool canRate;
+  final bool isPublic;
 
   factory CirclePostCard.fromPost(
     CirclePost post, {
@@ -67,6 +73,8 @@ class CirclePostCard extends ConsumerStatefulWidget {
     ValueChanged<CirclePost>? onBoost,
     ValueChanged<CirclePost>? onQuote,
     ValueChanged<CirclePost>? onShare,
+    bool canRate = true,
+    bool isPublic = false,
   }) {
     return CirclePostCard(
       circleId: post.groupId,
@@ -88,6 +96,8 @@ class CirclePostCard extends ConsumerStatefulWidget {
       onBoost: onBoost,
       onQuote: onQuote,
       onShare: onShare,
+      canRate: canRate,
+      isPublic: isPublic,
     );
   }
 
@@ -174,214 +184,209 @@ class _CirclePostCardState extends ConsumerState<CirclePostCard> {
               .firstOrNull;
     final body = translation?.content ?? widget.body;
     final post = widget.post;
-    return Card(
-      margin: const EdgeInsets.symmetric(
-        horizontal: HyfaeTokens.space4,
-        vertical: HyfaeTokens.space2,
-      ),
-      color: HyfaeTokens.surfaceHigh,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
-        side: const BorderSide(color: HyfaeTokens.outline),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(HyfaeTokens.space3),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (widget.header != null) ...[
-              Text(widget.header!, style: HyfaeText.label),
-              const SizedBox(height: HyfaeTokens.space1),
+    return FeedCardSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (widget.header != null) ...[
+            Text(widget.header!, style: HyfaeText.label),
+            const SizedBox(height: HyfaeTokens.space1),
+          ],
+          if (post != null && post.repostOf.isNotEmpty)
+            Text(l10n.circlesBoosted, style: HyfaeText.caption),
+          if (post != null && post.quoteId.isNotEmpty)
+            Text(l10n.circlesQuoted, style: HyfaeText.caption),
+          FeedCardHeader(
+            avatar: AvatarWidget(
+              radius: 14,
+              url: profile.avatarUrl,
+              avatarCid: profile.avatarCid,
+              avatarSha256: profile.avatarSha256,
+              authorPubkey: widget.author,
+              name: name,
+            ),
+            name: Text(
+              name.isEmpty ? npub.shortPubkey(widget.author) : name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: HyfaeText.heading,
+            ),
+            timestamp: DateTime.fromMillisecondsSinceEpoch(
+              widget.createdAt * 1000,
+            ),
+            language: widget.lang.isEmpty ? null : widget.lang,
+            trailing: [
+              Icon(
+                widget.isPublic ? Icons.public : Icons.lock_outline,
+                size: 16,
+                color: HyfaeTokens.textSecondary,
+              ),
             ],
-            if (post != null && post.repostOf.isNotEmpty)
-              Text(l10n.circlesBoosted, style: HyfaeText.caption),
-            if (post != null && post.quoteId.isNotEmpty)
-              Text(l10n.circlesQuoted, style: HyfaeText.caption),
-            Row(
+          ),
+          const SizedBox(height: HyfaeTokens.space2),
+          if (post == null || post.repostOf.isEmpty)
+            SelectableText(body, style: HyfaeText.body),
+          if (widget.lang.isNotEmpty || widget.translations.isNotEmpty) ...[
+            const SizedBox(height: HyfaeTokens.space2),
+            Wrap(
+              spacing: HyfaeTokens.space2,
               children: [
-                AvatarWidget(
-                  radius: 14,
-                  url: profile.avatarUrl,
-                  avatarCid: profile.avatarCid,
-                  avatarSha256: profile.avatarSha256,
-                  authorPubkey: widget.author,
-                  name: name,
-                ),
-                const SizedBox(width: HyfaeTokens.space2),
-                Expanded(
-                  child: Text(
-                    name.isEmpty ? npub.shortPubkey(widget.author) : name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: HyfaeText.heading,
+                if (widget.lang.isNotEmpty)
+                  Chip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(widget.lang),
                   ),
-                ),
-                RelativeTimestamp(
-                  when: DateTime.fromMillisecondsSinceEpoch(
-                    widget.createdAt * 1000,
+                for (final row in widget.translations)
+                  ChoiceChip(
+                    label: Text(row.lang),
+                    selected: _translationLang == row.lang,
+                    onSelected: (selected) => setState(
+                      () => _translationLang = selected ? row.lang : null,
+                    ),
                   ),
-                  compact: true,
-                  style: HyfaeText.caption,
-                ),
               ],
             ),
+          ],
+          if (widget.quotedPost != null) ...[
             const SizedBox(height: HyfaeTokens.space2),
-            if (post == null || post.repostOf.isEmpty)
-              SelectableText(body, style: HyfaeText.body),
-            if (widget.lang.isNotEmpty || widget.translations.isNotEmpty) ...[
-              const SizedBox(height: HyfaeTokens.space2),
-              Wrap(
-                spacing: HyfaeTokens.space2,
-                children: [
-                  if (widget.lang.isNotEmpty)
-                    Chip(
-                      visualDensity: VisualDensity.compact,
-                      label: Text(widget.lang),
-                    ),
-                  for (final row in widget.translations)
-                    ChoiceChip(
-                      label: Text(row.lang),
-                      selected: _translationLang == row.lang,
-                      onSelected: (selected) => setState(
-                        () => _translationLang = selected ? row.lang : null,
-                      ),
-                    ),
-                ],
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(HyfaeTokens.space3),
+              decoration: BoxDecoration(
+                color: HyfaeTokens.surface,
+                borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
               ),
-            ],
-            if (widget.quotedPost != null) ...[
-              const SizedBox(height: HyfaeTokens.space2),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(HyfaeTokens.space3),
-                decoration: BoxDecoration(
-                  color: HyfaeTokens.surface,
-                  borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
-                ),
-                child: Text(
-                  widget.quotedPost!.body,
-                  maxLines: 5,
-                  overflow: TextOverflow.ellipsis,
-                  style: HyfaeText.bodySmall,
-                ),
+              child: Text(
+                widget.quotedPost!.body,
+                maxLines: 5,
+                overflow: TextOverflow.ellipsis,
+                style: HyfaeText.bodySmall,
               ),
-            ],
-            if (widget.eventCoordinate.isNotEmpty)
-              EventMentionCard(coordinate: widget.eventCoordinate),
-            if (widget.geohash.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: HyfaeTokens.space2),
-                child: Text(
-                  'Geohash: ${widget.geohash}',
-                  style: HyfaeText.caption,
-                ),
+            ),
+          ],
+          if (widget.eventCoordinate.isNotEmpty)
+            EventMentionCard(coordinate: widget.eventCoordinate),
+          if (widget.geohash.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: HyfaeTokens.space2),
+              child: Text(
+                'Geohash: ${widget.geohash}',
+                style: HyfaeText.caption,
               ),
-            if (widget.mentionPubkeys.isNotEmpty) ...[
-              const SizedBox(height: HyfaeTokens.space2),
-              Wrap(
-                spacing: HyfaeTokens.space2,
-                children: [
-                  for (final pubkey in widget.mentionPubkeys)
-                    Text(
-                      '@${npub.shortPubkey(pubkey)}',
-                      style: HyfaeText.caption,
-                    ),
-                ],
-              ),
-            ],
-            if (widget.tags.isNotEmpty) ...[
-              const SizedBox(height: HyfaeTokens.space2),
-              Wrap(
-                spacing: HyfaeTokens.space2,
-                runSpacing: HyfaeTokens.space1,
-                children: [
-                  for (final tag in widget.tags)
-                    Text('#$tag', style: HyfaeText.label),
-                ],
-              ),
-            ],
-            if (widget.media.isNotEmpty) ...[
-              const SizedBox(height: HyfaeTokens.space2),
-              for (final descriptor in widget.media)
-                Padding(
-                  padding: const EdgeInsets.only(top: HyfaeTokens.space1),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
-                    child: CirclePrivateMedia(
-                      circleId: widget.circleId,
-                      descriptor: descriptor,
-                      width: double.infinity,
-                      height: 180,
-                    ),
-                  ),
-                ),
-            ],
-            if (post != null) ...[
-              if (post.numRaters > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: HyfaeTokens.space2),
-                  child: Text(
-                    l10n.circlesRatingsSummary(
-                      post.numRaters,
-                      post.avgQuality.toStringAsFixed(2),
-                      post.avgAgreement.toStringAsFixed(2),
-                    ),
+            ),
+          if (widget.mentionPubkeys.isNotEmpty) ...[
+            const SizedBox(height: HyfaeTokens.space2),
+            Wrap(
+              spacing: HyfaeTokens.space2,
+              children: [
+                for (final pubkey in widget.mentionPubkeys)
+                  Text(
+                    '@${npub.shortPubkey(pubkey)}',
                     style: HyfaeText.caption,
                   ),
-                ),
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: l10n.circlesReply,
-                    onPressed: widget.onReply == null
-                        ? null
-                        : () => widget.onReply!(post),
-                    icon: const Icon(Icons.chat_bubble_outline, size: 19),
-                  ),
-                  IconButton(
-                    tooltip: l10n.circlesBoost,
-                    onPressed: widget.onBoost == null
-                        ? null
-                        : () => widget.onBoost!(post),
-                    icon: const Icon(Icons.repeat, size: 20),
-                  ),
-                  IconButton(
-                    tooltip: l10n.circlesQuote,
-                    onPressed: widget.onQuote == null
-                        ? null
-                        : () => widget.onQuote!(post),
-                    icon: const Icon(Icons.format_quote, size: 20),
-                  ),
-                  IconButton(
-                    tooltip: l10n.circlesShareToCircle,
-                    onPressed: widget.onShare == null
-                        ? null
-                        : () => widget.onShare!(post),
-                    icon: const Icon(Icons.share_outlined, size: 19),
-                  ),
-                  IconButton(
-                    tooltip: l10n.circlesRate,
-                    onPressed: _rating ? null : _rate,
-                    icon: const Icon(Icons.grid_on, size: 19),
-                  ),
-                ],
-              ),
-            ],
-            for (final reply in widget.replies)
+              ],
+            ),
+          ],
+          if (widget.tags.isNotEmpty) ...[
+            const SizedBox(height: HyfaeTokens.space2),
+            Wrap(
+              spacing: HyfaeTokens.space2,
+              runSpacing: HyfaeTokens.space1,
+              children: [
+                for (final tag in widget.tags)
+                  Text('#$tag', style: HyfaeText.label),
+              ],
+            ),
+          ],
+          if (widget.media.isNotEmpty) ...[
+            const SizedBox(height: HyfaeTokens.space2),
+            for (final descriptor in widget.media)
               Padding(
-                padding: const EdgeInsets.only(left: HyfaeTokens.space4),
-                child: CirclePostCard.fromPost(
-                  reply,
-                  header: l10n.circlesCommentTitle,
-                  onReply: widget.onReply,
-                  onBoost: widget.onBoost,
-                  onQuote: widget.onQuote,
-                  onShare: widget.onShare,
+                padding: const EdgeInsets.only(top: HyfaeTokens.space1),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(HyfaeTokens.radiusSm),
+                  child: CirclePrivateMedia(
+                    circleId: widget.circleId,
+                    descriptor: descriptor,
+                    width: double.infinity,
+                    height: 180,
+                  ),
                 ),
               ),
           ],
-        ),
+          if (post != null) ...[
+            if (post.numRaters > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: HyfaeTokens.space2),
+                child: Text(
+                  l10n.circlesRatingsSummary(
+                    post.numRaters,
+                    post.avgQuality.toStringAsFixed(2),
+                    post.avgAgreement.toStringAsFixed(2),
+                  ),
+                  style: HyfaeText.caption,
+                ),
+              ),
+            Container(
+              padding: const EdgeInsets.only(top: 4),
+              decoration: const BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: HyfaeTokens.outline, width: 0.5),
+                ),
+              ),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 2,
+                children: [
+                  if (widget.canRate)
+                    ActionButton(
+                      icon: Icons.tune,
+                      label: l10n.circlesRate,
+                      onPressed: _rating ? null : _rate,
+                    ),
+                  if (widget.onReply != null)
+                    ActionButton(
+                      icon: Icons.chat_bubble_outline,
+                      label: l10n.circlesReply,
+                      onPressed: () => widget.onReply!(post),
+                    ),
+                  if (widget.onBoost != null)
+                    ActionButton(
+                      icon: Icons.repeat,
+                      label: l10n.circlesBoost,
+                      onPressed: () => widget.onBoost!(post),
+                    ),
+                  if (widget.onQuote != null)
+                    ActionButton(
+                      icon: Icons.format_quote,
+                      label: l10n.circlesQuote,
+                      onPressed: () => widget.onQuote!(post),
+                    ),
+                  if (widget.onShare != null)
+                    ActionButton(
+                      icon: Icons.share_outlined,
+                      label: l10n.circlesShareToCircle,
+                      onPressed: () => widget.onShare!(post),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          for (final reply in widget.replies)
+            Padding(
+              padding: const EdgeInsets.only(left: HyfaeTokens.space4),
+              child: CirclePostCard.fromPost(
+                reply,
+                header: l10n.circlesCommentTitle,
+                onReply: widget.onReply,
+                onBoost: widget.onBoost,
+                onQuote: widget.onQuote,
+                onShare: widget.onShare,
+                canRate: widget.canRate,
+                isPublic: widget.isPublic,
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -5,6 +5,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../modules/search/search_screen.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/copyable_error_text.dart';
+import '../../shared/widgets/tag_selection_field.dart';
 import '../../shared/widgets/person_mentions_bar.dart';
 import 'circle_models.dart';
 import 'circle_providers.dart';
@@ -26,9 +27,8 @@ class _LocalGroupEditorScreenState
     extends ConsumerState<LocalGroupEditorScreen> {
   final _name = TextEditingController();
   final _members = PersonMentionsController();
-  final _trustTag = TextEditingController();
+  List<String> _trustTags = const [];
   double _minimumTrust = 0.5;
-  String _outboundSharing = 'disabled';
   bool _saving = false;
   String? _error;
 
@@ -38,9 +38,8 @@ class _LocalGroupEditorScreenState
     final group = widget.group;
     if (group != null) {
       _name.text = group.name;
-      _trustTag.text = group.trustTag;
+      _trustTags = List.of(group.trustTags);
       _minimumTrust = group.minimumTrust;
-      _outboundSharing = group.outboundSharing;
       for (final pubkey in group.members) {
         _members.add(PersonHit(pubkey: pubkey, name: '', avatarUrl: ''));
       }
@@ -51,7 +50,6 @@ class _LocalGroupEditorScreenState
   void dispose() {
     _name.dispose();
     _members.dispose();
-    _trustTag.dispose();
     super.dispose();
   }
 
@@ -76,9 +74,8 @@ class _LocalGroupEditorScreenState
             recordId: recordId,
             name: name,
             members: _members.pubkeys,
-            trustTag: _trustTag.text.trim().replaceFirst(RegExp(r'^#'), ''),
+            trustTags: _trustTags,
             minimumTrust: _minimumTrust,
-            outboundSharing: _outboundSharing,
             revision: widget.group?.revision,
           );
       ref.invalidate(localGroupsProvider);
@@ -151,15 +148,13 @@ class _LocalGroupEditorScreenState
           const SizedBox(height: HyfaeTokens.space2),
           MemberPickerField(controller: _members),
           const SizedBox(height: HyfaeTokens.space4),
-          TextField(
-            controller: _trustTag,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: l10n.circlesTrustTagLabel,
-              hintText: l10n.circlesTrustTagHint,
-            ),
+          TagSelectionField(
+            selectedTags: _trustTags,
+            onChanged: (tags) => setState(() => _trustTags = tags),
+            addButtonLabel: l10n.circlesTrustTagLabel,
+            searchHint: l10n.circlesTrustTagHint,
           ),
-          if (_trustTag.text.trim().isNotEmpty) ...[
+          if (_trustTags.isNotEmpty) ...[
             const SizedBox(height: HyfaeTokens.space2),
             Text(
               l10n.circlesTrustThreshold((_minimumTrust * 100).round()),
@@ -173,30 +168,6 @@ class _LocalGroupEditorScreenState
               onChanged: (value) => setState(() => _minimumTrust = value),
             ),
           ],
-          const SizedBox(height: HyfaeTokens.space4),
-          DropdownButtonFormField<String>(
-            initialValue: _outboundSharing,
-            decoration: InputDecoration(labelText: l10n.circlesOutboundTitle),
-            items: [
-              DropdownMenuItem(
-                value: 'disabled',
-                child: Text(l10n.circlesOutboundDisabled),
-              ),
-              DropdownMenuItem(
-                value: 'circles',
-                child: Text(l10n.circlesOutboundCircles),
-              ),
-              DropdownMenuItem(
-                value: 'public',
-                child: Text(l10n.circlesOutboundPublic),
-              ),
-            ],
-            onChanged: (value) {
-              if (value != null) {
-                setState(() => _outboundSharing = value);
-              }
-            },
-          ),
           const SizedBox(height: HyfaeTokens.space4),
           if (_error != null) ...[
             CopyableErrorText(_error!),

@@ -75,14 +75,21 @@ func (c *Circle) handlePost(ctx context.Context, req PostRequest) (PostResponse,
 	}
 
 	c.mu.Lock()
-	circleID := req.CircleID
-	key, epoch, err := c.currentKey(ctx, circleID)
+	doc, _, err := c.loadRoster(ctx, req.CircleID)
+	if err == nil && !canWrite(doc.Members, c.self) {
+		err = fmt.Errorf("circle: writer role required for %s", req.CircleID)
+	}
+	var key [32]byte
+	epoch := doc.KeyEpoch
+	if err == nil && doc.Visibility == visibilityPrivate {
+		key, epoch, err = c.currentKey(ctx, req.CircleID)
+	}
 	c.mu.Unlock()
 	if err != nil {
 		return PostResponse{}, err
 	}
 	for _, m := range req.Media {
-		c.recordMediaSidecar(ctx, circleID, m)
+		c.recordMediaSidecar(ctx, req.CircleID, m)
 	}
 
 	payload, err := json.Marshal(PostPayload{
@@ -98,9 +105,12 @@ func (c *Circle) handlePost(ctx context.Context, req PostRequest) (PostResponse,
 	if len(payload) > maxPostPayloadLen {
 		return PostResponse{}, fmt.Errorf("circle: post payload exceeds the %d-byte cap", maxPostPayloadLen)
 	}
-	content, err := encryptPost(key, payload)
-	if err != nil {
-		return PostResponse{}, err
+	content := string(payload)
+	if doc.Visibility == visibilityPrivate {
+		content, err = encryptPost(key, payload)
+		if err != nil {
+			return PostResponse{}, err
+		}
 	}
 	random, err := randomHex(8)
 	if err != nil {
@@ -108,6 +118,7 @@ func (c *Circle) handlePost(ctx context.Context, req PostRequest) (PostResponse,
 	}
 
 	now := c.now().Unix()
+	circleID := req.CircleID
 	evt := nostr.Event{
 		PubKey:    c.self,
 		Kind:      KindPost,
@@ -122,6 +133,9 @@ func (c *Circle) handlePost(ctx context.Context, req PostRequest) (PostResponse,
 		return PostResponse{}, fmt.Errorf("circle: sign post: %w", err)
 	}
 	evt.ID = evt.GetID()
+	if err := c.storeSignedPostEvent(ctx, evt); err != nil {
+		return PostResponse{}, err
+	}
 
 	envelope := postEnvelope{
 		ID:        evt.ID,
@@ -146,51 +160,60 @@ func (c *Circle) handlePost(ctx context.Context, req PostRequest) (PostResponse,
 		return PostResponse{}, err
 	}
 
-	// Deliver the whole signed event, encrypted per member, through
-	// kind 21015 rumors. Recipients verify the roster, the signature,
-	// the epoch, and decrypt.
-	delivery, err := json.Marshal(evt)
-	if err != nil {
-		return PostResponse{}, err
-	}
-	doc, _, loadErr := c.loadRoster(ctx, circleID)
-	if loadErr != nil {
-		return PostResponse{}, loadErr
-	}
-	if !hasMember(doc.Members, c.self) {
-		return PostResponse{}, fmt.Errorf("circle: not a member of %s", circleID)
-	}
-	for _, member := range rosterMembersKeyed(doc.Members) {
-		// Self is not skipped: the sender's own other devices (same
-		// social key) must receive the delivery, or a post composed on
-		// one device would never appear on the rest.
-		if err := c.sealRumor(ctx, member, KindDeliveryRumor, circleID, delivery); err != nil {
-			c.warn("circle: post delivery failed", "circle", circleID, "member", member, "err", err)
+	if doc.Visibility == visibilityPrivate {
+		delivery, err := json.Marshal(evt)
+		if err != nil {
+			return PostResponse{}, err
 		}
-	}
+		for _, member := range rosterMembersKeyed(doc.Members) {
+			// Self is not skipped: the sender's own other devices share the social key.
+			if err := c.sealRumor(ctx, member, KindDeliveryRumor, circleID, delivery); err != nil {
+				c.warn("circle: post delivery failed", "circle", circleID, "member", member, "err", err)
+			}
+		}
 
-	// Self-addressed roster re-delivery: the sender's own other devices
-	// share the social key, so a device that has never seen this circle
-	// bootstraps its roster, key, and policy from this sealed rumor.
-	if rosterSig, sigErr := c.rosterSignature(ctx, circleID); sigErr == nil {
-		keyB64, keyErr := c.keyForEpoch(ctx, circleID, epoch)
-		if keyErr == nil {
-			if err := c.deliverRoster(ctx, doc, rosterSig, []string{c.self}, keyB64, epoch); err != nil {
-				c.warn("circle: self roster re-delivery failed", "circle", circleID, "err", err)
+		// Self-addressed roster re-delivery bootstraps the author's other devices.
+		if rosterSig, sigErr := c.rosterSignature(ctx, circleID); sigErr == nil {
+			keyB64, keyErr := c.keyForEpoch(ctx, circleID, epoch)
+			if keyErr == nil {
+				if err := c.deliverRoster(ctx, doc, rosterSig, []string{c.self}, keyB64, epoch); err != nil {
+					c.warn("circle: self roster re-delivery failed", "circle", circleID, "err", err)
+				}
 			}
 		}
 	}
 
-	// Public mailbox: the encrypted signed event itself goes to relays
-	// — ciphertext only, decryptable by epoch-key holders. False means
-	// no public relay publication, byte-for-byte.
-	if doc.PublicMailbox {
+	// Public circles always publish plaintext signed events. Private circles
+	// publish only ciphertext and only when their mailbox is enabled.
+	if doc.Visibility == visibilityPublic || doc.PublicMailbox {
 		if err := c.publishEvent(ctx, evt); err != nil {
-			c.warn("circle: public mailbox publish failed", "circle", circleID, "err", err)
+			c.warn("circle: public post publish failed", "circle", circleID, "err", err)
 		}
 	}
 
 	return PostResponse{Post: envelope}, nil
+}
+
+// publishPublicRoster makes a public circle discoverable and its roster and
+// writing rules independently verifiable. It never publishes epoch keys.
+func (c *Circle) publishPublicRoster(ctx context.Context, doc RosterDoc, rosterSig string) error {
+	if doc.Visibility != visibilityPublic {
+		return nil
+	}
+	payload, err := json.Marshal(rosterEnvelope{Doc: doc, RosterSig: rosterSig, KeyEpoch: doc.KeyEpoch})
+	if err != nil {
+		return err
+	}
+	evt := nostr.Event{
+		PubKey: c.self, Kind: KindRosterRumor, Content: string(payload),
+		CreatedAt: nostr.Timestamp(c.now().Unix()),
+		Tags:      nostr.Tags{{"d", doc.CircleID}, {"h", "circle-roster"}},
+	}
+	if err := c.signer.Sign(&evt); err != nil {
+		return err
+	}
+	evt.ID = evt.GetID()
+	return c.publishEvent(ctx, evt)
 }
 
 // publish hands a finished event to the network through the module
@@ -291,8 +314,17 @@ func (c *Circle) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse,
 	if err != nil {
 		return FeedResponse{}, err
 	}
-	if !hasMember(doc.Members, c.self) {
+	if doc.Visibility == visibilityPrivate && !hasMember(doc.Members, c.self) {
 		return FeedResponse{}, fmt.Errorf("circle: not a member of %s", req.CircleID)
+	}
+	if doc.Visibility == visibilityPrivate {
+		for epoch := int64(1); epoch <= doc.KeyEpoch; epoch++ {
+			if _, err := c.keyForEpoch(ctx, req.CircleID, epoch); err != nil {
+				if err := c.requestEpochKeys(ctx, req.CircleID, epoch); err != nil {
+					c.warn("circle: history key request failed", "circle", req.CircleID, "epoch", epoch, "err", err)
+				}
+			}
+		}
 	}
 	d, err := c.docs.Get(ctx, RosterNamespace+req.CircleID, postsDocID(req.CircleID))
 	if errors.Is(err, repository.ErrNotFound) {
@@ -309,7 +341,15 @@ func (c *Circle) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse,
 	if err := c.decorateRatings(ctx, req.CircleID, posts); err != nil {
 		return FeedResponse{}, err
 	}
-	sort.Slice(posts, func(i, j int) bool { return posts[i].CreatedAt < posts[j].CreatedAt })
+	sort.Slice(posts, func(i, j int) bool {
+		if posts[i].CreatedAt != posts[j].CreatedAt {
+			return posts[i].CreatedAt < posts[j].CreatedAt
+		}
+		if posts[i].KeyEpoch != posts[j].KeyEpoch {
+			return posts[i].KeyEpoch < posts[j].KeyEpoch
+		}
+		return posts[i].ID < posts[j].ID
+	})
 	if req.Limit > 0 && len(posts) > req.Limit {
 		posts = posts[len(posts)-req.Limit:]
 	}
@@ -343,8 +383,30 @@ func (c *Circle) Subscriptions() []module.Subscription {
 					return c.ingestRoster(ctx, rumor)
 				case KindDeliveryRumor:
 					return c.ingestDelivery(ctx, rumor)
+				case KindInviteRumor, KindMembershipRequestRumor:
+					_, err := c.ingestMembershipRumor(ctx, rumor)
+					return err
+				case KindKeyRequestRumor:
+					return c.ingestKeyRequest(ctx, rumor)
+				case KindKeyResponseRumor:
+					return c.ingestKeyResponse(ctx, rumor)
 				}
 				return nil
+			},
+		},
+		{
+			Name: "public-circle-roster",
+			Filter: func(module.Context) nostr.Filter {
+				return nostr.Filter{Kinds: []int{KindRosterRumor}}
+			},
+			Handle: func(ctx module.Context, evt *nostr.Event) error {
+				if evt.ID == "" || evt.ID != evt.GetID() {
+					return fmt.Errorf("circle: public roster id mismatch")
+				}
+				if ok, err := evt.CheckSignature(); err != nil || !ok {
+					return fmt.Errorf("circle: public roster signature invalid")
+				}
+				return c.ingestRoster(ctx, nostr.Event{Kind: KindRosterRumor, Content: evt.Content})
 			},
 		},
 		{
@@ -472,6 +534,14 @@ func (c *Circle) ingestRoster(ctx context.Context, rumor nostr.Event) error {
 	if len(doc.History) == 0 || doc.History[0].Seq != 1 || doc.History[0].Action != "add" {
 		return fmt.Errorf("circle: roster rumor: no genesis entry")
 	}
+	last := doc.History[len(doc.History)-1]
+	if err := verifyRosterSig(c.signer, doc, last.Actor, env.RosterSig); err != nil {
+		return fmt.Errorf("circle: roster %s: %w", doc.CircleID, err)
+	}
+	doc = normalizeRoster(doc)
+	if doc.Visibility != visibilityPrivate && doc.Visibility != visibilityPublic {
+		return fmt.Errorf("circle: roster %s: invalid visibility %q", doc.CircleID, doc.Visibility)
+	}
 	// Verify every history entry's signature and replay the chain.
 	members := []RosterMember{}
 	membershipEpoch, keyEpoch, seq := int64(0), int64(0), int64(0)
@@ -487,9 +557,9 @@ func (c *Circle) ingestRoster(ctx context.Context, rumor nostr.Event) error {
 			if hasMember(members, entry.Target) {
 				return fmt.Errorf("circle: roster %s: duplicate add at seq %d", doc.CircleID, entry.Seq)
 			}
-			role := entry.Role
-			if role != admin && role != member {
-				role = member
+			role := normalizeRole(entry.Role)
+			if !validRole(role) {
+				return fmt.Errorf("circle: roster %s: invalid role %q", doc.CircleID, entry.Role)
 			}
 			members = append(members, RosterMember{Pubkey: entry.Target, Role: role, AddedSeq: entry.Seq})
 			membershipEpoch++
@@ -499,8 +569,14 @@ func (c *Circle) ingestRoster(ctx context.Context, rumor nostr.Event) error {
 			}
 			members = dropMember(members, entry.Target)
 			membershipEpoch++
-		case "promote":
-			members = promoteMember(members, entry.Target, entry.Role)
+		case "role", "promote":
+			role := normalizeRole(entry.Role)
+			if !validRole(role) {
+				return fmt.Errorf("circle: roster %s: invalid role %q", doc.CircleID, entry.Role)
+			}
+			members = promoteMember(members, entry.Target, role)
+		case "policy":
+			// Policy changes never alter access roles or key epochs.
 		default:
 			return fmt.Errorf("circle: roster %s: unknown action %q at seq %d", doc.CircleID, entry.Action, entry.Seq)
 		}
@@ -519,12 +595,6 @@ func (c *Circle) ingestRoster(ctx context.Context, rumor nostr.Event) error {
 			return fmt.Errorf("circle: roster %s: member list disagrees with history", doc.CircleID)
 		}
 	}
-	// The last entry's actor signed the roster document.
-	last := doc.History[len(doc.History)-1]
-	if err := verifyRosterSig(c.signer, doc, last.Actor, env.RosterSig); err != nil {
-		return fmt.Errorf("circle: roster %s: %w", doc.CircleID, err)
-	}
-
 	if c.docs == nil {
 		return nil // wire-verified; nothing durable to adopt
 	}
@@ -580,7 +650,7 @@ func (c *Circle) ingestRoster(ctx context.Context, rumor nostr.Event) error {
 	if err := c.writeIndexEntry(ctx, docInfo(doc), doc.Rev); err != nil {
 		return err
 	}
-	return nil
+	return c.retryPendingPosts(ctx, doc.CircleID)
 }
 
 // ingestDelivery applies a delivered post (shared circle post or local
@@ -638,30 +708,44 @@ func (c *Circle) ingestCirclePost(ctx context.Context, evt nostr.Event, dTag str
 	}
 	doc, _, err := c.loadRoster(ctx, circleID)
 	if err != nil {
-		// A circle we hold no roster for: we cannot authorize the
-		// author, so we cannot store the post. Sync will deliver the
-		// roster eventually.
-		return nil
+		// The signed event is retained until the roster arrives; authorization is
+		// not guessed from the sender alone.
+		return c.storePendingPost(ctx, evt)
 	}
-	// Current roster only: an author removed before this post's epoch
-	// is unauthorized by construction.
-	if !hasMember(doc.Members, evt.PubKey) {
-		return fmt.Errorf("circle: post author %s is not a current member of %s", evt.PubKey, circleID)
-	}
-	// Epoch gating: strictly current. An old-epoch post arriving after
-	// a rekey is stale — the sender had the pre-removal key, and
-	// post-removal messages must never decrypt on current members'
-	// devices.
-	if epoch != doc.KeyEpoch {
-		return fmt.Errorf("circle: post epoch %d is not current (%d)", epoch, doc.KeyEpoch)
-	}
-	key, _, err := c.currentKey(ctx, circleID)
-	if err != nil {
-		return err
-	}
-	plaintext, err := decryptPost(key, evt.Content)
-	if err != nil {
-		return err
+	var plaintext []byte
+	if doc.Visibility == visibilityPublic {
+		if epoch > doc.KeyEpoch {
+			if err := c.storePendingPost(ctx, evt); err != nil {
+				return err
+			}
+			return nil
+		}
+		if !canWriteAtEpoch(doc, evt.PubKey, epoch) {
+			return fmt.Errorf("circle: post author %s lacked write access at epoch %d", evt.PubKey, epoch)
+		}
+		plaintext = []byte(evt.Content)
+	} else {
+		if !hasMember(doc.Members, c.self) {
+			return fmt.Errorf("circle: not a current reader of %s", circleID)
+		}
+		keyB64, err := c.keyForEpoch(ctx, circleID, epoch)
+		if err != nil {
+			if err := c.storePendingPost(ctx, evt); err != nil {
+				return err
+			}
+			if err := c.requestEpochKeys(ctx, circleID, epoch); err != nil {
+				c.warn("circle: key request failed", "circle", circleID, "epoch", epoch, "err", err)
+			}
+			return nil
+		}
+		key, err := decodeKey(keyB64)
+		if err != nil {
+			return err
+		}
+		plaintext, err = decryptPost(key, evt.Content)
+		if err != nil {
+			return err
+		}
 	}
 	if len(plaintext) > maxPostPayloadLen {
 		return fmt.Errorf("circle: post payload exceeds the cap")
@@ -669,6 +753,9 @@ func (c *Circle) ingestCirclePost(ctx context.Context, evt nostr.Event, dTag str
 	var payload PostPayload
 	if err := json.Unmarshal(plaintext, &payload); err != nil {
 		return fmt.Errorf("circle: post payload corrupt: %w", err)
+	}
+	if err := c.storeSignedPostEvent(ctx, evt); err != nil {
+		return err
 	}
 	for _, m := range payload.Media {
 		c.recordMediaSidecar(ctx, circleID, m)
@@ -722,7 +809,7 @@ func dropMember(members []RosterMember, target string) []RosterMember {
 func promoteMember(members []RosterMember, target, role string) []RosterMember {
 	out := append([]RosterMember{}, members...)
 	for i, m := range out {
-		if m.Pubkey == target && (role == admin || role == member) {
+		if m.Pubkey == target && validRole(role) {
 			out[i].Role = role
 		}
 	}

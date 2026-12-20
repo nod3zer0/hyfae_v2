@@ -107,7 +107,14 @@ func (c *Circle) handlePutMedia(ctx context.Context, req MediaPutRequest) (Media
 	}
 
 	c.mu.Lock()
-	key, _, err := c.currentKey(ctx, req.CircleID)
+	doc, _, err := c.loadRoster(ctx, req.CircleID)
+	if err == nil && !canWrite(doc.Members, c.self) {
+		err = fmt.Errorf("circle: writer role required for %s", req.CircleID)
+	}
+	var key [32]byte
+	if err == nil && doc.Visibility == visibilityPrivate {
+		key, _, err = c.currentKey(ctx, req.CircleID)
+	}
 	c.mu.Unlock()
 	if err != nil {
 		return MediaPutResponse{}, err
@@ -120,6 +127,20 @@ func (c *Circle) handlePutMedia(ctx context.Context, req MediaPutRequest) (Media
 	defer cleanup()
 	if len(plaintext) > maxMediaPlaintext {
 		return MediaPutResponse{}, fmt.Errorf("circle: media exceeds the %d-byte cap", maxMediaPlaintext)
+	}
+
+	if doc.Visibility == visibilityPublic {
+		var put mediaPutResponse
+		if err := c.invokeMediaOp("put", mediaPutRequest{FilePath: req.FilePath, DataBase64: req.DataBase64}, &put); err != nil {
+			return MediaPutResponse{}, err
+		}
+		desc := MediaDescriptor{
+			CID: put.CID, SHA256: put.SHA256, Size: put.Size, MIMEType: req.MIMEType,
+			Width: req.Width, Height: req.Height, Name: req.Name,
+			DecryptedSHA256: sha256Hex(plaintext),
+		}
+		c.recordMediaSidecar(ctx, req.CircleID, desc)
+		return MediaPutResponse{Descriptor: desc}, nil
 	}
 
 	nonce, ciphertext, err := encryptMedia(key, plaintext)
@@ -211,6 +232,26 @@ func decodeBase64(s string) ([]byte, error) {
 func (c *Circle) handleMediaGet(ctx context.Context, req MediaGetRequest) (MediaGetResponse, error) {
 	if req.CID == "" && req.SHA256 == "" {
 		return MediaGetResponse{}, fmt.Errorf("circle: cid or sha256 is required")
+	}
+	doc, _, err := c.loadRoster(ctx, req.CircleID)
+	if err != nil {
+		return MediaGetResponse{}, err
+	}
+	if doc.Visibility == visibilityPublic {
+		var blob mediaGetResponse
+		if err := c.invokeMediaOp("get", mediaGetRequest{CID: req.CID, SHA256: req.SHA256}, &blob); err != nil {
+			return MediaGetResponse{}, err
+		}
+		file, err := blobfile.Open(blob.Path)
+		if err != nil {
+			return MediaGetResponse{}, err
+		}
+		defer file.Close()
+		plaintext, err := io.ReadAll(io.LimitReader(file, maxMediaPlaintext+1))
+		if err != nil {
+			return MediaGetResponse{}, err
+		}
+		return MediaGetResponse{DataBase64: b64(plaintext), Size: int64(len(plaintext))}, nil
 	}
 	c.mu.Lock()
 	key, _, err := c.currentKey(ctx, req.CircleID)

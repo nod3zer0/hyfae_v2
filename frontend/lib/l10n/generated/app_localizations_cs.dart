@@ -7887,7 +7887,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get circlesTrustTagLabel =>
-      'Zahrnout také lidi, kterým věřím ve štítku';
+      'Zahrnout také lidi, kterým věřím v těchto štítcích';
 
   @override
   String get circlesTrustTagHint => 'např. zahradničení (volitelné)';
@@ -8127,6 +8127,83 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get circlesCreateAction => 'Vytvořit kroužek';
+
+  @override
+  String get circlesVisibilityLabel => 'Kdo může číst';
+
+  @override
+  String get circlesVisibilityPrivate => 'Pouze členové';
+
+  @override
+  String get circlesVisibilityPublic => 'Kdokoli (veřejně)';
+
+  @override
+  String get circlesPublicReadHint =>
+      'Kdokoli může číst. Psát a komentovat mohou pouze schválení členové.';
+
+  @override
+  String get circlesInviteRole => 'Role po přijetí';
+
+  @override
+  String get circlesRoleManager => 'Správce členství';
+
+  @override
+  String get circlesRoleWriter => 'Přispěvatel';
+
+  @override
+  String get circlesRoleReader => 'Čtenář';
+
+  @override
+  String get circlesMembershipTitle => 'Pozvánky a žádosti o členství';
+
+  @override
+  String get circlesAccept => 'Přijmout';
+
+  @override
+  String get circlesDecline => 'Odmítnout';
+
+  @override
+  String get circlesApprove => 'Schválit';
+
+  @override
+  String get circlesInviteAction => 'Pozvat osobu';
+
+  @override
+  String get circlesInviteSent => 'Pozvánka odeslána.';
+
+  @override
+  String get circlesRequestMembership => 'Požádat o účast';
+
+  @override
+  String get circlesRequestSent => 'Žádost o členství odeslána.';
+
+  @override
+  String get circlesNotMember => 'Nejste členem tohoto soukromého kroužku.';
+
+  @override
+  String get circlesStatusPending => 'čeká';
+
+  @override
+  String get circlesStatusAccepted => 'přijato';
+
+  @override
+  String get circlesStatusDeclined => 'odmítnuto';
+
+  @override
+  String get circlesStatusCompleted => 'dokončeno';
+
+  @override
+  String get circlesTrustSuggestions =>
+      'Lidé, kterým v těchto štítcích důvěřujete';
+
+  @override
+  String get circlesTrustNoSuggestions =>
+      'Žádní kandidáti nesplňují tuto prahovou hodnotu.';
+
+  @override
+  String circlesTrustPercent(int value) {
+    return '$value % důvěry';
+  }
 
   @override
   String get circlesPublicMailboxLabel => 'Veřejná schránka';

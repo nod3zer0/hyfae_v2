@@ -150,18 +150,21 @@ contact groups use deterministic revisions, tombstones, and visible conflicts.
 
 **Local contact group** — an owner-private list used only as an author lens or
 feed filter. Besides explicit members, a group may include active authors whose
-viewer-relative trust in a chosen tag meets its threshold. It has no private
-post operation; public posts and comments are the shared discussion. Group
-identity, criteria, and membership never enter a public relay filter and do not
-imply a shared roster or common membership feed.
+viewer-relative trust in **any** selected trust tag meets its threshold. Scores
+are not averaged across tags. It has no private post operation or outbound
+policy; public posts and comments are the shared discussion. Group identity,
+criteria, and membership never enter a public relay filter and do not imply a
+shared roster or common membership feed.
 
-**Shared circle** — a founder/admin-managed private group with signed
-membership history, membership/key epochs, join-forward key delivery, and
-one-to-many encrypted posts. Rich metadata, translations, comments,
-quotes/boosts, and per-member ratings stay inside the encrypted payload;
-feeds expose rating aggregates only. Member removal rotates future keys;
-already downloaded plaintext is not revocable. Circle media addresses
-ciphertext only.
+**Shared circle** — a signed access list for reading and writing, with
+`private` or `public` visibility and `reader`, `writer`, and `manager` roles.
+Private circles encrypt posts/media; public circles let everyone read plaintext
+signed content. Managers handle invitations and access roles only, never post
+hiding/deletion or comment closure. Membership requires accepted invitations or
+approved requests. Add/remove rotates future keys; removal notices carry no
+new key and policy/role edits do not rotate. Any current member may request any
+historical epoch key from another member, so current membership grants the
+whole circle history. Already downloaded plaintext and keys are not revocable.
 
 **Proximity alert** — an owner-local geohash/radius rule for upcoming calendar
 events. First-ingest matching events raise a local `calendar.proximity`

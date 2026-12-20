@@ -103,6 +103,48 @@ func deliverBuffered(t *testing.T, net *enginetest.RecordingNet) {
 	net.ReleaseBoot()
 }
 
+type circleActor interface {
+	pubkey() string
+	handle(*testing.T, string, any, any)
+}
+
+func inviteAndAccept(t *testing.T, net *enginetest.RecordingNet, manager, invitee circleActor, circleID, role string) circle.Invitation {
+	t.Helper()
+	var invitation circle.Invitation
+	manager.handle(t, "invite", circle.InviteRequest{CircleID: circleID, Pubkey: invitee.pubkey(), Role: role}, &invitation)
+	deliverBuffered(t, net)
+	var state circle.MembershipStateResponse
+	invitee.handle(t, "membershipState", circle.MembershipStateRequest{}, &state)
+	for _, candidate := range state.Invitations {
+		if candidate.InviteID == invitation.InviteID {
+			invitee.handle(t, "respondInvitation", circle.InvitationResponseRequest{InviteID: invitation.InviteID, Accept: true}, &invitation)
+			deliverBuffered(t, net)
+			return invitation
+		}
+	}
+	t.Fatalf("invitee %s never received invitation %s", invitee.pubkey(), invitation.InviteID)
+	return invitation
+}
+
+func createWithWriters(t *testing.T, net *enginetest.RecordingNet, founder circleActor, req circle.CreateRequest, writers ...circleActor) circle.CreateResponse {
+	t.Helper()
+	req.Invites = nil
+	var created circle.CreateResponse
+	founder.handle(t, "create", req, &created)
+	for _, writer := range writers {
+		inviteAndAccept(t, net, founder, writer, created.Circle.CircleID, "writer")
+	}
+	var listed circle.ListResponse
+	founder.handle(t, "list", circle.ListRequest{}, &listed)
+	for _, info := range listed.Circles {
+		if info.CircleID == created.Circle.CircleID {
+			created.Circle = info
+			break
+		}
+	}
+	return created
+}
+
 // TestCircle_CreateDeliversLists exercises the golden path: alice
 // creates a circle with bob, bob's engine ingests the kind-21013 rumor
 // through his gift-wrap subscription, and both list the same circle.
@@ -113,11 +155,11 @@ func TestCircle_CreateDeliversLists(t *testing.T) {
 	net.ArmBootBuffer() // hold events until both engines are up
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "test circle", Members: []string{bob.pubkey()}}, &created)
-	if created.Circle.CircleID == "" || created.Circle.Name != "test circle" || created.Circle.KeyEpoch != 1 || !created.Circle.PublicMailbox {
+	created = createWithWriters(t, net, alice, circle.CreateRequest{Name: "test circle"}, bob)
+	if created.Circle.CircleID == "" || created.Circle.Name != "test circle" || created.Circle.KeyEpoch != 2 || !created.Circle.PublicMailbox {
 		t.Fatalf("create response = %+v", created.Circle)
 	}
-	if len(created.Circle.Members) != 2 || created.Circle.Members[0].Role != "admin" {
+	if len(created.Circle.Members) != 2 || created.Circle.Members[0].Role != "manager" {
 		t.Fatalf("create members = %+v", created.Circle.Members)
 	}
 
@@ -151,7 +193,7 @@ func TestCircle_PostFeedRoundTrip(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "c", Members: []string{bob.pubkey()}}, &created)
+	created = createWithWriters(t, net, alice, circle.CreateRequest{PublicMailbox: new(false), Name: "c"}, bob)
 	deliverBuffered(t, net)
 	net.ArmBootBuffer()
 
@@ -191,8 +233,7 @@ func TestCircle_PostFeedRoundTrip(t *testing.T) {
 }
 
 // TestCircle_RemoveMemberRekeys: after bob is removed, the epoch
-// advances, bob cannot decrypt future posts, and bob's ingest refuses
-// stale-epoch deliveries outright.
+// advances, his removal notice carries no new key, and future posts are closed.
 func TestCircle_RemoveMemberRekeys(t *testing.T) {
 	net := enginetest.NewRecordingNet()
 	alice := newUser(t, net)
@@ -200,7 +241,7 @@ func TestCircle_RemoveMemberRekeys(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "c", Members: []string{bob.pubkey()}}, &created)
+	created = createWithWriters(t, net, alice, circle.CreateRequest{PublicMailbox: new(false), Name: "c"}, bob)
 	deliverBuffered(t, net)
 
 	var removed circle.MutationResponse
@@ -210,6 +251,36 @@ func TestCircle_RemoveMemberRekeys(t *testing.T) {
 	}
 	if len(removed.Circle.Members) != 1 {
 		t.Fatalf("remove members = %+v", removed.Circle.Members)
+	}
+	foundRemovalNotice := false
+	for _, wrap := range net.OfKind(nostr.KindGiftWrap) {
+		rumor, err := bob.opener().Open(wrap)
+		if err != nil || rumor.Kind != circle.KindRosterRumor {
+			continue
+		}
+		var envelope struct {
+			Doc circle.RosterDoc `json:"doc"`
+			Key string           `json:"key"`
+		}
+		if json.Unmarshal([]byte(rumor.Content), &envelope) != nil || envelope.Doc.KeyEpoch != removed.Circle.KeyEpoch {
+			continue
+		}
+		stillMember := false
+		for _, member := range envelope.Doc.Members {
+			if member.Pubkey == bob.pubkey() {
+				stillMember = true
+			}
+		}
+		if stillMember {
+			continue
+		}
+		foundRemovalNotice = true
+		if envelope.Key != "" {
+			t.Fatal("removed member received the new epoch key")
+		}
+	}
+	if !foundRemovalNotice {
+		t.Fatal("no keyless removal notice reached bob")
 	}
 
 	// Bob's own list no longer holds him as a member of anything
@@ -255,11 +326,9 @@ func TestCircle_RemoveMemberRekeys(t *testing.T) {
 	}
 }
 
-// TestCircle_AddMemberJoinForward: a new member added after genesis
-// receives the current key via kind-21013 join-forward and can read the
-// feed that existed before they joined (their roster doc carries the
-// full history; the epoch key decrypts current posts).
-func TestCircle_AddMemberJoinForward(t *testing.T) {
+// TestCircle_AddMemberFullHistory: a new member who accepts an invitation can
+// obtain earlier epoch keys and exact signed history from current members.
+func TestCircle_AddMemberFullHistory(t *testing.T) {
 	net := enginetest.NewRecordingNet()
 	alice := newUser(t, net)
 	bob := newUser(t, net)
@@ -267,7 +336,7 @@ func TestCircle_AddMemberJoinForward(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "c", Members: []string{bob.pubkey()}}, &created)
+	created = createWithWriters(t, net, alice, circle.CreateRequest{PublicMailbox: new(false), Name: "c"}, bob)
 	deliverBuffered(t, net)
 	net.ArmBootBuffer()
 
@@ -275,10 +344,12 @@ func TestCircle_AddMemberJoinForward(t *testing.T) {
 	alice.handle(t, "post", circle.PostRequest{CircleID: created.Circle.CircleID, Content: "before carol"}, &posted)
 	deliverBuffered(t, net)
 
-	var added circle.MutationResponse
-	alice.handle(t, "addMember", circle.MemberRequest{CircleID: created.Circle.CircleID, Pubkey: carol.pubkey()}, &added)
-	if added.Circle.KeyEpoch != created.Circle.KeyEpoch+1 {
-		t.Fatalf("add response epoch = %d, want bump", added.Circle.KeyEpoch)
+	inviteAndAccept(t, net, alice, carol, created.Circle.CircleID, "writer")
+	var aliceList circle.ListResponse
+	alice.handle(t, "list", circle.ListRequest{}, &aliceList)
+	added := aliceList.Circles[0]
+	if added.KeyEpoch != created.Circle.KeyEpoch+1 {
+		t.Fatalf("add response epoch = %d, want bump", added.KeyEpoch)
 	}
 
 	net.ArmBootBuffer()
@@ -286,12 +357,12 @@ func TestCircle_AddMemberJoinForward(t *testing.T) {
 	alice.handle(t, "post", circle.PostRequest{CircleID: created.Circle.CircleID, Content: "after carol"}, &posted2)
 	deliverBuffered(t, net)
 
-	// Carol holds the current key: her ingest verified the signed
-	// history chain and adopted the roster + epoch key.
+	// Carol recovered both the post-join message and the exact pre-join
+	// ciphertext from another current member.
 	var carolFeed circle.FeedResponse
 	carol.handle(t, "feed", circle.FeedRequest{CircleID: created.Circle.CircleID}, &carolFeed)
-	if len(carolFeed.Posts) != 1 || carolFeed.Posts[0].Body != "after carol" {
-		t.Fatalf("carol's feed = %+v, want the post-join message", carolFeed.Posts)
+	if len(carolFeed.Posts) != 2 || carolFeed.Posts[0].Body != "before carol" || carolFeed.Posts[1].Body != "after carol" {
+		t.Fatalf("carol's full-history feed = %+v", carolFeed.Posts)
 	}
 }
 
@@ -306,7 +377,7 @@ func TestCircle_ConflictingAuthorityRejected(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "c", Members: []string{bob.pubkey()}}, &created)
+	created = createWithWriters(t, net, alice, circle.CreateRequest{PublicMailbox: new(false), Name: "c"}, bob)
 	deliverBuffered(t, net)
 
 	// Build a tampered roster rumor on bob's side: take the delivered
@@ -402,7 +473,7 @@ func TestCircle_PublicMailboxOff(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "c", Members: []string{bob.pubkey()}, PublicMailbox: new(false)}, &created)
+	created = createWithWriters(t, net, alice, circle.CreateRequest{Name: "c", PublicMailbox: new(false)}, bob)
 	deliverBuffered(t, net)
 	net.ArmBootBuffer()
 
@@ -430,7 +501,7 @@ func TestCircle_PublicMailboxOn(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "c", Members: []string{bob.pubkey()}, PublicMailbox: new(true)}, &created)
+	created = createWithWriters(t, net, alice, circle.CreateRequest{Name: "c", PublicMailbox: new(true)}, bob)
 	deliverBuffered(t, net)
 	net.ArmBootBuffer()
 
@@ -483,7 +554,7 @@ func TestCircle_MultiDeviceSameSocialKey(t *testing.T) {
 	alice2 := newUserWithIdentity(t, net, alice.id)
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "c", Members: []string{bob.pubkey()}}, &created)
+	created = createWithWriters(t, net, alice, circle.CreateRequest{PublicMailbox: new(false), Name: "c"}, bob)
 	deliverBuffered(t, net)
 	net.ArmBootBuffer()
 
@@ -526,7 +597,7 @@ func TestCircle_PublicMailboxOfflineRetrieval(t *testing.T) {
 	bob := newUser(t, net)
 	net.ArmBootBuffer()
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "offline readers", Members: []string{bob.pubkey()}, PublicMailbox: new(true)}, &created)
+	created = createWithWriters(t, net, alice, circle.CreateRequest{Name: "offline readers", PublicMailbox: new(true)}, bob)
 	deliverBuffered(t, net)
 	net.ArmBootBuffer()
 	alice.handle(t, "post", circle.PostRequest{CircleID: created.Circle.CircleID, Content: "read after reconnect", Tags: []string{"friends"}}, nil)
@@ -570,7 +641,7 @@ func TestCircle_PostCaps(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "c", Members: []string{bob.pubkey()}}, &created)
+	created = createWithWriters(t, net, alice, circle.CreateRequest{PublicMailbox: new(false), Name: "c"}, bob)
 	deliverBuffered(t, net)
 
 	big := strings.Repeat("x", circle.MaxPostContentLen+1)

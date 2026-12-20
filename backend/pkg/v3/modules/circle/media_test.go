@@ -101,7 +101,7 @@ func TestCircle_MediaEncryptedRoundTrip(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "media circle", Members: []string{bob.pubkey()}}, &created)
+	created = createWithWriters(t, net, alice, circle.CreateRequest{PublicMailbox: new(false), Name: "media circle"}, bob)
 	net.ReleaseBoot()
 	net.ArmBootBuffer()
 
@@ -197,7 +197,7 @@ func TestCircle_RemovedMemberCannotDecryptFutureMedia(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "c", Members: []string{bob.pubkey()}}, &created)
+	created = createWithWriters(t, net, alice, circle.CreateRequest{PublicMailbox: new(false), Name: "c"}, bob)
 	net.ReleaseBoot()
 
 	alice.handle(t, "removeMember", circle.MemberRequest{CircleID: created.Circle.CircleID, Pubkey: bob.pubkey()}, nil)

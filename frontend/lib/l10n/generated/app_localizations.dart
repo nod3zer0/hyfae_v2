@@ -11844,7 +11844,7 @@ abstract class AppLocalizations {
   /// Optional smart-group tag trust criterion.
   ///
   /// In en, this message translates to:
-  /// **'Also include people I trust in a tag'**
+  /// **'Also include people I trust in these tags'**
   String get circlesTrustTagLabel;
 
   /// Hint for the smart-group trust tag.
@@ -12200,6 +12200,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Create circle'**
   String get circlesCreateAction;
+
+  /// Circle read-visibility selector.
+  ///
+  /// In en, this message translates to:
+  /// **'Who can read'**
+  String get circlesVisibilityLabel;
+
+  /// Private circle visibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Members only'**
+  String get circlesVisibilityPrivate;
+
+  /// Public circle visibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone (public)'**
+  String get circlesVisibilityPublic;
+
+  /// Explains public-circle read and restricted-write access.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone can read. Only approved members can post and comment.'**
+  String get circlesPublicReadHint;
+
+  /// Role granted when an invitation is accepted.
+  ///
+  /// In en, this message translates to:
+  /// **'Role after acceptance'**
+  String get circlesInviteRole;
+
+  /// Role that manages readers and writers, not content.
+  ///
+  /// In en, this message translates to:
+  /// **'Membership manager'**
+  String get circlesRoleManager;
+
+  /// Role that can post and comment.
+  ///
+  /// In en, this message translates to:
+  /// **'Writer'**
+  String get circlesRoleWriter;
+
+  /// Read-only circle role.
+  ///
+  /// In en, this message translates to:
+  /// **'Reader'**
+  String get circlesRoleReader;
+
+  /// Heading for circle invitations and join requests.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitations & membership requests'**
+  String get circlesMembershipTitle;
+
+  /// Accept an invitation.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept'**
+  String get circlesAccept;
+
+  /// Decline an invitation or request.
+  ///
+  /// In en, this message translates to:
+  /// **'Decline'**
+  String get circlesDecline;
+
+  /// Approve a membership request.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get circlesApprove;
+
+  /// Action that sends a circle invitation.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite person'**
+  String get circlesInviteAction;
+
+  /// Confirmation after sending a circle invitation.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation sent.'**
+  String get circlesInviteSent;
+
+  /// Action requesting write access to a public circle.
+  ///
+  /// In en, this message translates to:
+  /// **'Request to participate'**
+  String get circlesRequestMembership;
+
+  /// Confirmation after requesting circle membership.
+  ///
+  /// In en, this message translates to:
+  /// **'Membership request sent.'**
+  String get circlesRequestSent;
+
+  /// Read rejection for a private circle nonmember.
+  ///
+  /// In en, this message translates to:
+  /// **'You are not a member of this private circle.'**
+  String get circlesNotMember;
+
+  /// Pending membership status.
+  ///
+  /// In en, this message translates to:
+  /// **'pending'**
+  String get circlesStatusPending;
+
+  /// Accepted membership status awaiting convergence.
+  ///
+  /// In en, this message translates to:
+  /// **'accepted'**
+  String get circlesStatusAccepted;
+
+  /// Declined membership status.
+  ///
+  /// In en, this message translates to:
+  /// **'declined'**
+  String get circlesStatusDeclined;
+
+  /// Completed membership status.
+  ///
+  /// In en, this message translates to:
+  /// **'completed'**
+  String get circlesStatusCompleted;
+
+  /// Heading for trust-assisted invitation candidates.
+  ///
+  /// In en, this message translates to:
+  /// **'People you trust in these tags'**
+  String get circlesTrustSuggestions;
+
+  /// Empty trust-assisted invitation candidate state.
+  ///
+  /// In en, this message translates to:
+  /// **'No candidates meet this threshold.'**
+  String get circlesTrustNoSuggestions;
+
+  /// Maximum trust score across selected tags.
+  ///
+  /// In en, this message translates to:
+  /// **'{value}% trust'**
+  String circlesTrustPercent(int value);
 
   /// Checkbox label for the founder's publicMailbox choice.
   ///

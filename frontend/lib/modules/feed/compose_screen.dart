@@ -32,6 +32,7 @@ import '../circles/circle_models.dart';
 import '../circles/circle_providers.dart';
 import '../circles/circle_service.dart';
 import '../circles/circle_activity_provider.dart';
+import '../../src/core/identity/identity_provider.dart';
 
 class ComposeScreen extends ConsumerStatefulWidget {
   const ComposeScreen({
@@ -945,6 +946,11 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     final suggestions = ref.watch(tagSuggestProvider);
     // The browser tier's model-download phase (idle on native).
     final downloadPhase = ref.watch(modelDownloadProvider);
+    final self = ref.watch(identityProvider).value?['pubkey'] as String? ?? '';
+    final writableCircles =
+        (ref.watch(circlesProvider).value ?? const <CircleInfo>[])
+            .where((circle) => circle.canWriteFor(self))
+            .toList(growable: false);
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.composeTitle)),
@@ -979,25 +985,22 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                       value: '',
                       child: Text(l10n.circlesAudiencePublic),
                     ),
-                    for (final circle
-                        in ref.watch(circlesProvider).value ??
-                            const <CircleInfo>[])
+                    for (final circle in writableCircles)
                       DropdownMenuItem(
                         value: circle.circleId,
                         child: Text(circle.name),
                       ),
                     if (_circleId != null &&
-                        !(ref.watch(circlesProvider).value ??
-                                const <CircleInfo>[])
-                            .any((circle) => circle.circleId == _circleId))
+                        !writableCircles.any(
+                          (circle) => circle.circleId == _circleId,
+                        ))
                       DropdownMenuItem(
                         value: _circleId,
                         child: Text(_circleName ?? _circleId!),
                       ),
                   ],
                   onChanged: (value) => setState(() {
-                    final circles =
-                        ref.read(circlesProvider).value ?? const <CircleInfo>[];
+                    final circles = writableCircles;
                     _circleId = value == null || value.isEmpty ? null : value;
                     _circleName = _circleId == null
                         ? null

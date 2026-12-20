@@ -7,18 +7,19 @@ import '../../shared/utils/npub.dart' as npub;
 import '../../shared/widgets/avatar_widget.dart';
 import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/person_mentions_bar.dart';
+import '../../shared/widgets/tag_selection_field.dart';
 import '../../src/core/identity/identity_provider.dart';
+import '../feed/compose_screen.dart';
+import 'circle_activity_provider.dart';
 import 'circle_models.dart';
 import 'circle_providers.dart';
-import '../feed/compose_screen.dart';
 import 'shared_circle_feed_view.dart';
-import 'circle_activity_provider.dart';
+import 'widgets/circle_membership_panel.dart';
 import 'widgets/member_picker_field.dart';
+import 'widgets/trusted_people_suggestions.dart';
 
-/// One shared circle's detail: the roster with its epochs, the
-/// add/remove member actions for an admin, and the circle's decrypted
-/// feed. The member rows show keys in the npub spelling and their
-/// role; the founder row is never offered a remove.
+/// One circle's access rules, roster, invitations, requests, and conversation.
+/// Managers change who may read and write, never which posts may exist.
 class CircleDetailScreen extends ConsumerStatefulWidget {
   const CircleDetailScreen({super.key, required this.circleId});
 
@@ -30,6 +31,9 @@ class CircleDetailScreen extends ConsumerStatefulWidget {
 
 class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
   final _newMembers = PersonMentionsController();
+  String _inviteRole = 'writer';
+  final List<String> _trustTags = [];
+  double _minimumTrust = 0.5;
   bool _addingMember = false;
   bool _mutating = false;
   String? _actionError;
@@ -40,88 +44,101 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
     super.dispose();
   }
 
-  bool get _isAdmin {
-    final String? self =
-        ref.watch(identityProvider).value?['pubkey'] as String?;
-    if (self == null || self.isEmpty) return false;
-    final circles = ref.watch(circlesProvider).value ?? const <CircleInfo>[];
-    for (final CircleInfo circle in circles) {
-      if (circle.circleId != widget.circleId) continue;
-      final CircleMember? own = circle.member(self);
-      return own?.isAdmin ?? false;
-    }
-    return false;
-  }
+  String get _self =>
+      ref.read(identityProvider).value?['pubkey'] as String? ?? '';
 
-  Future<void> _addMember(CircleInfo circle) async {
-    final l10n = AppLocalizations.of(context);
-    if (_newMembers.pubkeys.isEmpty) return;
-    final key = _newMembers.pubkeys.single;
+  String _roleLabel(AppLocalizations l10n, String role) => switch (role) {
+    'manager' => l10n.circlesRoleManager,
+    'reader' => l10n.circlesRoleReader,
+    _ => l10n.circlesRoleWriter,
+  };
+
+  Future<void> _run(Future<void> Function() action) async {
     setState(() {
       _mutating = true;
       _actionError = null;
     });
     try {
-      await ref
-          .read(circleServiceProvider)
-          .addMember(circleId: circle.circleId, pubkey: key);
+      await action();
       ref.invalidate(circlesProvider);
-      ref.invalidate(circleFeedProvider(circle.circleId));
-      if (mounted) {
-        setState(() {
-          _addingMember = false;
-          _newMembers.clear();
-        });
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.circlesMemberAdded)));
-      }
-    } catch (error) {
-      if (mounted) setState(() => _actionError = error.toString());
-    } finally {
-      if (mounted) setState(() => _mutating = false);
-    }
-  }
-
-  Future<void> _removeMember(CircleInfo circle, CircleMember member) async {
-    final l10n = AppLocalizations.of(context);
-    setState(() {
-      _mutating = true;
-      _actionError = null;
-    });
-    try {
-      await ref
-          .read(circleServiceProvider)
-          .removeMember(circleId: circle.circleId, pubkey: member.pubkey);
-      ref.invalidate(circlesProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.circlesMemberRemoved)));
-      }
-    } catch (error) {
-      if (mounted) setState(() => _actionError = error.toString());
-    } finally {
-      if (mounted) setState(() => _mutating = false);
-    }
-  }
-
-  Future<void> _setOutboundSharing(CircleInfo circle, String mode) async {
-    setState(() {
-      _mutating = true;
-      _actionError = null;
-    });
-    try {
-      await ref
-          .read(circleServiceProvider)
-          .setOutboundSharing(circleId: circle.circleId, outboundSharing: mode);
-      ref.invalidate(circlesProvider);
+      ref.invalidate(membershipStateProvider);
       ref.invalidate(circleActivityBaseProvider);
     } catch (error) {
       if (mounted) setState(() => _actionError = error.toString());
     } finally {
       if (mounted) setState(() => _mutating = false);
     }
+  }
+
+  Future<void> _invite(CircleInfo circle) async {
+    if (_newMembers.pubkeys.isEmpty) return;
+    final key = _newMembers.pubkeys.single;
+    await _run(() async {
+      await ref
+          .read(circleServiceProvider)
+          .invite(circleId: circle.circleId, pubkey: key, role: _inviteRole);
+      if (mounted) {
+        setState(() {
+          _addingMember = false;
+          _newMembers.clear();
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).circlesInviteSent),
+          ),
+        );
+      }
+    });
+  }
+
+  Future<void> _setRole(CircleInfo circle, CircleMember member, String role) {
+    return _run(
+      () => ref
+          .read(circleServiceProvider)
+          .setRole(
+            circleId: circle.circleId,
+            pubkey: member.pubkey,
+            role: role,
+          ),
+    );
+  }
+
+  Future<void> _removeMember(CircleInfo circle, CircleMember member) {
+    return _run(() async {
+      await ref
+          .read(circleServiceProvider)
+          .removeMember(circleId: circle.circleId, pubkey: member.pubkey);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).circlesMemberRemoved),
+          ),
+        );
+      }
+    });
+  }
+
+  Future<void> _setOutboundSharing(CircleInfo circle, String mode) {
+    return _run(
+      () => ref
+          .read(circleServiceProvider)
+          .setOutboundSharing(circleId: circle.circleId, outboundSharing: mode),
+    );
+  }
+
+  Future<void> _requestMembership(CircleInfo circle) {
+    return _run(() async {
+      await ref
+          .read(circleServiceProvider)
+          .requestMembership(circleId: circle.circleId, role: 'writer');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).circlesRequestSent),
+          ),
+        );
+      }
+    });
   }
 
   @override
@@ -131,42 +148,56 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
     return circles.when(
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
-      error: (Object error, _) => Scaffold(
+      error: (error, _) => Scaffold(
         appBar: AppBar(),
         body: Center(child: CopyableErrorText(error.toString())),
       ),
-      data: (List<CircleInfo> data) {
-        CircleInfo? circle;
-        for (final CircleInfo candidate in data) {
-          if (candidate.circleId == widget.circleId) circle = candidate;
-        }
+      data: (data) {
+        final circle = data
+            .where((candidate) => candidate.circleId == widget.circleId)
+            .firstOrNull;
         if (circle == null) {
           return Scaffold(
             appBar: AppBar(),
             body: Center(child: Text(l10n.circlesSharedEmpty)),
           );
         }
-        final bool admin = _isAdmin;
+        final self = _self;
+        final isMember = circle.hasMember(self);
+        final manager = circle.canManageFor(self);
+        final canWrite = circle.canWriteFor(self);
+        final membership = ref.watch(membershipStateProvider).value;
+        final hasPendingRequest =
+            membership?.requests.any(
+              (request) =>
+                  request.circleId == circle.circleId &&
+                  request.requester == self &&
+                  request.status == 'pending',
+            ) ??
+            false;
         return Scaffold(
           appBar: AppBar(title: Text(circle.name)),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () async {
-              await Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => ComposeScreen(
-                    initialCircleId: circle!.circleId,
-                    initialCircleName: circle.name,
+          floatingActionButton: canWrite
+              ? FloatingActionButton.extended(
+                  onPressed: () async {
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => ComposeScreen(
+                          initialCircleId: circle.circleId,
+                          initialCircleName: circle.name,
+                        ),
+                      ),
+                    );
+                    if (mounted) {
+                      ref.invalidate(circleFeedProvider(widget.circleId));
+                    }
+                  },
+                  icon: Icon(
+                    circle.isPublic ? Icons.public : Icons.lock_outline,
                   ),
-                ),
-              );
-              final String circleId = widget.circleId;
-              if (mounted) {
-                ref.invalidate(circleFeedProvider(circleId));
-              }
-            },
-            icon: const Icon(Icons.lock_outline),
-            label: Text(l10n.circlesPostToCircle),
-          ),
+                  label: Text(l10n.circlesPostToCircle),
+                )
+              : null,
           body: ListView(
             padding: const EdgeInsets.only(bottom: HyfaeTokens.space6),
             children: [
@@ -181,61 +212,88 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
+                      circle.isPublic
+                          ? l10n.circlesVisibilityPublic
+                          : l10n.circlesVisibilityPrivate,
+                      style: HyfaeText.label,
+                    ),
+                    const SizedBox(height: HyfaeTokens.space1),
+                    Text(
                       l10n.circlesEpochsLabel(
                         circle.keyEpoch,
                         circle.membershipEpoch,
                       ),
                       style: HyfaeText.caption,
                     ),
-                    const SizedBox(height: HyfaeTokens.space1),
-                    Text(
-                      circle.publicMailbox
-                          ? l10n.circlesPublicMailboxOn
-                          : l10n.circlesPublicMailboxOff,
-                      style: HyfaeText.caption,
-                    ),
-                    const SizedBox(height: HyfaeTokens.space1),
-                    Text(
-                      l10n.circlesPublicMailboxHint,
-                      style: HyfaeText.caption,
-                    ),
-                    const SizedBox(height: HyfaeTokens.space2),
-                    if (admin)
-                      DropdownButtonFormField<String>(
-                        initialValue: circle.outboundSharing,
-                        decoration: InputDecoration(
-                          labelText: l10n.circlesOutboundTitle,
-                        ),
-                        items: [
-                          DropdownMenuItem(
-                            value: 'disabled',
-                            child: Text(l10n.circlesOutboundDisabled),
-                          ),
-                          DropdownMenuItem(
-                            value: 'circles',
-                            child: Text(l10n.circlesOutboundCircles),
-                          ),
-                          DropdownMenuItem(
-                            value: 'public',
-                            child: Text(l10n.circlesOutboundPublic),
-                          ),
-                        ],
-                        onChanged: _mutating
-                            ? null
-                            : (mode) {
-                                if (mode != null) {
-                                  _setOutboundSharing(circle!, mode);
-                                }
-                              },
-                      )
-                    else
+                    if (circle.isPublic) ...[
+                      const SizedBox(height: HyfaeTokens.space2),
                       Text(
-                        '${l10n.circlesOutboundTitle}: ${circle.outboundSharing}',
+                        l10n.circlesPublicReadHint,
                         style: HyfaeText.caption,
+                      ),
+                    ] else ...[
+                      const SizedBox(height: HyfaeTokens.space1),
+                      Text(
+                        circle.publicMailbox
+                            ? l10n.circlesPublicMailboxOn
+                            : l10n.circlesPublicMailboxOff,
+                        style: HyfaeText.caption,
+                      ),
+                      const SizedBox(height: HyfaeTokens.space1),
+                      Text(
+                        l10n.circlesPublicMailboxHint,
+                        style: HyfaeText.caption,
+                      ),
+                      const SizedBox(height: HyfaeTokens.space2),
+                      if (manager)
+                        DropdownButtonFormField<String>(
+                          initialValue: circle.outboundSharing,
+                          decoration: InputDecoration(
+                            labelText: l10n.circlesOutboundTitle,
+                          ),
+                          items: [
+                            DropdownMenuItem(
+                              value: 'disabled',
+                              child: Text(l10n.circlesOutboundDisabled),
+                            ),
+                            DropdownMenuItem(
+                              value: 'circles',
+                              child: Text(l10n.circlesOutboundCircles),
+                            ),
+                            DropdownMenuItem(
+                              value: 'public',
+                              child: Text(l10n.circlesOutboundPublic),
+                            ),
+                          ],
+                          onChanged: _mutating
+                              ? null
+                              : (mode) {
+                                  if (mode != null) {
+                                    _setOutboundSharing(circle, mode);
+                                  }
+                                },
+                        )
+                      else
+                        Text(
+                          '${l10n.circlesOutboundTitle}: ${circle.outboundSharing}',
+                          style: HyfaeText.caption,
+                        ),
+                    ],
+                    if (circle.isPublic && !isMember && !hasPendingRequest)
+                      Padding(
+                        padding: const EdgeInsets.only(top: HyfaeTokens.space3),
+                        child: FilledButton.icon(
+                          onPressed: _mutating
+                              ? null
+                              : () => _requestMembership(circle),
+                          icon: const Icon(Icons.person_add_alt_outlined),
+                          label: Text(l10n.circlesRequestMembership),
+                        ),
                       ),
                   ],
                 ),
               ),
+              CircleMembershipPanel(circleId: circle.circleId),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   HyfaeTokens.space4,
@@ -245,7 +303,7 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
                 ),
                 child: Text(l10n.circlesMembersTitle, style: HyfaeText.heading),
               ),
-              for (final CircleMember member in circle.members)
+              for (final member in circle.members)
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: HyfaeTokens.space4,
@@ -260,21 +318,55 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  subtitle: Text(member.role, style: HyfaeText.caption),
-                  // The founder is not removable by anyone, so the
-                  // affordance is absent rather than failing at the
-                  // engine.
-                  trailing: admin && member.pubkey != circle.founder
-                      ? IconButton(
-                          tooltip: l10n.circlesRemoveMember,
-                          onPressed: _mutating
-                              ? null
-                              : () => _removeMember(circle!, member),
-                          icon: const Icon(Icons.person_remove_outlined),
+                  subtitle: Text(
+                    _roleLabel(l10n, member.role),
+                    style: HyfaeText.caption,
+                  ),
+                  trailing: manager && member.pubkey != circle.founder
+                      ? Wrap(
+                          spacing: HyfaeTokens.space1,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            SizedBox(
+                              width: 112,
+                              child: DropdownButton<String>(
+                                isExpanded: true,
+                                value: member.role,
+                                items: [
+                                  DropdownMenuItem(
+                                    value: 'reader',
+                                    child: Text(l10n.circlesRoleReader),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'writer',
+                                    child: Text(l10n.circlesRoleWriter),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'manager',
+                                    child: Text(l10n.circlesRoleManager),
+                                  ),
+                                ],
+                                onChanged: _mutating
+                                    ? null
+                                    : (role) {
+                                        if (role != null) {
+                                          _setRole(circle, member, role);
+                                        }
+                                      },
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: l10n.circlesRemoveMember,
+                              onPressed: _mutating
+                                  ? null
+                                  : () => _removeMember(circle, member),
+                              icon: const Icon(Icons.person_remove_outlined),
+                            ),
+                          ],
                         )
                       : null,
                 ),
-              if (admin)
+              if (manager)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     HyfaeTokens.space4,
@@ -292,20 +384,83 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
                               onChanged: () => setState(() {}),
                             ),
                             const SizedBox(height: HyfaeTokens.space2),
+                            TagSelectionField(
+                              selectedTags: _trustTags,
+                              onChanged: (tags) => setState(() {
+                                _trustTags
+                                  ..clear()
+                                  ..addAll(tags);
+                              }),
+                              addButtonLabel: l10n.composeAddTagsButton,
+                              searchHint: l10n.composeTagSearchHint,
+                            ),
+                            if (_trustTags.isNotEmpty) ...[
+                              Text(
+                                l10n.circlesTrustThreshold(
+                                  (_minimumTrust * 100).round(),
+                                ),
+                                style: HyfaeText.bodySmall,
+                              ),
+                              Slider(
+                                value: _minimumTrust,
+                                min: 0.05,
+                                max: 1,
+                                divisions: 19,
+                                onChanged: (value) =>
+                                    setState(() => _minimumTrust = value),
+                              ),
+                              TrustedPeopleSuggestions(
+                                tags: _trustTags,
+                                minimumTrust: _minimumTrust,
+                                selectedPubkeys: _newMembers.pubkeys.toSet(),
+                                onSelected: (person) {
+                                  if (_newMembers.pubkeys.isEmpty) {
+                                    setState(() => _newMembers.add(person));
+                                  }
+                                },
+                              ),
+                            ],
+                            const SizedBox(height: HyfaeTokens.space2),
+                            DropdownButtonFormField<String>(
+                              initialValue: _inviteRole,
+                              decoration: InputDecoration(
+                                labelText: l10n.circlesInviteRole,
+                              ),
+                              items: [
+                                DropdownMenuItem(
+                                  value: 'reader',
+                                  child: Text(l10n.circlesRoleReader),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'writer',
+                                  child: Text(l10n.circlesRoleWriter),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'manager',
+                                  child: Text(l10n.circlesRoleManager),
+                                ),
+                              ],
+                              onChanged: (role) {
+                                if (role != null) {
+                                  setState(() => _inviteRole = role);
+                                }
+                              },
+                            ),
+                            const SizedBox(height: HyfaeTokens.space2),
                             FilledButton.icon(
                               onPressed:
                                   _mutating || _newMembers.pubkeys.isEmpty
                                   ? null
-                                  : () => _addMember(circle!),
-                              icon: const Icon(Icons.check),
-                              label: Text(l10n.circlesAddMember),
+                                  : () => _invite(circle),
+                              icon: const Icon(Icons.send_outlined),
+                              label: Text(l10n.circlesInviteAction),
                             ),
                           ],
                         )
                       : OutlinedButton.icon(
                           onPressed: () => setState(() => _addingMember = true),
                           icon: const Icon(Icons.person_add_alt_outlined),
-                          label: Text(l10n.circlesAddMember),
+                          label: Text(l10n.circlesInviteAction),
                         ),
                 ),
               if (_actionError != null)
@@ -319,7 +474,13 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
                   child: CopyableErrorText(_actionError!),
                 ),
               const SizedBox(height: HyfaeTokens.space4),
-              SharedCircleFeedView(circle: circle),
+              if (circle.isPublic || isMember)
+                SharedCircleFeedView(circle: circle)
+              else
+                Padding(
+                  padding: const EdgeInsets.all(HyfaeTokens.space4),
+                  child: Text(l10n.circlesNotMember, style: HyfaeText.body),
+                ),
             ],
           ),
         );

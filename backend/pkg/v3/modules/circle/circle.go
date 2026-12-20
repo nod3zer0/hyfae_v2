@@ -41,6 +41,9 @@ type Circle struct {
 	// newer epoch misses and re-reads.
 	keys map[string]keyCacheEntry
 
+	// keyRequests rate-limits catch-up requests per circle and epoch.
+	keyRequests map[string]time.Time
+
 	// mediaHost is the Provision context, retained for the sibling
 	// media resolution (module.Context carries the resolve function the
 	// ops need; it doubles as a request-scoped context parent).
@@ -84,6 +87,7 @@ func (c *Circle) Provision(ctx module.Context) error {
 	c.now = ctx.Now
 	c.log = ctx.Log
 	c.keys = map[string]keyCacheEntry{}
+	c.keyRequests = map[string]time.Time{}
 	if ctx.Identity != nil {
 		c.self = ctx.Identity.Pubkey()
 		c.signer = ctx.Identity
@@ -126,9 +130,10 @@ func (c *Circle) Validate() error {
 // --- request/response shapes ---
 
 type CreateRequest struct {
-	Name          string   `json:"name"`
-	Members       []string `json:"members"`
-	PublicMailbox *bool    `json:"publicMailbox"`
+	Name          string        `json:"name"`
+	Visibility    string        `json:"visibility"`
+	Invites       []MemberGrant `json:"invites"`
+	PublicMailbox *bool         `json:"publicMailbox"`
 }
 
 type CreateResponse struct {
@@ -138,6 +143,7 @@ type CreateResponse struct {
 type CircleInfo struct {
 	CircleID        string         `json:"circleId"`
 	Name            string         `json:"name"`
+	Visibility      string         `json:"visibility"`
 	PublicMailbox   bool           `json:"publicMailbox"`
 	OutboundSharing string         `json:"outboundSharing"`
 	Founder         string         `json:"founder"`
@@ -155,6 +161,7 @@ type ListResponse struct {
 type MemberRequest struct {
 	CircleID string `json:"circleId"`
 	Pubkey   string `json:"pubkey"`
+	Role     string `json:"role"`
 }
 
 type OutboundSharingRequest struct {
@@ -246,8 +253,14 @@ func (c *Circle) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("create", c.handleCreate),
 		module.Op("list", c.handleList),
-		module.Op("addMember", c.handleAddMember),
+		module.Op("invite", c.handleInvite),
+		module.Op("respondInvitation", c.handleRespondInvitation),
+		module.Op("requestMembership", c.handleRequestMembership),
+		module.Op("reviewMembershipRequest", c.handleReviewMembershipRequest),
+		module.Op("membershipState", c.handleMembershipState),
+		module.Op("setRole", c.handleSetRole),
 		module.Op("removeMember", c.handleRemoveMember),
+		module.Op("requestKey", c.handleRequestKey),
 		module.Op("setOutboundSharing", c.handleSetOutboundSharing),
 		module.Op("share", c.handleShare),
 		module.Op("post", c.handlePost),
@@ -286,19 +299,22 @@ func (c *Circle) handleCreate(ctx context.Context, req CreateRequest) (CreateRes
 	if err != nil {
 		return CreateResponse{}, err
 	}
-	members, err := buildMemberSet(c.self, req.Members)
-	if err != nil {
-		return CreateResponse{}, err
+	visibility := req.Visibility
+	if visibility == "" {
+		visibility = visibilityPrivate
 	}
+	if visibility != visibilityPrivate && visibility != visibilityPublic {
+		return CreateResponse{}, fmt.Errorf("circle: invalid visibility %q", visibility)
+	}
+	members := []RosterMember{{Pubkey: c.self, Role: roleManager, AddedSeq: 1}}
 	keyB64, keyRaw, err := randomKey()
 	if err != nil {
 		return CreateResponse{}, err
 	}
 	now := c.now().Unix()
 
-	// One signed add-entry per member, so a recipient replaying the
-	// history derives exactly the claimed member list: the founder's
-	// admin add at seq 1, then each invited member at seq 2..n.
+	// Genesis contains only the founder. Initial contacts receive invitations;
+	// nobody becomes a member without accepting or requesting participation.
 	history := make([]MembershipEntry, 0, len(members))
 	for i, m := range members {
 		entry := MembershipEntry{
@@ -324,6 +340,7 @@ func (c *Circle) handleCreate(ctx context.Context, req CreateRequest) (CreateRes
 	doc := RosterDoc{
 		CircleID:        circleID,
 		Name:            name,
+		Visibility:      visibility,
 		PublicMailbox:   publicMailbox,
 		OutboundSharing: OutboundDisabled,
 		Founder:         c.self,
@@ -362,6 +379,12 @@ func (c *Circle) handleCreate(ctx context.Context, req CreateRequest) (CreateRes
 	if err := c.deliverRoster(ctx, doc, rosterSig, rosterMembersKeyed(members), keyB64, 1); err != nil {
 		return CreateResponse{}, err
 	}
+	if err := c.publishPublicRoster(ctx, doc, rosterSig); err != nil {
+		c.warn("circle: public roster publish failed", "circle", circleID, "err", err)
+	}
+	if err := c.inviteAfterCreate(ctx, doc, req.Invites); err != nil {
+		c.warn("circle: initial invitations failed", "circle", circleID, "err", err)
+	}
 	// Self-addressed sync rumor: this device's other devices (same
 	// social key) see the epoch advance and reconcile.
 	if err := c.publishSyncRumor(ctx, doc.CircleID, doc.MembershipEpoch, doc.KeyEpoch, doc.Seq, false); err != nil {
@@ -375,34 +398,11 @@ func (c *Circle) handleCreate(ctx context.Context, req CreateRequest) (CreateRes
 	return CreateResponse{Circle: docInfo(doc)}, nil
 }
 
-// buildMemberSet validates and dedups the requested member list, with
-// the founder first and always present.
-func buildMemberSet(self string, requested []string) ([]RosterMember, error) {
-	if len(requested) > MaxMembers {
-		return nil, fmt.Errorf("circle: %d members exceeds the %d cap", len(requested), MaxMembers)
-	}
-	if err := validatePubkey(self); err != nil {
-		return nil, err
-	}
-	seen := map[string]struct{}{self: {}}
-	out := []RosterMember{{Pubkey: self, Role: admin, AddedSeq: 1}}
-	for _, pk := range requested {
-		if err := validatePubkey(pk); err != nil {
-			return nil, err
-		}
-		if _, dup := seen[pk]; dup {
-			continue
-		}
-		seen[pk] = struct{}{}
-		out = append(out, RosterMember{Pubkey: pk, Role: member})
-	}
-	return out, nil
-}
-
 func docInfo(d RosterDoc) CircleInfo {
 	return CircleInfo{
 		CircleID:        d.CircleID,
 		Name:            d.Name,
+		Visibility:      d.Visibility,
 		PublicMailbox:   d.PublicMailbox,
 		OutboundSharing: d.OutboundSharing,
 		Founder:         d.Founder,
@@ -470,13 +470,16 @@ func (c *Circle) mutate(ctx context.Context, circleID, action, target, role stri
 	if err != nil {
 		return MutationResponse{}, err
 	}
-	if !isAdmin(doc.Members, c.self) {
-		return MutationResponse{}, fmt.Errorf("circle: only admins may %s", action)
+	if !isManager(doc.Members, c.self) {
+		return MutationResponse{}, fmt.Errorf("circle: only membership managers may %s", action)
 	}
 	if target != "" && action != "policy" {
 		if err := validatePubkey(target); err != nil {
 			return MutationResponse{}, err
 		}
+	}
+	if action == "role" && !validRole(role) {
+		return MutationResponse{}, fmt.Errorf("circle: invalid role %q", role)
 	}
 	switch action {
 	case "add":
@@ -490,16 +493,27 @@ func (c *Circle) mutate(ctx context.Context, circleID, action, target, role stri
 		if target == doc.Founder {
 			return MutationResponse{}, fmt.Errorf("circle: the founder cannot be removed")
 		}
+	case "role":
+		if !hasMember(doc.Members, target) {
+			return MutationResponse{}, fmt.Errorf("circle: %s is not a member", target)
+		}
+		if target == doc.Founder && role != roleManager {
+			return MutationResponse{}, fmt.Errorf("circle: the founder must remain a membership manager")
+		}
 	}
 
 	now := c.now().Unix()
+	keyEpoch := doc.KeyEpoch
+	if action == "add" || action == "remove" {
+		keyEpoch++
+	}
 	entry := MembershipEntry{
 		Seq:      doc.Seq + 1,
 		Actor:    c.self,
 		Action:   action,
 		Target:   target,
 		Role:     role,
-		KeyEpoch: doc.KeyEpoch + 1,
+		KeyEpoch: keyEpoch,
 		At:       now,
 	}
 	entry.Sig, err = signEntry(c.signer, entry, circleID)
@@ -516,15 +530,22 @@ func (c *Circle) mutate(ctx context.Context, circleID, action, target, role stri
 		return MutationResponse{}, fmt.Errorf("circle: history exceeds the %d-entry cap", maxHistoryEntries)
 	}
 	next.Members = applyMutation(next.Members, entry)
-	next.MembershipEpoch++
-	next.KeyEpoch++
+	rekey := action == "add" || action == "remove"
+	if rekey {
+		next.MembershipEpoch++
+		next.KeyEpoch++
+	}
 	next.Seq = entry.Seq
 	next.UpdatedAt = now
 	next.Rev = doc.Rev + 1
 
-	keyB64, keyRaw, err := randomKey()
-	if err != nil {
-		return MutationResponse{}, err
+	var keyB64 string
+	var keyRaw [32]byte
+	if rekey {
+		keyB64, keyRaw, err = randomKey()
+		if err != nil {
+			return MutationResponse{}, err
+		}
 	}
 	nextSig, err := signBytes(c.signer, canonicalRosterString(next))
 	if err != nil {
@@ -541,8 +562,10 @@ func (c *Circle) mutate(ctx context.Context, circleID, action, target, role stri
 	if err := c.writeRosterLocal(ctx, next, nextSig); err != nil {
 		return MutationResponse{}, err
 	}
-	if err := c.writeKeyLocal(ctx, circleID, next.KeyEpoch, keyB64, keyRaw); err != nil {
-		return MutationResponse{}, err
+	if rekey {
+		if err := c.writeKeyLocal(ctx, circleID, next.KeyEpoch, keyB64, keyRaw); err != nil {
+			return MutationResponse{}, err
+		}
 	}
 	if err := c.writePolicyLocal(ctx, next, now); err != nil {
 		return MutationResponse{}, err
@@ -556,11 +579,16 @@ func (c *Circle) mutate(ctx context.Context, circleID, action, target, role stri
 	// (their copy drops them from the roster; the new epoch's key is
 	// withheld, so they keep only past-epoch reads).
 	targets := rosterMembersKeyed(next.Members)
-	if action == "remove" && target != "" && target != c.self {
-		targets = append(targets, target)
-	}
 	if err := c.deliverRoster(ctx, next, nextSig, targets, keyB64, next.KeyEpoch); err != nil {
 		return MutationResponse{}, err
+	}
+	if action == "remove" && target != "" && target != c.self {
+		if err := c.deliverRoster(ctx, next, nextSig, []string{target}, "", next.KeyEpoch); err != nil {
+			return MutationResponse{}, err
+		}
+	}
+	if err := c.publishPublicRoster(ctx, next, nextSig); err != nil {
+		c.warn("circle: public roster publish failed", "circle", next.CircleID, "err", err)
 	}
 	if err := c.publishSyncRumor(ctx, next.CircleID, next.MembershipEpoch, next.KeyEpoch, next.Seq, false); err != nil {
 		c.warn("circle: sync rumor after %s failed", "action", action, "err", err)
@@ -570,7 +598,7 @@ func (c *Circle) mutate(ctx context.Context, circleID, action, target, role stri
 	// no longer a member and must not hold a current key).
 	if !hasMember(next.Members, c.self) {
 		delete(c.keys, circleID)
-	} else {
+	} else if rekey {
 		c.keys[circleID] = keyCacheEntry{epoch: next.KeyEpoch, key: keyRaw}
 	}
 
@@ -596,7 +624,7 @@ func applyMutation(members []RosterMember, e MembershipEntry) []RosterMember {
 			}
 		}
 		return out
-	case "promote":
+	case "role", "promote":
 		out := append([]RosterMember{}, members...)
 		for i, m := range out {
 			if m.Pubkey == e.Target {
@@ -608,11 +636,11 @@ func applyMutation(members []RosterMember, e MembershipEntry) []RosterMember {
 	return members
 }
 
-func (c *Circle) handleAddMember(ctx context.Context, req MemberRequest) (MutationResponse, error) {
+func (c *Circle) handleSetRole(ctx context.Context, req MemberRequest) (MutationResponse, error) {
 	if req.Pubkey == "" {
 		return MutationResponse{}, fmt.Errorf("circle: pubkey is required")
 	}
-	return c.mutate(ctx, req.CircleID, "add", req.Pubkey, member)
+	return c.mutate(ctx, req.CircleID, "role", req.Pubkey, req.Role)
 }
 
 func (c *Circle) handleRemoveMember(ctx context.Context, req MemberRequest) (MutationResponse, error) {
@@ -676,7 +704,7 @@ func (c *Circle) loadRoster(ctx context.Context, circleID string) (RosterDoc, st
 	if err := verifyRosterSig(c.signer, doc, actor, env.RosterSig); err != nil {
 		return RosterDoc{}, "", fmt.Errorf("circle: roster %s: %w", circleID, err)
 	}
-	return doc, env.RosterSig, nil
+	return normalizeRoster(doc), env.RosterSig, nil
 }
 
 // writeRosterLocal persists the roster document locally, signature

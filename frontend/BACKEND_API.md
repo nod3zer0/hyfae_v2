@@ -175,21 +175,6 @@ _None._
 
 ## circle
 
-### circle.addMember
-
-**Request**
-
-| Field | Type |
-|---|---|
-| `circleId` | `string` |
-| `pubkey` | `string` |
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `circle` | `circle.CircleInfo` |
-
 ### circle.boost
 
 **Request**
@@ -249,7 +234,8 @@ _None._
 | Field | Type |
 |---|---|
 | `name` | `string` |
-| `members` | `[]string` |
+| `visibility` | `string` |
+| `invites` | `[]circle.MemberGrant` |
 | `publicMailbox` | `bool` |
 
 **Response**
@@ -272,6 +258,34 @@ _None._
 | Field | Type |
 |---|---|
 | `posts` | `[]circle.postEnvelope` |
+
+### circle.invite
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `circleId` | `string` |
+| `pubkey` | `string` |
+| `role` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `inviteId` | `string` |
+| `circleId` | `string` |
+| `circleName` | `string` |
+| `visibility` | `string` |
+| `inviter` | `string` |
+| `invitee` | `string` |
+| `role` | `string` |
+| `status` | `string` |
+| `createdAt` | `int64` |
+| `updatedAt` | `int64` |
+| `responseAt` | `int64` |
+| `rev` | `int64` |
+| `sig` | `string` |
 
 ### circle.list
 
@@ -303,6 +317,19 @@ _None._
 | `mimeType` | `string` |
 | `name` | `string` |
 | `size` | `int64` |
+
+### circle.membershipState
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `invitations` | `[]circle.Invitation` |
+| `requests` | `[]circle.JoinRequest` |
 
 ### circle.post
 
@@ -377,12 +404,111 @@ _None._
 |---|---|
 | `circleId` | `string` |
 | `pubkey` | `string` |
+| `role` | `string` |
 
 **Response**
 
 | Field | Type |
 |---|---|
 | `circle` | `circle.CircleInfo` |
+
+### circle.requestKey
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `circleId` | `string` |
+| `epoch` | `int64` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `requested` | `bool` |
+
+### circle.requestMembership
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `circleId` | `string` |
+| `role` | `string` |
+| `message` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `requestId` | `string` |
+| `circleId` | `string` |
+| `circleName` | `string` |
+| `requester` | `string` |
+| `role` | `string` |
+| `message` | `string` |
+| `status` | `string` |
+| `createdAt` | `int64` |
+| `updatedAt` | `int64` |
+| `responseAt` | `int64` |
+| `reviewer` | `string` |
+| `rev` | `int64` |
+| `sig` | `string` |
+
+### circle.respondInvitation
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `inviteId` | `string` |
+| `accept` | `bool` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `inviteId` | `string` |
+| `circleId` | `string` |
+| `circleName` | `string` |
+| `visibility` | `string` |
+| `inviter` | `string` |
+| `invitee` | `string` |
+| `role` | `string` |
+| `status` | `string` |
+| `createdAt` | `int64` |
+| `updatedAt` | `int64` |
+| `responseAt` | `int64` |
+| `rev` | `int64` |
+| `sig` | `string` |
+
+### circle.reviewMembershipRequest
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `requestId` | `string` |
+| `accept` | `bool` |
+| `role` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `requestId` | `string` |
+| `circleId` | `string` |
+| `circleName` | `string` |
+| `requester` | `string` |
+| `role` | `string` |
+| `message` | `string` |
+| `status` | `string` |
+| `createdAt` | `int64` |
+| `updatedAt` | `int64` |
+| `responseAt` | `int64` |
+| `reviewer` | `string` |
+| `rev` | `int64` |
+| `sig` | `string` |
 
 ### circle.setOutboundSharing
 
@@ -392,6 +518,22 @@ _None._
 |---|---|
 | `circleId` | `string` |
 | `outboundSharing` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `circle` | `circle.CircleInfo` |
+
+### circle.setRole
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `circleId` | `string` |
+| `pubkey` | `string` |
+| `role` | `string` |
 
 **Response**
 

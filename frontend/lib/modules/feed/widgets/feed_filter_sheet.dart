@@ -302,9 +302,9 @@ class _GroupFilterSelector extends ConsumerWidget {
               DropdownMenuItem(
                 value: group.recordId,
                 child: Text(
-                  group.trustTag.isEmpty
+                  group.trustTags.isEmpty
                       ? group.name
-                      : '${group.name} · #${group.trustTag}',
+                      : '${group.name} · ${group.trustTags.map((t) => '#$t').join(' ')}',
                 ),
               ),
           ],

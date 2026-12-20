@@ -163,8 +163,14 @@ abstract final class BackendEndpoints {
 
   static const String circleCreate = 'create';
   static const String circleList = 'list';
-  static const String circleAddMember = 'addMember';
+  static const String circleInvite = 'invite';
+  static const String circleRespondInvitation = 'respondInvitation';
+  static const String circleRequestMembership = 'requestMembership';
+  static const String circleReviewMembershipRequest = 'reviewMembershipRequest';
+  static const String circleMembershipState = 'membershipState';
+  static const String circleSetRole = 'setRole';
   static const String circleRemoveMember = 'removeMember';
+  static const String circleRequestKey = 'requestKey';
   static const String circleSetOutboundSharing = 'setOutboundSharing';
   static const String circleShare = 'share';
   static const String circlePost = 'post';
@@ -687,8 +693,14 @@ abstract final class BackendEndpoints {
     circleModule: [
       circleCreate,
       circleList,
-      circleAddMember,
+      circleInvite,
+      circleRespondInvitation,
+      circleRequestMembership,
+      circleReviewMembershipRequest,
+      circleMembershipState,
+      circleSetRole,
       circleRemoveMember,
+      circleRequestKey,
       circleSetOutboundSharing,
       circleShare,
       circlePost,

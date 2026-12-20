@@ -14,12 +14,13 @@ import 'circle_models.dart';
 /// the engine's answers directly.
 ///
 /// Streams and record payloads live here too: the `local-groups` stream
-/// name and its {name, members} payload are this module's contract with
-/// the sync plane, and a literal in one place is the only spelling the
-/// conformance can see.
+/// name and its {name, members, trustTags, minimumTrust} payload are
+/// this module's contract with the sync plane, and a literal in one
+/// place is the only spelling the conformance can see.
 
 /// The sync stream device-local groups ride. Record payload is
-/// {name, members:[pubkey]}; deletion is a tombstone record.
+/// {name, members:[pubkey], trustTags:[tag], minimumTrust}; deletion is
+/// a tombstone record.
 const String localGroupsStream = 'local-groups';
 
 class CircleService {
@@ -33,7 +34,8 @@ class CircleService {
 
   Future<CircleInfo> create({
     required String name,
-    required List<String> members,
+    String visibility = 'private',
+    List<MemberGrant> invites = const [],
     required bool publicMailbox,
   }) async {
     final payload = await _engine.query(
@@ -41,7 +43,8 @@ class CircleService {
       operation: BackendEndpoints.circleCreate,
       payload: <String, Object?>{
         'name': name,
-        'members': members,
+        'visibility': visibility,
+        'invites': [for (final invite in invites) invite.toJson()],
         'publicMailbox': publicMailbox,
       },
       // A create signs a whole roster history; no premature timeout.
@@ -66,10 +69,97 @@ class CircleService {
         .toList(growable: false);
   }
 
-  Future<CircleInfo> addMember({
+  Future<CircleInvitation> invite({
     required String circleId,
     required String pubkey,
-  }) => _mutate(BackendEndpoints.circleAddMember, circleId, pubkey);
+    String role = 'writer',
+  }) async {
+    final payload = await _engine.query(
+      module: BackendEndpoints.circleModule,
+      operation: BackendEndpoints.circleInvite,
+      payload: {'circleId': circleId, 'pubkey': pubkey, 'role': role},
+      timeout: const Duration(seconds: 30),
+    );
+    return CircleInvitation.fromJson(payload.cast<String, Object?>());
+  }
+
+  Future<CircleInvitation> respondInvitation({
+    required String inviteId,
+    required bool accept,
+  }) async {
+    final payload = await _engine.query(
+      module: BackendEndpoints.circleModule,
+      operation: BackendEndpoints.circleRespondInvitation,
+      payload: {'inviteId': inviteId, 'accept': accept},
+      timeout: const Duration(seconds: 30),
+    );
+    return CircleInvitation.fromJson(payload.cast<String, Object?>());
+  }
+
+  Future<JoinRequest> requestMembership({
+    required String circleId,
+    String role = 'writer',
+    String message = '',
+  }) async {
+    final payload = await _engine.query(
+      module: BackendEndpoints.circleModule,
+      operation: BackendEndpoints.circleRequestMembership,
+      payload: {'circleId': circleId, 'role': role, 'message': message},
+      timeout: const Duration(seconds: 30),
+    );
+    return JoinRequest.fromJson(payload.cast<String, Object?>());
+  }
+
+  Future<JoinRequest> reviewMembershipRequest({
+    required String requestId,
+    required bool accept,
+    String role = '',
+  }) async {
+    final payload = await _engine.query(
+      module: BackendEndpoints.circleModule,
+      operation: BackendEndpoints.circleReviewMembershipRequest,
+      payload: {'requestId': requestId, 'accept': accept, 'role': role},
+      timeout: const Duration(seconds: 30),
+    );
+    return JoinRequest.fromJson(payload.cast<String, Object?>());
+  }
+
+  Future<MembershipState> membershipState() async {
+    final payload = await _engine.query(
+      module: BackendEndpoints.circleModule,
+      operation: BackendEndpoints.circleMembershipState,
+      payload: const <String, Object?>{},
+      retries: 2,
+    );
+    return MembershipState(
+      invitations: (payload['invitations'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => CircleInvitation.fromJson(row.cast<String, Object?>()))
+          .toList(growable: false),
+      requests: (payload['requests'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => JoinRequest.fromJson(row.cast<String, Object?>()))
+          .toList(growable: false),
+    );
+  }
+
+  Future<CircleInfo> setRole({
+    required String circleId,
+    required String pubkey,
+    required String role,
+  }) => _mutate(BackendEndpoints.circleSetRole, circleId, pubkey, role: role);
+
+  Future<void> requestKey({
+    required String circleId,
+    required int epoch,
+  }) async {
+    await _engine.query(
+      module: BackendEndpoints.circleModule,
+      operation: BackendEndpoints.circleRequestKey,
+      payload: {'circleId': circleId, 'epoch': epoch},
+      timeout: const Duration(seconds: 30),
+    );
+  }
 
   Future<CircleInfo> removeMember({
     required String circleId,
@@ -113,12 +203,17 @@ class CircleService {
   Future<CircleInfo> _mutate(
     String operation,
     String circleId,
-    String pubkey,
-  ) async {
+    String pubkey, {
+    String? role,
+  }) async {
     final payload = await _engine.query(
       module: BackendEndpoints.circleModule,
       operation: operation,
-      payload: <String, Object?>{'circleId': circleId, 'pubkey': pubkey},
+      payload: <String, Object?>{
+        'circleId': circleId,
+        'pubkey': pubkey,
+        if (role != null) 'role': role,
+      },
       timeout: const Duration(seconds: 30),
     );
     return CircleInfo.fromJson(
@@ -355,9 +450,8 @@ class CircleService {
     required String recordId,
     required String name,
     required List<String> members,
-    String trustTag = '',
+    List<String> trustTags = const [],
     double minimumTrust = 0.5,
-    String outboundSharing = 'disabled',
     int? revision,
   }) async {
     final payload = await _engine.query(
@@ -369,9 +463,10 @@ class CircleService {
         'payload': <String, Object?>{
           'name': name,
           'members': members,
-          if (trustTag.isNotEmpty) 'trustTag': trustTag,
-          if (trustTag.isNotEmpty) 'minimumTrust': minimumTrust,
-          'outboundSharing': outboundSharing,
+          if (trustTags.isNotEmpty) ...<String, Object?>{
+            'trustTags': trustTags,
+            'minimumTrust': minimumTrust,
+          },
         },
         if (revision != null && revision > 0) 'revision': revision,
       },

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/copyable_error_text.dart';
+import '../../src/core/identity/identity_provider.dart';
 import 'circle_models.dart';
 import 'circle_activity_provider.dart';
 import 'circle_providers.dart';
@@ -67,7 +68,7 @@ class SharedCircleFeedView extends ConsumerWidget {
       context,
       sourceCircleId: circle.circleId,
       postId: post.id,
-      outboundSharing: circle.outboundSharing,
+      outboundSharing: circle.isPublic ? 'public' : circle.outboundSharing,
     );
     if (result != null && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -97,6 +98,8 @@ class SharedCircleFeedView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final self = ref.watch(identityProvider).value?['pubkey'] as String? ?? '';
+    final canWrite = circle.canWriteFor(self);
     final feed = ref.watch(circleFeedProvider(circle.circleId));
     return feed.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -132,10 +135,18 @@ class SharedCircleFeedView extends ConsumerWidget {
                         ? post.quoteId
                         : post.repostOf],
                 replies: _descendants(post.id, byParent),
-                onReply: (target) => _compose(context, ref, parent: target),
-                onBoost: (target) => _boost(context, ref, target),
-                onQuote: (target) => _compose(context, ref, boost: target),
+                onReply: canWrite
+                    ? (target) => _compose(context, ref, parent: target)
+                    : null,
+                onBoost: canWrite
+                    ? (target) => _boost(context, ref, target)
+                    : null,
+                onQuote: canWrite
+                    ? (target) => _compose(context, ref, boost: target)
+                    : null,
                 onShare: (target) => _share(context, ref, target),
+                canRate: canWrite,
+                isPublic: circle.isPublic,
               ),
           ],
         );

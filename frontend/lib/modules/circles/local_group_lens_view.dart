@@ -16,12 +16,10 @@ class LocalGroupLensView extends ConsumerStatefulWidget {
     super.key,
     required this.members,
     this.shrinkWrap = false,
-    this.outboundSharing = 'disabled',
   });
 
   final List<String> members;
   final bool shrinkWrap;
-  final String outboundSharing;
 
   @override
   ConsumerState<LocalGroupLensView> createState() => _LocalGroupLensViewState();
@@ -31,11 +29,7 @@ class _LocalGroupLensViewState extends ConsumerState<LocalGroupLensView> {
   String? _tag;
 
   Future<void> _share(Post post) async {
-    final result = await CircleShareSheet.show(
-      context,
-      postId: post.id,
-      outboundSharing: widget.outboundSharing,
-    );
+    final result = await CircleShareSheet.show(context, postId: post.id);
     if (result != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

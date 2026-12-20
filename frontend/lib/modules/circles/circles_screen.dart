@@ -10,6 +10,7 @@ import 'circle_create_screen.dart';
 import 'circle_detail_screen.dart';
 import 'local_group_detail_screen.dart';
 import 'local_group_editor_screen.dart';
+import 'widgets/circle_membership_panel.dart';
 
 /// The circles screen: device-local groups and shared circles on one
 /// surface. Both lists read the engine's state directly — a second
@@ -28,6 +29,7 @@ class CirclesScreen extends ConsumerWidget {
           ref.invalidate(localGroupsProvider);
           ref.invalidate(localGroupConflictsProvider);
           ref.invalidate(circlesProvider);
+          ref.invalidate(membershipStateProvider);
           await ref.read(localGroupsProvider.future);
           await ref.read(circlesProvider.future);
         },
@@ -38,6 +40,7 @@ class CirclesScreen extends ConsumerWidget {
             _SectionHeader(label: l10n.circlesSectionLocal),
             const _LocalGroupsSection(),
             _SectionHeader(label: l10n.circlesSectionShared),
+            const CircleMembershipPanel(pendingOnly: true),
             const _SharedCirclesSection(),
           ],
         ),
@@ -284,14 +287,16 @@ class _SharedCirclesSection extends ConsumerWidget {
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: HyfaeTokens.space4,
                 ),
-                leading: const Icon(Icons.lock_outline),
+                leading: Icon(
+                  circle.isPublic ? Icons.public : Icons.lock_outline,
+                ),
                 title: Text(
                   circle.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(
-                  l10n.circlesMemberCount(circle.members.length),
+                  '${circle.isPublic ? l10n.circlesVisibilityPublic : l10n.circlesVisibilityPrivate} · ${l10n.circlesMemberCount(circle.members.length)}',
                   style: HyfaeText.caption,
                 ),
                 onTap: () => Navigator.of(context).push(

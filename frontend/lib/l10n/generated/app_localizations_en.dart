@@ -7647,7 +7647,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get circlesAddPerson => 'Add person';
 
   @override
-  String get circlesTrustTagLabel => 'Also include people I trust in a tag';
+  String get circlesTrustTagLabel =>
+      'Also include people I trust in these tags';
 
   @override
   String get circlesTrustTagHint => 'e.g. gardening (optional)';
@@ -7883,6 +7884,81 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get circlesCreateAction => 'Create circle';
+
+  @override
+  String get circlesVisibilityLabel => 'Who can read';
+
+  @override
+  String get circlesVisibilityPrivate => 'Members only';
+
+  @override
+  String get circlesVisibilityPublic => 'Everyone (public)';
+
+  @override
+  String get circlesPublicReadHint =>
+      'Anyone can read. Only approved members can post and comment.';
+
+  @override
+  String get circlesInviteRole => 'Role after acceptance';
+
+  @override
+  String get circlesRoleManager => 'Membership manager';
+
+  @override
+  String get circlesRoleWriter => 'Writer';
+
+  @override
+  String get circlesRoleReader => 'Reader';
+
+  @override
+  String get circlesMembershipTitle => 'Invitations & membership requests';
+
+  @override
+  String get circlesAccept => 'Accept';
+
+  @override
+  String get circlesDecline => 'Decline';
+
+  @override
+  String get circlesApprove => 'Approve';
+
+  @override
+  String get circlesInviteAction => 'Invite person';
+
+  @override
+  String get circlesInviteSent => 'Invitation sent.';
+
+  @override
+  String get circlesRequestMembership => 'Request to participate';
+
+  @override
+  String get circlesRequestSent => 'Membership request sent.';
+
+  @override
+  String get circlesNotMember => 'You are not a member of this private circle.';
+
+  @override
+  String get circlesStatusPending => 'pending';
+
+  @override
+  String get circlesStatusAccepted => 'accepted';
+
+  @override
+  String get circlesStatusDeclined => 'declined';
+
+  @override
+  String get circlesStatusCompleted => 'completed';
+
+  @override
+  String get circlesTrustSuggestions => 'People you trust in these tags';
+
+  @override
+  String get circlesTrustNoSuggestions => 'No candidates meet this threshold.';
+
+  @override
+  String circlesTrustPercent(int value) {
+    return '$value% trust';
+  }
 
   @override
   String get circlesPublicMailboxLabel => 'Public mailbox';

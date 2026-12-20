@@ -23,7 +23,6 @@ import '../../../shared/providers/post_labels_provider.dart';
 import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/action_button.dart';
-import '../../../shared/widgets/relative_timestamp.dart';
 import '../../settings/flagger_detail_screen.dart';
 import 'moderation_sheet.dart';
 import 'quoted_post_block.dart';
@@ -32,6 +31,8 @@ import 'community_tag_dialog.dart';
 import 'tag_repair_sheet.dart';
 import '../../trust/trust_breakdown_sheet.dart';
 import '../../../shared/widgets/avatar_widget.dart';
+import '../../../shared/widgets/feed_card_header.dart';
+import '../../../shared/widgets/feed_card_surface.dart';
 import '../../../shared/widgets/compass_education.dart';
 import '../../../shared/widgets/compass_grid.dart';
 import '../../../shared/widgets/content_rating_mixin.dart';
@@ -484,115 +485,24 @@ class _PostCardState extends ConsumerState<PostCard>
           widget.onOpen?.call();
         }
       },
-      child: Container(
-        margin: const EdgeInsets.symmetric(
-          horizontal: HyfaeTokens.space2,
-          vertical: HyfaeTokens.space1,
-        ),
-        padding: const EdgeInsets.all(HyfaeTokens.space3),
-        decoration: BoxDecoration(
-          color: HyfaeTokens.surfaceHigh,
-          borderRadius: BorderRadius.circular(HyfaeTokens.radiusMd),
-          border: Border.all(
-            color: showCompass ? HyfaeTokens.accent : HyfaeTokens.outline,
-            width: showCompass ? 1.0 : 0.5,
-          ),
-        ),
+      child: FeedCardSurface(
+        accent: showCompass,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            // Header
-            Row(
-              children: <Widget>[
-                InkWell(
-                  onTap: () {
-                    if (widget.onTapAuthor != null) {
-                      widget.onTapAuthor!(widget.post.author);
-                    }
-                  },
-                  child: _LiveAuthorAvatar(
-                    post: widget.post,
-                    onTapAuthor: widget.onTapAuthor,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: InkWell(
-                    onTap: () {
-                      if (widget.onTapAuthor != null) {
-                        widget.onTapAuthor!(widget.post.author);
-                      } else {
-                        _showAuthorTrustSheet();
-                      }
-                    },
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        _LiveAuthorName(post: widget.post),
-                        // The shared, localized timestamp seam - not
-                        // `DateTimeUtils.timeAgo`, which hardcoded
-                        // `290d ago` in English whatever the UI language
-                        // was (the Czech build's cards said so, and the
-                        // card timestamp is the most-seen string in the
-                        // app). Compact because this row is dense; the
-                        // short tables carry the locale's own plurals.
-                        RelativeTimestamp(
-                          when: display.timestamp,
-                          style: HyfaeText.caption,
-                          compact: true,
-                        ),
-                        // language chip (i18n ticket 03 + automatic recognition):
-                        // the author's declared NIP-32 label when one exists; else the
-                        // on-device detection. Uppercase two-letter form. Absent stays
-                        // absent — no silent default, because no label and no confident
-                        // detection means "unknown", not English.
-                        if (effectivePostLanguage(display)
-                            case final String language) ...<Widget>[
-                          const SizedBox(width: 6),
-                          Tooltip(
-                            message: isLangUnspecified(display)
-                                ? l10n.postLanguageDetectedSemantics(language)
-                                : l10n.postLanguageSemantics(language),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: HyfaeColors.spore,
-                                borderRadius: BorderRadius.circular(3),
-                                border: Border.all(
-                                  color: HyfaeColors.border,
-                                  width: 0.5,
-                                ),
-                              ),
-                              child: Text(
-                                language.toUpperCase(),
-                                // Three defects stacked in one style, and
-                                // the artifact showed all three: `fontSize:
-                                // 8` (under the app's own 11px floor, the
-                                // compass legend's mistake again), the
-                                // decoration tier on the chip's spore fill
-                                // (theme_contrast_test.dart prints the pair),
-                                // and both on the one mark whose entire job
-                                // is to be noticed by a reader who does not
-                                // read this language. A "EN"/"cs" flag is
-                                // information, not ornament, so it wears the
-                                // tier that holds AA on the fill it sits on.
-                                style: HyfaeText.caption.copyWith(
-                                  color: HyfaeTokens.textPrimary,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                // The badge is group-merged (scope 5): ratings belong
-                // to the thought, not the translation.
+            FeedCardHeader(
+              avatar: _LiveAuthorAvatar(
+                post: widget.post,
+                onTapAuthor: widget.onTapAuthor,
+              ),
+              name: _LiveAuthorName(post: widget.post),
+              timestamp: display.timestamp,
+              language: effectivePostLanguage(display),
+              languageDetected: isLangUnspecified(display),
+              onAuthorTap: widget.onTapAuthor != null
+                  ? () => widget.onTapAuthor!(widget.post.author)
+                  : _showAuthorTrustSheet,
+              trailing: [
                 if (_groupWotScore != null && !showCompass)
                   WotScoreBadge(score: _groupWotScore!),
                 IconButton(

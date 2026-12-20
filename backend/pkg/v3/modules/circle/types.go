@@ -65,20 +65,20 @@ const (
 // clean partition. The per-circle subids suffix onto it.
 const RosterNamespace = "circle/"
 
-// admin is the roster's role for the founder (and any admin a future
-// revision grants). Only admins mutate; every mutation is a signed
-// history entry, so two admins that never see each other's epochs are
-// detectably conflicting rather than silently merged.
-const admin = "admin"
+const (
+	visibilityPrivate = "private"
+	visibilityPublic  = "public"
+
+	roleManager = "manager"
+	roleWriter  = "writer"
+	roleReader  = "reader"
+)
 
 const (
 	OutboundDisabled = "disabled"
 	OutboundCircles  = "circles"
 	OutboundPublic   = "public"
 )
-
-// member is the roster's role for everyone else.
-const member = "member"
 
 // MembershipEntry is one signed line of the circle's membership/policy
 // history: a founder or admin recorded add/remove/rekey/promote action
@@ -127,6 +127,9 @@ type RosterDoc struct {
 	CircleID string `json:"circleId"`
 	// Name is the circle's display name, set at genesis.
 	Name string `json:"name"`
+	// Visibility controls reading: private members only, or public everyone.
+	// Writing remains role-restricted in both modes.
+	Visibility string `json:"visibility"`
 	// PublicMailbox is the founder's choice: when true, the encrypted
 	// kind-21014 post event is also published publicly (ciphertext
 	// only); when false, nothing of a post ever touches a relay
@@ -357,6 +360,7 @@ func canonicalRosterString(d RosterDoc) string {
 	b, _ := json.Marshal(struct {
 		CircleID        string            `json:"circleId"`
 		Name            string            `json:"name"`
+		Visibility      string            `json:"visibility,omitempty"`
 		PublicMailbox   bool              `json:"publicMailbox"`
 		OutboundSharing string            `json:"outboundSharing"`
 		Founder         string            `json:"founder"`
@@ -366,6 +370,6 @@ func canonicalRosterString(d RosterDoc) string {
 		KeyEpoch        int64             `json:"keyEpoch"`
 		Seq             int64             `json:"seq"`
 		UpdatedAt       int64             `json:"updatedAt"`
-	}{d.CircleID, d.Name, d.PublicMailbox, d.OutboundSharing, d.Founder, d.Members, d.History, d.MembershipEpoch, d.KeyEpoch, d.Seq, d.UpdatedAt})
+	}{d.CircleID, d.Name, d.Visibility, d.PublicMailbox, d.OutboundSharing, d.Founder, d.Members, d.History, d.MembershipEpoch, d.KeyEpoch, d.Seq, d.UpdatedAt})
 	return string(b)
 }

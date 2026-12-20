@@ -48,11 +48,11 @@ class GroupPickerSheet extends ConsumerWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.group_outlined),
                   title: Text(group.name),
-                  subtitle: group.trustTag.isEmpty
+                  subtitle: group.trustTags.isEmpty
                       ? null
                       : Text(
                           l10n.circlesSmartGroupSummary(
-                            group.trustTag,
+                            group.trustTags.map((tag) => '#$tag').join(', '),
                             (group.minimumTrust * 100).round(),
                           ),
                         ),

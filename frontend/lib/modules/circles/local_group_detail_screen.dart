@@ -54,10 +54,10 @@ class _LocalGroupDetailScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(group.name),
-                if (group.trustTag.isNotEmpty)
+                if (group.trustTags.isNotEmpty)
                   Text(
                     l10n.circlesSmartGroupSummary(
-                      group.trustTag,
+                      group.trustTags.map((tag) => '#$tag').join(', '),
                       (group.minimumTrust * 100).round(),
                     ),
                     style: HyfaeText.caption,
@@ -88,10 +88,7 @@ class _LocalGroupDetailScreenState
               ? Center(
                   child: CopyableErrorText(effectiveMembers.error.toString()),
                 )
-              : LocalGroupLensView(
-                  members: effectiveMembers.value ?? const [],
-                  outboundSharing: group.outboundSharing,
-                ),
+              : LocalGroupLensView(members: effectiveMembers.value ?? const []),
         );
       },
     );

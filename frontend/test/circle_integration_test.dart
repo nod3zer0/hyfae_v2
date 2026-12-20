@@ -23,7 +23,7 @@ Map<String, Object?> circleInfo() => {
   'outboundSharing': 'circles',
   'founder': selfKey,
   'members': [
-    {'pubkey': selfKey, 'role': 'admin', 'addedSeq': 1},
+    {'pubkey': selfKey, 'role': 'manager', 'addedSeq': 1},
   ],
   'membershipEpoch': 1,
   'keyEpoch': 1,

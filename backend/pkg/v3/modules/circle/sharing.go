@@ -231,11 +231,22 @@ func (c *Circle) handleShare(ctx context.Context, req ShareRequest) (ShareRespon
 	if err != nil {
 		return ShareResponse{}, err
 	}
-	if req.DestinationCircleID == "" && doc.OutboundSharing != OutboundPublic {
-		return ShareResponse{}, fmt.Errorf("circle: public sharing is not allowed by this circle")
-	}
-	if req.DestinationCircleID != "" && doc.OutboundSharing != OutboundCircles && doc.OutboundSharing != OutboundPublic {
-		return ShareResponse{}, fmt.Errorf("circle: outbound sharing is not allowed by this circle")
+	if doc.Visibility == visibilityPrivate {
+		if req.DestinationCircleID == "" && doc.OutboundSharing != OutboundPublic {
+			return ShareResponse{}, fmt.Errorf("circle: public sharing is not allowed by this circle")
+		}
+		if req.DestinationCircleID != "" {
+			destination, _, err := c.loadRoster(ctx, req.DestinationCircleID)
+			if err != nil {
+				return ShareResponse{}, err
+			}
+			if destination.Visibility == visibilityPublic && doc.OutboundSharing != OutboundPublic {
+				return ShareResponse{}, fmt.Errorf("circle: sharing into a public circle requires public permission")
+			}
+			if destination.Visibility == visibilityPrivate && doc.OutboundSharing != OutboundCircles && doc.OutboundSharing != OutboundPublic {
+				return ShareResponse{}, fmt.Errorf("circle: outbound sharing is not allowed by this circle")
+			}
+		}
 	}
 	source, err := c.findCirclePost(ctx, req.SourceCircleID, req.PostID)
 	if err != nil {

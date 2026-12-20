@@ -14,7 +14,7 @@ func TestCircle_RichInteractionsRoundTrip(t *testing.T) {
 	bob := newUser(t, net)
 	net.ArmBootBuffer()
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "rich", Members: []string{bob.pubkey()}}, &created)
+	created = createWithWriters(t, net, alice, circle.CreateRequest{PublicMailbox: new(false), Name: "rich"}, bob)
 	deliverBuffered(t, net)
 	net.ArmBootBuffer()
 

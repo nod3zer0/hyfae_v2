@@ -16,9 +16,9 @@ func TestCircle_OutboundSharingPolicyAndDestinations(t *testing.T) {
 	alice := newUser(t, net)
 	net.ArmBootBuffer()
 	var source circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "source", Members: []string{}}, &source)
+	alice.handle(t, "create", circle.CreateRequest{Name: "source", Invites: nil}, &source)
 	var destination circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "destination", Members: []string{}}, &destination)
+	alice.handle(t, "create", circle.CreateRequest{Name: "destination", Invites: nil}, &destination)
 	if source.Circle.OutboundSharing != circle.OutboundDisabled {
 		t.Fatalf("default outbound policy = %q", source.Circle.OutboundSharing)
 	}
@@ -49,6 +49,14 @@ func TestCircle_OutboundSharingPolicyAndDestinations(t *testing.T) {
 	if len(shared.Post.Translations) != 1 || shared.Post.Translations[0].Content != "přepošli" {
 		t.Fatalf("shared translations = %+v", shared.Post.Translations)
 	}
+	var openDestination circle.CreateResponse
+	alice.handle(t, "create", circle.CreateRequest{Name: "open destination", Visibility: "public", Invites: nil}, &openDestination)
+	if _, err := alice.engine.Handle(context.Background(), "circle", "share", mustJSON(t, circle.ShareRequest{
+		SourceCircleID: source.Circle.CircleID, PostID: posted.Post.ID,
+		DestinationCircleID: openDestination.Circle.CircleID,
+	})); err == nil {
+		t.Fatal("private post entered a public destination without public permission")
+	}
 
 	alice.handle(t, "setOutboundSharing", circle.OutboundSharingRequest{
 		CircleID: source.Circle.CircleID, OutboundSharing: circle.OutboundPublic,
@@ -68,6 +76,14 @@ func TestCircle_OutboundSharingPolicyAndDestinations(t *testing.T) {
 		if len(tag) > 0 && (tag[0] == "d" || tag[0] == "h") {
 			t.Fatalf("public share leaked circle metadata: %+v", note.ExtraTags)
 		}
+	}
+	var openShare circle.ShareResponse
+	alice.handle(t, "share", circle.ShareRequest{
+		SourceCircleID: source.Circle.CircleID, PostID: posted.Post.ID,
+		DestinationCircleID: openDestination.Circle.CircleID,
+	}, &openShare)
+	if openShare.Post == nil || openShare.Post.GroupID != openDestination.Circle.CircleID {
+		t.Fatalf("public destination share = %+v", openShare)
 	}
 
 	var publicOriginal postmod.CreateResponse
@@ -95,7 +111,7 @@ func TestCircle_ReplyAndMentionNotificationsRequireSubscription(t *testing.T) {
 	bob := newUser(t, net)
 	net.ArmBootBuffer()
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "alerts", Members: []string{bob.pubkey()}}, &created)
+	created = createWithWriters(t, net, alice, circle.CreateRequest{Name: "alerts"}, bob)
 	deliverBuffered(t, net)
 	net.ArmBootBuffer()
 	var root circle.PostResponse

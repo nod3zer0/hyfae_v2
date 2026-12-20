@@ -72,37 +72,47 @@ class _CircleShareSheetState extends ConsumerState<CircleShareSheet> {
     }
   }
 
-  Future<void> _sharePublic() async {
+  Future<bool> _confirmPublic() async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.circlesShareConfirmPublicTitle),
-        content: Text(l10n.circlesShareConfirmPublicBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
+    return await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(l10n.circlesShareConfirmPublicTitle),
+            content: Text(l10n.circlesShareConfirmPublicBody),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text(l10n.commonCancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: Text(l10n.circlesShareToPublic),
+              ),
+            ],
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.circlesShareToPublic),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) await _share('');
+        ) ??
+        false;
+  }
+
+  Future<void> _sharePublic() async {
+    if (await _confirmPublic()) await _share('');
+  }
+
+  Future<void> _shareDestination(CircleInfo circle) async {
+    if (circle.isPublic && !await _confirmPublic()) return;
+    await _share(circle.circleId);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final circles = ref.watch(circlesProvider).value ?? const <CircleInfo>[];
+    final publicAllowed = widget.outboundSharing == 'public';
     final destinations = circles
         .where((circle) => circle.circleId != widget.sourceCircleId)
+        .where((circle) => !circle.isPublic || publicAllowed)
         .toList(growable: false);
     final circlesAllowed = widget.outboundSharing != 'disabled';
-    final publicAllowed = widget.outboundSharing == 'public';
     return SafeArea(
       child: ListView(
         shrinkWrap: true,
@@ -116,10 +126,16 @@ class _CircleShareSheetState extends ConsumerState<CircleShareSheet> {
             for (final circle in destinations)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.lock_outline),
+                leading: Icon(
+                  circle.isPublic ? Icons.public : Icons.lock_outline,
+                ),
                 title: Text(circle.name),
-                subtitle: Text(l10n.circlesShareDestination),
-                onTap: _sharing ? null : () => _share(circle.circleId),
+                subtitle: Text(
+                  circle.isPublic
+                      ? l10n.circlesVisibilityPublic
+                      : l10n.circlesShareDestination,
+                ),
+                onTap: _sharing ? null : () => _shareDestination(circle),
               ),
             if (destinations.isEmpty)
               Text(l10n.circlesNoActivity, style: HyfaeText.body),

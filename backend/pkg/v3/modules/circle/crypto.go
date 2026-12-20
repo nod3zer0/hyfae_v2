@@ -252,9 +252,61 @@ func memberRole(members []RosterMember, pubkey string) string {
 	return ""
 }
 
-// isAdmin reports admin authority.
-func isAdmin(members []RosterMember, pubkey string) bool {
-	return memberRole(members, pubkey) == admin
+// validRole identifies every current access role. Readers and writers both
+// receive private-circle keys; only managers may mutate membership.
+func validRole(role string) bool {
+	return role == roleManager || role == roleWriter || role == roleReader
+}
+
+// normalizeRole maps the owner's pre-role documents onto the current access
+// model. Signed history entries keep their original bytes; derived state uses
+// the normalized role.
+func normalizeRole(role string) string {
+	switch role {
+	case "admin":
+		return roleManager
+	case "member":
+		return roleWriter
+	default:
+		return role
+	}
+}
+
+// normalizeRoster migrates locally stored pre-visibility documents after
+// their original signatures have been verified.
+func normalizeRoster(doc RosterDoc) RosterDoc {
+	if doc.Visibility == "" {
+		doc.Visibility = visibilityPrivate
+	}
+	for i := range doc.Members {
+		doc.Members[i].Role = normalizeRole(doc.Members[i].Role)
+	}
+	return doc
+}
+
+// isManager reports membership-management authority, never content control.
+func isManager(members []RosterMember, pubkey string) bool {
+	return memberRole(members, pubkey) == roleManager
+}
+
+// canWrite reports whether this member may post and comment.
+func canWrite(members []RosterMember, pubkey string) bool {
+	role := memberRole(members, pubkey)
+	return role == roleManager || role == roleWriter
+}
+
+// canWriteAtEpoch replays access roles to a public post's claimed epoch.
+// It authorizes writers without treating historical membership as a read ban.
+func canWriteAtEpoch(doc RosterDoc, pubkey string, epoch int64) bool {
+	members := []RosterMember{}
+	for _, entry := range doc.History {
+		if entry.KeyEpoch > epoch {
+			break
+		}
+		entry.Role = normalizeRole(entry.Role)
+		members = applyMutation(members, entry)
+	}
+	return canWrite(members, pubkey)
 }
 
 // validatePubkey checks a 64-char lowercase hex pubkey.

@@ -28,7 +28,8 @@ class CircleMember {
   final String role;
   final int addedSeq;
 
-  bool get isAdmin => role == 'admin';
+  bool get isAdmin => role == 'manager';
+  bool get canWrite => role == 'manager' || role == 'writer';
 }
 
 /// A shared circle as the backend reports it: the signed roster's
@@ -43,6 +44,7 @@ class CircleInfo {
     required this.membershipEpoch,
     required this.keyEpoch,
     this.outboundSharing = 'disabled',
+    this.visibility = 'private',
   });
 
   factory CircleInfo.fromJson(Map<String, Object?> json) => CircleInfo(
@@ -57,6 +59,7 @@ class CircleInfo {
     membershipEpoch: (json['membershipEpoch'] as num?)?.toInt() ?? 0,
     keyEpoch: (json['keyEpoch'] as num?)?.toInt() ?? 0,
     outboundSharing: json['outboundSharing']?.toString() ?? 'disabled',
+    visibility: json['visibility']?.toString() ?? 'private',
   );
 
   final String circleId;
@@ -67,16 +70,124 @@ class CircleInfo {
   final int membershipEpoch;
   final int keyEpoch;
   final String outboundSharing;
+  final String visibility;
+
+  bool get isPublic => visibility == 'public';
 
   bool hasMember(String pubkey) =>
       members.any((member) => member.pubkey == pubkey);
 
   CircleMember? member(String pubkey) {
-    for (final CircleMember member in members) {
+    for (final member in members) {
       if (member.pubkey == pubkey) return member;
     }
     return null;
   }
+
+  String roleFor(String pubkey) => member(pubkey)?.role ?? '';
+  bool canWriteFor(String pubkey) => member(pubkey)?.canWrite ?? false;
+  bool canManageFor(String pubkey) => member(pubkey)?.isAdmin ?? false;
+}
+
+class MemberGrant {
+  const MemberGrant({required this.pubkey, this.role = 'writer'});
+
+  final String pubkey;
+  final String role;
+
+  Map<String, Object?> toJson() => {'pubkey': pubkey, 'role': role};
+}
+
+class CircleInvitation {
+  const CircleInvitation({
+    required this.inviteId,
+    required this.circleId,
+    required this.circleName,
+    required this.visibility,
+    required this.inviter,
+    required this.invitee,
+    required this.role,
+    required this.status,
+    required this.createdAt,
+    required this.updatedAt,
+    this.responseAt = 0,
+  });
+
+  factory CircleInvitation.fromJson(Map<String, Object?> json) =>
+      CircleInvitation(
+        inviteId: json['inviteId']?.toString() ?? '',
+        circleId: json['circleId']?.toString() ?? '',
+        circleName: json['circleName']?.toString() ?? '',
+        visibility: json['visibility']?.toString() ?? 'private',
+        inviter: json['inviter']?.toString() ?? '',
+        invitee: json['invitee']?.toString() ?? '',
+        role: json['role']?.toString() ?? 'writer',
+        status: json['status']?.toString() ?? 'pending',
+        createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+        updatedAt: (json['updatedAt'] as num?)?.toInt() ?? 0,
+        responseAt: (json['responseAt'] as num?)?.toInt() ?? 0,
+      );
+
+  final String inviteId;
+  final String circleId;
+  final String circleName;
+  final String visibility;
+  final String inviter;
+  final String invitee;
+  final String role;
+  final String status;
+  final int createdAt;
+  final int updatedAt;
+  final int responseAt;
+}
+
+class JoinRequest {
+  const JoinRequest({
+    required this.requestId,
+    required this.circleId,
+    required this.circleName,
+    required this.requester,
+    required this.role,
+    required this.message,
+    required this.status,
+    required this.createdAt,
+    required this.updatedAt,
+    this.responseAt = 0,
+    this.reviewer = '',
+  });
+
+  factory JoinRequest.fromJson(Map<String, Object?> json) => JoinRequest(
+    requestId: json['requestId']?.toString() ?? '',
+    circleId: json['circleId']?.toString() ?? '',
+    circleName: json['circleName']?.toString() ?? '',
+    requester: json['requester']?.toString() ?? '',
+    role: json['role']?.toString() ?? 'writer',
+    message: json['message']?.toString() ?? '',
+    status: json['status']?.toString() ?? 'pending',
+    createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+    updatedAt: (json['updatedAt'] as num?)?.toInt() ?? 0,
+    responseAt: (json['responseAt'] as num?)?.toInt() ?? 0,
+    reviewer: json['reviewer']?.toString() ?? '',
+  );
+
+  final String requestId;
+  final String circleId;
+  final String circleName;
+  final String requester;
+  final String role;
+  final String message;
+  final String status;
+  final int createdAt;
+  final int updatedAt;
+  final int responseAt;
+  final String reviewer;
+}
+
+class MembershipState {
+  const MembershipState({required this.invitations, required this.requests});
+
+  final List<CircleInvitation> invitations;
+  final List<JoinRequest> requests;
 }
 
 class CircleShareResult {
@@ -282,8 +393,10 @@ class CirclePost {
 
 /// One record of the shared sync plane's `local-groups` stream: a
 /// device-local group the owner's devices keep in step through
-/// account sync. Payload is {name, members:[pubkey]}; deleted records
-/// are tombstones.
+/// account sync. Payload is {name, members:[pubkey]} plus the optional
+/// trust-lens criteria {trustTags:[tag], minimumTrust}; deleted records
+/// are tombstones. Local groups are owner-private lenses over public
+/// posts — they carry no outbound-sharing policy of their own.
 class LocalGroup {
   const LocalGroup({
     required this.recordId,
@@ -293,9 +406,8 @@ class LocalGroup {
     required this.deviceId,
     required this.deleted,
     required this.createdAt,
-    this.trustTag = '',
+    this.trustTags = const [],
     this.minimumTrust = 0.5,
-    this.outboundSharing = 'disabled',
   });
 
   factory LocalGroup.fromRecord(Map<String, Object?> record) {
@@ -312,9 +424,10 @@ class LocalGroup {
       deviceId: record['deviceId']?.toString() ?? '',
       deleted: record['deleted'] == true,
       createdAt: (record['createdAt'] as num?)?.toInt() ?? 0,
-      trustTag: payload['trustTag']?.toString() ?? '',
+      trustTags: (payload['trustTags'] as List? ?? const [])
+          .whereType<String>()
+          .toList(growable: false),
       minimumTrust: (payload['minimumTrust'] as num?)?.toDouble() ?? 0.5,
-      outboundSharing: payload['outboundSharing']?.toString() ?? 'disabled',
     );
   }
 
@@ -325,9 +438,8 @@ class LocalGroup {
   final String deviceId;
   final bool deleted;
   final int createdAt;
-  final String trustTag;
+  final List<String> trustTags;
   final double minimumTrust;
-  final String outboundSharing;
 
   /// The groupId used by author-lens queries for this group.
   String get groupId => recordId;

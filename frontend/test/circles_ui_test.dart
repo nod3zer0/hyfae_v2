@@ -6,11 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:frontend/modules/circles/circle_models.dart';
 import 'package:frontend/modules/circles/circle_detail_screen.dart';
+import 'package:frontend/modules/circles/circle_share_sheet.dart';
 import 'package:frontend/modules/circles/circles_screen.dart';
 import 'package:frontend/modules/feed/compose_screen.dart';
 import 'package:frontend/modules/circles/local_group_editor_screen.dart';
+import 'package:frontend/modules/circles/local_group_lens_view.dart';
 import 'package:frontend/modules/circles/widgets/private_media.dart';
 import 'package:frontend/shared/engine_provider.dart';
+import 'package:frontend/shared/widgets/tag_selection_field.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart' as l10n;
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
@@ -45,8 +48,8 @@ Map<String, Object?> _circleInfo() => <String, Object?>{
   'publicMailbox': false,
   'founder': selfKey,
   'members': [
-    {'pubkey': selfKey, 'role': 'admin', 'addedSeq': 1},
-    {'pubkey': peerKey, 'role': 'member', 'addedSeq': 2},
+    {'pubkey': selfKey, 'role': 'manager', 'addedSeq': 1},
+    {'pubkey': peerKey, 'role': 'writer', 'addedSeq': 2},
   ],
   'membershipEpoch': 2,
   'keyEpoch': 1,
@@ -193,9 +196,11 @@ void main() {
     expect(payload['name'], 'Close friends');
     // Deduped, both keys carried, never the duplicate.
     expect(payload['members'], [peerKey, selfKey]);
+    // Local groups carry no outbound-sharing policy.
+    expect(payload.containsKey('outboundSharing'), isFalse);
   });
 
-  testWidgets('smart group saves tag trust criteria', (tester) async {
+  testWidgets('smart group saves multi-tag trust criteria', (tester) async {
     tester.view.physicalSize = const Size(1200, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -214,11 +219,27 @@ void main() {
     );
 
     await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Gardeners');
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Also include people I trust in a tag'),
-      '#gardening',
-    );
-    await tester.pump();
+    // First pass opens the picker from its add affordance; after a tag
+    // lands the picker's search field stays open for the next entry.
+    var opened = false;
+    for (final tag in ['gardening', 'bees']) {
+      if (!opened) {
+        await tester.tap(
+          find.text('Also include people I trust in these tags'),
+        );
+        await tester.pump();
+        opened = true;
+      }
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(TagSelectionField),
+          matching: find.byType(TextField),
+        ),
+        tag,
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+    }
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
@@ -226,10 +247,74 @@ void main() {
       (r) => r.module == 'sync' && r.operation == 'upsert',
     );
     final payload = upsert.payload['payload'] as Map;
-    expect(payload['trustTag'], 'gardening');
+    expect(payload['trustTags'], ['gardening', 'bees']);
     expect(payload['minimumTrust'], 0.5);
     expect(payload['members'], isEmpty);
+    // Local groups are private lenses: no outbound-sharing policy exists.
+    expect(payload.containsKey('outboundSharing'), isFalse);
   });
+
+  testWidgets(
+    'local-group lens shares public posts without any group policy gate',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final requests = <EngineRequest>[];
+      await _pump(
+        tester,
+        const Scaffold(
+          body: LocalGroupLensView(members: [peerKey], shrinkWrap: true),
+        ),
+        responses: {
+          'post.feed': {
+            'posts': <Object>[
+              <String, Object?>{
+                'note': <String, Object?>{
+                  'ID': 'public-1',
+                  'Content': 'a public post worth sharing',
+                  'Author': {
+                    'Node': {'Pubkey': peerKey, 'Name': 'Peer'},
+                  },
+                  'Timestamp': '2026-01-01T00:00:00Z',
+                  'Tags': <Object>['gardening'],
+                },
+                'repostCount': 0,
+                'repostedBySelf': false,
+                'numRaters': 0,
+                'avgQuality': 0,
+                'avgAgreement': 0,
+              },
+            ],
+          },
+          'circle.list': {
+            'circles': <Object>[_circleInfo()],
+          },
+          'circle.share': {'published': true, 'publicPostId': 'pp-1'},
+        },
+        onSend: requests.add,
+      );
+
+      // The lens renders the public post with its share affordance;
+      // no local-group outbound policy exists to gate it.
+      expect(find.text('a public post worth sharing'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.share_outlined));
+      await tester.pumpAndSettle();
+
+      // The sheet's default behavior applies: circle destinations are
+      // offered (the default outbound is 'circles'), and sharing goes
+      // straight through circle.share.
+      expect(find.byType(CircleShareSheet), findsOneWidget);
+      await tester.tap(find.text('Testers'));
+      await tester.pumpAndSettle();
+      final share = requests.firstWhere(
+        (r) => r.module == 'circle' && r.operation == 'share',
+      );
+      expect(share.payload['postId'], 'public-1');
+      expect(share.payload['destinationCircleId'], 'circle-1');
+    },
+  );
 
   testWidgets('deleting a group writes a sync tombstone', (tester) async {
     tester.view.physicalSize = const Size(1200, 2400);
@@ -296,8 +381,8 @@ void main() {
     // The roster line shows both epochs as the backend reports them.
     expect(find.textContaining('Membership epoch 2'), findsOneWidget);
     expect(find.textContaining('key epoch 1'), findsOneWidget);
-    expect(find.text('admin'), findsOneWidget);
-    expect(find.text('member'), findsOneWidget);
+    expect(find.text('Membership manager'), findsOneWidget);
+    expect(find.text('Writer'), findsWidgets);
     expect(find.textContaining('slower offline catch-up'), findsOneWidget);
     expect(find.textContaining('membership may be inferred'), findsOneWidget);
   });
@@ -466,7 +551,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Reply'));
+    await tester.tap(find.text('Reply'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'private reply');
     await tester.pumpAndSettle();
@@ -482,7 +567,7 @@ void main() {
     expect(comment.payload['content'], 'private reply');
     await tester.pump(const Duration(milliseconds: 500));
 
-    await tester.tap(find.byTooltip('Boost'));
+    await tester.tap(find.text('Boost'));
     await tester.pumpAndSettle();
     final boost = requests.firstWhere(
       (r) => r.module == 'circle' && r.operation == 'boost',
@@ -490,7 +575,7 @@ void main() {
     expect(boost.payload['postId'], 'post-1');
     expect(boost.payload['content'], '');
 
-    await tester.tap(find.byTooltip('Rate privately'));
+    await tester.tap(find.text('Rate privately').first);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Rate privately'));
     await tester.pumpAndSettle();

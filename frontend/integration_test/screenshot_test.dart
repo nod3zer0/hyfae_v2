@@ -38,6 +38,8 @@ import 'package:frontend/modules/events/event_create_screen.dart';
 import 'package:frontend/modules/devices/devices_screen.dart';
 import 'package:frontend/modules/circles/circles_screen.dart';
 import 'package:frontend/modules/circles/circles_home_view.dart';
+import 'package:frontend/modules/circles/circle_create_screen.dart';
+import 'package:frontend/modules/circles/circle_detail_screen.dart';
 import 'package:frontend/modules/circles/local_group_detail_screen.dart';
 import 'package:frontend/modules/profile/network_map_screen.dart';
 import 'package:frontend/modules/profile/profile_editor_screen.dart';
@@ -2481,7 +2483,8 @@ void main() {
             'payload': <String, Object?>{
               'name': 'Close friends',
               'members': <String>[_authorPubkey],
-              'outboundSharing': 'circles',
+              'trustTags': <String>['gardening', 'bees'],
+              'minimumTrust': 0.6,
             },
             'createdAt': 1,
           },
@@ -2493,18 +2496,19 @@ void main() {
           <String, Object?>{
             'circleId': 'circle-1',
             'name': 'Board friends',
+            'visibility': 'private',
             'publicMailbox': true,
             'outboundSharing': 'public',
             'founder': _selfPubkey,
             'members': <Object>[
               <String, Object?>{
                 'pubkey': _selfPubkey,
-                'role': 'admin',
+                'role': 'manager',
                 'addedSeq': 1,
               },
               <String, Object?>{
                 'pubkey': _authorPubkey,
-                'role': 'member',
+                'role': 'writer',
                 'addedSeq': 2,
               },
             ],
@@ -2514,13 +2518,31 @@ void main() {
           <String, Object?>{
             'circleId': 'circle-2',
             'name': 'Close circle',
+            'visibility': 'public',
             'publicMailbox': true,
             'outboundSharing': 'circles',
             'founder': _selfPubkey,
             'members': <Object>[
               <String, Object?>{
                 'pubkey': _selfPubkey,
-                'role': 'admin',
+                'role': 'manager',
+                'addedSeq': 1,
+              },
+            ],
+            'membershipEpoch': 1,
+            'keyEpoch': 1,
+          },
+          <String, Object?>{
+            'circleId': 'circle-3',
+            'name': 'Open gardening',
+            'visibility': 'public',
+            'publicMailbox': true,
+            'outboundSharing': 'public',
+            'founder': _authorPubkey,
+            'members': <Object>[
+              <String, Object?>{
+                'pubkey': _authorPubkey,
+                'role': 'manager',
                 'addedSeq': 1,
               },
             ],
@@ -2528,6 +2550,47 @@ void main() {
             'keyEpoch': 1,
           },
         ],
+      },
+      'circle.membershipState': <String, Object?>{
+        'invitations': <Object>[
+          <String, Object?>{
+            'inviteId': 'invite-renderer-1',
+            'circleId': 'circle-1',
+            'circleName': 'Board friends',
+            'visibility': 'private',
+            'inviter': _authorPubkey,
+            'invitee': _selfPubkey,
+            'role': 'writer',
+            'status': 'pending',
+            'createdAt': 1,
+            'updatedAt': 1,
+          },
+        ],
+        'requests': <Object>[
+          <String, Object?>{
+            'requestId': 'request-renderer-1',
+            'circleId': 'circle-1',
+            'circleName': 'Board friends',
+            'requester': _authorPubkey,
+            'role': 'writer',
+            'message': 'May I join the next game?',
+            'status': 'pending',
+            'createdAt': 1,
+            'updatedAt': 1,
+          },
+        ],
+      },
+      'circle.respondInvitation': <String, Object?>{
+        'inviteId': 'invite-renderer-1',
+        'status': 'accepted',
+      },
+      'circle.reviewMembershipRequest': <String, Object?>{
+        'requestId': 'request-renderer-1',
+        'status': 'completed',
+      },
+      'circle.requestMembership': <String, Object?>{
+        'requestId': 'request-renderer-2',
+        'status': 'pending',
       },
       'circle.feed': <String, Object?>{
         'posts': <Object>[
@@ -2544,6 +2607,8 @@ void main() {
           },
         ],
       },
+      'rendezvous.people.activeInTag': <String, Object?>{'people': <Object>[]},
+      'rating.trustForPerson': <String, Object?>{'trust': <String, Object?>{}},
     };
     await pumpLocalizedApp(
       tester,
@@ -2565,22 +2630,31 @@ void main() {
     );
     await _settle(tester);
     expect(find.text('Close friends'), findsOneWidget);
-    expect(find.text('Board friends'), findsOneWidget);
+    expect(find.text('Board friends'), findsWidgets);
     await _capture(tester, 'circles_overview');
 
-    await tester.tap(find.text('Board friends'));
+    await tester.tap(find.text('Board friends').last);
     await _settle(tester);
     expect(find.text('Weekend board games at the hall?'), findsOneWidget);
     await _capture(tester, 'circle_shared_feed');
 
-    await tester.tap(find.byIcon(Icons.share_outlined).first);
+    await tester.ensureVisible(find.text('Share to circle'));
+    await tester.drag(find.byType(ListView).first, const Offset(0, -120));
+    await tester.pump();
+    await tester.tap(find.text('Share to circle'));
     await _settle(tester);
-    expect(find.text('Share to circle'), findsOneWidget);
+    expect(find.text('Share to circle'), findsWidgets);
     expect(find.text('Close circle'), findsOneWidget);
     await _capture(tester, 'circle_share_sheet');
+    await tester.tap(find.text('Close circle'));
+    await _settle(tester);
+    expect(find.text('Make this post public?'), findsOneWidget);
+    await _capture(tester, 'circle_public_destination_confirm');
+    await tester.tap(find.text('Cancel'));
+    await _settle(tester);
     await tester.tapAt(const Offset(800, 20));
     await _settle(tester);
-    expect(find.text('Share to circle'), findsNothing);
+    expect(find.text('Share to circle'), findsOneWidget);
     await tester.tap(find.text('Post to circle'));
     await _settle(tester);
     expect(find.text('Audience'), findsOneWidget);
@@ -2599,13 +2673,37 @@ void main() {
       outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
     );
     await _settle(tester);
+    await _capture(tester, 'circles_activity_rail');
     expect(find.text('Board friends'), findsWidgets);
     expect(find.text('Close friends'), findsNWidgets(2));
-    await _capture(tester, 'circles_activity_rail');
     await tester.tap(find.text('Board friends').last);
     await _settle(tester);
     expect(find.text('Weekend board games at the hall?'), findsOneWidget);
     await _capture(tester, 'circle_activity_focus');
+
+    await pumpLocalizedApp(
+      tester,
+      const CircleCreateScreen(),
+      responses: responses,
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    expect(find.text('Who can read'), findsOneWidget);
+    expect(find.text('Role after acceptance'), findsOneWidget);
+    await _capture(tester, 'circle_create_access');
+
+    await pumpLocalizedApp(
+      tester,
+      const CircleDetailScreen(circleId: 'circle-3'),
+      responses: responses,
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    expect(find.text('Request to participate'), findsOneWidget);
+    expect(find.text('Post to circle'), findsNothing);
+    await _capture(tester, 'circle_public_reader');
 
     await pumpLocalizedApp(
       tester,

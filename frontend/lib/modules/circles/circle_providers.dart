@@ -41,10 +41,100 @@ final feedGroupFilterProvider =
       FeedGroupFilterController.new,
     );
 
-/// Explicit members plus active people whose viewer-relative trust in the
-/// group's tag meets its threshold. Reads are local; no roster is published.
-final effectiveGroupMembersProvider = FutureProvider.autoDispose
-    .family<List<String>, String>((ref, groupId) async {
+class TrustedCandidate {
+  const TrustedCandidate({required this.person, required this.trust});
+
+  final ActivePerson person;
+  final double trust;
+}
+
+class TrustedPeopleQuery {
+  TrustedPeopleQuery({required List<String> tags, required this.minimumTrust})
+    : tags = List<String>.unmodifiable(tags);
+
+  final List<String> tags;
+  final double minimumTrust;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TrustedPeopleQuery &&
+      other.minimumTrust == minimumTrust &&
+      _listEquals(other.tags, tags);
+
+  @override
+  int get hashCode => Object.hash(Object.hashAll(tags), minimumTrust);
+}
+
+Future<List<TrustedCandidate>> _loadTrustedCandidates(
+  Ref ref,
+  List<String> tags,
+  double minimumTrust,
+) async {
+  if (tags.isEmpty) return const [];
+  final rows = await Future.wait(
+    tags.map(
+      (tag) => ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.rendezvousModule,
+            operation: BackendEndpoints.rendezvousPeopleActiveInTag,
+            payload: {'tag': tag},
+            retries: 2,
+          ),
+    ),
+  );
+  final people = <String, ActivePerson>{};
+  for (final result in rows) {
+    final candidates = (result['people'] as List<Object?>? ?? const [])
+        .whereType<Map<String, Object?>>()
+        .map(ActivePerson.fromJson)
+        .take(50);
+    for (final person in candidates) {
+      people[person.pubkey] = person;
+    }
+  }
+  final keys = people.keys.toList(growable: false);
+  final trustRows = await Future.wait(
+    keys.map(
+      (person) => ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.ratingModule,
+            operation: BackendEndpoints.ratingTrustForPerson,
+            payload: {'person': person, 'tags': tags},
+            retries: 2,
+          ),
+    ),
+  );
+  final trusted = <TrustedCandidate>[];
+  for (var i = 0; i < keys.length; i++) {
+    final scores = (trustRows[i]['trust'] as Map?)?.cast<String, Object?>();
+    var best = 0.0;
+    for (final tag in tags) {
+      final score = scores?[tag];
+      if (score is num && score.toDouble() > best) best = score.toDouble();
+    }
+    if (best >= minimumTrust) {
+      trusted.add(TrustedCandidate(person: people[keys[i]]!, trust: best));
+    }
+  }
+  trusted.sort((a, b) => b.trust.compareTo(a.trust));
+  return trusted;
+}
+
+final trustedCandidatesProvider =
+    FutureProvider.family<List<TrustedCandidate>, TrustedPeopleQuery>((
+      ref,
+      query,
+    ) {
+      return _loadTrustedCandidates(ref, query.tags, query.minimumTrust);
+    });
+
+/// Explicit members plus active people whose viewer-relative trust in
+/// ANY of the group's selected tags meets its threshold — tags union,
+/// never averaging. Reads are local; no roster is published.
+final effectiveGroupMembersProvider =
+    FutureProvider.family<List<String>, String>((ref, groupId) async {
       final groups = await ref.watch(localGroupsProvider.future);
       final group = groups.firstWhere(
         (row) => row.recordId == groupId,
@@ -52,33 +142,16 @@ final effectiveGroupMembersProvider = FutureProvider.autoDispose
           throw StateError('Unknown local group $groupId');
         },
       );
-      if (group.trustTag.isEmpty) return group.members;
-      final people = await ref.watch(tagPeopleProvider(group.trustTag).future);
-      final candidates = people.people.take(50).toList(growable: false);
-      final trustRows = await Future.wait(
-        candidates.map(
-          (person) => ref
-              .read(engineProvider)
-              .query(
-                module: BackendEndpoints.ratingModule,
-                operation: BackendEndpoints.ratingTrustForPerson,
-                payload: {
-                  'person': person.pubkey,
-                  'tags': [group.trustTag],
-                },
-                retries: 2,
-              ),
-        ),
+      if (group.trustTags.isEmpty) return group.members;
+      final trusted = await _loadTrustedCandidates(
+        ref,
+        group.trustTags,
+        group.minimumTrust,
       );
-      final trusted = <String>[];
-      for (var i = 0; i < candidates.length; i++) {
-        final trust = (trustRows[i]['trust'] as Map?)?.cast<String, Object?>();
-        final score = trust?[group.trustTag];
-        if (score is num && score.toDouble() >= group.minimumTrust) {
-          trusted.add(candidates[i].pubkey);
-        }
-      }
-      return <String>{...group.members, ...trusted}.toList(growable: false);
+      return <String>{
+        ...group.members,
+        for (final candidate in trusted) candidate.person.pubkey,
+      }.toList(growable: false);
     });
 
 /// The member's shared circles.
@@ -173,6 +246,11 @@ final circleMediaProvider = FutureProvider.autoDispose
           );
       return Uint8ListBytes(circleMediaBytes(payload));
     });
+
+/// Invitations and membership requests involving the current identity.
+final membershipStateProvider = FutureProvider.autoDispose<MembershipState>(
+  (ref) => ref.read(circleServiceProvider).membershipState(),
+);
 
 /// The service. Behind a provider so screens and tests resolve the
 /// engine at one seam.

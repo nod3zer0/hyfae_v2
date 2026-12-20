@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/copyable_error_text.dart';
+import '../../src/core/identity/identity_provider.dart';
 import '../feed/compose_screen.dart';
 import 'circle_activity_provider.dart';
 import 'circle_models.dart';
@@ -121,6 +122,13 @@ class _FocusDetail extends ConsumerWidget {
     final summary = summaries
         .where((row) => row.kind == focus.kind && row.id == focus.id)
         .firstOrNull;
+    final circle = ref
+        .watch(circlesProvider)
+        .value
+        ?.where((row) => row.circleId == focus.id)
+        .firstOrNull;
+    final self = ref.watch(identityProvider).value?['pubkey'] as String? ?? '';
+    final canWrite = circle?.canWriteFor(self) ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -148,7 +156,7 @@ class _FocusDetail extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (focus.kind == circleKindShared)
+              if (focus.kind == circleKindShared && canWrite)
                 FilledButton.icon(
                   onPressed: () => Navigator.of(context).push<void>(
                     MaterialPageRoute(
@@ -204,16 +212,7 @@ class _LocalFocus extends ConsumerWidget {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => CopyableErrorText(error.toString()),
       data: (rows) {
-        final group = ref
-            .watch(localGroupsProvider)
-            .value
-            ?.where((row) => row.recordId == groupId)
-            .firstOrNull;
-        return LocalGroupLensView(
-          members: rows,
-          shrinkWrap: true,
-          outboundSharing: group?.outboundSharing ?? 'disabled',
-        );
+        return LocalGroupLensView(members: rows, shrinkWrap: true);
       },
     );
   }
