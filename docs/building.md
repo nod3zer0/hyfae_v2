@@ -164,7 +164,7 @@ release variant.
 
 ## Shared post links
 
-Release artifacts use `https://nod3zer0.github.io/hyfae_v2/p/<nevent>` for
+Release artifacts use `https://app.hyfae.network/p/<nevent>` for
 external post shares. The route opens the signed-out browser reader when the
 app is absent; Android App Links open the installed app instead. Android and
 iOS also accept `hyfae://p/<nevent>`.
@@ -209,7 +209,7 @@ Enrollment uses independent keys, never a copied social private key:
     "roster": { "kind": 11007, "content": "complete signed roster event" },
     "exportDir": "/var/www/hyfae",
     "webBundleDir": "frontend/build/web",
-    "publicBaseUrl": "https://nod3zer0.github.io/hyfae_v2"
+    "publicBaseUrl": "https://app.hyfae.network"
   }
 }
 ```

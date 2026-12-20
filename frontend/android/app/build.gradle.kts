@@ -39,7 +39,7 @@ val hyfaeLinkHost = System.getenv("HYFAE_LINK_HOST")
     ?: "nod3zer0.github.io"
 val hyfaeLinkPath = System.getenv("HYFAE_LINK_PATH")
     ?: (project.findProperty("HYFAE_LINK_PATH") as String?)
-    ?: "/hyfae_v2/p/"
+    ?: "/p/"
 
 android {
     // One id for the project (ticket 09). It replaced

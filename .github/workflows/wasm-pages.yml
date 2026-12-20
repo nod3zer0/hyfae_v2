@@ -1,12 +1,13 @@
 name: wasm-pages-release
 
-# Every tagged `v*` (and only that) is a release: the four tiers build
-# from the same stamp, the web bundle deploys to GitHub Pages, and all
-# artifacts attach to the tag's GitHub Release.
+# Every tagged `v*` is a release: the four tiers build from the same
+# stamp, the web bundle deploys to GitHub Pages, and all artifacts attach
+# to the tag's GitHub Release. A manual run from main deploys only the web
+# bundle; native jobs and release publication remain tag-only.
 #
 #   web      — Flutter wasm bundle + the Go engine (backend make wasm
 #              contract: GOOS=js, nop2p, hyfae.wasm + wasm_exec.js into
-#              frontend/web), Pages at /hyfae_v2/ (project page).
+#              frontend/web), Pages at app.hyfae.network (custom domain).
 #   android  — one APK per ABI (backend/Makefile's android target:
 #              NDK cross-compiled libhyfae.so for arm64-v8a + x86_64
 #              only; build.gradle.kts's abiFilters caps the split
@@ -29,6 +30,7 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -78,9 +80,9 @@ jobs:
         working-directory: frontend
         run: |
           flutter pub get
-          flutter build web --wasm --base-href /hyfae_v2/ \
+          flutter build web --wasm --base-href / \
             --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}"
-            --dart-define=HYFAE_CLIENT_URL="https://nod3zer0.github.io/hyfae_v2"
+            --dart-define=HYFAE_CLIENT_URL="https://app.hyfae.network"
 
       - name: Stamp check
         run: sh tool/verify_stamp.sh "${{ steps.meta.outputs.stamp }}" frontend/build/web/main.dart.wasm
@@ -95,6 +97,7 @@ jobs:
           path: frontend/build/hyfae-${{ steps.meta.outputs.tag }}-web.zip
 
   android:
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       # The Android SDK/NDK plus Flutter and Gradle caches exceed the
@@ -202,7 +205,7 @@ jobs:
           flutter pub get
           flutter build apk --release --split-per-abi \
             --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}"
-            --dart-define=HYFAE_CLIENT_URL="https://nod3zer0.github.io/hyfae_v2"
+            --dart-define=HYFAE_CLIENT_URL="https://app.hyfae.network"
 
       - name: Stamp check
         run: |
@@ -236,6 +239,7 @@ jobs:
             hyfae-*-android-x86_64.apk
 
   linux:
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -290,7 +294,7 @@ jobs:
           flutter pub get
           flutter build linux --release \
             --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}"
-            --dart-define=HYFAE_CLIENT_URL="https://nod3zer0.github.io/hyfae_v2"
+            --dart-define=HYFAE_CLIENT_URL="https://app.hyfae.network"
 
       - name: Stamp check
         run: |
@@ -309,6 +313,7 @@ jobs:
           path: hyfae-*-linux.tar.gz
 
   windows:
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -366,7 +371,7 @@ jobs:
           flutter pub get
           flutter build windows --release \
             --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}"
-            --dart-define=HYFAE_CLIENT_URL="https://nod3zer0.github.io/hyfae_v2"
+            --dart-define=HYFAE_CLIENT_URL="https://app.hyfae.network"
 
       - name: Stamp check
         shell: bash
@@ -389,6 +394,7 @@ jobs:
           path: hyfae-*-windows.zip
 
   release:
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [web, android, linux, windows]
     runs-on: ubuntu-latest
     steps:
@@ -398,10 +404,19 @@ jobs:
           merge-multiple: true
           path: dist
 
+      - name: Prepare stable download filenames
+        run: |
+          mkdir -p release-assets
+          cp dist/hyfae-*-web.zip release-assets/hyfae-web.zip
+          cp dist/hyfae-*-android-arm64-v8a.apk release-assets/hyfae-android-arm64-v8a.apk
+          cp dist/hyfae-*-android-x86_64.apk release-assets/hyfae-android-x86_64.apk
+          cp dist/hyfae-*-linux.tar.gz release-assets/hyfae-linux-x86_64.tar.gz
+          cp dist/hyfae-*-windows.zip release-assets/hyfae-windows-x86_64.zip
+
       - name: Attach all artifacts to the tag's release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: release-assets/*
           tag_name: ${{ github.ref_name }}
           make_latest: true
           body: |
@@ -460,6 +475,7 @@ jobs:
             --no-build
 
   package-pages:
+    if: always() && needs.web.result == 'success' && (needs.android.result == 'success' || needs.android.result == 'skipped')
     needs: [web, android]
     runs-on: ubuntu-latest
     steps:
@@ -470,6 +486,7 @@ jobs:
           path: page-input
 
       - name: Download the Android association
+        if: needs.android.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: link-assets
@@ -480,7 +497,8 @@ jobs:
           mkdir -p pages
           unzip -q "page-input/hyfae-${{ github.ref_name }}-web.zip" -d page-input/unpacked
           mv page-input/unpacked/web/* pages/
-          cp -R link-assets/. pages/
+          if [ -d link-assets ]; then cp -R link-assets/. pages/; fi
+          printf 'app.hyfae.network\n' > pages/CNAME
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
