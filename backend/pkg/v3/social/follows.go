@@ -29,6 +29,9 @@ func NewFollowGraph() *FollowGraph {
 
 // Follow records that follower follows followed. Idempotent.
 func (g *FollowGraph) Follow(follower, followed string) {
+	if follower == "" || followed == "" || follower == followed {
+		return // a self-follow is not a social relationship or a mutual connection
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	addEdge(g.follows, follower, followed)

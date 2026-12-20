@@ -33,6 +33,23 @@ func TestFollowGraph_ReverseIndex(t *testing.T) {
 	assert.Equal(t, []string{"carol"}, g.Followers("other"))
 }
 
+func TestFollowGraph_MutualRequiresBothDirectionsAndNoSelfEdge(t *testing.T) {
+	g := NewFollowGraph()
+	g.Follow("alice", "bob")
+	g.Follow("bob", "alice")
+	g.Follow("alice", "carol")
+	g.Follow("dave", "alice")
+	g.Follow("alice", "alice")
+
+	assert.Equal(t, []string{"bob", "carol"}, sorted(g.Following("alice")))
+	assert.Equal(t, []string{"bob", "dave"}, sorted(g.Followers("alice")))
+	assert.Equal(t, []string{"bob"}, g.Mutuals("alice"))
+
+	oneWay := NewFollowGraph()
+	oneWay.Follow("alice", "bob")
+	assert.Empty(t, oneWay.Mutuals("alice"))
+}
+
 func TestFollowGraph_Unfollow(t *testing.T) {
 	g := NewFollowGraph()
 	g.Follow("alice", "bob")

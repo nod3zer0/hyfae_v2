@@ -8491,4 +8491,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get postCollapsedByPolicy =>
       'Collapsed by your moderation settings. The post is still held and can be revealed.';
+
+  @override
+  String get profileActivityAll => 'All activity';
+
+  @override
+  String profileActivityFilterTooltip(Object label) {
+    return 'Show only $label';
+  }
+
+  @override
+  String get profileNoMutuals => 'No mutual connections stored on this device.';
+
+  @override
+  String get profileNoPosts => 'No recent posts stored on this device.';
 }

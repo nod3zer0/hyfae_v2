@@ -13136,6 +13136,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Collapsed by your moderation settings. The post is still held and can be revealed.'**
   String get postCollapsedByPolicy;
+
+  /// Clear the current activity filter and show all sections.
+  ///
+  /// In en, this message translates to:
+  /// **'All activity'**
+  String get profileActivityAll;
+
+  /// Tooltip on an activity stat card that opens a filtered list.
+  ///
+  /// In en, this message translates to:
+  /// **'Show only {label}'**
+  String profileActivityFilterTooltip(Object label);
+
+  /// Empty mutual-connections filter result.
+  ///
+  /// In en, this message translates to:
+  /// **'No mutual connections stored on this device.'**
+  String get profileNoMutuals;
+
+  /// Empty recent-posts filter result.
+  ///
+  /// In en, this message translates to:
+  /// **'No recent posts stored on this device.'**
+  String get profileNoPosts;
 }
 
 class _AppLocalizationsDelegate

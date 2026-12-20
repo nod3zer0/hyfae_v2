@@ -10038,5 +10038,13 @@
   "moderationReportProposalFailed": "Report published, but list proposal failed: {error}",
   "@moderationReportProposalFailed": {"description": "Honest partial-success error after report publication."},
   "postCollapsedByPolicy": "Collapsed by your moderation settings. The post is still held and can be revealed.",
-  "@postCollapsedByPolicy": {"description": "Collapsed-post placeholder explaining local reversible presentation."}
+  "@postCollapsedByPolicy": {"description": "Collapsed-post placeholder explaining local reversible presentation."},
+  "profileActivityAll": "All activity",
+  "@profileActivityAll": {"description": "Clear the current activity filter and show all sections."},
+  "profileActivityFilterTooltip": "Show only {label}",
+  "@profileActivityFilterTooltip": {"description": "Tooltip on an activity stat card that opens a filtered list."},
+  "profileNoMutuals": "No mutual connections stored on this device.",
+  "@profileNoMutuals": {"description": "Empty mutual-connections filter result."},
+  "profileNoPosts": "No recent posts stored on this device.",
+  "@profileNoPosts": {"description": "Empty recent-posts filter result."}
 }

@@ -41,6 +41,8 @@ import 'package:frontend/modules/circles/local_group_detail_screen.dart';
 import 'package:frontend/modules/profile/network_map_screen.dart';
 import 'package:frontend/modules/profile/profile_editor_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
+import 'package:frontend/modules/profile/profile_activity_tab.dart';
+import 'package:frontend/shared/utils/npub.dart' as npub;
 import 'package:frontend/modules/settings/diagnostics_screen.dart';
 import 'package:frontend/modules/settings/cached_media_screen.dart';
 import 'package:frontend/modules/settings/flagger_detail_screen.dart';
@@ -181,6 +183,26 @@ Map<String, Object?> _connectedList() => <String, Object?>{
 
 Map<String, Map<String, Object?>> _connectedResponses() =>
     <String, Map<String, Object?>>{
+      'follow.person': <String, Object?>{
+        'following': <Object?>[_selfPubkey, _namelessPubkey],
+        'followers': <Object?>[_namelessPubkey, _authorPubkey],
+      },
+      'post.personContent': <String, Object?>{
+        'posts': <Object?>[
+          <String, Object?>{
+            'ID': 'held-post',
+            'Content': 'A held recent post',
+            'Kind': 1,
+          },
+        ],
+        'comments': <Object?>[
+          <String, Object?>{
+            'ID': 'held-reply',
+            'Content': 'A held reply',
+            'Kind': 1111,
+          },
+        ],
+      },
       'moderation.networkContext': <String, Object?>{
         'pubkey': _authorPubkey,
         'firstSeen': 1700000000,
@@ -4609,6 +4631,38 @@ void main() {
       find.text('This post remains held behind the local reveal decision.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('activity filters: mutual people and recent posts', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpConnected(
+      tester,
+      const Scaffold(body: ProfileActivityTab(authorPubkey: _authorPubkey)),
+      size: const Size(390, 844),
+    );
+    await _settle(tester);
+    expect(find.text('Following'), findsNWidgets(2));
+    expect(find.text('Followers'), findsNWidgets(2));
+    await _capture(tester, 'activity_all');
+
+    await tester.tap(find.text('Mutual'));
+    await _settle(tester);
+    expect(find.text(npub.shortPubkey(_namelessPubkey)), findsOneWidget);
+    expect(find.text(npub.shortPubkey(_selfPubkey)), findsNothing);
+    await _capture(tester, 'activity_mutual');
+
+    await tester.tap(find.text('Recent posts'));
+    await _settle(tester);
+    expect(find.text('A held recent post'), findsOneWidget);
+    expect(find.text('A held reply'), findsNothing);
+    await _capture(tester, 'activity_posts');
+
+    await tester.binding.setSurfaceSize(const Size(320, 900));
+    await _settle(tester);
+    expect(tester.takeException(), isNull);
+    await _capture(tester, 'activity_posts_320');
   });
 
   testWidgets('account screen: local deletion confirmation', (tester) async {

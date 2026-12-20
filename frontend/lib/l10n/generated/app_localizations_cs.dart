@@ -8756,4 +8756,20 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get postCollapsedByPolicy =>
       'Sbaleno vaším nastavením moderace. Příspěvek je stále uložen a lze jej odhalit.';
+
+  @override
+  String get profileActivityAll => 'Všechna aktivita';
+
+  @override
+  String profileActivityFilterTooltip(Object label) {
+    return 'Zobrazit pouze $label';
+  }
+
+  @override
+  String get profileNoMutuals =>
+      'Na tomto zařízení nejsou uložena žádná vzájemná spojení.';
+
+  @override
+  String get profileNoPosts =>
+      'Na tomto zařízení nejsou uloženy žádné novější příspěvky.';
 }

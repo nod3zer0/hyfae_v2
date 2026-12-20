@@ -18,16 +18,31 @@ import 'profile_service.dart';
 /// come from public NIP-02 lists held by this device; recent posts and
 /// replies come from its note store. Neither is presented as a global
 /// network census.
-class ProfileActivityTab extends ConsumerWidget {
+enum _ActivityFilter { all, following, followers, mutual, posts, replies }
+
+class ProfileActivityTab extends ConsumerStatefulWidget {
   const ProfileActivityTab({super.key, this.authorPubkey});
 
   final String? authorPubkey;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProfileActivityTab> createState() => _ProfileActivityTabState();
+}
+
+class _ProfileActivityTabState extends ConsumerState<ProfileActivityTab> {
+  _ActivityFilter _filter = _ActivityFilter.all;
+
+  void _select(_ActivityFilter filter) {
+    setState(() {
+      _filter = _filter == filter ? _ActivityFilter.all : filter;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final String pubkey =
-        authorPubkey ??
+        widget.authorPubkey ??
         ref.watch(identityProvider).value?['pubkey']?.toString() ??
         '';
     if (pubkey.isEmpty) {
@@ -80,7 +95,7 @@ class ProfileActivityTab extends ConsumerWidget {
     final List<String> followers = relations.followers;
     final Set<String> followingSet = following.toSet();
     final Set<String> followerSet = followers.toSet();
-    final int mutuals = followingSet.intersection(followerSet).length;
+    final Set<String> mutualSet = followingSet.intersection(followerSet);
     final List<Post> posts = content.value!.posts;
     final List<Post> replies = content.value!.comments;
 
@@ -104,69 +119,164 @@ class ProfileActivityTab extends ConsumerWidget {
                   label: l10n.profileFollowingLabel,
                   value: following.length,
                   icon: Icons.person_add_alt_1_outlined,
+                  selected: _filter == _ActivityFilter.following,
+                  onTap: () => _select(_ActivityFilter.following),
                 ),
                 _ActivityStat(
                   label: l10n.profileFollowersLabel,
                   value: followers.length,
                   icon: Icons.people_alt_outlined,
+                  selected: _filter == _ActivityFilter.followers,
+                  onTap: () => _select(_ActivityFilter.followers),
                 ),
                 _ActivityStat(
                   label: l10n.profileMutualsLabel,
-                  value: mutuals,
+                  value: mutualSet.length,
                   icon: Icons.swap_horiz,
+                  selected: _filter == _ActivityFilter.mutual,
+                  onTap: () => _select(_ActivityFilter.mutual),
                 ),
                 _ActivityStat(
                   label: l10n.profileRecentPostsLabel,
                   value: posts.length,
                   icon: Icons.article_outlined,
+                  selected: _filter == _ActivityFilter.posts,
+                  onTap: () => _select(_ActivityFilter.posts),
                 ),
                 _ActivityStat(
                   label: l10n.profileRecentRepliesLabel,
                   value: replies.length,
                   icon: Icons.reply_outlined,
+                  selected: _filter == _ActivityFilter.replies,
+                  onTap: () => _select(_ActivityFilter.replies),
                 ),
               ],
             ),
           ),
         ),
-        _SectionHeader(l10n.profileFollowingLabel),
-        _PeopleList(
-          pubkeys: following,
-          mutuals: followingSet.intersection(followerSet),
-          emptyText: l10n.profileNoConnections,
-        ),
-        _SectionHeader(l10n.profileFollowersLabel),
-        _PeopleList(
-          pubkeys: followers,
-          mutuals: followingSet.intersection(followerSet),
-          emptyText: l10n.profileNoFollowers,
-        ),
-        _SectionHeader(l10n.profileRecentRepliesLabel),
-        if (replies.isEmpty)
+        if (_filter != _ActivityFilter.all)
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             sliver: SliverToBoxAdapter(
-              child: Text(l10n.profileNoReplies, style: HyfaeText.bodySmall),
+              child: ActionChip(
+                avatar: const Icon(Icons.close, size: 16),
+                label: Text(l10n.profileActivityAll),
+                onPressed: () => _select(_filter),
+              ),
             ),
-          )
-        else
-          SliverList.builder(
-            itemCount: replies.length,
-            itemBuilder: (BuildContext context, int index) {
-              final Post post = replies[index];
-              return _ReplyTile(post: post);
-            },
           ),
+        ..._contentSlivers(
+          l10n,
+          following,
+          followers,
+          mutualSet,
+          posts,
+          replies,
+        ),
         const SliverToBoxAdapter(child: SizedBox(height: 80)),
       ],
     );
   }
+
+  List<Widget> _contentSlivers(
+    AppLocalizations l10n,
+    List<String> following,
+    List<String> followers,
+    Set<String> mutualSet,
+    List<Post> posts,
+    List<Post> replies,
+  ) {
+    switch (_filter) {
+      case _ActivityFilter.following:
+        return <Widget>[
+          _SectionHeader(l10n.profileFollowingLabel),
+          _PeopleList(
+            pubkeys: following,
+            mutuals: mutualSet,
+            emptyText: l10n.profileNoConnections,
+          ),
+        ];
+      case _ActivityFilter.followers:
+        return <Widget>[
+          _SectionHeader(l10n.profileFollowersLabel),
+          _PeopleList(
+            pubkeys: followers,
+            mutuals: mutualSet,
+            emptyText: l10n.profileNoFollowers,
+          ),
+        ];
+      case _ActivityFilter.mutual:
+        return <Widget>[
+          _SectionHeader(l10n.profileMutualsLabel),
+          _PeopleList(
+            pubkeys: mutualSet.toList()..sort(),
+            mutuals: mutualSet,
+            emptyText: l10n.profileNoMutuals,
+          ),
+        ];
+      case _ActivityFilter.posts:
+        return <Widget>[
+          _SectionHeader(l10n.profileRecentPostsLabel),
+          ..._postSlivers(posts, l10n.profileNoPosts, Icons.article_outlined),
+        ];
+      case _ActivityFilter.replies:
+        return <Widget>[
+          _SectionHeader(l10n.profileRecentRepliesLabel),
+          ..._postSlivers(replies, l10n.profileNoReplies, Icons.reply_outlined),
+        ];
+      case _ActivityFilter.all:
+        return <Widget>[
+          _SectionHeader(l10n.profileFollowingLabel),
+          _PeopleList(
+            pubkeys: following,
+            mutuals: mutualSet,
+            emptyText: l10n.profileNoConnections,
+          ),
+          _SectionHeader(l10n.profileFollowersLabel),
+          _PeopleList(
+            pubkeys: followers,
+            mutuals: mutualSet,
+            emptyText: l10n.profileNoFollowers,
+          ),
+          _SectionHeader(l10n.profileRecentRepliesLabel),
+          ..._postSlivers(replies, l10n.profileNoReplies, Icons.reply_outlined),
+        ];
+    }
+  }
+
+  List<Widget> _postSlivers(List<Post> posts, String emptyText, IconData icon) {
+    if (posts.isEmpty) {
+      return <Widget>[_EmptyActivity(text: emptyText)];
+    }
+    return <Widget>[
+      SliverList.builder(
+        itemCount: posts.length,
+        itemBuilder: (BuildContext context, int index) =>
+            _ActivityPostTile(post: posts[index], icon: icon),
+      ),
+    ];
+  }
 }
 
-class _ReplyTile extends StatelessWidget {
-  const _ReplyTile({required this.post});
+class _EmptyActivity extends StatelessWidget {
+  const _EmptyActivity({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      sliver: SliverToBoxAdapter(child: Text(text, style: HyfaeText.bodySmall)),
+    );
+  }
+}
+
+class _ActivityPostTile extends StatelessWidget {
+  const _ActivityPostTile({required this.post, required this.icon});
 
   final Post post;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
@@ -176,7 +286,7 @@ class _ReplyTile extends StatelessWidget {
         color: HyfaeColors.card,
         borderRadius: BorderRadius.circular(10),
         child: ListTile(
-          leading: const Icon(Icons.reply_outlined, color: HyfaeColors.accent),
+          leading: Icon(icon, color: HyfaeColors.accent),
           title: Text(
             post.content,
             maxLines: 4,
@@ -200,31 +310,50 @@ class _ActivityStat extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
+    required this.selected,
+    required this.onTap,
   });
 
   final String label;
   final int value;
   final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 104,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: HyfaeColors.card,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: HyfaeColors.border, width: 0.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Icon(icon, size: 16, color: HyfaeColors.accent),
-          const SizedBox(height: 6),
-          Text('$value', style: HyfaeText.title),
-          const SizedBox(height: 2),
-          Text(label, style: HyfaeText.caption, maxLines: 2),
-        ],
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Tooltip(
+      message: l10n.profileActivityFilterTooltip(label),
+      child: SizedBox(
+        width: 104,
+        child: Material(
+          color: selected ? HyfaeColors.accentGlow : HyfaeColors.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(
+              color: selected ? HyfaeColors.accent : HyfaeColors.border,
+              width: selected ? 1 : 0.5,
+            ),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Icon(icon, size: 16, color: HyfaeColors.accent),
+                  const SizedBox(height: 6),
+                  Text('$value', style: HyfaeText.title),
+                  const SizedBox(height: 2),
+                  Text(label, style: HyfaeText.caption, maxLines: 2),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

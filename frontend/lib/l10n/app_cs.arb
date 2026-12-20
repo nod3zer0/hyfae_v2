@@ -3876,5 +3876,9 @@
   "moderationProposeListsSelected": "{count, plural, one{Po nahlášení navrhnout do {count} seznamu} few{Po nahlášení navrhnout do {count} seznamů} many{Po nahlášení navrhnout do {count} seznamu} other{Po nahlášení navrhnout do {count} seznamů}}",
   "moderationProposeListsExplainer": "Hlášení je veřejné v každém případě. Přijetí do seznamu je samostatné rozhodnutí kurátora.",
   "moderationReportProposalFailed": "Hlášení bylo publikováno, ale návrh do seznamu selhal: {error}",
-  "postCollapsedByPolicy": "Sbaleno vaším nastavením moderace. Příspěvek je stále uložen a lze jej odhalit."
+  "postCollapsedByPolicy": "Sbaleno vaším nastavením moderace. Příspěvek je stále uložen a lze jej odhalit.",
+  "profileActivityAll": "Všechna aktivita",
+  "profileActivityFilterTooltip": "Zobrazit pouze {label}",
+  "profileNoMutuals": "Na tomto zařízení nejsou uložena žádná vzájemná spojení.",
+  "profileNoPosts": "Na tomto zařízení nejsou uloženy žádné novější příspěvky."
 }
