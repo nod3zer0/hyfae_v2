@@ -86,6 +86,18 @@ func (r *trustRead) opinion(pk string) (float64, bool) {
 	return score, known
 }
 
+// topicOpinion is the per-tag read used by sharing's trusted audience. The
+// separate key namespace prevents a topic answer from poisoning the overall one.
+func (r *trustRead) topicOpinion(tag, pk string) (float64, bool) {
+	key := "topic\x00" + tag + "\x00" + pk
+	if a, ok := r.answers[key]; ok {
+		return a.score, a.known
+	}
+	score, known := r.engine.GetScore(tag, pk)
+	r.answers[key] = trustAnswer{score: score, known: known}
+	return score, known
+}
+
 // servingTrust is the gate's WoT input: a read of this node's trust graph that
 // never blocks the request path and never answers "absent" with a number.
 //
@@ -167,6 +179,24 @@ func (t *servingTrust) Trust(requester string) (float64, bool) {
 		t.refresh()
 	}
 	return t.current.opinion(requester)
+}
+
+// TrustTopic is the topic-scoped serving input. It shares the same bounded,
+// off-request-path refresh lifecycle as the overall projection.
+func (t *servingTrust) TrustTopic(tag, requester string) (float64, bool) {
+	if t == nil || tag == "" || requester == "" {
+		return 0, false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.current == nil {
+		t.refresh()
+		return 0, false
+	}
+	if t.now().Sub(t.current.readAt) >= servingTrustTTL {
+		t.refresh()
+	}
+	return t.current.topicOpinion(tag, requester)
 }
 
 // refresh starts a background reload unless one is already running, the host has

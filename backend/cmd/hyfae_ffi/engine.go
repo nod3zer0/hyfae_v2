@@ -35,6 +35,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	v3rendezvous "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
 	v3retention "nod3zer0/hyfae-v2/backend/pkg/v3/modules/retention"
+	v3sharing "nod3zer0/hyfae-v2/backend/pkg/v3/modules/sharing"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/repobridge"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
@@ -141,6 +142,9 @@ var (
 	// Nil when the serving gate is off — the queue only exists wrapped
 	// around a gate.
 	netServeQueue *network.ServeQueue
+	// netSharing is the preconfigured resource-aware policy shared by relay
+	// and WebRTC serving. The same instance is registered as the sharing module.
+	netSharing *v3sharing.Sharing
 	// netState is this init cycle's coordination recorder and snapshot
 	// source (relays-as-trackers ticket 08): the fulfiller, the backfill and
 	// the rendezvous module report into it, and net.state reads it. Nil
@@ -650,6 +654,14 @@ func InitEngine(configJSON string) error {
 	// what actually lands the gates.
 	initResourcePolicy(store.Settings())
 
+	// Resource-aware sharing exists before the fulfiller and WebRTC leg start.
+	// The same preconfigured instance later provisions as the sharing module.
+	if !slices.Contains(config.DisabledModules, "sharing") {
+		netSharing = &v3sharing.Sharing{}
+		netSharing.Configure(store.Settings(), id.Signer.Pubkey())
+		netSharing.SetAvailability(availabilityList)
+	}
+
 	// Historical fetch: gaps detected over the merged repo+cache source,
 	// requests published through the delivery queue, as this node's identity.
 	netBackfill = startBackfill(
@@ -763,6 +775,11 @@ func InitEngine(configJSON string) error {
 	// The coordination snapshot's read side (ticket 08): a host module
 	// because the figures it reports belong to three owners, not one.
 	modules["net"] = netStateHost{}.HyfaeModule()
+	if netSharing != nil {
+		sharingInfo := netSharing.HyfaeModule()
+		sharingInfo.New = func() module.Module { return netSharing }
+		modules["sharing"] = sharingInfo
+	}
 
 	// The identity module gets a custody handle (user-testing ticket 05): a
 	// pre-made instance so this root can attach the opened account's key half
@@ -1456,6 +1473,7 @@ func forgetAccount() {
 	anonymousSession = false
 	availabilitySession = false
 	availabilityFamily = ""
+	availabilityList = nil
 }
 
 // accountSnapshot copies this cycle's opened account, reading the atomic
@@ -4118,6 +4136,8 @@ func shutdownLocked() {
 		moduleListRef = nil
 		eng = nil
 	}
+	netSharing = nil
+	netServeGate = nil
 	if netConn != nil {
 		netConn.DisconnectAll()
 		netConn = nil

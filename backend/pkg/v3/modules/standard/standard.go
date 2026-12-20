@@ -24,6 +24,7 @@ import (
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/retention"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/search"
+	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/sharing"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/storage"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/sync"
 	_ "nod3zer0/hyfae-v2/backend/pkg/v3/modules/topic"

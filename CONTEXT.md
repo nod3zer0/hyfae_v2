@@ -223,6 +223,25 @@ cache purges must preserve.
 refetchable cache. Multiple admitting scopes preserve an object; physical
 disk usage need not fall immediately after a logical purge.
 
+**Sharing rule** — an ordered, first-match, device-local decision joining a
+held resource, a requester audience, discovery/byte service, and a rolling
+allowance. Sharing rules do not acquire, pin, or change the public visibility
+of content.
+
+**Seeding** — a derived state: verified local bytes are retained, at least one
+audience may receive them, and the relevant event or media transport is
+active. A cache row, pin, mirror upload, or active transfer alone is not
+seeding.
+
+**Availability snapshot** — the engine-owned operator view of serving planes,
+coverage, policy posture, mirrors, devices, and local transfer observations.
+Daemon and Flutter surfaces read this same state rather than deriving separate
+status badges.
+
+**Archive checkpoint** — a social-key-signed, paginated statement of the
+author's event IDs and referenced media hashes at a point in time. It is the
+only completeness denominator stronger than the locally discovered archive.
+
 ## Retired or deferred vocabulary
 
 - **Wiki, Fact check, Escalation, Refinement** — retired product surfaces and

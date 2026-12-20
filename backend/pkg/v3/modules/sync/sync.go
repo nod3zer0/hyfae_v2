@@ -215,6 +215,31 @@ func (s *Sync) handleList(ctx context.Context, req ListRequest) (ListResponse, e
 	return out, nil
 }
 
+// ResolveLocalGroup returns the canonical owner-private group's explicit
+// members and trust-lens criteria. Sharing resolves those criteria afresh on
+// each short cache turn instead of freezing a member list into a policy rule.
+func (s *Sync) ResolveLocalGroup(ctx context.Context, recordID string) (members, trustTags []string, minimumTrust float64, err error) {
+	list, err := s.handleList(ctx, ListRequest{Stream: "local-groups"})
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	for _, record := range list.Records {
+		if record.RecordID != recordID || record.Deleted {
+			continue
+		}
+		var payload struct {
+			Members      []string `json:"members"`
+			TrustTags    []string `json:"trustTags"`
+			MinimumTrust float64  `json:"minimumTrust"`
+		}
+		if err := json.Unmarshal(record.Payload, &payload); err != nil {
+			return nil, nil, 0, fmt.Errorf("sync: decode local group %s: %w", recordID, err)
+		}
+		return payload.Members, payload.TrustTags, payload.MinimumTrust, nil
+	}
+	return nil, nil, 0, fmt.Errorf("sync: local group %s: %w", recordID, repository.ErrNotFound)
+}
+
 func (s *Sync) ensureDevice(ctx context.Context) error {
 	if s.deviceID != "" {
 		return nil

@@ -489,15 +489,10 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 	// those is why the capability comes from the policy rather than being read
 	// off the verdict here: a spent window is a rate limit on someone we hold no
 	// grudge against.
-	dec := f.ask(w.From, AskLocation)
-	// The want plane answers every requester (the owner's 2026-11-22
-	// decision, covering the distrusted tier by the same sentence: "the
-	// WoT is mainly used for ranking"): a declined location rung is
-	// overridden here, because a want costs a store scan and a
-	// have announcement — never the bytes the serve policy meters. The
-	// tier still ranks: the requester's verdict rides the serve queue
-	// and OnFetch's meter downstream.
-	dec.Locations = true
+	dec := f.discoveryAsk(ServeRequest{Requester: w.From, Class: AskLocation, Resource: DiscoveryResource(w)})
+	// Default sharing rules keep the want plane open. An explicit resource or
+	// audience discovery rule may narrow it; candidates are checked again
+	// individually below so a broad want cannot disclose an excluded object.
 	if !dec.Locations {
 		f.coord.RecordDeclined(dec.Reason)
 		// The relay-plane declined row (relays-as-trackers ticket 05): a
@@ -657,6 +652,7 @@ func (f *Fulfiller) OnDiscovery(request Note) bool {
 		held = w.matchingIDs(f.store.Snapshot())
 		ids = f.undiscovered(handle, key, held)
 	}
+	ids = f.filterDiscovery(w.From, ids)
 	if len(ids) == 0 {
 		// Nothing to announce. A refused requester keeps the gate's reason;
 		// a genuine miss is "nothing-new".
@@ -769,16 +765,9 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		f.coord.RecordDeclined("fetch-missing-handle")
 		return false
 	}
-	// The byte rung of the gate. Silence here is the loudest part of the design:
-	// a distrusted requester gets no FetchReject either, because a rejection is
-	// still an emission and doctrine 3 counts emissions (acceptance 3).
-	dec := f.ask(fr.From, AskContent)
-	if dec.Verdict == VerdictDistrusted {
-		f.coord.RecordDeclined(dec.Reason)
-		log.Printf("coord: fetch declined reason=%s from=%s handle=%s", dec.Reason, shortID(fr.From), shortID(handle))
-		return false
-	}
-
+	// The broad answer supplies a diagnostic reason only. Final denial happens
+	// per held note in charge: a specific allow may precede a broader deny.
+	dec := f.ask(BareServeRequest(fr.From, AskContent))
 	held := f.heldNotes(fr.IDs)
 	if len(held) == 0 {
 		f.coord.RecordDeclined("nothing-held")
@@ -832,7 +821,7 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 	// The "nothing-held" test ran above, before any of this, which is what keeps
 	// the two declines apart on the panel: reaching this line with a non-empty
 	// `held` means an empty answer from here down came from the budget.
-	send, booked := f.charge(fr.From, dec, held)
+	send, booked := f.charge(fr.From, held)
 	if len(send) == 0 {
 		f.coord.RecordDeclined(dec.Reason)
 		if os.Getenv("HYFSIM_NOTICE_TRACE") != "" {
@@ -885,7 +874,7 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		// bug for an hour before the rate-limit rejections surfaced.
 		log.Printf("coord: fetch delivery failed from=%s handle=%s ids=%d targets=%v last=%v\n",
 			shortID(fr.From), fr.Handle, len(send), targets, err)
-		f.refund(fr.From, booked)
+		f.refund(booked)
 		// The fetchKey claim releases too: it exists to collapse
 		// re-asks while a fill is OUTSTANDING, and a delivery that
 		// produced nothing is not a fill — suppressing the next ask
@@ -1018,11 +1007,21 @@ func (f *Fulfiller) RecordReject(note Note) {
 // caller ever installed its oracle — both constructors passed nil, 0 — and
 // the float could not tell "never heard of you" from "you behave badly"
 // anyway.)
-func (f *Fulfiller) ask(requester string, what RequestClass) Decision {
+func (f *Fulfiller) ask(request ServeRequest) Decision {
 	if f.serve != nil {
-		return f.serve.Decide(requester, what)
+		return f.serve.Decide(request)
 	}
-	return legacyServing(what)
+	return legacyServing(request)
+}
+
+// discoveryAsk preserves the owner's legacy open-want posture only for the
+// legacy classifier. Managed sharing rules own their discovery answer.
+func (f *Fulfiller) discoveryAsk(request ServeRequest) Decision {
+	decision := f.ask(request)
+	if !decision.PolicyManaged {
+		decision.Locations = true
+	}
+	return decision
 }
 
 // charge books this fetch against the requester's welcome window and returns the
@@ -1038,35 +1037,83 @@ func (f *Fulfiller) ask(requester string, what RequestClass) Decision {
 // A trusted requester — or any policy that capped nothing — takes the first
 // branch and touches no bookkeeping at all; Fit still runs on it, so there is one
 // delivery path rather than two that could drift.
-func (f *Fulfiller) charge(requester string, dec Decision, held []Note) ([]Note, Allowance) {
-	if f.meter == nil || dec.Content.Uncapped() {
-		return dec.Content.Fit(held), Allowance{}
-	}
-	granted := f.meter.Reserve(requester, len(held), notesBytes(held))
-	send := granted.Fit(held)
-	if granted.Uncapped() {
-		// A meter that grants no limit booked nothing, so there is nothing to
-		// hand back either — reporting the grant as a booking would have a
-		// failed delivery refund bytes that were never spent.
-		return send, Allowance{}
-	}
-	// The grant is bounded by the window, not by the ask, so it can be larger
-	// than what goes out: 32 items left in the window, 3 ids asked. Those bytes
-	// were never going anywhere and return immediately, which leaves the booking
-	// below equal to exactly this delivery.
-	used := Allowance{Items: len(send), Bytes: notesBytes(send)}
-	f.meter.Release(requester, granted.Items-used.Items, granted.Bytes-used.Bytes)
-	return send, used
+type allowanceBooking struct {
+	request ServeRequest
+	used    Allowance
 }
 
-// refund returns a booking whose bytes never went out. A delivery where every
-// endpoint's send failed is the case: the requester's window should record the
-// transfer this node actually made, and it made none.
-func (f *Fulfiller) refund(requester string, booked Allowance) {
-	if f.meter == nil || booked.IsZero() {
+// charge evaluates and reserves each note independently. One fetch may cross
+// authors, tags, or protection boundaries; using one broad decision for all of
+// them would serve the wrong objects under the wrong rule's allowance.
+func (f *Fulfiller) charge(requester string, held []Note) ([]Note, []allowanceBooking) {
+	send := make([]Note, 0, len(held))
+	bookings := make([]allowanceBooking, 0, len(held))
+	for _, note := range held {
+		request := ServeRequest{Requester: requester, Class: AskContent, Resource: ResourceFromNote(note)}
+		decision := f.ask(request)
+		if decision.Verdict == VerdictDistrusted || decision.Content.IsZero() {
+			continue
+		}
+		request.DecisionRuleID = decision.RuleID
+		candidate := []Note{note}
+		if f.meter == nil || decision.Content.Uncapped() {
+			send = append(send, decision.Content.Fit(candidate)...)
+			continue
+		}
+		granted := f.meter.Reserve(request, 1, noteBytes(note))
+		delivered := granted.Fit(candidate)
+		if granted.Uncapped() {
+			send = append(send, delivered...)
+			continue
+		}
+		used := Allowance{Items: len(delivered), Bytes: notesBytes(delivered)}
+		f.meter.Release(request, granted.Items-used.Items, granted.Bytes-used.Bytes)
+		if used.IsZero() {
+			continue
+		}
+		send = append(send, delivered...)
+		bookings = append(bookings, allowanceBooking{request: request, used: used})
+	}
+	return send, bookings
+}
+
+// refund returns bookings whose bytes never went out. Each reservation retains
+// its matched rule, so a live policy edit during delivery cannot refund into a
+// different rule's pool.
+func (f *Fulfiller) refund(booked []allowanceBooking) {
+	if f.meter == nil {
 		return
 	}
-	f.meter.Release(requester, booked.Items, booked.Bytes)
+	for _, booking := range booked {
+		if !booking.used.IsZero() {
+			f.meter.Release(booking.request, booking.used.Items, booking.used.Bytes)
+		}
+	}
+}
+
+// filterDiscovery applies policy to each resolved object before a Have reveals
+// it. Search hooks may return public directory IDs with no note row; those use
+// the broad directory decision and still pass through per-item byte policy later.
+func (f *Fulfiller) filterDiscovery(requester string, ids []string) []string {
+	byID := make(map[string]Note)
+	for _, note := range f.store.Snapshot() {
+		byID[note.ID] = note
+	}
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		note, ok := f.store.Get(id)
+		if !ok {
+			note, ok = byID[id]
+		}
+		request := BareServeRequest(requester, AskLocation)
+		if ok {
+			request.Resource = ResourceFromNote(note)
+		}
+		if f.discoveryAsk(request).Locations {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // heldNotes returns the stored notes for the requested ids that we actually hold.

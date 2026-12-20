@@ -178,3 +178,17 @@ func (r *Rendezvous) handlePeopleInTag(ctx context.Context, req PeopleInTagReque
 	}
 	return resp, nil
 }
+
+// ActiveAuthorKeys is the narrow local-group audience read. It returns only
+// public author keys; local group identity and criteria never enter the wire.
+func (r *Rendezvous) ActiveAuthorKeys(ctx context.Context, tag string) ([]string, error) {
+	response, err := r.handlePeopleInTag(ctx, PeopleInTagRequest{Tag: tag})
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]string, len(response.People))
+	for i, person := range response.People {
+		keys[i] = person.Pubkey
+	}
+	return keys, nil
+}

@@ -3653,6 +3653,49 @@ _None._
 |---|---|
 | `queries` | `[]search.StandingQueryGathered` |
 
+## sharing
+
+### sharing.policy.get
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `policy` | `sharing.PolicyConfig` |
+
+### sharing.policy.set
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `policy` | `sharing.PolicyConfig` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `policy` | `sharing.PolicyConfig` |
+
+### sharing.policy.simulate
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `request` | `network.ServeRequest` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `decision` | `network.Decision` |
+| `rule` | `sharing.Rule` |
+
 ## storage
 
 ### storage.categories

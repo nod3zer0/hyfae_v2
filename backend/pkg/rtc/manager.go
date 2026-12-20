@@ -163,7 +163,7 @@ func (m *Manager) SetChunkParticipationRecorder(record func(requester string, by
 	m.chunkParticipation = record
 }
 
-func (m *Manager) allowChunk(peer string, bytes int64) bool {
+func (m *Manager) allowChunk(request network.ServeRequest) bool {
 	m.mu.Lock()
 	gate := m.chunkGate
 	m.mu.Unlock()
@@ -175,7 +175,7 @@ func (m *Manager) allowChunk(peer string, bytes int64) bool {
 		// legacy dialect either (relays-as-trackers ticket 07).
 		return true
 	}
-	return gate(peer, bytes)
+	return gate(request)
 }
 
 // emit is emitter's, promoted. SeenOn discipline stays this file's
@@ -751,7 +751,7 @@ func (m *Manager) streamBlob(ctx context.Context, ss *serveSession, dc *webrtc.D
 			// content allocation under the same serve policy and meter
 			// every other byte the leg sends answers to. A distrusted
 			// requester receives no DATA frames here either.
-			if !m.allowChunk(ss.claim.fetcher, size) {
+			if !m.allowChunk(network.MediaServeRequest(ss.claim.fetcher, ss.claim.sha256, ss.claim.cid, size)) {
 				rc.Close()
 				return errors.New("media whole-file serving refused by policy or allowance")
 			}
@@ -764,7 +764,7 @@ func (m *Manager) streamBlob(ctx context.Context, ss *serveSession, dc *webrtc.D
 			rc = &chunkSequence{ctx: ctx, store: m.cfg.ChunkStore, pieces: manifest.Pieces}
 			// One whole-file compatibility response is one content allocation,
 			// not a fresh allowance for every old-format DATA frame.
-			if !m.allowChunk(ss.claim.fetcher, size) {
+			if !m.allowChunk(network.MediaServeRequest(ss.claim.fetcher, ss.claim.sha256, ss.claim.cid, size)) {
 				rc.Close()
 				return errors.New("media whole-file serving refused by policy or allowance")
 			}
@@ -832,7 +832,7 @@ func (m *Manager) streamChunkRequests(ctx context.Context, ss *serveSession, dc 
 			}
 			continue
 		}
-		if !m.allowChunk(ss.claim.fetcher, matched.Size) {
+		if !m.allowChunk(network.MediaServeRequest(ss.claim.fetcher, ss.claim.sha256, ss.claim.cid, matched.Size)) {
 			if !sendFrame(dc, EncodeErr("media chunk serving refused by policy or allowance")) {
 				return errChannelClosed
 			}

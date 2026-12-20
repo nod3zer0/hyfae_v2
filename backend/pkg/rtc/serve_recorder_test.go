@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
 
 // requesting peer and the served sha256 — and never for a session the
@@ -48,7 +49,6 @@ func recordServerServesWholeFile(m *Manager) *serveRecorderSpy {
 	})
 	return spy
 }
-
 
 type serveRecorderSpy struct {
 	mu         sync.Mutex
@@ -126,7 +126,7 @@ func TestServeRecorder_RefusedSessionNeverFires(t *testing.T) {
 	_, manifest := newSwarmMemoryStore(t, data, sha)
 	h := newSwarmHarness(t, data, sha, 2, func(i int, _ *swarmMemoryStore, cfg *Config) {
 		if i == 0 {
-			cfg.ServeChunks = func(_ string, _ int64) bool { return false }
+			cfg.ServeChunks = func(network.ServeRequest) bool { return false }
 		}
 	})
 

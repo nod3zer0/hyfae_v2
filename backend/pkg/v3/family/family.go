@@ -292,6 +292,20 @@ func (d *Directory) ActiveMember(familyID, device string) bool {
 	return ok && !member.Revoked && d.memberships[device] == familyID
 }
 
+// ActiveFamilyForDevice resolves the one family a device may currently serve
+// for. It is the quota identity for family-aware sharing: extra device keys do
+// not create extra allowances. Empty means no current roster proves membership.
+func (d *Directory) ActiveFamilyForDevice(device string) (string, bool) {
+	if d == nil || device == "" {
+		return "", false
+	}
+	familyID, ok := d.memberships[device]
+	if !ok || !d.ActiveMember(familyID, device) {
+		return "", false
+	}
+	return familyID, true
+}
+
 var resourceKinds = map[int]bool{
 	30002: true, 30006: true, 30008: true, 30009: true, 30010: true,
 	11002: true, 11004: true, 11006: true,

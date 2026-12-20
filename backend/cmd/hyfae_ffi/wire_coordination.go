@@ -23,6 +23,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	v3rendezvous "nod3zer0/hyfae-v2/backend/pkg/v3/modules/rendezvous"
+	v3sharing "nod3zer0/hyfae-v2/backend/pkg/v3/modules/sharing"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
@@ -206,6 +207,7 @@ func servingInputs(follows *social.FollowGraph, rank *network.PeerRanker, wotSto
 		reader = newServingTrust(wotStore, nil)
 		reader.warm()
 		in.Trust = reader.Trust
+		in.TrustTopic = reader.TrustTopic
 	}
 	return in, reader
 }
@@ -239,24 +241,30 @@ func wireServePolicy(ful *network.Fulfiller, state *network.NetState, follows *s
 	if ful == nil {
 		return nil // a boot that never built the fulfiller has nothing to gate
 	}
-	if !servingGateEnabled(config) {
-		// Loud once, because the posture is a network-wide fact about this node
-		// and a silent config typo would otherwise read as "the gate does not
-		// work" in every log after it.
-		log.Printf("Serving gate off: this node answers every peer that asks\n")
+	var reader *servingTrust
+	var gate *network.TrustGated
+	var policy network.ServePolicy
+	var meter network.ContentMeter
+	if servingGateEnabled(config) {
+		in, builtReader := servingInputs(follows, rank, wotStore, self)
+		reader = builtReader
+		gate = network.NewTrustGated(in)
+		policy, meter = gate, gate.Welcome()
+	} else {
+		log.Printf("Legacy trust gate off: resource sharing rules still apply\n")
+	}
+	if netSharing != nil {
+		configured := netSharing.ServingPolicy()
+		configured.SetBase(gate)
+		policy, meter = configured, configured
+	}
+	if policy == nil {
 		return nil
 	}
 
-	in, reader := servingInputs(follows, rank, wotStore, self)
-	gate := network.NewTrustGated(in)
-	// The fair serving queue (relays-as-trackers ticket 06) wraps the
-	// gate: the gate still owns who may be served and what the welcome
-	// window holds, the queue adds the scarcity arithmetic — class
-	// shares, the blob plane cap, the junk demotion. The queue is ALSO
-	// the event plane's in-flight counter (the fulfiller's Begin/End
-	// hooks), so its share arithmetic reads what is actually being
-	// served; the blob side's counter is the rtc manager's own.
-	queue := network.NewServeQueue(gate, network.BudgetServeQueueCapacity)
+	// The fair queue adds scarcity arithmetic without becoming a second policy.
+	// Resource identity and the matched rule pass through it unchanged.
+	queue := network.NewServeQueue(policy, network.BudgetServeQueueCapacity)
 	queue.SetTrusted(func(peer string) bool {
 		return follows != nil && self != "" && follows.IsFollowing(self, peer)
 	})
@@ -266,17 +274,22 @@ func wireServePolicy(ful *network.Fulfiller, state *network.NetState, follows *s
 		}
 		return 0
 	})
-	ful.SetServing(queue, gate.Welcome())
+	ful.SetServing(queue, meter)
 	ful.SetServeQueue(queue)
 	netServeQueue = queue
-	// Same allowance supplies relay serving and diagnostics; no
-	// second direct-event server with its own spending window.
-	if state != nil {
+	if netSharing != nil {
+		netSharing.ServingPolicy().SetOnChange(func(config v3sharing.PolicyConfig) {
+			if netServeQueue != nil && config.MaxConcurrent > 0 {
+				netServeQueue.SetCapacity(config.MaxConcurrent)
+			}
+		})
+		if current := netSharing.ServingPolicy().Config(); current.MaxConcurrent > 0 {
+			queue.SetCapacity(current.MaxConcurrent)
+		}
+	}
+	if state != nil && gate != nil {
 		state.SetWelcomeMeter(gate.Welcome())
 	}
-	// The leg (if this cycle stands one) attaches this gate and its
-	// welcome in startWebrtcTier, after relayleg.Stand — this function
-	// runs before the tier stands, so any attach here was dead code.
 	netServeGate = gate
 	return reader
 }

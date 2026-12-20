@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"nod3zer0/hyfae-v2/backend/pkg/chunking"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
 
 const maxSignaledPieces = chunking.MaxPieces
@@ -24,7 +25,7 @@ type ChunkStore interface {
 // ServeChunks returns false when policy denies this particular request. Bytes
 // are the actual requested leaf size; implementations share their unknown-peer
 // allowance with relay content serving rather than replenishing it per chunk.
-type ServeChunks func(requester string, bytes int64) bool
+type ServeChunks func(request network.ServeRequest) bool
 
 // PieceVerified observes committed leaves as parallel transfers finish. Requests
 // are chosen in playback order, but completion callbacks can arrive out of order.

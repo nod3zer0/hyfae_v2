@@ -337,7 +337,7 @@ func TestServeGate_ItemCapTruncatesLargeAsks(t *testing.T) {
 func TestServeGate_SpentWindowIsSilenceOnBothRungs(t *testing.T) {
 	f, dialer, state := serveSetup(t)
 	meter := gateOn(t, f, state, serveScript{})
-	meter.Reserve("requester", BudgetWelcomeItems, BudgetWelcomeBytes)
+	meter.Reserve(BareServeRequest("requester"), BudgetWelcomeItems, BudgetWelcomeBytes)
 
 	assert.False(t, f.OnFetch(fetchRequest(nil)))
 	assert.True(t, f.OnDiscovery(authorWant("R2", "author")),

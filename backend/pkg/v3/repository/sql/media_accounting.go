@@ -51,6 +51,35 @@ tags_json = excluded.tags_json, created_at = excluded.created_at`)
 	return nil
 }
 
+// MediaAttributions returns every retained post reference for one hash. It is
+// deliberately a small indexed lookup: serving policy may call it per blob,
+// unlike the whole-store accounting snapshot used by storage screens.
+func (r *sqlMediaRepo) MediaAttributions(ctx context.Context, sha256 string) ([]repository.MediaAttachmentEvidence, error) {
+	if r.pool == nil {
+		return nil, fmt.Errorf("media attribution: no database connection")
+	}
+	rows, err := r.pool.QueryContext(ctx, `SELECT reference_id, cid, author_pubkey, tags_json, created_at
+FROM media_attachments WHERE sha256 = ? ORDER BY reference_id`, sha256)
+	if err != nil {
+		return nil, fmt.Errorf("media attribution: read: %w", err)
+	}
+	defer rows.Close()
+	var out []repository.MediaAttachmentEvidence
+	for rows.Next() {
+		var item repository.MediaAttachmentEvidence
+		var tags string
+		if err := rows.Scan(&item.ReferenceID, &item.CID, &item.Author, &tags, &item.CreatedAt); err != nil {
+			return nil, fmt.Errorf("media attribution: scan: %w", err)
+		}
+		item.SHA256 = sha256
+		if err := json.Unmarshal([]byte(tags), &item.Tags); err != nil {
+			return nil, fmt.Errorf("media attribution: tags: %w", err)
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
 func (r *sqlMediaRepo) RecordChunkReferences(ctx context.Context, rootCID string, chunkCIDs []string) error {
 	if r.pool == nil {
 		return fmt.Errorf("media chunks: no database connection")

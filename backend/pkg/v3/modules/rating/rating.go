@@ -1392,6 +1392,13 @@ func (r *Rating) handleTrustForPerson(ctx context.Context, req TrustForPersonReq
 	return TrustForPersonResponse{Trust: trust}, nil
 }
 
+// TrustScores is the narrow sibling read used by sharing audiences. It keeps
+// accepted-alias expansion identical to the public trustForPerson operation.
+func (r *Rating) TrustScores(ctx context.Context, person string, tags []string) (map[string]float64, error) {
+	response, err := r.handleTrustForPerson(ctx, TrustForPersonRequest{Person: person, Tags: tags})
+	return response.Trust, err
+}
+
 // handleTrustBreakdown answers "why this number": the ExplainScore
 // split off the LIVE engine, so the sheet's rows add up to exactly the
 // fused score the feed and radar already show. One RecalculateScores

@@ -346,19 +346,20 @@ func (q *ServeQueue) SetBlobLoad(fn func() int) {
 // capacity admits per class share and per plane cap, and everything the
 // queue refuses is the wrapped policy's decline shape — a rate-limit
 // answer, never a silence.
-func (q *ServeQueue) Decide(requester string, what RequestClass) Decision {
+func (q *ServeQueue) Decide(request ServeRequest) Decision {
+	requester, what := request.Requester, request.Class
 	q.mu.Lock()
 	if q.capacity <= 0 || q.active < q.capacity {
 		// Capacity is free: the spec's "serve anyone".
 		q.mu.Unlock()
-		return q.inner.Decide(requester, what)
+		return q.inner.Decide(request)
 	}
 	class := q.classOf(requester)
 	classFull := q.activeByClass[class] >= q.shareFor(class)
 	planeFull := what == AskBlob && q.blobLoad != nil && q.blobLoad() >= q.blobCap()
 	if !classFull && !planeFull {
 		q.mu.Unlock()
-		return q.inner.Decide(requester, what)
+		return q.inner.Decide(request)
 	}
 	q.mu.Unlock()
 	return Decision{Verdict: VerdictUnknown, Reason: "serve-queue-scarce", Locations: what == AskLocation}

@@ -68,16 +68,16 @@ type PhysicalStorageUsage struct {
 // the stored content when present instead of double-counting decoded columns.
 type LogicalObject struct {
 	ObjectID string
-	Kind string
-	Author string
-	Tags []string
+	Kind     string
+	Author   string
+	Tags     []string
 	// Objects carries the record's object memberships as scope-prefixed
 	// values ("url:<normalized link>", "sha256:<hex>") — the objects
 	// feature's subscription evidence beside Tags' exact-tag evidence.
 	// Populated for notes from the note_urls junction and the media
 	// module's attachment evidence; admission and scope selection treat
 	// a subscribed object exactly like a subscribed tag.
-	Objects []string
+	Objects      []string
 	ContentBytes int64
 	Protected    bool
 	Rebuildable  bool
@@ -196,6 +196,9 @@ type MediaAttachmentEvidence struct {
 // accounting behavior they cannot truthfully implement.
 type MediaAttributionRepository interface {
 	RecordMediaAttachments(ctx context.Context, evidence []MediaAttachmentEvidence) error
+	// MediaAttributions resolves every retained authorship context for one
+	// content hash. Policy uses it instead of guessing from a requester hint.
+	MediaAttributions(ctx context.Context, sha256 string) ([]MediaAttachmentEvidence, error)
 	RecordChunkReferences(ctx context.Context, rootCID string, chunkCIDs []string) error
 	ReleaseChunkReferences(ctx context.Context, rootCID string) error
 }

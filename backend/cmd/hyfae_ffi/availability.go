@@ -20,6 +20,7 @@ type availabilitySpec struct {
 var (
 	availabilitySession bool
 	availabilityFamily  string
+	availabilityList    *family.DeviceList
 )
 
 func verifyAvailability(spec *availabilitySpec, devicePubkey string) error {
@@ -31,12 +32,14 @@ func verifyAvailability(spec *availabilitySpec, devicePubkey string) error {
 		return fmt.Errorf("hyfae: decode availability roster: %w", err)
 	}
 	directory := family.NewDirectory()
-	if _, err := directory.Apply(evt); err != nil {
+	list, err := directory.Apply(evt)
+	if err != nil {
 		return fmt.Errorf("hyfae: invalid availability roster: %w", err)
 	}
 	if !directory.ActiveMember(spec.Family, devicePubkey) {
 		return fmt.Errorf("hyfae: device %s is not active in family %s", devicePubkey, spec.Family)
 	}
+	availabilityList = list
 	return nil
 }
 

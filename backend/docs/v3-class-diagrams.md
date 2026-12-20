@@ -799,13 +799,13 @@ subscriber, fulfiller, backfill, healer, queue, convergence, then
 
 ## Module census
 
-This table covers the **22 standard modules**.
+This table covers the **23 standard modules**.
 `TestArchitectureDoc_ModuleCensus` builds the same set from the live standard
 registry — every blank import in `pkg/v3/modules/standard`, with `Register`
 panicking on a duplicate ID — and checks each capability cell against interface
 satisfaction on a freshly constructed instance. The runtime composition root
-adds `noticeforward`, `relayhost`, `suggesthost`, and `net`, for **26 runtime
-IDs**. `relayhost` and `noticeforward` expose no operations; `suggesthost` and
+adds `noticeforward`, `relayhost`, `suggesthost`, and `net`, for **27 runtime IDs**.
+`relayhost` and `noticeforward` expose no operations; `suggesthost` and
 `net` expose host operations that are intentionally outside the generated
 standard-module API document.
 
@@ -831,6 +831,7 @@ standard-module API document.
 | rendezvous | yes | yes | yes | yes | yes | - |
 | retention | yes | - | yes | - | yes | - |
 | search | yes | yes | yes | - | - | - |
+| sharing | yes | yes | yes | - | - | yes |
 | storage | yes | yes | yes | - | - | - |
 | sync | yes | yes | yes | yes | - | - |
 | topic | yes | yes | yes | yes | yes | - |

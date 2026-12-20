@@ -12,7 +12,7 @@ type queuePolicySpy struct {
 	decisions int
 }
 
-func (s *queuePolicySpy) Decide(string, RequestClass) Decision {
+func (s *queuePolicySpy) Decide(ServeRequest) Decision {
 	s.decisions++
 	return Decision{Verdict: VerdictUnknown, Reason: ReasonUnknown, Locations: true}
 }
@@ -37,7 +37,7 @@ func TestServeQueue_FreeCapacityServesAnyone(t *testing.T) {
 	q.SetTrusted(func(string) bool { return false })
 
 	for i := 0; i < 4; i++ {
-		d := q.Decide("leech", AskContent)
+		d := q.Decide(BareServeRequest("leech", AskContent))
 		assert.NotEqual(t, "serve-queue-scarce", d.Reason,
 			"free capacity serves the leech like anyone else")
 		// The spy counts Decide calls that passed the scarcity gate.
@@ -65,17 +65,17 @@ func TestServeQueue_ContributorsBeatLeechesWhenScarce(t *testing.T) {
 	// The flood: ten leech serves in flight, every one admitted under
 	// free capacity, and the node is now scarce.
 	for i := 0; i < 10; i++ {
-		d := q.Decide("leech", AskContent)
+		d := q.Decide(BareServeRequest("leech", AskContent))
 		requireNotScarce(t, d, "free capacity serves the leech like anyone else")
 		q.Begin("leech", AskContent)
 	}
 
 	// Scarce now: a contributor's ask is admitted — its share has room —
 	// while a further leech's ask is deferred, its share long consumed.
-	d := q.Decide("contributor", AskContent)
+	d := q.Decide(BareServeRequest("contributor", AskContent))
 	assert.NotEqual(t, "serve-queue-scarce", d.Reason,
 		"a contributor is served when scarce — that is the queue's whole point")
-	d = q.Decide("leech", AskContent)
+	d = q.Decide(BareServeRequest("leech", AskContent))
 	assert.Equal(t, "serve-queue-scarce", d.Reason,
 		"the leech share is consumed; the rest are deferred when scarce")
 }
@@ -97,7 +97,7 @@ func TestServeQueue_TrustedFloorHoldsInsideContributorShare(t *testing.T) {
 	q.SetTrusted(func(peer string) bool { return peer == "friend" })
 
 	q.Begin("friend", AskContent)
-	d := q.Decide("friend", AskContent)
+	d := q.Decide(BareServeRequest("friend", AskContent))
 	assert.NotEqual(t, "serve-queue-scarce", d.Reason,
 		"the trusted floor admits the followed peer with no evidence at all")
 }
@@ -122,11 +122,11 @@ func TestServeQueue_BlobPlaneCannotStarveEvents(t *testing.T) {
 		q.Begin("filler", AskContent)
 	}
 	// A blob chunk's ask from a contributor: the plane cap refuses it.
-	d := q.Decide("contributor", AskBlob)
+	d := q.Decide(BareServeRequest("contributor", AskBlob))
 	assert.Equal(t, "serve-queue-scarce", d.Reason, "the blob cap defers blobs at the load cap")
 	// An event's ask from the same contributor on the same full node:
 	// events are never plane-capped.
-	d = q.Decide("contributor", AskContent)
+	d = q.Decide(BareServeRequest("contributor", AskContent))
 	assert.NotEqual(t, "serve-queue-scarce", d.Reason,
 		"blob load cannot starve event serving")
 }
@@ -179,14 +179,14 @@ func TestServeQueue_JunkLowersPriority(t *testing.T) {
 
 	// Same load, post-demotion: the welcome share is full, and noisy is
 	// welcome now — refused where it was admitted before the strikes.
-	d := q.Decide("noisy", AskContent)
+	d := q.Decide(BareServeRequest("noisy", AskContent))
 	assert.Equal(t, "serve-queue-scarce", d.Reason,
 		"three junk strikes demoted the peer into the welcome share it no longer fits")
 
 	// The strikes expire: the measured classification returns, and the
 	// contributor share still has the room it had.
 	*clock = clock.Add(junkDemoteWindow + time.Second)
-	d = q.Decide("noisy", AskContent)
+	d = q.Decide(BareServeRequest("noisy", AskContent))
 	assert.NotEqual(t, "serve-queue-scarce", d.Reason, "the junk demotion expired with its window")
 }
 
@@ -206,11 +206,11 @@ func TestServeQueue_CapacityIsLiveSettable(t *testing.T) {
 
 	q.Begin("peer", AskContent)
 	q.Begin("peer", AskContent)
-	assert.Equal(t, "serve-queue-scarce", q.Decide("peer", AskContent).Reason,
+	assert.Equal(t, "serve-queue-scarce", q.Decide(BareServeRequest("peer", AskContent)).Reason,
 		"at capacity 2 the node is scarce")
 
 	q.SetCapacity(8)
-	assert.NotEqual(t, "serve-queue-scarce", q.Decide("peer", AskContent).Reason,
+	assert.NotEqual(t, "serve-queue-scarce", q.Decide(BareServeRequest("peer", AskContent)).Reason,
 		"the raised budget takes effect on the very next admission")
 }
 
@@ -221,7 +221,7 @@ func TestServeQueue_UnclassifiedPeerIsWelcome(t *testing.T) {
 	q, _, _ := serveQueueSetup(t, 10)
 	q.SetClassify(nil)
 
-	d := q.Decide("stranger", AskContent)
+	d := q.Decide(BareServeRequest("stranger", AskContent))
 	assert.NotEqual(t, "serve-queue-scarce", d.Reason,
 		"an unclassified peer is welcome, and the node is not scarce")
 }

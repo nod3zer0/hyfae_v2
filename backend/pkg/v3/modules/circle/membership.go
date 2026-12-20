@@ -666,6 +666,16 @@ func (c *Circle) rosterMembers(ctx context.Context, circleID string) ([]RosterMe
 	return doc.Members, true
 }
 
+// CurrentMember reports current-epoch membership for sharing policy. Unknown
+// circles and stale/unreadable rosters fail closed; no key material is exposed.
+func (c *Circle) CurrentMember(ctx context.Context, circleID, pubkey string) (bool, error) {
+	doc, _, err := c.loadRoster(ctx, circleID)
+	if err != nil {
+		return false, err
+	}
+	return hasMember(doc.Members, pubkey), nil
+}
+
 // --- ingest ---
 
 // ingestMembershipRumor folds one kind-21017/21018 rumor: invitation,

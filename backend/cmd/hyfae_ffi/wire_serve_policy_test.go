@@ -318,7 +318,7 @@ func TestServingInputs_EverySignalNamesItself(t *testing.T) {
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			in, _ := servingInputs(row.follows, row.rank, row.wot, row.self)
-			dec := network.NewTrustGated(in).Decide("requester", network.AskLocation)
+			dec := network.NewTrustGated(in).Decide(network.BareServeRequest("requester", network.AskLocation))
 			assert.Equal(t, row.want, dec.Verdict)
 			assert.Equal(t, row.wantReason, dec.Reason)
 		})

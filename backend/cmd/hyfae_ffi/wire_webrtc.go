@@ -119,7 +119,10 @@ func startWebrtcTier(signer network.SignerOfEvents, selfPub string, mediaMod *me
 	// participation ledgers. Attach now, after the leg stands. Do not
 	// construct a second welcome meter here: the relay-content and chunk
 	// byte ledgers have to be literally the same one wireServePolicy built.
-	if netServeGate != nil {
+	if netSharing != nil {
+		policy := netSharing.ServingPolicy()
+		netWebrtcLeg.ServeChunks(policy, policy)
+	} else if netServeGate != nil {
 		netWebrtcLeg.ServeChunks(netServeGate, netServeGate.Welcome())
 	}
 	wireBlobPlaneRecorders(selfPub, store)

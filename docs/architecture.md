@@ -100,7 +100,7 @@ engine. The standard manifest is
 | Identity and social graph | `identity`, `profile`, `follow` |
 | Content and moderation | `post`, `comment`, `rating`, `moderation` |
 | Discovery and network | `topic`, `rendezvous`, `relay`, `search`, `preview` |
-| Media and local data | `media`, `retention`, `storage` |
+| Media and local data | `media`, `retention`, `storage`, `sharing` |
 | Communication | `dm`, `notification`, `noticetrust` |
 | Events and private groups | `calendar`, `sync`, `circle`, `mailbox` |
 
@@ -146,6 +146,16 @@ Responses are bound to relay provenance rather than requester-supplied
 destinations. Notice planes use the same transport primitives but maintain
 separate liveness and policy scopes. Direct WebRTC transfer of arbitrary
 Nostr events is retired (ADR 0051).
+
+## Resource sharing
+
+The `sharing` module owns ordered, persisted resource/audience rules for
+discovery, event serving, and media serving. Relay fulfillment, reconciliation,
+and WebRTC chunk gates evaluate the same resource-aware policy. Rule allowances
+are rolling item/byte budgets with optional shared outer pools; verified family
+devices consume one family allowance. `sharing.policy.get`, `policy.set`, and
+`policy.simulate` expose the policy and its explanation without a UI-local
+fallback. Protected private/circle records remain on their specialized paths.
 
 ## Media plane
 

@@ -154,6 +154,15 @@ const (
 type Decision struct {
 	Verdict Verdict
 	Reason  string
+	// RuleID identifies the persisted sharing rule that made this decision.
+	// Empty means the legacy/no-policy posture rather than a user rule.
+	RuleID string `json:"ruleId,omitempty"`
+	// Explanation is the operator-readable resource/audience match. It carries
+	// no content body or request history and is safe for local diagnostics.
+	Explanation string `json:"explanation,omitempty"`
+	// PolicyManaged distinguishes the ordered sharing engine from the legacy
+	// trust classifier, whose want-plane behavior remains deliberately open.
+	PolicyManaged bool `json:"-"`
 	// Content is the most this requester may receive as bytes on this ask.
 	//
 	// It is only meaningful for AskContent — a location answer is bounded
@@ -313,7 +322,7 @@ func notesBytes(notes []Note) int64 {
 // — ContentMeter — which the fulfiller uses only when the concrete policy
 // happens to be one.
 type ServePolicy interface {
-	Decide(requester string, what RequestClass) Decision
+	Decide(request ServeRequest) Decision
 }
 
 // legacyServing spells the pre-gate posture as a Decision: serve everything,
@@ -326,9 +335,9 @@ type ServePolicy interface {
 //
 // The caller supplies the verdict for the *negative* half: this function only
 // answers yes. The fulfiller refuses below its numeric trust threshold.
-func legacyServing(what RequestClass) Decision {
+func legacyServing(request ServeRequest) Decision {
 	d := Decision{Verdict: VerdictTrusted, Reason: ReasonTrustGate, Locations: true}
-	if what == AskContent || what == AskBlob {
+	if request.Class == AskContent || request.Class == AskBlob {
 		d.Content = NoLimit
 	}
 	return d
@@ -343,9 +352,9 @@ type ContentMeter interface {
 	// Reserve books up to items/bytes against the requester's window and
 	// returns what was actually granted: the whole ask when it fits, a
 	// truncation when only part of it fits, and zero when nothing does.
-	Reserve(requester string, items int, bytes int64) Allowance
+	Reserve(request ServeRequest, items int, bytes int64) Allowance
 	// Release returns the part of a reservation that was never delivered.
-	Release(requester string, items int, bytes int64)
+	Release(request ServeRequest, items int, bytes int64)
 }
 
 // ServingInputs is everything the gate may know about a requester. Every field
@@ -370,6 +379,9 @@ type ServingInputs struct {
 	// identity into a known quantity, which is the bug this file was written
 	// to make impossible.
 	Trust func(requester string) (score float64, known bool)
+	// TrustTopic is the topic-scoped counterpart used by sharing audience
+	// rules. Nil means this host cannot prove topic trust.
+	TrustTopic func(tag, requester string) (score float64, known bool)
 	// Now is the clock the welcome window is measured against; nil is
 	// time.Now.
 	Now func() time.Time
@@ -453,7 +465,8 @@ func NewTrustGated(in ServingInputs) *TrustGated {
 }
 
 // Decide implements ServePolicy.
-func (g *TrustGated) Decide(requester string, what RequestClass) Decision {
+func (g *TrustGated) Decide(request ServeRequest) Decision {
+	requester, what := request.Requester, request.Class
 	if g == nil {
 		// The same posture as the zero value documented below: no inputs, no
 		// meter, therefore no evidence and nothing to grant. Every entry point
@@ -511,6 +524,31 @@ func (g *TrustGated) Decide(requester string, what RequestClass) Decision {
 	default:
 		return g.welcomeDecision(requester, what, reason)
 	}
+}
+
+// Relationships exposes the two independent follow edges without collapsing
+// them into the first matching serving reason. Sharing's mutual audience needs
+// both facts even when FollowsMe already earned trusted service.
+func (g *TrustGated) Relationships(requester string) (followsMe, iFollow bool) {
+	if g == nil {
+		return false, false
+	}
+	if g.in.FollowsMe != nil {
+		followsMe = g.in.FollowsMe(requester)
+	}
+	if g.in.IFollow != nil {
+		iFollow = g.in.IFollow(requester)
+	}
+	return followsMe, iFollow
+}
+
+// TrustTopic reads the host's topic-scoped trust evidence. Unknown stays
+// distinct from negative or balanced evidence.
+func (g *TrustGated) TrustTopic(tag, requester string) (float64, bool) {
+	if g == nil || g.in.TrustTopic == nil {
+		return 0, false
+	}
+	return g.in.TrustTopic(tag, requester)
 }
 
 // ClassifyTrust turns a bare WoT opinion projection into the same
@@ -672,7 +710,8 @@ func (w *WelcomeAllowance) windowExpired(opened, now time.Time) bool {
 }
 
 // Reserve implements ContentMeter.
-func (w *WelcomeAllowance) Reserve(requester string, items int, bytes int64) Allowance {
+func (w *WelcomeAllowance) Reserve(request ServeRequest, items int, bytes int64) Allowance {
+	requester := request.Requester
 	if w == nil || items <= 0 || bytes <= 0 {
 		return Allowance{}
 	}
@@ -709,7 +748,8 @@ func (w *WelcomeAllowance) Reserve(requester string, items int, bytes int64) All
 // Release implements ContentMeter. An unknown or already-rolled-over pubkey is
 // ignored: the refund can only be against a window that is still open, and a
 // window that has rolled over has nothing to refund into.
-func (w *WelcomeAllowance) Release(requester string, items int, bytes int64) {
+func (w *WelcomeAllowance) Release(request ServeRequest, items int, bytes int64) {
+	requester := request.Requester
 	if w == nil || items <= 0 && bytes <= 0 {
 		return
 	}

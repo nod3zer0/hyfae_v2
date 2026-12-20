@@ -19,6 +19,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/chunkstore"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
@@ -151,7 +152,7 @@ func TestNativeOnlySeederServesNewAndLegacyWebRTCClients(t *testing.T) {
 	}
 	sc := cfg
 	sc.ChunkStore = seederMedia.Chunks()
-	sc.ServeChunks = func(string, int64) bool { return true }
+	sc.ServeChunks = func(network.ServeRequest) bool { return true }
 	// Production always installs the whole-file opener, even when there is no
 	// matching media row. Its not-found result must still try the verified
 	// native block inventory rather than ending the old-client transfer early.

@@ -108,6 +108,24 @@ func authorSet(store ContentSource, author string) *vector.Vector {
 	return vec
 }
 
+// authorSetForRequester is the responder-side, policy-filtered counterpart of
+// authorSet. Negentropy compresses inventory; it must not bypass per-item Have
+// rules merely because its wire shape is not a list of ids.
+func (f *Fulfiller) authorSetForRequester(requester, author string) *vector.Vector {
+	vec := vector.New()
+	for _, note := range f.store.Snapshot() {
+		if note.Author.Node.Pubkey != author || len(note.ID) != 64 {
+			continue
+		}
+		decision := f.discoveryAsk(ServeRequest{Requester: requester, Class: AskLocation, Resource: ResourceFromNote(note)})
+		if decision.Locations {
+			vec.Insert(nostr.Timestamp(note.Timestamp.Unix()), note.ID)
+		}
+	}
+	vec.Seal()
+	return vec
+}
+
 // pendingReconciliation is the requester's one outstanding session.
 type pendingReconciliation struct {
 	handle   string
@@ -456,7 +474,7 @@ func (f *Fulfiller) OfferReconciliation(note Note) {
 	// The location rung, with the emission gate on its verdict — the same
 	// discipline OnDiscovery applies to every want it sees: a frame flood
 	// from one sender is capped like one want flood.
-	dec := f.ask(frame.From, AskLocation)
+	dec := f.discoveryAsk(ServeRequest{Requester: frame.From, Class: AskLocation, Resource: Resource{Author: frame.Author}})
 	if !dec.Locations {
 		f.coord.RecordDeclined(dec.Reason)
 		return
@@ -472,7 +490,7 @@ func (f *Fulfiller) OfferReconciliation(note Note) {
 	}
 	srv := f.reconciliations[frame.Handle]
 	if srv == nil {
-		vec := authorSet(f.store, frame.Author)
+		vec := f.authorSetForRequester(frame.From, frame.Author)
 		if vec.Size() > reconciliationSetCap {
 			f.mu.Unlock()
 			f.offerAuthorHave(note, frame)
@@ -531,6 +549,7 @@ func (f *Fulfiller) offerAuthorHave(request Note, frame ReconciliationFrame) {
 			ids = append(ids, note.ID)
 		}
 	}
+	ids = f.filterDiscovery(frame.From, ids)
 	if len(ids) == 0 {
 		return
 	}

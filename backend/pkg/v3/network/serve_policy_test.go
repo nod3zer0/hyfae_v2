@@ -129,7 +129,7 @@ func TestTrustGated_DecidesEveryRequesterFixture(t *testing.T) {
 			class:       network.AskContent,
 			wantVerdict: network.VerdictUnknown, wantReason: network.ReasonExhausted,
 			pre: func(gate *network.TrustGated) {
-				gate.Welcome().Reserve(stranger, network.BudgetWelcomeItems, network.BudgetWelcomeBytes)
+				gate.Welcome().Reserve(network.BareServeRequest(stranger), network.BudgetWelcomeItems, network.BudgetWelcomeBytes)
 			},
 		},
 		{
@@ -258,7 +258,7 @@ func TestTrustGated_DecidesEveryRequesterFixture(t *testing.T) {
 			if tc.pre != nil {
 				tc.pre(gate)
 			}
-			d := gate.Decide(tc.requester, tc.class)
+			d := gate.Decide(network.BareServeRequest(tc.requester, tc.class))
 			if d.Verdict != tc.wantVerdict {
 				t.Errorf("verdict = %v (%s), want %v", d.Verdict, d.Reason, tc.wantVerdict)
 			}
@@ -303,7 +303,7 @@ func TestTrustGated_BetterSignalsAnswerFirst(t *testing.T) {
 		followsMe: []string{"everyone"},
 		wot:       map[string]float64{"everyone": scoreOneNegative},
 	}
-	d := fix.policy().Decide("everyone", network.AskContent)
+	d := fix.policy().Decide(network.BareServeRequest("everyone", network.AskContent))
 	if d.Reason != network.ReasonFollowsMe || d.Verdict != network.VerdictTrusted {
 		t.Errorf("a peer we are followed by and the WoT dislikes scored %v/%s; the relationship is the reason a user could act on, so it must be the one reported",
 			d.Verdict, d.Reason)
@@ -315,7 +315,7 @@ func TestTrustGated_BetterSignalsAnswerFirst(t *testing.T) {
 		served: map[string]float64{"both": 1},
 		wot:    map[string]float64{"both": scoreOnePositive},
 	}
-	if d := fix2.policy().Decide("both", network.AskContent); d.Reason != network.ReasonServedUs {
+	if d := fix2.policy().Decide(network.BareServeRequest("both", network.AskContent)); d.Reason != network.ReasonServedUs {
 		t.Errorf("reason = %q, want %q", d.Reason, network.ReasonServedUs)
 	}
 }
@@ -336,7 +336,7 @@ func TestTrustGated_LocationsCapabilityPerRequester(t *testing.T) {
 		},
 	}
 	spendWindow := func(g *network.TrustGated) {
-		g.Welcome().Reserve("aa1", network.BudgetWelcomeItems, network.BudgetWelcomeBytes)
+		g.Welcome().Reserve(network.BareServeRequest("aa1"), network.BudgetWelcomeItems, network.BudgetWelcomeBytes)
 	}
 
 	cases := []struct {
@@ -383,7 +383,7 @@ func TestTrustGated_LocationsCapabilityPerRequester(t *testing.T) {
 			// Both rungs: the capability is about what we may say, and the
 			// ask it arrived under must not change the answer.
 			for _, class := range []network.RequestClass{network.AskContent, network.AskLocation} {
-				if got := gate.Decide(tc.requester, class).Locations; got != tc.want {
+				if got := gate.Decide(network.BareServeRequest(tc.requester, class)).Locations; got != tc.want {
 					t.Errorf("%s ask: Locations = %v, want %v", class, got, tc.want)
 				}
 			}
@@ -395,10 +395,10 @@ func TestTrustGated_LocationsCapabilityPerRequester(t *testing.T) {
 // rung: a rate limit you can bypass by asking for something cheaper is not one.
 func TestTrustGated_ExhaustedWindowSilencesBothRungs(t *testing.T) {
 	gate := gateFixture{}.policy()
-	gate.Welcome().Reserve("stranger", network.BudgetWelcomeItems, network.BudgetWelcomeBytes)
+	gate.Welcome().Reserve(network.BareServeRequest("stranger"), network.BudgetWelcomeItems, network.BudgetWelcomeBytes)
 
 	for _, class := range []network.RequestClass{network.AskContent, network.AskLocation} {
-		d := gate.Decide("stranger", class)
+		d := gate.Decide(network.BareServeRequest("stranger", class))
 		if d.Reason != network.ReasonExhausted {
 			t.Errorf("%s: reason = %q, want %q", class, d.Reason, network.ReasonExhausted)
 		}
@@ -412,7 +412,7 @@ func TestTrustGated_ExhaustedWindowSilencesBothRungs(t *testing.T) {
 
 	// A different pubkey is untouched: the window is per identity, which is
 	// also what makes the cost of a Sybil fan-out the attacker's.
-	if d := gate.Decide("someone-else", network.AskContent); d.Reason != network.ReasonUnknown {
+	if d := gate.Decide(network.BareServeRequest("someone-else", network.AskContent)); d.Reason != network.ReasonUnknown {
 		t.Errorf("an untouched peer scored %v/%s", d.Verdict, d.Reason)
 	}
 }
@@ -425,7 +425,7 @@ func TestTrustGated_ExhaustedWindowSilencesBothRungs(t *testing.T) {
 func TestTrustGated_ZeroValueRefusesContentAndSaysSo(t *testing.T) {
 	var gate network.TrustGated
 
-	content := gate.Decide("someone", network.AskContent)
+	content := gate.Decide(network.BareServeRequest("someone", network.AskContent))
 	if content.Verdict != network.VerdictUnknown || content.Reason != network.ReasonNoMeter {
 		t.Errorf("zero-value gate said %v/%s, want unknown/%s",
 			content.Verdict, content.Reason, network.ReasonNoMeter)
@@ -433,7 +433,7 @@ func TestTrustGated_ZeroValueRefusesContentAndSaysSo(t *testing.T) {
 	if !content.Content.IsZero() {
 		t.Errorf("zero-value gate offered %s of content", content.Content)
 	}
-	if granted := gate.Welcome().Reserve("someone", 1, 1); !granted.IsZero() {
+	if granted := gate.Welcome().Reserve(network.BareServeRequest("someone"), 1, 1); !granted.IsZero() {
 		t.Errorf("the gate's own meter granted %s after the gate said nothing", granted)
 	}
 	// Locations stays open. The missing thing is a *content* meter, and the
@@ -458,13 +458,13 @@ func TestTrustGated_ZeroValueRefusesContentAndSaysSo(t *testing.T) {
 	// ladder — silence — because nothing behind that pointer has decided the
 	// requester deserves even the cheap rung.
 	var absent *network.TrustGated
-	if d := absent.Decide("someone", network.AskContent); d.Reason != network.ReasonNoMeter {
+	if d := absent.Decide(network.BareServeRequest("someone", network.AskContent)); d.Reason != network.ReasonNoMeter {
 		t.Errorf("nil gate said %v/%s, want unknown/%s", d.Verdict, d.Reason, network.ReasonNoMeter)
 	}
-	if d := absent.Decide("someone", network.AskLocation); d.Locations {
+	if d := absent.Decide(network.BareServeRequest("someone", network.AskLocation)); d.Locations {
 		t.Errorf("a nil gate offered locations; no policy behind a nil pointer has decided anybody is owed a hint")
 	}
-	if granted := absent.Welcome().Reserve("someone", 1, 1); !granted.IsZero() {
+	if granted := absent.Welcome().Reserve(network.BareServeRequest("someone"), 1, 1); !granted.IsZero() {
 		t.Errorf("a nil gate's meter granted %s", granted)
 	}
 }
@@ -525,7 +525,7 @@ func TestWelcomeAllowance_WindowBoundsAndRollover(t *testing.T) {
 	meter := network.NewWelcomeAllowance(clock)
 
 	// Half the items, none of the bytes.
-	first := meter.Reserve("pk", 20, 1<<20)
+	first := meter.Reserve(network.BareServeRequest("pk"), 20, 1<<20)
 	if first.Items != 20 || first.Bytes != 1<<20 {
 		t.Fatalf("first reservation = %s, want the whole ask", first)
 	}
@@ -533,29 +533,29 @@ func TestWelcomeAllowance_WindowBoundsAndRollover(t *testing.T) {
 	// window's remainder in both: 12 items and the 3 MiB the first ask left.
 	// What a grant reports is a ceiling, not a spend — the caller hands back
 	// whatever it did not use.
-	left := meter.Reserve("pk", 100, 100<<20)
+	left := meter.Reserve(network.BareServeRequest("pk"), 100, 100<<20)
 	if left.Items != 12 || left.Bytes != 3<<20 {
 		t.Errorf("second reservation = %s, want 12 items/3145728 B", left)
 	}
-	if third := meter.Reserve("pk", 1, 1); !third.IsZero() {
+	if third := meter.Reserve(network.BareServeRequest("pk"), 1, 1); !third.IsZero() {
 		t.Errorf("a full window still granted %s", third)
 	}
 
 	// The refund is real: an answer we assembled and did not send costs the
 	// requester nothing.
-	meter.Release("pk", 2, 2<<20)
-	if back := meter.Reserve("pk", 2, 1); back.Items != 2 {
+	meter.Release(network.BareServeRequest("pk"), 2, 2<<20)
+	if back := meter.Reserve(network.BareServeRequest("pk"), 2, 1); back.Items != 2 {
 		t.Errorf("after a release of 2 items the window granted %s", back)
 	}
 
 	// A minute before the rollover, still shut.
 	now = now.Add(network.BudgetWelcomeWindow - time.Minute)
-	if still := meter.Reserve("pk", 1, 1); !still.IsZero() {
+	if still := meter.Reserve(network.BareServeRequest("pk"), 1, 1); !still.IsZero() {
 		t.Errorf("the window rolled over early: granted %s a minute short", still)
 	}
 	// On it, a fresh window: the budget again, from the moment of the grant.
 	now = now.Add(time.Minute)
-	if fresh := meter.Reserve("pk", 40, 1<<20); fresh.Items != network.BudgetWelcomeItems {
+	if fresh := meter.Reserve(network.BareServeRequest("pk"), 40, 1<<20); fresh.Items != network.BudgetWelcomeItems {
 		t.Errorf("after the rollover the window granted %s, want the full %d items",
 			fresh, network.BudgetWelcomeItems)
 	}
@@ -585,7 +585,7 @@ func TestWelcomeAllowance_ConcurrentReservesCannotOvershoot(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			got := meter.Reserve("same-peer", network.BudgetWelcomeItems, network.BudgetWelcomeBytes)
+			got := meter.Reserve(network.BareServeRequest("same-peer"), network.BudgetWelcomeItems, network.BudgetWelcomeBytes)
 			mu.Lock()
 			items += got.Items
 			bytes += got.Bytes
@@ -614,7 +614,7 @@ func TestWelcomeAllowance_MapStaysBoundedByTheWindow(t *testing.T) {
 	meter := network.NewWelcomeAllowance(func() time.Time { return now })
 
 	for i := 0; i < 50; i++ {
-		meter.Reserve(fmt.Sprintf("stranger-%02d", i), 1, 1)
+		meter.Reserve(network.BareServeRequest(fmt.Sprintf("stranger-%02d", i)), 1, 1)
 	}
 	if got := len(meter.Readout()); got != 50 {
 		t.Fatalf("readout rows = %d, want the 50 strangers we served", got)
@@ -625,7 +625,7 @@ func TestWelcomeAllowance_MapStaysBoundedByTheWindow(t *testing.T) {
 	}
 
 	now = now.Add(network.BudgetWelcomeWindow)
-	meter.Reserve("the-next-stranger", 1, 1)
+	meter.Reserve(network.BareServeRequest("the-next-stranger"), 1, 1)
 	rows := meter.Readout()
 	if len(rows) != 1 || rows[0].Pubkey != "the-next-stranger" {
 		t.Errorf("after the window passed, the meter still holds %d rows: %v", len(rows), rows)

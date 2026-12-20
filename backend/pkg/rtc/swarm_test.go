@@ -19,6 +19,7 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	"nod3zer0/hyfae-v2/backend/pkg/chunking"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
 
 type swarmMemoryStore struct {
@@ -177,7 +178,7 @@ func newSwarmHarness(t *testing.T, data []byte, sha string, seedCount int, mutat
 		seed, _ := newSwarmMemoryStore(t, data, sha)
 		sc := cfg()
 		sc.ChunkStore = seed
-		sc.ServeChunks = func(_ string, _ int64) bool { h.served[i].Add(1); return true }
+		sc.ServeChunks = func(network.ServeRequest) bool { h.served[i].Add(1); return true }
 		if mutate != nil {
 			mutate(i, seed, &sc)
 		}
@@ -282,7 +283,7 @@ func TestSwarm_PartialDownloadAdvertisesVerifiedLeaf(t *testing.T) {
 	}
 
 	out := make(chan Signal, 1)
-	m := New(Config{ChunkStore: partial, ServeChunks: func(string, int64) bool { return true }, JitterMax: time.Millisecond},
+	m := New(Config{ChunkStore: partial, ServeChunks: func(network.ServeRequest) bool { return true }, JitterMax: time.Millisecond},
 		func() string { return serverPub }, nil, out)
 	m.Ingest(Signal{Op: OpWhoHas, From: fetcherPub, Handle: "partial-download", SHA256: sha, CID: manifest.Root})
 	select {
@@ -304,12 +305,12 @@ func TestSwarm_TwoBlockstoreOnlyPeersServeDifferentChunks(t *testing.T) {
 			return
 		}
 		gate := cfg.ServeChunks
-		cfg.ServeChunks = func(peer string, bytes int64) bool {
+		cfg.ServeChunks = func(request network.ServeRequest) bool {
 			deadline := time.Now().Add(3 * time.Second)
 			for h.served[0].Load() == 0 && time.Now().Before(deadline) {
 				time.Sleep(time.Millisecond)
 			}
-			return gate(peer, bytes)
+			return gate(request)
 		}
 	})
 	path, err := h.fetch(t, sha, manifest.Root)
@@ -398,7 +399,7 @@ func TestSwarm_DeadRouteDoesNotPinTheBarrier(t *testing.T) {
 	// answer/offer never completes, so its route never opens.
 	h := newSwarmHarness(t, data, sha, 2, func(i int, _ *swarmMemoryStore, cfg *Config) {
 		if i == 1 {
-			cfg.FirstByteCap = time.Duration(1<<62) // the black-hole route never opens
+			cfg.FirstByteCap = time.Duration(1 << 62) // the black-hole route never opens
 		}
 	})
 
@@ -414,7 +415,7 @@ func TestSwarm_RefusedChunksSharePolicyWithoutReset(t *testing.T) {
 	_, manifest := newSwarmMemoryStore(t, data, sha)
 	var requests atomic.Int64
 	h := newSwarmHarness(t, data, sha, 1, func(_ int, _ *swarmMemoryStore, cfg *Config) {
-		cfg.ServeChunks = func(_ string, _ int64) bool { return requests.Add(1) == 1 }
+		cfg.ServeChunks = func(network.ServeRequest) bool { return requests.Add(1) == 1 }
 	})
 	path, err := h.fetch(t, sha, manifest.Root)
 	if err == nil {

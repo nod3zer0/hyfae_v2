@@ -21,26 +21,28 @@ func ChunkGate(policy network.ServePolicy, meter network.ContentMeter) rtc.Serve
 		return nil
 	}
 	limiter := network.NewEmissionLimiter(nil)
-	return func(requester string, bytes int64) bool {
+	return func(request network.ServeRequest) bool {
+		requester, bytes := request.Requester, request.RequestedBytes
 		if len(requester) != 64 || bytes <= 0 {
 			return false
 		}
-		decision := policy.Decide(requester, network.AskBlob)
+		decision := policy.Decide(request)
 		if decision.Verdict == network.VerdictDistrusted {
 			return false
 		}
 		if !limiter.Allow(requester, network.KindMediaSignal, decision.Verdict, budgetChunkRequests) {
 			return false
 		}
-		if decision.Verdict != network.VerdictUnknown {
+		if decision.Content.Uncapped() {
 			return true
 		}
-		if meter == nil {
+		if meter == nil || decision.Content.IsZero() {
 			return false
 		}
-		granted := meter.Reserve(requester, 1, bytes)
+		request.DecisionRuleID = decision.RuleID
+		granted := meter.Reserve(request, 1, bytes)
 		if granted.Items < 1 || granted.Bytes < bytes {
-			meter.Release(requester, granted.Items, granted.Bytes)
+			meter.Release(request, granted.Items, granted.Bytes)
 			return false
 		}
 		return true
@@ -53,7 +55,7 @@ func ChunkGate(policy network.ServePolicy, meter network.ContentMeter) rtc.Serve
 func (l *Leg) ServeChunks(policy network.ServePolicy, meter network.ContentMeter) {
 	gate := ChunkGate(policy, meter)
 	if gate == nil {
-		gate = func(string, int64) bool { return true }
+		gate = func(network.ServeRequest) bool { return true }
 	}
 	l.mgr.SetServeChunks(gate)
 }

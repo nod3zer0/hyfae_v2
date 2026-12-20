@@ -81,7 +81,7 @@ func TestServingTrust_KeepsAbsentAndZeroApart(t *testing.T) {
 		{"dave", network.VerdictUnknown, network.ReasonUnknown},
 	} {
 		for _, what := range []network.RequestClass{network.AskLocation, network.AskContent} {
-			dec := gate.Decide(row.pk, what)
+			dec := gate.Decide(network.BareServeRequest(row.pk, what))
 			assert.Equal(t, row.verdict, dec.Verdict, "%s under %s", row.pk, what)
 			assert.Equal(t, row.reason, dec.Reason, "%s under %s", row.pk, what)
 		}
@@ -254,7 +254,7 @@ func TestServingTrust_NoTrustStoreIsNoInputAtAll(t *testing.T) {
 	// What wireServePolicy does with that is the part worth pinning: a nil store
 	// leaves ServingInputs.Trust nil, and the gate says so under its own reason.
 	gate := network.NewTrustGated(network.ServingInputs{})
-	dec := gate.Decide("bob", network.AskContent)
+	dec := gate.Decide(network.BareServeRequest("bob", network.AskContent))
 	assert.Equal(t, network.VerdictUnknown, dec.Verdict)
 	assert.Equal(t, network.ReasonUnknown, dec.Reason)
 }
