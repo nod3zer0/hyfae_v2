@@ -83,6 +83,22 @@ last_activity INTEGER NOT NULL
 		Scope: "thread:root-1", Kind: network.NoticeScopeThread, Value: "root-1",
 		Subscribed: true, UpdatedAt: 30, LastActivity: 30,
 	}, rows[2], "thread subscription persists through the rebuild")
+
+	for _, subscription := range []repository.NoticeSubscription{
+		{Kind: network.NoticeScopeCircle, Value: "circle-1"},
+		{Kind: network.NoticeScopeCircleReplies, Value: "circle-1"},
+	} {
+		require.NoError(t, store.Retention().SubscribeNoticeInterest(ctx, subscription, 40))
+	}
+	rows, err = store.Retention().ListActiveInterests(ctx)
+	require.NoError(t, err)
+	require.Len(t, rows, 5)
+	byScope := make(map[string]repository.ActiveInterest, len(rows))
+	for _, row := range rows {
+		byScope[row.Scope] = row
+	}
+	assert.Equal(t, network.NoticeScopeCircle, byScope["circle-notice:circle-1"].Kind)
+	assert.Equal(t, network.NoticeScopeCircleReplies, byScope["circle-replies-notice:circle-1"].Kind)
 }
 
 // TestRetentionRepo_SubscriptionLedgerRoundTrip walks the seam Backfill's

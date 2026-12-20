@@ -125,6 +125,8 @@ Future<void> composerAddTag(WidgetTester tester, String tag) async {
   // The "Add #tag" row the composer offers for a free-text tag (the
   // human's own path; the keyboard action would need the field's
   // textInputAction, which the composer leaves to the platform).
+  await tester.ensureVisible(find.text('Add #$tag'));
+  await tester.pump();
   await tester.tap(find.text('Add #$tag'));
   await tester.pump();
 }

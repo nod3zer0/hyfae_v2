@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -691,7 +690,13 @@ func (c *Circle) ingestCirclePost(ctx context.Context, evt nostr.Event, dTag str
 	if payload.Rating != nil {
 		return c.storeCircleRating(ctx, circleID, evt.PubKey, *payload.Rating)
 	}
-	return c.storeDecryptedPost(ctx, circleID, envelope)
+	if _, err := c.findCirclePost(ctx, circleID, evt.ID); err == nil {
+		return nil // duplicate delivery: already stored and already notified
+	}
+	if err := c.storeDecryptedPost(ctx, circleID, envelope); err != nil {
+		return err
+	}
+	return c.notifyCirclePost(ctx, circleID, envelope)
 }
 func tagValue(tags nostr.Tags, key string) string {
 	for _, t := range tags {

@@ -3,10 +3,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:frontend/modules/circles/circle_models.dart';
 import 'package:frontend/modules/circles/circle_detail_screen.dart';
 import 'package:frontend/modules/circles/circles_screen.dart';
-import 'package:frontend/modules/circles/composer_screen.dart';
+import 'package:frontend/modules/feed/compose_screen.dart';
 import 'package:frontend/modules/circles/local_group_editor_screen.dart';
 import 'package:frontend/modules/circles/widgets/private_media.dart';
 import 'package:frontend/shared/engine_provider.dart';
@@ -15,6 +16,7 @@ import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 
 import 'image_attachment_test_utils.dart';
+import 'localized_app_harness.dart';
 
 const String selfKey =
     'a4311d4f4a2f1c9e8b7d6c5a4e3f2d1c0b9a8f7e6d5c4b3a2918f7e6d5c4b3a2';
@@ -94,6 +96,8 @@ Future<MockHyfaeEngine> _pump(
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
   test('parseMemberKeys validates, dedupes and lowercases', () {
     final parsed = parseMemberKeys(
       '$peerKey\n${peerKey.toUpperCase()}\nnot-a-key\n$selfKey',
@@ -308,9 +312,9 @@ void main() {
       final requests = <EngineRequest>[];
       await _pump(
         tester,
-        CircleComposerScreen.circle(
-          circleId: 'circle-1',
-          circleName: 'Testers',
+        ComposeScreen(
+          initialCircleId: 'circle-1',
+          initialCircleName: 'Testers',
           pickerOverride: FakeImagePicker([testPickedPng()]),
         ),
         responses: {
@@ -331,19 +335,16 @@ void main() {
 
       await tester.tap(find.text('Gallery'));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Message'),
-        'first shared post',
-      );
-      await tester.tap(find.text('add translation'));
-      await tester.pump();
-      await tester.enterText(find.byType(TextField).at(1), 'první příspěvek');
-      // enterText does not pump: the submit's onPressed is decided at
-      // build, so a tap in the same frame hits the previous frame's
-      // disabled button (the doctrine's recorded test-side failure).
-      await tester.pump();
-      await tester.tap(find.text('Publish'));
+      await tester.enterText(find.byType(TextField).first, 'first shared post');
       await tester.pumpAndSettle();
+      await composerAddTag(tester, 'testing');
+      await tester.tap(find.text('add translation'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'první příspěvek');
+      await tester.ensureVisible(find.text('Sprout'));
+      await tester.tap(find.text('Sprout'));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
 
       final put = requests.firstWhere(
         (r) => r.module == 'circle' && r.operation == 'putMedia',
@@ -364,61 +365,6 @@ void main() {
     },
   );
 
-  testWidgets(
-    'local composer publishes raw bytes through publishLocal with the group roster as recipients',
-    (tester) async {
-      tester.view.physicalSize = const Size(1200, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final requests = <EngineRequest>[];
-      await _pump(
-        tester,
-        CircleComposerScreen.local(
-          groupId: 'friends',
-          groupName: 'Friends',
-          recipients: [peerKey],
-        ),
-        responses: {
-          'circle.publishLocal': {
-            'post': {
-              'id': 'lp-1',
-              'groupId': 'friends',
-              'groupName': 'Friends',
-              'author': selfKey,
-              'body': 'private note',
-              'createdAt': 1700000200,
-            },
-          },
-        },
-        onSend: requests.add,
-      );
-
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Message'),
-        'private note',
-      );
-      // enterText does not pump: same frame's tap hits a disabled button.
-      await tester.pump();
-      await tester.tap(find.text('Publish'));
-      await tester.pumpAndSettle();
-
-      final publish = requests.firstWhere(
-        (r) => r.module == 'circle' && r.operation == 'publishLocal',
-      );
-      expect(publish.payload['groupId'], 'friends');
-      expect(publish.payload['groupName'], 'Friends');
-      expect(publish.payload['recipients'], [peerKey]);
-      expect(publish.payload['content'], 'private note');
-      // Raw input only: no dataBase64 was staged on any media.put.
-      expect(
-        requests.where((r) => r.module == 'media' && r.operation == 'put'),
-        isEmpty,
-        reason: 'private media never rides the public media.put op',
-      );
-    },
-  );
-
   testWidgets('private media renders decrypted bytes from circle.media', (
     tester,
   ) async {
@@ -430,7 +376,7 @@ void main() {
     await _pump(
       tester,
       const CirclePrivateMedia(
-        circleId: 'local:friends',
+        circleId: 'circle-1',
         descriptor: CircleMediaDescriptor(
           sha256: 'cipherhash',
           nonce: 'bm9uY2U=',
@@ -449,7 +395,7 @@ void main() {
     final mediaCall = requests.firstWhere(
       (r) => r.module == 'circle' && r.operation == 'media',
     );
-    expect(mediaCall.payload['circleId'], 'local:friends');
+    expect(mediaCall.payload['circleId'], 'circle-1');
     expect(mediaCall.payload['sha256'], 'cipherhash');
     expect(
       find.byWidgetPredicate(
@@ -501,7 +447,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final requests = <EngineRequest>[];
-    await _pump(
+    await pumpLocalizedApp(
       tester,
       const CircleDetailScreen(circleId: 'circle-1'),
       responses: {
@@ -518,21 +464,23 @@ void main() {
       },
       onSend: requests.add,
     );
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Reply'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Message'),
-      'private reply',
-    );
-    await tester.pump();
-    await tester.tap(find.text('Publish'));
+    await tester.enterText(find.byType(TextField).first, 'private reply');
     await tester.pumpAndSettle();
+    await composerAddTag(tester, 'testing');
+    await tester.ensureVisible(find.text('Sprout'));
+    await tester.tap(find.text('Sprout'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
     final comment = requests.firstWhere(
       (r) => r.module == 'circle' && r.operation == 'comment',
     );
     expect(comment.payload['parentId'], 'post-1');
     expect(comment.payload['content'], 'private reply');
+    await tester.pump(const Duration(milliseconds: 500));
 
     await tester.tap(find.byTooltip('Boost'));
     await tester.pumpAndSettle();

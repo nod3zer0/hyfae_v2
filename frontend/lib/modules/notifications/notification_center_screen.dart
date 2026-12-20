@@ -22,6 +22,7 @@ import '../profile/profile_screen.dart';
 import '../settings/flagger_roster_screen.dart';
 import '../feed/post_screen.dart';
 import '../events/event_details_screen.dart';
+import '../circles/circle_detail_screen.dart';
 
 /// The pubkey a `content.requestReady` (relays-as-trackers ticket 21)
 /// profile-kind row opens — its own tiny ref, WikiArticleRef's sibling,
@@ -35,6 +36,11 @@ class _ProfileRequestRef {
 class _EventRequestRef {
   const _EventRequestRef(this.eventId);
   final String eventId;
+}
+
+class _CircleRequestRef {
+  const _CircleRequestRef(this.circleId);
+  final String circleId;
 }
 
 /// The notification center (lvp-finishing ticket 01): every module
@@ -145,6 +151,9 @@ class NotificationCenterScreen extends ConsumerWidget {
                                       ),
                                       _EventRequestRef() => EventDetailsScreen(
                                         eventId: target.eventId,
+                                      ),
+                                      _CircleRequestRef() => CircleDetailScreen(
+                                        circleId: target.circleId,
                                       ),
                                       _ => const SizedBox.shrink(),
                                     },
@@ -895,6 +904,10 @@ Object? _tapTarget(AppNotification n) {
     final eventId = n.payload['eventId']?.toString() ?? '';
     return eventId.isEmpty ? null : _EventRequestRef(eventId);
   }
+  if (n.type == 'circle.comment' || n.type == 'circle.mentioned') {
+    final circleId = n.payload['circleId']?.toString() ?? '';
+    return circleId.isEmpty ? null : _CircleRequestRef(circleId);
+  }
   // (wiki.revised rows no longer navigate: the wiki module is retired.)
   if (n.type == 'search.wantAnswered') {
     // The standing search want's first answer (2026-12-09): the row's
@@ -1076,6 +1089,18 @@ _NotificationSpec _specFor(
             ? l10n.notificationsSearchAnswered(query)
             : l10n.notificationsSearchAnsweredGeneric,
         peer.isEmpty ? null : npub.shortPubkey(peer),
+      );
+    case 'circle.comment':
+      return _NotificationSpec(
+        Icons.chat_bubble_outline,
+        l10n.circlesNotificationComment(p['circleName']?.toString() ?? ''),
+        p['excerpt']?.toString(),
+      );
+    case 'circle.mentioned':
+      return _NotificationSpec(
+        Icons.alternate_email,
+        l10n.circlesNotificationMention(p['circleName']?.toString() ?? ''),
+        p['excerpt']?.toString(),
       );
     case 'calendar.proximity':
       final meters = (p['distanceMeters'] as num?)?.toInt() ?? 0;

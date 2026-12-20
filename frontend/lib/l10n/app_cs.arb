@@ -3546,21 +3546,75 @@
   "@circlesLensTab": {
     "description": "Tab of the local group detail showing the group members' PUBLIC posts (an author lens); never the private feed."
   },
-  "circlesPrivateTab": "Soukromé příspěvky",
-  "@circlesPrivateTab": {
-    "description": "Tab of the local group detail showing the posts delivered privately to this group's recipients."
-  },
   "circlesLensEmpty": "Žádné veřejné příspěvky od těchto členů.",
   "@circlesLensEmpty": {
     "description": "Empty state of the From group tab."
   },
-  "circlesPrivateEmpty": "Do této skupiny zatím nic nedorazilo.",
-  "@circlesPrivateEmpty": {
-    "description": "Empty state of the Private posts tab."
+  "circlesAll": "Všechny kroužky",
+  "@circlesAll": {"description": "Overview choice showing every circle and local group."},
+  "circlesBackToAll": "Všechny kroužky",
+  "@circlesBackToAll": {"description": "Back action from one circle to the overview."},
+  "circlesNoActivity": "Zatím žádná aktivita v kroužcích.",
+  "@circlesNoActivity": {"description": "Empty circle activity summary."},
+  "circlesUnreadCount": "{count, plural, =1{1 nová interakce} few{{count} nové interakce} other{{count} nových interakcí}}",
+  "@circlesUnreadCount": {
+    "description": "Unread post/comment count on a circle activity card.",
+    "placeholders": {"count": {"type": "int"}}
   },
-  "circlesPostToGroup": "Přispět do skupiny",
-  "@circlesPostToGroup": {
-    "description": "Button opening the local composer for this group."
+  "circlesCommentsCount": "{count, plural, =1{1 komentář} few{{count} komentáře} other{{count} komentářů}}",
+  "@circlesCommentsCount": {
+    "description": "Comment count on a circle activity card.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "circlesLastVisited": "Naposledy navštíveno",
+  "@circlesLastVisited": {"description": "Label before the last circle visit timestamp."},
+  "circlesSubscriptionsSection": "Odběry kroužků",
+  "@circlesSubscriptionsSection": {"description": "Subscription settings section for shared circles."},
+  "circlesNotifyMode": "Upozornění",
+  "@circlesNotifyMode": {"description": "Notification mode selector for a circle."},
+  "circlesNotifyOff": "Vypnuto",
+  "@circlesNotifyOff": {"description": "Disable circle activity and reply alerts."},
+  "circlesNotifyDigest": "Přehled v hlavním feedu",
+  "@circlesNotifyDigest": {"description": "Show circle activity summaries in Home without per-reply alerts."},
+  "circlesNotifyReplies": "Odpovědi a zmínky",
+  "@circlesNotifyReplies": {"description": "Notify for replies and mentions in a circle."},
+  "circlesAudience": "Publikum",
+  "@circlesAudience": {"description": "Audience selector on the unified composer."},
+  "circlesAudiencePublic": "Veřejně",
+  "@circlesAudiencePublic": {"description": "Public audience choice on the unified composer."},
+  "circlesShareToCircle": "Sdílet do kroužku",
+  "@circlesShareToCircle": {"description": "Share a post to another circle."},
+  "circlesShareToPublic": "Sdílet veřejně",
+  "@circlesShareToPublic": {"description": "Share a circle post as a new public post."},
+  "circlesOutboundTitle": "Sdílení ven",
+  "@circlesOutboundTitle": {"description": "Per-circle policy controlling where posts may be forwarded."},
+  "circlesOutboundDisabled": "Nepovoleno",
+  "@circlesOutboundDisabled": {"description": "Outbound sharing disabled for this circle."},
+  "circlesOutboundCircles": "Do jiných kroužků",
+  "@circlesOutboundCircles": {"description": "Allow forwarding only to other circles."},
+  "circlesOutboundPublic": "Do jiných kroužků a veřejně",
+  "@circlesOutboundPublic": {"description": "Allow forwarding to circles and public feeds."},
+  "circlesShareConfirmPublicTitle": "Zveřejnit tento příspěvek?",
+  "@circlesShareConfirmPublicTitle": {"description": "Confirmation title before publicly sharing a circle post."},
+  "circlesShareConfirmPublicBody": "Text a média budou veřejná. Název kroužku, členové, komentáře, hodnocení a šifrovací metadata nebudou zahrnuty.",
+  "@circlesShareConfirmPublicBody": {"description": "Warning before making circle content public."},
+  "circlesShareNoPermission": "Tento kroužek nepovoluje sdílení ven.",
+  "@circlesShareNoPermission": {"description": "Error when outbound sharing is disabled by circle policy."},
+  "circlesShareDestination": "Cílový kroužek",
+  "@circlesShareDestination": {"description": "Destination selector when forwarding to another circle."},
+  "circlesShared": "Sdíleno",
+  "@circlesShared": {"description": "Confirmation after a post was forwarded."},
+  "circlesShareOffline": "Uloženo lokálně; publikace na relay zatím čeká.",
+  "@circlesShareOffline": {"description": "Honest confirmation when a public share was stored but relay publication failed."},
+  "circlesNotificationComment": "komentoval/a v kroužku {circle}",
+  "@circlesNotificationComment": {
+    "description": "Notification title for a reply in a circle.",
+    "placeholders": {"circle": {}}
+  },
+  "circlesNotificationMention": "zmínil/a vás v kroužku {circle}",
+  "@circlesNotificationMention": {
+    "description": "Notification title for a mention in a circle.",
+    "placeholders": {"circle": {}}
   },
   "circlesMembersTitle": "Členové",
   "@circlesMembersTitle": {
@@ -3622,14 +3676,8 @@
   "@circlesPublicMailboxHint": {
     "description": "Explainer under the publicMailbox checkbox, honest about what publication does and does not expose."
   },
-  "circlesComposeTitle": "Nový příspěvek",
-  "@circlesComposeTitle": {
-    "description": "Title of the composer for both shared-circle and local posts."
-  },
   "circlesCommentTitle": "Soukromý komentář",
   "@circlesCommentTitle": {"description": "Title of the encrypted circle comment composer."},
-  "circlesQuoteTitle": "Citovat v kroužku",
-  "@circlesQuoteTitle": {"description": "Title of the encrypted circle quote composer."},
   "circlesReply": "Odpovědět",
   "@circlesReply": {"description": "Reply action on an encrypted circle post."},
   "circlesBoost": "Posílit",
@@ -3651,41 +3699,9 @@
       "agreement": {}
     }
   },
-  "circlesComposeContentLabel": "Zpráva",
-  "@circlesComposeContentLabel": {
-    "description": "Label of the composer's body field."
-  },
-  "circlesComposePublish": "Publikovat",
-  "@circlesComposePublish": {
-    "description": "Submit button of both composers."
-  },
-  "circlesComposeAddTags": "Přidat štítky",
-  "@circlesComposeAddTags": {
-    "description": "Button opening the composer's tag field."
-  },
-  "circlesComposeAddImages": "Přidat obrázky",
-  "@circlesComposeAddImages": {
-    "description": "Gallery button of both composers."
-  },
-  "circlesComposeRemoveImage": "Odebrat obrázek",
-  "@circlesComposeRemoveImage": {
-    "description": "Tooltip of a thumbnail's remove affordance in the composer."
-  },
   "circlesComposeAudienceShared": "Do kroužku {name}",
   "@circlesComposeAudienceShared": {
     "description": "The shared composer's audience line, naming the circle."
-  },
-  "circlesComposeAudienceLocal": "Do skupiny {name}",
-  "@circlesComposeAudienceLocal": {
-    "description": "The local composer's audience line, naming the group."
-  },
-  "circlesComposeRecipientCount": "{count, plural, =1{Doručí se 1 příjemci.} other{Doručí se {count} příjemcům.}}",
-  "@circlesComposeRecipientCount": {
-    "description": "The local composer's recipient line: only the COUNT is shown to the composer. The post payload names no recipient, so no recipient learns the full list."
-  },
-  "circlesComposeUploadFailed": "Nahrání přílohy se nezdařilo: {error}",
-  "@circlesComposeUploadFailed": {
-    "description": "Error line when a media upload fails; the post is not published with the attachment missing."
   },
   "circlesMediaDecrypting": "Dešifruje se…",
   "@circlesMediaDecrypting": {

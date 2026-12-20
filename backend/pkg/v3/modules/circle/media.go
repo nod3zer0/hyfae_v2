@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"strings"
 
 	"nod3zer0/hyfae-v2/backend/pkg/blobfile"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
@@ -318,4 +317,3 @@ func (c *Circle) recordMediaSidecar(ctx context.Context, circleID string, desc M
 		c.warn("circle: media sidecar write failed", "err", err)
 	}
 }
-

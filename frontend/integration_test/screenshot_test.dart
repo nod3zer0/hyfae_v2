@@ -37,6 +37,7 @@ import 'package:frontend/modules/events/events_screen.dart';
 import 'package:frontend/modules/events/event_create_screen.dart';
 import 'package:frontend/modules/devices/devices_screen.dart';
 import 'package:frontend/modules/circles/circles_screen.dart';
+import 'package:frontend/modules/circles/circles_home_view.dart';
 import 'package:frontend/modules/circles/local_group_detail_screen.dart';
 import 'package:frontend/modules/profile/network_map_screen.dart';
 import 'package:frontend/modules/profile/profile_editor_screen.dart';
@@ -2465,7 +2466,7 @@ void main() {
     await _capture(tester, 'event_details_thread');
   });
 
-  testWidgets('multidevice circles and private feeds', (tester) async {
+  testWidgets('multidevice circles and public group lenses', (tester) async {
     final responses = <String, Map<String, Object?>>{
       ..._responses(),
       'sync.device': <String, Object?>{'deviceId': 'renderer-phone-01'},
@@ -2480,6 +2481,7 @@ void main() {
             'payload': <String, Object?>{
               'name': 'Close friends',
               'members': <String>[_authorPubkey],
+              'outboundSharing': 'circles',
             },
             'createdAt': 1,
           },
@@ -2491,7 +2493,8 @@ void main() {
           <String, Object?>{
             'circleId': 'circle-1',
             'name': 'Board friends',
-            'publicMailbox': false,
+            'publicMailbox': true,
+            'outboundSharing': 'public',
             'founder': _selfPubkey,
             'members': <Object>[
               <String, Object?>{
@@ -2508,6 +2511,22 @@ void main() {
             'membershipEpoch': 2,
             'keyEpoch': 3,
           },
+          <String, Object?>{
+            'circleId': 'circle-2',
+            'name': 'Close circle',
+            'publicMailbox': true,
+            'outboundSharing': 'circles',
+            'founder': _selfPubkey,
+            'members': <Object>[
+              <String, Object?>{
+                'pubkey': _selfPubkey,
+                'role': 'admin',
+                'addedSeq': 1,
+              },
+            ],
+            'membershipEpoch': 1,
+            'keyEpoch': 1,
+          },
         ],
       },
       'circle.feed': <String, Object?>{
@@ -2522,21 +2541,6 @@ void main() {
             'createdAt': 1999990000,
             'eventId': 'shared-event-1',
             'keyEpoch': 3,
-          },
-        ],
-      },
-      'circle.localFeed': <String, Object?>{
-        'posts': <Object>[
-          <String, Object?>{
-            'id': 'local-post-1',
-            'groupId': 'friends',
-            'groupName': 'Close friends',
-            'author': _authorPubkey,
-            'body': 'Bring the prototype deck too.',
-            'tags': <String>['friends'],
-            'media': <Object>[],
-            'createdAt': 1999990000,
-            'deliveredAt': '2026-05-18T10:00:00Z',
           },
         ],
       },
@@ -2569,8 +2573,40 @@ void main() {
     expect(find.text('Weekend board games at the hall?'), findsOneWidget);
     await _capture(tester, 'circle_shared_feed');
 
+    await tester.tap(find.byIcon(Icons.share_outlined).first);
+    await _settle(tester);
+    expect(find.text('Share to circle'), findsOneWidget);
+    expect(find.text('Close circle'), findsOneWidget);
+    await _capture(tester, 'circle_share_sheet');
+    await tester.tapAt(const Offset(800, 20));
+    await _settle(tester);
+    expect(find.text('Share to circle'), findsNothing);
+    await tester.tap(find.text('Post to circle'));
+    await _settle(tester);
+    expect(find.text('Audience'), findsOneWidget);
+    expect(find.text('Board friends'), findsOneWidget);
+    await _capture(tester, 'circle_unified_composer');
     await tester.pageBack();
     await _settle(tester);
+    await tester.pageBack();
+    await _settle(tester);
+
+    await pumpLocalizedApp(
+      tester,
+      const Scaffold(body: CirclesHomeView()),
+      responses: responses,
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    expect(find.text('Board friends'), findsWidgets);
+    expect(find.text('Close friends'), findsNWidgets(2));
+    await _capture(tester, 'circles_activity_rail');
+    await tester.tap(find.text('Board friends').last);
+    await _settle(tester);
+    expect(find.text('Weekend board games at the hall?'), findsOneWidget);
+    await _capture(tester, 'circle_activity_focus');
+
     await pumpLocalizedApp(
       tester,
       const LocalGroupDetailScreen(groupId: 'friends'),
@@ -2579,11 +2615,8 @@ void main() {
       outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
     );
     await _settle(tester);
-    expect(find.text('From group'), findsOneWidget);
-    await tester.tap(find.text('Private posts'));
-    await _settle(tester);
-    expect(find.text('Bring the prototype deck too.'), findsOneWidget);
-    await _capture(tester, 'circle_local_private');
+    expect(find.text('Close friends'), findsOneWidget);
+    await _capture(tester, 'circle_local_lens');
   });
 
   testWidgets('locality reasons and the feed reach control', (tester) async {

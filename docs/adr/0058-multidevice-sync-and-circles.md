@@ -48,14 +48,13 @@ relays. Merge behavior is best-effort and deterministic, not transactional.
 
 ### Local contact groups
 
-Local groups are owner-private recipient lists and author lenses. Their
-membership never appears in a public tag filter. In addition to explicit
-people, a synced group may carry `trustTag` and `minimumTrust`: effective
-membership then unions explicit people with active tag authors whose
-viewer-relative `rating.trust` meets that threshold. The resolved author set
-may scope a tag feed or private delivery, but group identity and criteria stay
-local. Local publication seals a separate payload to each recipient and carries no full recipient list. There is
-no shared local-group roster or common membership feed.
+Local groups are owner-private recipient-free author lenses. Their membership
+never appears in a public tag filter. In addition to explicit people, a synced
+group may carry `trustTag` and `minimumTrust`: effective membership then unions
+explicit people with active tag authors whose viewer-relative `rating.trust`
+meets that threshold. The resolved author set may scope a tag feed, but group
+identity and criteria stay local. Local groups have no private post operation;
+public posts and their ordinary public comments remain the shared discussion.
 
 ### Shared circles
 
@@ -77,11 +76,11 @@ quote/repost targets use the same encrypted payload. Plain boosts carry
 `repostOf`; commentary boosts carry `quoteId`. Circle ratings are also sealed
 updates keyed by post and rater, with only aggregate counts/means returned on
 decrypted feed rows. No rich metadata or rating becomes a public cleartext
-event. Local-post media
-uses per-media keys carried inside the private payload. CIDs and Blossom URLs
-address ciphertext only; decryption requires current membership. Every derived
-want, referral, cache, preview, notification, and media path inherits the same
-audience restriction. A hash alone grants no plaintext access.
+event. `publicMailbox` defaults to true for new circles and can be explicitly
+disabled. CIDs and Blossom URLs address ciphertext only; decryption requires
+current membership. Every derived want, referral, cache, preview, notification,
+and media path inherits the same audience restriction. A hash alone grants no
+plaintext access.
 
 ### Recovery and revocation
 

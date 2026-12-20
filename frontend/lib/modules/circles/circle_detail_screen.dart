@@ -10,8 +10,9 @@ import '../../shared/widgets/person_mentions_bar.dart';
 import '../../src/core/identity/identity_provider.dart';
 import 'circle_models.dart';
 import 'circle_providers.dart';
-import 'composer_screen.dart';
-import 'widgets/circle_post_card.dart';
+import '../feed/compose_screen.dart';
+import 'shared_circle_feed_view.dart';
+import 'circle_activity_provider.dart';
 import 'widgets/member_picker_field.dart';
 
 /// One shared circle's detail: the roster with its epochs, the
@@ -105,6 +106,24 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
     }
   }
 
+  Future<void> _setOutboundSharing(CircleInfo circle, String mode) async {
+    setState(() {
+      _mutating = true;
+      _actionError = null;
+    });
+    try {
+      await ref
+          .read(circleServiceProvider)
+          .setOutboundSharing(circleId: circle.circleId, outboundSharing: mode);
+      ref.invalidate(circlesProvider);
+      ref.invalidate(circleActivityBaseProvider);
+    } catch (error) {
+      if (mounted) setState(() => _actionError = error.toString());
+    } finally {
+      if (mounted) setState(() => _mutating = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -134,9 +153,9 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
             onPressed: () async {
               await Navigator.of(context).push<void>(
                 MaterialPageRoute(
-                  builder: (_) => CircleComposerScreen.circle(
-                    circleId: circle!.circleId,
-                    circleName: circle.name,
+                  builder: (_) => ComposeScreen(
+                    initialCircleId: circle!.circleId,
+                    initialCircleName: circle.name,
                   ),
                 ),
               );
@@ -180,6 +199,40 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
                       l10n.circlesPublicMailboxHint,
                       style: HyfaeText.caption,
                     ),
+                    const SizedBox(height: HyfaeTokens.space2),
+                    if (admin)
+                      DropdownButtonFormField<String>(
+                        initialValue: circle.outboundSharing,
+                        decoration: InputDecoration(
+                          labelText: l10n.circlesOutboundTitle,
+                        ),
+                        items: [
+                          DropdownMenuItem(
+                            value: 'disabled',
+                            child: Text(l10n.circlesOutboundDisabled),
+                          ),
+                          DropdownMenuItem(
+                            value: 'circles',
+                            child: Text(l10n.circlesOutboundCircles),
+                          ),
+                          DropdownMenuItem(
+                            value: 'public',
+                            child: Text(l10n.circlesOutboundPublic),
+                          ),
+                        ],
+                        onChanged: _mutating
+                            ? null
+                            : (mode) {
+                                if (mode != null) {
+                                  _setOutboundSharing(circle!, mode);
+                                }
+                              },
+                      )
+                    else
+                      Text(
+                        '${l10n.circlesOutboundTitle}: ${circle.outboundSharing}',
+                        style: HyfaeText.caption,
+                      ),
                   ],
                 ),
               ),
@@ -266,113 +319,9 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
                   child: CopyableErrorText(_actionError!),
                 ),
               const SizedBox(height: HyfaeTokens.space4),
-              _CircleFeedSection(circle: circle),
+              SharedCircleFeedView(circle: circle),
             ],
           ),
-        );
-      },
-    );
-  }
-}
-
-class _CircleFeedSection extends ConsumerWidget {
-  const _CircleFeedSection({required this.circle});
-
-  final CircleInfo circle;
-
-  Future<void> _compose(
-    BuildContext context,
-    WidgetRef ref, {
-    CirclePost? parent,
-    CirclePost? boost,
-  }) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => CircleComposerScreen.circle(
-          circleId: circle.circleId,
-          circleName: circle.name,
-          parentPost: parent,
-          boostPost: boost,
-        ),
-      ),
-    );
-    ref.invalidate(circleFeedProvider(circle.circleId));
-  }
-
-  Future<void> _boost(
-    BuildContext context,
-    WidgetRef ref,
-    CirclePost post,
-  ) async {
-    try {
-      await ref
-          .read(circleServiceProvider)
-          .boost(circleId: circle.circleId, postId: post.id);
-      ref.invalidate(circleFeedProvider(circle.circleId));
-    } catch (error) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error.toString())));
-      }
-    }
-  }
-
-  List<CirclePost> _descendants(
-    String parentId,
-    Map<String, List<CirclePost>> byParent,
-  ) {
-    return [
-      for (final reply in byParent[parentId] ?? const <CirclePost>[]) ...[
-        reply,
-        ..._descendants(reply.id, byParent),
-      ],
-    ];
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final feed = ref.watch(circleFeedProvider(circle.circleId));
-    return feed.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (Object error, _) =>
-          Center(child: CopyableErrorText(error.toString())),
-      data: (List<CirclePost> posts) {
-        if (posts.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(HyfaeTokens.space4),
-              child: Text(l10n.circlesFeedEmpty, style: HyfaeText.bodySmall),
-            ),
-          );
-        }
-        final byId = {for (final post in posts) post.id: post};
-        final byParent = <String, List<CirclePost>>{};
-        for (final post in posts) {
-          if (post.parentId.isNotEmpty) {
-            byParent.putIfAbsent(post.parentId, () => []).add(post);
-          }
-        }
-        final roots = posts.where(
-          (post) => post.parentId.isEmpty || !byId.containsKey(post.parentId),
-        );
-        return Column(
-          children: [
-            for (final post in roots)
-              CirclePostCard.fromPost(
-                post,
-                header: l10n.circlesPostTab,
-                quotedPost:
-                    byId[post.quoteId.isNotEmpty
-                        ? post.quoteId
-                        : post.repostOf],
-                replies: _descendants(post.id, byParent),
-                onReply: (target) => _compose(context, ref, parent: target),
-                onBoost: (target) => _boost(context, ref, target),
-                onQuote: (target) => _compose(context, ref, boost: target),
-              ),
-          ],
         );
       },
     );

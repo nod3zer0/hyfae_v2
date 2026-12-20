@@ -9576,21 +9576,75 @@
   "@circlesLensTab": {
     "description": "Tab of the local group detail showing the group members' PUBLIC posts (an author lens); never the private feed."
   },
-  "circlesPrivateTab": "Private posts",
-  "@circlesPrivateTab": {
-    "description": "Tab of the local group detail showing the posts delivered privately to this group's recipients."
-  },
   "circlesLensEmpty": "No public posts from these members.",
   "@circlesLensEmpty": {
     "description": "Empty state of the From group tab."
   },
-  "circlesPrivateEmpty": "Nothing delivered to this group yet.",
-  "@circlesPrivateEmpty": {
-    "description": "Empty state of the Private posts tab."
+  "circlesAll": "All circles",
+  "@circlesAll": {"description": "Overview choice showing every circle and local group."},
+  "circlesBackToAll": "All circles",
+  "@circlesBackToAll": {"description": "Back action from one circle to the overview."},
+  "circlesNoActivity": "No circle activity yet.",
+  "@circlesNoActivity": {"description": "Empty circle activity summary."},
+  "circlesUnreadCount": "{count, plural, =1{1 new interaction} other{{count} new interactions}}",
+  "@circlesUnreadCount": {
+    "description": "Unread post/comment count on a circle activity card.",
+    "placeholders": {"count": {"type": "int"}}
   },
-  "circlesPostToGroup": "Post to group",
-  "@circlesPostToGroup": {
-    "description": "Button opening the local composer for this group."
+  "circlesCommentsCount": "{count, plural, =1{1 comment} other{{count} comments}}",
+  "@circlesCommentsCount": {
+    "description": "Comment count on a circle activity card.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "circlesLastVisited": "Last visited",
+  "@circlesLastVisited": {"description": "Label before the last circle visit timestamp."},
+  "circlesSubscriptionsSection": "Circle subscriptions",
+  "@circlesSubscriptionsSection": {"description": "Subscription settings section for shared circles."},
+  "circlesNotifyMode": "Notifications",
+  "@circlesNotifyMode": {"description": "Notification mode selector for a circle."},
+  "circlesNotifyOff": "Off",
+  "@circlesNotifyOff": {"description": "Disable circle activity and reply alerts."},
+  "circlesNotifyDigest": "Home digest",
+  "@circlesNotifyDigest": {"description": "Show circle activity summaries in Home without per-reply alerts."},
+  "circlesNotifyReplies": "Replies and mentions",
+  "@circlesNotifyReplies": {"description": "Notify for replies and mentions in a circle."},
+  "circlesAudience": "Audience",
+  "@circlesAudience": {"description": "Audience selector on the unified composer."},
+  "circlesAudiencePublic": "Public",
+  "@circlesAudiencePublic": {"description": "Public audience choice on the unified composer."},
+  "circlesShareToCircle": "Share to circle",
+  "@circlesShareToCircle": {"description": "Share a post to another circle."},
+  "circlesShareToPublic": "Share publicly",
+  "@circlesShareToPublic": {"description": "Share a circle post as a new public post."},
+  "circlesOutboundTitle": "Outbound sharing",
+  "@circlesOutboundTitle": {"description": "Per-circle policy controlling where posts may be forwarded."},
+  "circlesOutboundDisabled": "Not allowed",
+  "@circlesOutboundDisabled": {"description": "Outbound sharing disabled for this circle."},
+  "circlesOutboundCircles": "Other circles",
+  "@circlesOutboundCircles": {"description": "Allow forwarding only to other circles."},
+  "circlesOutboundPublic": "Other circles and public feeds",
+  "@circlesOutboundPublic": {"description": "Allow forwarding to circles and public feeds."},
+  "circlesShareConfirmPublicTitle": "Make this post public?",
+  "@circlesShareConfirmPublicTitle": {"description": "Confirmation title before publicly sharing a circle post."},
+  "circlesShareConfirmPublicBody": "Text and media will be public. Circle name, roster, comments, ratings and encryption metadata are not included.",
+  "@circlesShareConfirmPublicBody": {"description": "Warning before making circle content public."},
+  "circlesShareNoPermission": "This circle does not allow outside sharing.",
+  "@circlesShareNoPermission": {"description": "Error when outbound sharing is disabled by circle policy."},
+  "circlesShareDestination": "Destination circle",
+  "@circlesShareDestination": {"description": "Destination selector when forwarding to another circle."},
+  "circlesShared": "Shared",
+  "@circlesShared": {"description": "Confirmation after a post was forwarded."},
+  "circlesShareOffline": "Saved locally; relay publication is still pending.",
+  "@circlesShareOffline": {"description": "Honest confirmation when a public share was stored but relay publication failed."},
+  "circlesNotificationComment": "commented in {circle}",
+  "@circlesNotificationComment": {
+    "description": "Notification title for a reply in a circle.",
+    "placeholders": {"circle": {}}
+  },
+  "circlesNotificationMention": "mentioned you in {circle}",
+  "@circlesNotificationMention": {
+    "description": "Notification title for a mention in a circle.",
+    "placeholders": {"circle": {}}
   },
   "circlesMembersTitle": "Members",
   "@circlesMembersTitle": {
@@ -9652,14 +9706,8 @@
   "@circlesPublicMailboxHint": {
     "description": "Explainer under the publicMailbox checkbox, honest about what publication does and does not expose."
   },
-  "circlesComposeTitle": "New post",
-  "@circlesComposeTitle": {
-    "description": "Title of the composer for both shared-circle and local posts."
-  },
   "circlesCommentTitle": "Comment privately",
   "@circlesCommentTitle": {"description": "Title of the encrypted circle comment composer."},
-  "circlesQuoteTitle": "Quote in circle",
-  "@circlesQuoteTitle": {"description": "Title of the encrypted circle quote composer."},
   "circlesReply": "Reply",
   "@circlesReply": {"description": "Reply action on an encrypted circle post."},
   "circlesBoost": "Boost",
@@ -9681,41 +9729,9 @@
       "agreement": {}
     }
   },
-  "circlesComposeContentLabel": "Message",
-  "@circlesComposeContentLabel": {
-    "description": "Label of the composer's body field."
-  },
-  "circlesComposePublish": "Publish",
-  "@circlesComposePublish": {
-    "description": "Submit button of both composers."
-  },
-  "circlesComposeAddTags": "Add tags",
-  "@circlesComposeAddTags": {
-    "description": "Button opening the composer's tag field."
-  },
-  "circlesComposeAddImages": "Add images",
-  "@circlesComposeAddImages": {
-    "description": "Gallery button of both composers."
-  },
-  "circlesComposeRemoveImage": "Remove image",
-  "@circlesComposeRemoveImage": {
-    "description": "Tooltip of a thumbnail's remove affordance in the composer."
-  },
   "circlesComposeAudienceShared": "To {name}",
   "@circlesComposeAudienceShared": {
     "description": "The shared composer's audience line, naming the circle."
-  },
-  "circlesComposeAudienceLocal": "To group {name}",
-  "@circlesComposeAudienceLocal": {
-    "description": "The local composer's audience line, naming the group."
-  },
-  "circlesComposeRecipientCount": "{count, plural, =1{Delivers to 1 recipient.} other{Delivers to {count} recipients.}}",
-  "@circlesComposeRecipientCount": {
-    "description": "The local composer's recipient line: only the COUNT is shown to the composer. The post payload names no recipient, so no recipient learns the full list."
-  },
-  "circlesComposeUploadFailed": "Attachment upload failed: {error}",
-  "@circlesComposeUploadFailed": {
-    "description": "Error line when a media upload fails; the post is not published with the attachment missing."
   },
   "circlesMediaDecrypting": "Decrypting…",
   "@circlesMediaDecrypting": {

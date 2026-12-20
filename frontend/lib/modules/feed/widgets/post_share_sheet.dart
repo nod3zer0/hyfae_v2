@@ -18,6 +18,7 @@ import '../../../shared/widgets/person_mention_picker.dart';
 import '../../../src/core/contracts/backend_endpoints.dart';
 import '../../../src/core/ffi/hyfae_engine.dart';
 import '../../dm/dm_chat_screen.dart';
+import '../../circles/circle_share_sheet.dart';
 
 Future<String> createPostShareLink(HyfaeEngine engine, Post post) async {
   var hints = <String>[];
@@ -86,6 +87,11 @@ class _PostShareSheetState extends ConsumerState<_PostShareSheet> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              leading: const Icon(Icons.lock_outline),
+              title: Text(l10n.circlesShareToCircle),
+              onTap: _shareToCircle,
+            ),
+            ListTile(
               leading: const Icon(Icons.send_outlined),
               title: Text(l10n.postShareSendDm),
               onTap: _sendToDm,
@@ -115,6 +121,21 @@ class _PostShareSheetState extends ConsumerState<_PostShareSheet> {
                     onTap: () => _saveMedia(i),
                   ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _shareToCircle() async {
+    final result = await CircleShareSheet.show(context, postId: widget.post.id);
+    if (result == null || !mounted) return;
+    Navigator.of(context).pop();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.published
+              ? AppLocalizations.of(context).circlesShared
+              : AppLocalizations.of(context).circlesShareOffline,
         ),
       ),
     );

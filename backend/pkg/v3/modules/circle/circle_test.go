@@ -16,6 +16,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/circle"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
+	postmod "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 )
 
@@ -61,6 +62,7 @@ func newUserWithIdentityAndMedia(t *testing.T, net *enginetest.RecordingNet, id 
 	e, err := engine.New(map[string]module.ModuleInfo{
 		"circle": mod.HyfaeModule(),
 		"media":  med.HyfaeModule(),
+		"post":   (&postmod.Post{}).HyfaeModule(),
 	}, opts...)
 	if err != nil {
 		t.Fatalf("engine.New: %v", err)
@@ -464,7 +466,6 @@ func tagsFlat(tags nostr.Tags) []string {
 	}
 	return out
 }
-
 
 // TestCircle_MultiDeviceSameSocialKey: two devices of one member share
 // the social key, so a device created on the first reconciles on the

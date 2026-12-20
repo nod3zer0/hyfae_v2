@@ -28,6 +28,7 @@ class _LocalGroupEditorScreenState
   final _members = PersonMentionsController();
   final _trustTag = TextEditingController();
   double _minimumTrust = 0.5;
+  String _outboundSharing = 'disabled';
   bool _saving = false;
   String? _error;
 
@@ -39,6 +40,7 @@ class _LocalGroupEditorScreenState
       _name.text = group.name;
       _trustTag.text = group.trustTag;
       _minimumTrust = group.minimumTrust;
+      _outboundSharing = group.outboundSharing;
       for (final pubkey in group.members) {
         _members.add(PersonHit(pubkey: pubkey, name: '', avatarUrl: ''));
       }
@@ -76,6 +78,7 @@ class _LocalGroupEditorScreenState
             members: _members.pubkeys,
             trustTag: _trustTag.text.trim().replaceFirst(RegExp(r'^#'), ''),
             minimumTrust: _minimumTrust,
+            outboundSharing: _outboundSharing,
             revision: widget.group?.revision,
           );
       ref.invalidate(localGroupsProvider);
@@ -170,6 +173,30 @@ class _LocalGroupEditorScreenState
               onChanged: (value) => setState(() => _minimumTrust = value),
             ),
           ],
+          const SizedBox(height: HyfaeTokens.space4),
+          DropdownButtonFormField<String>(
+            initialValue: _outboundSharing,
+            decoration: InputDecoration(labelText: l10n.circlesOutboundTitle),
+            items: [
+              DropdownMenuItem(
+                value: 'disabled',
+                child: Text(l10n.circlesOutboundDisabled),
+              ),
+              DropdownMenuItem(
+                value: 'circles',
+                child: Text(l10n.circlesOutboundCircles),
+              ),
+              DropdownMenuItem(
+                value: 'public',
+                child: Text(l10n.circlesOutboundPublic),
+              ),
+            ],
+            onChanged: (value) {
+              if (value != null) {
+                setState(() => _outboundSharing = value);
+              }
+            },
+          ),
           const SizedBox(height: HyfaeTokens.space4),
           if (_error != null) ...[
             CopyableErrorText(_error!),

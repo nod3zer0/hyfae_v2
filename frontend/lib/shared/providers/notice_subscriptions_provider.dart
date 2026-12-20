@@ -17,6 +17,9 @@ const String noticeSubjectPerson = 'person';
 const String noticeSubjectTag = 'tag';
 const String noticeSubjectThread = 'thread';
 const String watchSubjectThread = 'thread-content';
+const String noticeSubjectCircle = 'circle';
+const String noticeSubjectCircleReplies = 'circle-replies';
+const String noticeSubjectCircleOff = 'circle-off';
 
 /// One notice subscription (notification-forwarding ticket 03, resolved
 /// by the thread-content ticket): a subject the node hears about through
@@ -48,6 +51,9 @@ const Map<String, String> _noticeKinds = <String, String>{
   noticeSubjectTag: 'exact-tag-notice',
   noticeSubjectThread: 'thread',
   watchSubjectThread: 'thread-content',
+  noticeSubjectCircle: 'circle-notice',
+  noticeSubjectCircleReplies: 'circle-replies-notice',
+  noticeSubjectCircleOff: 'circle-off-notice',
 };
 
 String? noticeKindForSubject(String subject) => _noticeKinds[subject];

@@ -148,12 +148,12 @@ envelopes carry kind-21012 revisions; canonical plaintext stays in the local
 DocumentStore. Drafts, outbox events, subscriptions, settings, and local
 contact groups use deterministic revisions, tombstones, and visible conflicts.
 
-**Local contact group** — an owner-private list used as an author lens or a
-private recipient set. Besides explicit members, a group may include active
-authors whose viewer-relative trust in a chosen tag meets its threshold. The
-resolved set may filter a tag feed or receive private posts. Group identity,
-criteria, and membership never enter a public relay filter and do not imply a
-shared roster or common membership feed.
+**Local contact group** — an owner-private list used only as an author lens or
+feed filter. Besides explicit members, a group may include active authors whose
+viewer-relative trust in a chosen tag meets its threshold. It has no private
+post operation; public posts and comments are the shared discussion. Group
+identity, criteria, and membership never enter a public relay filter and do not
+imply a shared roster or common membership feed.
 
 **Shared circle** — a founder/admin-managed private group with signed
 membership history, membership/key epochs, join-forward key delivery, and

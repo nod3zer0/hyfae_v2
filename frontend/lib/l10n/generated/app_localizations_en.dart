@@ -7737,16 +7737,111 @@ class AppLocalizationsEn extends AppLocalizations {
   String get circlesLensTab => 'From group';
 
   @override
-  String get circlesPrivateTab => 'Private posts';
-
-  @override
   String get circlesLensEmpty => 'No public posts from these members.';
 
   @override
-  String get circlesPrivateEmpty => 'Nothing delivered to this group yet.';
+  String get circlesAll => 'All circles';
 
   @override
-  String get circlesPostToGroup => 'Post to group';
+  String get circlesBackToAll => 'All circles';
+
+  @override
+  String get circlesNoActivity => 'No circle activity yet.';
+
+  @override
+  String circlesUnreadCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new interactions',
+      one: '1 new interaction',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String circlesCommentsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count comments',
+      one: '1 comment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get circlesLastVisited => 'Last visited';
+
+  @override
+  String get circlesSubscriptionsSection => 'Circle subscriptions';
+
+  @override
+  String get circlesNotifyMode => 'Notifications';
+
+  @override
+  String get circlesNotifyOff => 'Off';
+
+  @override
+  String get circlesNotifyDigest => 'Home digest';
+
+  @override
+  String get circlesNotifyReplies => 'Replies and mentions';
+
+  @override
+  String get circlesAudience => 'Audience';
+
+  @override
+  String get circlesAudiencePublic => 'Public';
+
+  @override
+  String get circlesShareToCircle => 'Share to circle';
+
+  @override
+  String get circlesShareToPublic => 'Share publicly';
+
+  @override
+  String get circlesOutboundTitle => 'Outbound sharing';
+
+  @override
+  String get circlesOutboundDisabled => 'Not allowed';
+
+  @override
+  String get circlesOutboundCircles => 'Other circles';
+
+  @override
+  String get circlesOutboundPublic => 'Other circles and public feeds';
+
+  @override
+  String get circlesShareConfirmPublicTitle => 'Make this post public?';
+
+  @override
+  String get circlesShareConfirmPublicBody =>
+      'Text and media will be public. Circle name, roster, comments, ratings and encryption metadata are not included.';
+
+  @override
+  String get circlesShareNoPermission =>
+      'This circle does not allow outside sharing.';
+
+  @override
+  String get circlesShareDestination => 'Destination circle';
+
+  @override
+  String get circlesShared => 'Shared';
+
+  @override
+  String get circlesShareOffline =>
+      'Saved locally; relay publication is still pending.';
+
+  @override
+  String circlesNotificationComment(Object circle) {
+    return 'commented in $circle';
+  }
+
+  @override
+  String circlesNotificationMention(Object circle) {
+    return 'mentioned you in $circle';
+  }
 
   @override
   String get circlesMembersTitle => 'Members';
@@ -7797,13 +7892,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'On: faster recovery of missed encrypted posts, but relays can link the author, circle, timing and ciphertext, so membership may be inferred. Off: no public archive—better privacy, but slower offline catch-up through member delivery.';
 
   @override
-  String get circlesComposeTitle => 'New post';
-
-  @override
   String get circlesCommentTitle => 'Comment privately';
-
-  @override
-  String get circlesQuoteTitle => 'Quote in circle';
 
   @override
   String get circlesReply => 'Reply';
@@ -7829,44 +7918,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get circlesComposeContentLabel => 'Message';
-
-  @override
-  String get circlesComposePublish => 'Publish';
-
-  @override
-  String get circlesComposeAddTags => 'Add tags';
-
-  @override
-  String get circlesComposeAddImages => 'Add images';
-
-  @override
-  String get circlesComposeRemoveImage => 'Remove image';
-
-  @override
   String circlesComposeAudienceShared(Object name) {
     return 'To $name';
-  }
-
-  @override
-  String circlesComposeAudienceLocal(Object name) {
-    return 'To group $name';
-  }
-
-  @override
-  String circlesComposeRecipientCount(num count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Delivers to $count recipients.',
-      one: 'Delivers to 1 recipient.',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String circlesComposeUploadFailed(Object error) {
-    return 'Attachment upload failed: $error';
   }
 
   @override

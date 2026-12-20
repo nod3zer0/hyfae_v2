@@ -165,6 +165,8 @@ abstract final class BackendEndpoints {
   static const String circleList = 'list';
   static const String circleAddMember = 'addMember';
   static const String circleRemoveMember = 'removeMember';
+  static const String circleSetOutboundSharing = 'setOutboundSharing';
+  static const String circleShare = 'share';
   static const String circlePost = 'post';
   static const String circleComment = 'comment';
   static const String circleBoost = 'boost';
@@ -687,6 +689,8 @@ abstract final class BackendEndpoints {
       circleList,
       circleAddMember,
       circleRemoveMember,
+      circleSetOutboundSharing,
+      circleShare,
       circlePost,
       circleComment,
       circleBoost,

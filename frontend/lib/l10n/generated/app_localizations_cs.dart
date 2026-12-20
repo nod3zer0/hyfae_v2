@@ -7979,16 +7979,113 @@ class AppLocalizationsCs extends AppLocalizations {
   String get circlesLensTab => 'Ze skupiny';
 
   @override
-  String get circlesPrivateTab => 'Soukromé příspěvky';
-
-  @override
   String get circlesLensEmpty => 'Žádné veřejné příspěvky od těchto členů.';
 
   @override
-  String get circlesPrivateEmpty => 'Do této skupiny zatím nic nedorazilo.';
+  String get circlesAll => 'Všechny kroužky';
 
   @override
-  String get circlesPostToGroup => 'Přispět do skupiny';
+  String get circlesBackToAll => 'Všechny kroužky';
+
+  @override
+  String get circlesNoActivity => 'Zatím žádná aktivita v kroužcích.';
+
+  @override
+  String circlesUnreadCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nových interakcí',
+      few: '$count nové interakce',
+      one: '1 nová interakce',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String circlesCommentsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count komentářů',
+      few: '$count komentáře',
+      one: '1 komentář',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get circlesLastVisited => 'Naposledy navštíveno';
+
+  @override
+  String get circlesSubscriptionsSection => 'Odběry kroužků';
+
+  @override
+  String get circlesNotifyMode => 'Upozornění';
+
+  @override
+  String get circlesNotifyOff => 'Vypnuto';
+
+  @override
+  String get circlesNotifyDigest => 'Přehled v hlavním feedu';
+
+  @override
+  String get circlesNotifyReplies => 'Odpovědi a zmínky';
+
+  @override
+  String get circlesAudience => 'Publikum';
+
+  @override
+  String get circlesAudiencePublic => 'Veřejně';
+
+  @override
+  String get circlesShareToCircle => 'Sdílet do kroužku';
+
+  @override
+  String get circlesShareToPublic => 'Sdílet veřejně';
+
+  @override
+  String get circlesOutboundTitle => 'Sdílení ven';
+
+  @override
+  String get circlesOutboundDisabled => 'Nepovoleno';
+
+  @override
+  String get circlesOutboundCircles => 'Do jiných kroužků';
+
+  @override
+  String get circlesOutboundPublic => 'Do jiných kroužků a veřejně';
+
+  @override
+  String get circlesShareConfirmPublicTitle => 'Zveřejnit tento příspěvek?';
+
+  @override
+  String get circlesShareConfirmPublicBody =>
+      'Text a média budou veřejná. Název kroužku, členové, komentáře, hodnocení a šifrovací metadata nebudou zahrnuty.';
+
+  @override
+  String get circlesShareNoPermission =>
+      'Tento kroužek nepovoluje sdílení ven.';
+
+  @override
+  String get circlesShareDestination => 'Cílový kroužek';
+
+  @override
+  String get circlesShared => 'Sdíleno';
+
+  @override
+  String get circlesShareOffline =>
+      'Uloženo lokálně; publikace na relay zatím čeká.';
+
+  @override
+  String circlesNotificationComment(Object circle) {
+    return 'komentoval/a v kroužku $circle';
+  }
+
+  @override
+  String circlesNotificationMention(Object circle) {
+    return 'zmínil/a vás v kroužku $circle';
+  }
 
   @override
   String get circlesMembersTitle => 'Členové';
@@ -8039,13 +8136,7 @@ class AppLocalizationsCs extends AppLocalizations {
       'Zapnuto: rychlejší obnovení zmeškaných šifrovaných příspěvků, ale relaye vidí autora, kroužek, čas a šifrový text, takže členství může být odhaleno. Vypnuto: žádný veřejný archiv — lepší soukromí, ale pomalejší dohledávání přes doručení členům.';
 
   @override
-  String get circlesComposeTitle => 'Nový příspěvek';
-
-  @override
   String get circlesCommentTitle => 'Soukromý komentář';
-
-  @override
-  String get circlesQuoteTitle => 'Citovat v kroužku';
 
   @override
   String get circlesReply => 'Odpovědět';
@@ -8071,44 +8162,8 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
-  String get circlesComposeContentLabel => 'Zpráva';
-
-  @override
-  String get circlesComposePublish => 'Publikovat';
-
-  @override
-  String get circlesComposeAddTags => 'Přidat štítky';
-
-  @override
-  String get circlesComposeAddImages => 'Přidat obrázky';
-
-  @override
-  String get circlesComposeRemoveImage => 'Odebrat obrázek';
-
-  @override
   String circlesComposeAudienceShared(Object name) {
     return 'Do kroužku $name';
-  }
-
-  @override
-  String circlesComposeAudienceLocal(Object name) {
-    return 'Do skupiny $name';
-  }
-
-  @override
-  String circlesComposeRecipientCount(num count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Doručí se $count příjemcům.',
-      one: 'Doručí se 1 příjemci.',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String circlesComposeUploadFailed(Object error) {
-    return 'Nahrání přílohy se nezdařilo: $error';
   }
 
   @override

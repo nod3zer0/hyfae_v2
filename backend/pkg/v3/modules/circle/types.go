@@ -9,7 +9,6 @@ package circle
 
 import (
 	"encoding/json"
-	"time"
 )
 
 // Wire kinds. Every one travels inside a NIP-59 gift wrap (the outer
@@ -72,6 +71,12 @@ const RosterNamespace = "circle/"
 // detectably conflicting rather than silently merged.
 const admin = "admin"
 
+const (
+	OutboundDisabled = "disabled"
+	OutboundCircles  = "circles"
+	OutboundPublic   = "public"
+)
+
 // member is the roster's role for everyone else.
 const member = "member"
 
@@ -127,6 +132,9 @@ type RosterDoc struct {
 	// only); when false, nothing of a post ever touches a relay
 	// unsealed.
 	PublicMailbox bool `json:"publicMailbox"`
+	// OutboundSharing controls where members may forward circle content:
+	// disabled, circles, or public (circles and public feeds).
+	OutboundSharing string `json:"outboundSharing"`
 	// Founder is the pubkey whose genesis signature the whole history
 	// chains from.
 	Founder string `json:"founder"`
@@ -168,10 +176,11 @@ type PolicyDoc struct {
 	// PublicMailbox mirrors RosterDoc.PublicMailbox: the policy
 	// document is what a joining member reconciles against when the
 	// roster rumor carried an older view.
-	PublicMailbox bool   `json:"publicMailbox"`
-	UpdatedAt     int64  `json:"updatedAt"`
-	Rev           int64  `json:"rev"`
-	Extra         string `json:"extra,omitempty"`
+	PublicMailbox   bool   `json:"publicMailbox"`
+	OutboundSharing string `json:"outboundSharing"`
+	UpdatedAt       int64  `json:"updatedAt"`
+	Rev             int64  `json:"rev"`
+	Extra           string `json:"extra,omitempty"`
 }
 
 // SyncDoc is a device's own sync-rumor payload (kind 21016): what
@@ -283,9 +292,9 @@ type PostPayload struct {
 
 // postEnvelope is the internal record for one decrypted shared-circle post.
 type postEnvelope struct {
-	ID      string `json:"id"`
-	GroupID string `json:"groupId"`
-	Author  string `json:"author"`
+	ID        string            `json:"id"`
+	GroupID   string            `json:"groupId"`
+	Author    string            `json:"author"`
 	Body      string            `json:"body"`
 	Tags      []string          `json:"tags,omitempty"`
 	Media     []MediaDescriptor `json:"media,omitempty"`
@@ -349,6 +358,7 @@ func canonicalRosterString(d RosterDoc) string {
 		CircleID        string            `json:"circleId"`
 		Name            string            `json:"name"`
 		PublicMailbox   bool              `json:"publicMailbox"`
+		OutboundSharing string            `json:"outboundSharing"`
 		Founder         string            `json:"founder"`
 		Members         []RosterMember    `json:"members"`
 		History         []MembershipEntry `json:"history"`
@@ -356,6 +366,6 @@ func canonicalRosterString(d RosterDoc) string {
 		KeyEpoch        int64             `json:"keyEpoch"`
 		Seq             int64             `json:"seq"`
 		UpdatedAt       int64             `json:"updatedAt"`
-	}{d.CircleID, d.Name, d.PublicMailbox, d.Founder, d.Members, d.History, d.MembershipEpoch, d.KeyEpoch, d.Seq, d.UpdatedAt})
+	}{d.CircleID, d.Name, d.PublicMailbox, d.OutboundSharing, d.Founder, d.Members, d.History, d.MembershipEpoch, d.KeyEpoch, d.Seq, d.UpdatedAt})
 	return string(b)
 }

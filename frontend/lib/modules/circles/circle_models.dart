@@ -42,6 +42,7 @@ class CircleInfo {
     required this.members,
     required this.membershipEpoch,
     required this.keyEpoch,
+    this.outboundSharing = 'disabled',
   });
 
   factory CircleInfo.fromJson(Map<String, Object?> json) => CircleInfo(
@@ -55,6 +56,7 @@ class CircleInfo {
         .toList(growable: false),
     membershipEpoch: (json['membershipEpoch'] as num?)?.toInt() ?? 0,
     keyEpoch: (json['keyEpoch'] as num?)?.toInt() ?? 0,
+    outboundSharing: json['outboundSharing']?.toString() ?? 'disabled',
   );
 
   final String circleId;
@@ -64,6 +66,7 @@ class CircleInfo {
   final List<CircleMember> members;
   final int membershipEpoch;
   final int keyEpoch;
+  final String outboundSharing;
 
   bool hasMember(String pubkey) =>
       members.any((member) => member.pubkey == pubkey);
@@ -74,6 +77,27 @@ class CircleInfo {
     }
     return null;
   }
+}
+
+class CircleShareResult {
+  const CircleShareResult({
+    this.post,
+    this.publicPostId = '',
+    this.published = false,
+  });
+
+  factory CircleShareResult.fromJson(Map<String, Object?> json) =>
+      CircleShareResult(
+        post: json['post'] is Map
+            ? CirclePost.fromJson((json['post'] as Map).cast<String, Object?>())
+            : null,
+        publicPostId: json['publicPostId']?.toString() ?? '',
+        published: json['published'] == true,
+      );
+
+  final CirclePost? post;
+  final String publicPostId;
+  final bool published;
 }
 
 /// One attachment reference inside a post envelope. Every field
@@ -102,7 +126,7 @@ class CircleMediaDescriptor {
         width: (json['width'] as num?)?.toInt() ?? 0,
         height: (json['height'] as num?)?.toInt() ?? 0,
         name: json['name']?.toString() ?? '',
-            decryptedSha256: json['decryptedSha256']?.toString() ?? '',
+        decryptedSha256: json['decryptedSha256']?.toString() ?? '',
       );
 
   final String sha256;
@@ -271,6 +295,7 @@ class LocalGroup {
     required this.createdAt,
     this.trustTag = '',
     this.minimumTrust = 0.5,
+    this.outboundSharing = 'disabled',
   });
 
   factory LocalGroup.fromRecord(Map<String, Object?> record) {
@@ -289,6 +314,7 @@ class LocalGroup {
       createdAt: (record['createdAt'] as num?)?.toInt() ?? 0,
       trustTag: payload['trustTag']?.toString() ?? '',
       minimumTrust: (payload['minimumTrust'] as num?)?.toDouble() ?? 0.5,
+      outboundSharing: payload['outboundSharing']?.toString() ?? 'disabled',
     );
   }
 
@@ -301,6 +327,7 @@ class LocalGroup {
   final int createdAt;
   final String trustTag;
   final double minimumTrust;
+  final String outboundSharing;
 
   /// The groupId used by author-lens queries for this group.
   String get groupId => recordId;

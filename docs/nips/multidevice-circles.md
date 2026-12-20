@@ -3,7 +3,7 @@
 Status: current (ADR 0058)
 
 This document specifies Hyfae's replicated-social-key multidevice sync,
-recipient-private local groups, founder/admin shared circles, and encrypted
+owner-private local author lenses, founder/admin shared circles, and encrypted
 availability mailboxes. Interactive devices intentionally hold the same social
 key; independently keyed availability devices do not receive it.
 
@@ -56,12 +56,12 @@ Local groups use the `local-groups` sync stream with payload:
 {"name": "Close friends", "members": ["<pubkey>", "..."], "trustTag": "gardening", "minimumTrust": 0.6}
 ```
 
-They are private recipient lists and author lenses. Membership is never placed
-in an ordinary public relay filter. `trustTag` and `minimumTrust` are optional:
-effective membership adds active tag authors whose viewer-relative trust meets
-the threshold, while the group definition remains local. `circle.localFeed` returns only private
-posts delivered to this reader. Local publication has no shared roster and no
-full recipient list in any delivery.
+They are private author lenses only. Membership is never placed in an ordinary
+public relay filter. `trustTag` and `minimumTrust` are optional: effective
+membership adds active tag authors whose viewer-relative trust meets the
+threshold, while the group definition remains local. Local groups have no
+private post or local-feed operation; ordinary public posts and comments are
+the shared discussion.
 
 ## Shared-circle roster and keys (kind 21013)
 
@@ -103,8 +103,9 @@ aggregates. It is delivered as a kind-21015 rumor to every current
 member, including self so other devices of the author converge. Roster/key
 self-delivery also lets a fresh device bootstrap.
 
-`publicMailbox=false` never publishes kind 21014 to an ordinary public relay.
-`publicMailbox=true` additionally publishes the signed event as ciphertext.
+`publicMailbox` defaults to true for new circles and may be explicitly set to
+false. When false, kind 21014 is never published to an ordinary public relay.
+When true, the signed event is additionally published as ciphertext.
 Public-mailbox subscriptions read that event and adapt it to the same roster,
 signature, epoch, and decryption validation as sealed delivery.
 
@@ -118,12 +119,6 @@ Shared-circle media is encrypted before entering the ordinary content-addressed
 media plane. The returned descriptor addresses ciphertext and carries its
 nonce, MIME metadata, and plaintext SHA-256 for post-decryption verification.
 Only current members may call the decryption read.
-
-Local-post media uses per-media keys carried inside the encrypted private
-payload. A CID or HTTP URL therefore names ciphertext only; possessing it does
-not authorize plaintext retrieval. Native `filePath` and browser `dataBase64`
-inputs are supported. Private plaintext never uses an ordinary public media
-mirror.
 
 ## Self epoch reconciliation (kind 21016)
 
@@ -159,7 +154,7 @@ unrevocable.
 - `backend/pkg/v3/modules/sync`: delayed convergence, conflicts, tombstones,
   sibling apply exactly once, exact outbox forwarding, invalid records.
 - `backend/pkg/v3/modules/circle`: roster/key/post round trips, join-forward,
-  removal/rekey, conflicting authority, local recipient privacy, multi-device
+  removal/rekey, conflicting authority, rich shared interactions, multi-device
   bootstrap, encrypted media, public mailbox on/off and offline retrieval.
 - `backend/pkg/v3/modules/mailbox`: family-scoped raw envelope retention and
   evidence pinning without social key custody.

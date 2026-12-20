@@ -11955,29 +11955,173 @@ abstract class AppLocalizations {
   /// **'From group'**
   String get circlesLensTab;
 
-  /// Tab of the local group detail showing the posts delivered privately to this group's recipients.
-  ///
-  /// In en, this message translates to:
-  /// **'Private posts'**
-  String get circlesPrivateTab;
-
   /// Empty state of the From group tab.
   ///
   /// In en, this message translates to:
   /// **'No public posts from these members.'**
   String get circlesLensEmpty;
 
-  /// Empty state of the Private posts tab.
+  /// Overview choice showing every circle and local group.
   ///
   /// In en, this message translates to:
-  /// **'Nothing delivered to this group yet.'**
-  String get circlesPrivateEmpty;
+  /// **'All circles'**
+  String get circlesAll;
 
-  /// Button opening the local composer for this group.
+  /// Back action from one circle to the overview.
   ///
   /// In en, this message translates to:
-  /// **'Post to group'**
-  String get circlesPostToGroup;
+  /// **'All circles'**
+  String get circlesBackToAll;
+
+  /// Empty circle activity summary.
+  ///
+  /// In en, this message translates to:
+  /// **'No circle activity yet.'**
+  String get circlesNoActivity;
+
+  /// Unread post/comment count on a circle activity card.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 new interaction} other{{count} new interactions}}'**
+  String circlesUnreadCount(int count);
+
+  /// Comment count on a circle activity card.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 comment} other{{count} comments}}'**
+  String circlesCommentsCount(int count);
+
+  /// Label before the last circle visit timestamp.
+  ///
+  /// In en, this message translates to:
+  /// **'Last visited'**
+  String get circlesLastVisited;
+
+  /// Subscription settings section for shared circles.
+  ///
+  /// In en, this message translates to:
+  /// **'Circle subscriptions'**
+  String get circlesSubscriptionsSection;
+
+  /// Notification mode selector for a circle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get circlesNotifyMode;
+
+  /// Disable circle activity and reply alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get circlesNotifyOff;
+
+  /// Show circle activity summaries in Home without per-reply alerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Home digest'**
+  String get circlesNotifyDigest;
+
+  /// Notify for replies and mentions in a circle.
+  ///
+  /// In en, this message translates to:
+  /// **'Replies and mentions'**
+  String get circlesNotifyReplies;
+
+  /// Audience selector on the unified composer.
+  ///
+  /// In en, this message translates to:
+  /// **'Audience'**
+  String get circlesAudience;
+
+  /// Public audience choice on the unified composer.
+  ///
+  /// In en, this message translates to:
+  /// **'Public'**
+  String get circlesAudiencePublic;
+
+  /// Share a post to another circle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share to circle'**
+  String get circlesShareToCircle;
+
+  /// Share a circle post as a new public post.
+  ///
+  /// In en, this message translates to:
+  /// **'Share publicly'**
+  String get circlesShareToPublic;
+
+  /// Per-circle policy controlling where posts may be forwarded.
+  ///
+  /// In en, this message translates to:
+  /// **'Outbound sharing'**
+  String get circlesOutboundTitle;
+
+  /// Outbound sharing disabled for this circle.
+  ///
+  /// In en, this message translates to:
+  /// **'Not allowed'**
+  String get circlesOutboundDisabled;
+
+  /// Allow forwarding only to other circles.
+  ///
+  /// In en, this message translates to:
+  /// **'Other circles'**
+  String get circlesOutboundCircles;
+
+  /// Allow forwarding to circles and public feeds.
+  ///
+  /// In en, this message translates to:
+  /// **'Other circles and public feeds'**
+  String get circlesOutboundPublic;
+
+  /// Confirmation title before publicly sharing a circle post.
+  ///
+  /// In en, this message translates to:
+  /// **'Make this post public?'**
+  String get circlesShareConfirmPublicTitle;
+
+  /// Warning before making circle content public.
+  ///
+  /// In en, this message translates to:
+  /// **'Text and media will be public. Circle name, roster, comments, ratings and encryption metadata are not included.'**
+  String get circlesShareConfirmPublicBody;
+
+  /// Error when outbound sharing is disabled by circle policy.
+  ///
+  /// In en, this message translates to:
+  /// **'This circle does not allow outside sharing.'**
+  String get circlesShareNoPermission;
+
+  /// Destination selector when forwarding to another circle.
+  ///
+  /// In en, this message translates to:
+  /// **'Destination circle'**
+  String get circlesShareDestination;
+
+  /// Confirmation after a post was forwarded.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared'**
+  String get circlesShared;
+
+  /// Honest confirmation when a public share was stored but relay publication failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved locally; relay publication is still pending.'**
+  String get circlesShareOffline;
+
+  /// Notification title for a reply in a circle.
+  ///
+  /// In en, this message translates to:
+  /// **'commented in {circle}'**
+  String circlesNotificationComment(Object circle);
+
+  /// Notification title for a mention in a circle.
+  ///
+  /// In en, this message translates to:
+  /// **'mentioned you in {circle}'**
+  String circlesNotificationMention(Object circle);
 
   /// Section header over a shared circle's roster.
   ///
@@ -12069,23 +12213,11 @@ abstract class AppLocalizations {
   /// **'On: faster recovery of missed encrypted posts, but relays can link the author, circle, timing and ciphertext, so membership may be inferred. Off: no public archive—better privacy, but slower offline catch-up through member delivery.'**
   String get circlesPublicMailboxHint;
 
-  /// Title of the composer for both shared-circle and local posts.
-  ///
-  /// In en, this message translates to:
-  /// **'New post'**
-  String get circlesComposeTitle;
-
   /// Title of the encrypted circle comment composer.
   ///
   /// In en, this message translates to:
   /// **'Comment privately'**
   String get circlesCommentTitle;
-
-  /// Title of the encrypted circle quote composer.
-  ///
-  /// In en, this message translates to:
-  /// **'Quote in circle'**
-  String get circlesQuoteTitle;
 
   /// Reply action on an encrypted circle post.
   ///
@@ -12129,59 +12261,11 @@ abstract class AppLocalizations {
   /// **'{count} private ratings · quality {quality} · agreement {agreement}'**
   String circlesRatingsSummary(int count, Object quality, Object agreement);
 
-  /// Label of the composer's body field.
-  ///
-  /// In en, this message translates to:
-  /// **'Message'**
-  String get circlesComposeContentLabel;
-
-  /// Submit button of both composers.
-  ///
-  /// In en, this message translates to:
-  /// **'Publish'**
-  String get circlesComposePublish;
-
-  /// Button opening the composer's tag field.
-  ///
-  /// In en, this message translates to:
-  /// **'Add tags'**
-  String get circlesComposeAddTags;
-
-  /// Gallery button of both composers.
-  ///
-  /// In en, this message translates to:
-  /// **'Add images'**
-  String get circlesComposeAddImages;
-
-  /// Tooltip of a thumbnail's remove affordance in the composer.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove image'**
-  String get circlesComposeRemoveImage;
-
   /// The shared composer's audience line, naming the circle.
   ///
   /// In en, this message translates to:
   /// **'To {name}'**
   String circlesComposeAudienceShared(Object name);
-
-  /// The local composer's audience line, naming the group.
-  ///
-  /// In en, this message translates to:
-  /// **'To group {name}'**
-  String circlesComposeAudienceLocal(Object name);
-
-  /// The local composer's recipient line: only the COUNT is shown to the composer. The post payload names no recipient, so no recipient learns the full list.
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{Delivers to 1 recipient.} other{Delivers to {count} recipients.}}'**
-  String circlesComposeRecipientCount(num count);
-
-  /// Error line when a media upload fails; the post is not published with the attachment missing.
-  ///
-  /// In en, this message translates to:
-  /// **'Attachment upload failed: {error}'**
-  String circlesComposeUploadFailed(Object error);
 
   /// Placeholder on a private attachment while circle.media is fetching and decrypting.
   ///

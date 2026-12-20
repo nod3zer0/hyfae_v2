@@ -1085,7 +1085,7 @@ CREATE TABLE IF NOT EXISTS p2p_peer_addr (
 -- kinds stay purely local cache policy.
 CREATE TABLE IF NOT EXISTS retention_active_interests (
 scope TEXT PRIMARY KEY,
-kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person', 'url', 'sha256', 'person-notice', 'exact-tag-notice', 'thread', 'thread-content')),
+kind TEXT NOT NULL CHECK(kind IN ('exact-tag', 'person', 'url', 'sha256', 'person-notice', 'exact-tag-notice', 'thread', 'thread-content', 'circle-notice', 'circle-replies-notice')),
 value TEXT NOT NULL,
 subscribed INTEGER NOT NULL DEFAULT 1,
 updated_at INTEGER NOT NULL,

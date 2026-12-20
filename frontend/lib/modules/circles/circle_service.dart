@@ -76,6 +76,40 @@ class CircleService {
     required String pubkey,
   }) => _mutate(BackendEndpoints.circleRemoveMember, circleId, pubkey);
 
+  Future<CircleInfo> setOutboundSharing({
+    required String circleId,
+    required String outboundSharing,
+  }) async {
+    final payload = await _engine.query(
+      module: BackendEndpoints.circleModule,
+      operation: BackendEndpoints.circleSetOutboundSharing,
+      payload: {'circleId': circleId, 'outboundSharing': outboundSharing},
+      timeout: const Duration(seconds: 30),
+    );
+    return CircleInfo.fromJson(
+      ((payload['circle'] as Map?) ?? const {}).cast<String, Object?>(),
+    );
+  }
+
+  Future<CircleShareResult> share({
+    String sourceCircleId = '',
+    required String postId,
+    String destinationCircleId = '',
+  }) async {
+    final payload = await _engine.query(
+      module: BackendEndpoints.circleModule,
+      operation: BackendEndpoints.circleShare,
+      payload: {
+        if (sourceCircleId.isNotEmpty) 'sourceCircleId': sourceCircleId,
+        'postId': postId,
+        if (destinationCircleId.isNotEmpty)
+          'destinationCircleId': destinationCircleId,
+      },
+      timeout: const Duration(seconds: 60),
+    );
+    return CircleShareResult.fromJson(payload);
+  }
+
   Future<CircleInfo> _mutate(
     String operation,
     String circleId,
@@ -323,6 +357,7 @@ class CircleService {
     required List<String> members,
     String trustTag = '',
     double minimumTrust = 0.5,
+    String outboundSharing = 'disabled',
     int? revision,
   }) async {
     final payload = await _engine.query(
@@ -336,6 +371,7 @@ class CircleService {
           'members': members,
           if (trustTag.isNotEmpty) 'trustTag': trustTag,
           if (trustTag.isNotEmpty) 'minimumTrust': minimumTrust,
+          'outboundSharing': outboundSharing,
         },
         if (revision != null && revision > 0) 'revision': revision,
       },
@@ -373,4 +409,3 @@ class Uint8ListBytes {
 
   String get base64 => base64Encode(bytes);
 }
-

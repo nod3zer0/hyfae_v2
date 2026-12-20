@@ -13,6 +13,7 @@ import '../profile/mutes_provider.dart';
 import '../../shared/models/profile.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../../shared/providers/blocked_tags_provider.dart';
+import '../../shared/providers/notice_subscriptions_provider.dart';
 import '../../shared/providers/object_subscriptions_provider.dart';
 import '../../shared/providers/pinned_tags_provider.dart';
 import '../../shared/providers/tag_counts_provider.dart';
@@ -22,6 +23,9 @@ import '../../shared/providers/people_recommend_provider.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../profile/network_provider.dart';
 import '../circles/circle_providers.dart';
+import '../circles/circles_home_view.dart';
+import '../circles/circle_activity_provider.dart';
+import '../circles/widgets/circle_activity_card.dart';
 import '../../shared/widgets/avatar_widget.dart';
 import '../../shared/widgets/network_ask_consent.dart';
 import '../../shared/providers/backfill_status_provider.dart';
@@ -141,6 +145,10 @@ sealed class _FeedSlice {
 
 class _FriendsSlice extends _FeedSlice {
   const _FriendsSlice();
+}
+
+class _CirclesSlice extends _FeedSlice {
+  const _CirclesSlice();
 }
 
 class _TagSlice extends _FeedSlice {
@@ -636,6 +644,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               ).notifier,
             )
             .refresh();
+      case _CirclesSlice():
+        ref.invalidate(circleActivityBaseProvider);
       case _FriendsSlice():
         await ref.read(friendsFeedProvider.notifier).refresh();
       case _DiscoverySlice():
@@ -702,6 +712,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         feedState = ref.watch(
           homeFeedProvider(HomeFeedKey(subscribed, _homeObjects(ref))),
         );
+      case _CirclesSlice():
+        feedState = const FeedState();
       case _FriendsSlice():
         feedState = ref.watch(friendsFeedProvider);
       case _DiscoverySlice():
@@ -755,7 +767,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     // copy names posts ("No posts yet"), so it stays true beside a
     // wiki card.
     final bool empty =
-        !loading && gatedPosts.isEmpty && feedState.events.isEmpty;
+        _slice is! _CirclesSlice &&
+        !loading &&
+        gatedPosts.isEmpty &&
+        feedState.events.isEmpty;
 
     // The tag feed is COMPOSED by the backend now (main-functions
     // ticket 04): the dials ride post.feed's rank params as
@@ -818,6 +833,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   );
                 case _AggregateSlice(:final tags):
                   ref.invalidate(multiTagFeedProvider(MultiTagFeedKey(tags)));
+                case _CirclesSlice():
+                  ref.invalidate(circleActivityBaseProvider);
                 case _FriendsSlice():
                   ref.invalidate(friendsFeedProvider);
                 case _DiscoverySlice():
@@ -840,7 +857,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             // convention: the title IS the current view). Two lines the
             // app bar measures itself, so a large system text scale
             // grows the header instead of overflowing a fixed banner.
-            title: activeTag == null && activeObject == null
+            title: _slice is _CirclesSlice
+                ? Text(l10n.circlesTitle, style: HyfaeText.title)
+                : activeTag == null && activeObject == null
                 ? Text('hyfae', style: HyfaeText.title)
                 : activeObject != null
                 ? Column(
@@ -934,6 +953,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               activeTag: activeTag,
               activeTagLabel: activeTagLabel,
               friendsActive: _slice is _FriendsSlice,
+              circlesActive: _slice is _CirclesSlice,
               discoveryActive: _slice is _DiscoverySlice,
               homeActive: _slice is _HomeSlice,
               aggregateActive: _slice is _AggregateSlice,
@@ -943,6 +963,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               }),
               onFriends: () => setState(() {
                 _slice = const _FriendsSlice();
+                _activeBackfillQueryId = null;
+              }),
+              onCircles: () => setState(() {
+                _slice = const _CirclesSlice();
                 _activeBackfillQueryId = null;
               }),
               onDiscovery: () => setState(() {
@@ -1152,203 +1176,213 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             SliverToBoxAdapter(
               child: LocalitySparseNotice(sparse: feedState.sparseLocality),
             ),
-          SliverList(
-            delegate: SliverChildBuilderDelegate((
-              BuildContext context,
-              int index,
-            ) {
-              final FeedEntry entry = feedItems[index];
-              return switch (entry) {
-                FeedPostEntry(:final post) =>
-                  _localVerdicts[post.id] != null
-                      ? _VerdictPlaceholderCard(
-                          action: _localVerdicts[post.id]!,
-                          authorLabel: npub.shortPubkey(post.author.pubkey),
-                          onUndo: () async {
-                            final AppLocalizations l10n = AppLocalizations.of(
+          if (_slice is _CirclesSlice)
+            const SliverToBoxAdapter(child: CirclesHomeView())
+          else
+            SliverList(
+              delegate: SliverChildBuilderDelegate((
+                BuildContext context,
+                int index,
+              ) {
+                final FeedEntry entry = feedItems[index];
+                return switch (entry) {
+                  FeedPostEntry(:final post) =>
+                    _localVerdicts[post.id] != null
+                        ? _VerdictPlaceholderCard(
+                            action: _localVerdicts[post.id]!,
+                            authorLabel: npub.shortPubkey(post.author.pubkey),
+                            onUndo: () async {
+                              final AppLocalizations l10n = AppLocalizations.of(
+                                context,
+                              );
+                              // Captured before the await: the failure
+                              // snack-bar needs the messenger of the
+                              // frame the undo started in.
+                              final messenger = ScaffoldMessenger.of(context);
+                              final bool undone = await undoPostVerdict(
+                                ref,
+                                _localVerdicts[post.id]!,
+                              );
+                              if (!mounted) return;
+                              setState(() => _localVerdicts.remove(post.id));
+                              if (undone) {
+                                ref.invalidate(
+                                  homeFeedProvider(
+                                    HomeFeedKey(
+                                      ref
+                                          .read(tagAggregatesProvider.notifier)
+                                          .subscribedUnion(
+                                            ref.read(pinnedTagsProvider),
+                                          ),
+                                      _homeObjects(ref),
+                                    ),
+                                  ),
+                                );
+                              } else {
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text(l10n.verdictFailed),
+                                    backgroundColor: HyfaeColors.red,
+                                  ),
+                                );
+                              }
+                            },
+                            onReport: () => ModerationSheet.show(
                               context,
-                            );
-                            // Captured before the await: the failure
-                            // snack-bar needs the messenger of the
-                            // frame the undo started in.
-                            final messenger = ScaffoldMessenger.of(context);
-                            final bool undone = await undoPostVerdict(
-                              ref,
-                              _localVerdicts[post.id]!,
-                            );
-                            if (!mounted) return;
-                            setState(() => _localVerdicts.remove(post.id));
-                            if (undone) {
-                              ref.invalidate(
-                                homeFeedProvider(
-                                  HomeFeedKey(
-                                    ref
-                                        .read(tagAggregatesProvider.notifier)
-                                        .subscribedUnion(
-                                          ref.read(pinnedTagsProvider),
-                                        ),
-                                    _homeObjects(ref),
-                                  ),
-                                ),
-                              );
-                            } else {
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(l10n.verdictFailed),
-                                  backgroundColor: HyfaeColors.red,
-                                ),
-                              );
-                            }
-                          },
-                          onReport: () => ModerationSheet.show(
-                            context,
-                            postId: post.id,
-                            authorNickname: post.author.nickname ?? 'anon',
-                            postTags: post.tags,
-                            postAuthorPubkey: post.author.pubkey,
-                            media: post.media,
-                          ),
-                        )
-                      : _withPostImpression(
-                          post,
-                          PostCard(
-                            post: post,
-                            showLocality:
-                                _slice is! _FriendsSlice &&
-                                _slice is! _DiscoverySlice,
-                            // A rating changes the post's aggregate; re-run the
-                            // ACTIVE slice's feed query so the compass badge
-                            // re-renders (lvp-finishing ticket 03, symptom A) —
-                            // the callbacks used to hit the All provider only,
-                            // so a keepAlive'd tag or object slice kept showing
-                            // the deleted post until its own read happened to
-                            // run.
-                            onRated: () => _refreshActiveSlice(subscribed, ref),
-                            // The active slice's refresh reconciles everything
-                            // around the delete (comment trees, engagement) —
-                            // the delete op itself is global, but only the
-                            // showing slice's state needed the re-read.
-                            onDeleted: () =>
-                                _refreshActiveSlice(subscribed, ref),
-                            // A verdict that stuck swaps this card for its
-                            // placeholder in the same frame (block-and-report
-                            // ticket 03's sheet contract).
-                            onVerdict: (PostVerdictAction action) => setState(
-                              () => _localVerdicts[post.id] = action,
+                              postId: post.id,
+                              authorNickname: post.author.nickname ?? 'anon',
+                              postTags: post.tags,
+                              postAuthorPubkey: post.author.pubkey,
+                              media: post.media,
                             ),
-                            onOpen: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                settings: const RouteSettings(name: 'post'),
-                                builder: (_) => PostScreen(postId: post.id),
+                          )
+                        : _withPostImpression(
+                            post,
+                            PostCard(
+                              post: post,
+                              showLocality:
+                                  _slice is! _FriendsSlice &&
+                                  _slice is! _DiscoverySlice,
+                              // A rating changes the post's aggregate; re-run the
+                              // ACTIVE slice's feed query so the compass badge
+                              // re-renders (lvp-finishing ticket 03, symptom A) —
+                              // the callbacks used to hit the All provider only,
+                              // so a keepAlive'd tag or object slice kept showing
+                              // the deleted post until its own read happened to
+                              // run.
+                              onRated: () =>
+                                  _refreshActiveSlice(subscribed, ref),
+                              // The active slice's refresh reconciles everything
+                              // around the delete (comment trees, engagement) —
+                              // the delete op itself is global, but only the
+                              // showing slice's state needed the re-read.
+                              onDeleted: () =>
+                                  _refreshActiveSlice(subscribed, ref),
+                              // A verdict that stuck swaps this card for its
+                              // placeholder in the same frame (block-and-report
+                              // ticket 03's sheet contract).
+                              onVerdict: (PostVerdictAction action) => setState(
+                                () => _localVerdicts[post.id] = action,
                               ),
-                            ),
-                            onTapAuthor: (author) {
-                              Navigator.of(context).push(
+                              onOpen: () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
-                                  settings: const RouteSettings(
-                                    name: 'profile',
-                                  ),
-                                  builder: (_) => ProfileScreen(
-                                    authorPubkey: author.pubkey,
-                                  ),
+                                  settings: const RouteSettings(name: 'post'),
+                                  builder: (_) => PostScreen(postId: post.id),
                                 ),
-                              );
-                            },
-                            onTapTag: (tag) {
-                              setState(() => _slice = _TagSlice(tag));
-                              _recordTagVisit(tag, tagCounts[tag] ?? 0);
-                            },
-                            // The objects feature's doorway: the card's "More in
-                            // network" chips open that object's slice, the same
-                            // in-place setState funnel the tag chips run.
-                            onTapObject: (target) =>
-                                setState(() => _slice = _ObjectSlice(target)),
+                              ),
+                              onTapAuthor: (author) {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    settings: const RouteSettings(
+                                      name: 'profile',
+                                    ),
+                                    builder: (_) => ProfileScreen(
+                                      authorPubkey: author.pubkey,
+                                    ),
+                                  ),
+                                );
+                              },
+                              onTapTag: (tag) {
+                                setState(() => _slice = _TagSlice(tag));
+                                _recordTagVisit(tag, tagCounts[tag] ?? 0);
+                              },
+                              // The objects feature's doorway: the card's "More in
+                              // network" chips open that object's slice, the same
+                              // in-place setState funnel the tag chips run.
+                              onTapObject: (target) =>
+                                  setState(() => _slice = _ObjectSlice(target)),
+                            ),
                           ),
-                        ),
-                // The activity card opens the slice with the same visit
-                // funnel every other tag entry rides; its own button
-                // pins (one editable list — the card IS the doorway, the
-                // pin IS the follow).
-                FeedEventEntry(:final event) => EventCard(
-                  event: event,
-                  roleLabel: event.friendAttending
-                      ? l10n.eventFriendsAttending
-                      : event.fromNetwork
-                      ? l10n.eventFromNetwork
-                      : event.friendBoosted
-                      ? l10n.eventFriendBoosted
-                      : null,
-                  onOpen: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => EventDetailsScreen(eventId: event.id),
+                  // The activity card opens the slice with the same visit
+                  // funnel every other tag entry rides; its own button
+                  // pins (one editable list — the card IS the doorway, the
+                  // pin IS the follow).
+                  FeedEventEntry(:final event) => EventCard(
+                    event: event,
+                    roleLabel: event.friendAttending
+                        ? l10n.eventFriendsAttending
+                        : event.fromNetwork
+                        ? l10n.eventFromNetwork
+                        : event.friendBoosted
+                        ? l10n.eventFriendBoosted
+                        : null,
+                    onOpen: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => EventDetailsScreen(eventId: event.id),
+                      ),
                     ),
                   ),
-                ),
-                FeedActivityEntry(:final active) => TagActivityCard(
-                  tag: active.tag,
-                  count: active.count,
-                  followed: pinnedTags.contains(active.tag),
-                  onOpenTag: (tag) {
-                    setState(() => _slice = _TagSlice(tag));
-                    _recordTagVisit(tag, tagCounts[tag] ?? 0);
-                  },
-                  onFollow: (tag) async {
-                    // The pin's failure was silent (a debugPrint) — the
-                    // card stayed "Join" after a rollback with no word
-                    // why, and the user read it as "the tap did
-                    // nothing". The snackbar is the rollback's surface:
-                    // the card's optimistic state already reverted, so
-                    // the honest message is what the existing key says.
-                    final AppLocalizations l10n = AppLocalizations.of(context);
-                    final ScaffoldMessengerState messenger =
-                        ScaffoldMessenger.of(context);
-                    final bool ok = await ref
-                        .read(pinnedTagsProvider.notifier)
-                        .pinTag(tag);
-                    if (!ok && context.mounted) {
-                      messenger.showSnackBar(
-                        SnackBar(content: Text(l10n.tagsSubscribeFailed)),
-                      );
-                    }
-                  },
-                ),
-                // The object trend card (the objects feature): the same
-                // doorway shape, pointed at a link or media object's
-                // slice; its own button subscribes, the card tap opens.
-                FeedObjectEntry(:final active) => ObjectActivityCard(
-                  target: active.ref,
-                  count: active.count,
-                  subscribed: ref
-                      .read(objectSubscriptionsProvider)
-                      .contains(active.ref),
-                  onOpenObject: (target) =>
-                      setState(() => _slice = _ObjectSlice(target)),
-                  onSubscribe: (target) => unawaited(
-                    ref
-                        .read(objectSubscriptionsProvider.notifier)
-                        .subscribe(target),
+                  FeedCircleActivityEntry(:final summary) => CircleActivityCard(
+                    summary: summary,
+                    onOpen: () => _openCircleActivity(summary),
                   ),
-                ),
-                FeedTuningEntry(:final prompt) => FeedTuningCard(
-                  prompt: prompt,
-                  onAnswer: (FeedTuningPrompt answered, bool positive) =>
-                      unawaited(
-                        ref
-                            .read(feedTuningProvider.notifier)
-                            .answer(answered, positive),
-                      ),
-                ),
-                // The hidden banner (the owner's ask): a quiet line
-                // between posts naming how many posts the viewer's
-                // verdicts removed — the hidden log is one tap away.
-                // The affordance widget already renders the summary;
-                // the banner variant keeps it collapsed.
-                FeedHiddenEntry() => HiddenFeedAffordance.bannerOnly(
-                  hidden: feedState.hidden,
-                ),
-              };
-            }, childCount: feedItems.length),
-          ),
+                  FeedActivityEntry(:final active) => TagActivityCard(
+                    tag: active.tag,
+                    count: active.count,
+                    followed: pinnedTags.contains(active.tag),
+                    onOpenTag: (tag) {
+                      setState(() => _slice = _TagSlice(tag));
+                      _recordTagVisit(tag, tagCounts[tag] ?? 0);
+                    },
+                    onFollow: (tag) async {
+                      // The pin's failure was silent (a debugPrint) — the
+                      // card stayed "Join" after a rollback with no word
+                      // why, and the user read it as "the tap did
+                      // nothing". The snackbar is the rollback's surface:
+                      // the card's optimistic state already reverted, so
+                      // the honest message is what the existing key says.
+                      final AppLocalizations l10n = AppLocalizations.of(
+                        context,
+                      );
+                      final ScaffoldMessengerState messenger =
+                          ScaffoldMessenger.of(context);
+                      final bool ok = await ref
+                          .read(pinnedTagsProvider.notifier)
+                          .pinTag(tag);
+                      if (!ok && context.mounted) {
+                        messenger.showSnackBar(
+                          SnackBar(content: Text(l10n.tagsSubscribeFailed)),
+                        );
+                      }
+                    },
+                  ),
+                  // The object trend card (the objects feature): the same
+                  // doorway shape, pointed at a link or media object's
+                  // slice; its own button subscribes, the card tap opens.
+                  FeedObjectEntry(:final active) => ObjectActivityCard(
+                    target: active.ref,
+                    count: active.count,
+                    subscribed: ref
+                        .read(objectSubscriptionsProvider)
+                        .contains(active.ref),
+                    onOpenObject: (target) =>
+                        setState(() => _slice = _ObjectSlice(target)),
+                    onSubscribe: (target) => unawaited(
+                      ref
+                          .read(objectSubscriptionsProvider.notifier)
+                          .subscribe(target),
+                    ),
+                  ),
+                  FeedTuningEntry(:final prompt) => FeedTuningCard(
+                    prompt: prompt,
+                    onAnswer: (FeedTuningPrompt answered, bool positive) =>
+                        unawaited(
+                          ref
+                              .read(feedTuningProvider.notifier)
+                              .answer(answered, positive),
+                        ),
+                  ),
+                  // The hidden banner (the owner's ask): a quiet line
+                  // between posts naming how many posts the viewer's
+                  // verdicts removed — the hidden log is one tap away.
+                  // The affordance widget already renders the summary;
+                  // the banner variant keeps it collapsed.
+                  FeedHiddenEntry() => HiddenFeedAffordance.bannerOnly(
+                    hidden: feedState.hidden,
+                  ),
+                };
+              }, childCount: feedItems.length),
+            ),
           if (!loading && feedState.hidden.total > 0)
             SliverToBoxAdapter(
               child: HiddenFeedAffordance(hidden: feedState.hidden),
@@ -1499,7 +1533,17 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 settings: const RouteSettings(name: 'compose'),
-                builder: (_) => const ComposeScreen(),
+                builder: (_) {
+                  final focus = ref.read(circleFocusProvider);
+                  return ComposeScreen(
+                    initialCircleId: focus?.kind == circleKindShared
+                        ? focus!.id
+                        : null,
+                    initialCircleName: focus?.kind == circleKindShared
+                        ? focus!.name
+                        : null,
+                  );
+                },
               ),
             ),
             child: const Icon(Icons.add),
@@ -1572,11 +1616,36 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       prompt: _currentTuningPrompt,
       objects: objectTrends,
       subscribedObjects: subscribedObjects,
+      circleActivity:
+          (ref.watch(circleActivityProvider).value ??
+                  const <CircleActivitySummary>[])
+              .where(
+                (summary) =>
+                    summary.unreadCount > 0 &&
+                    circleDigestEnabled(
+                      ref.watch(noticeSubscriptionsProvider).value ??
+                          const <NoticeSubscriptionRow>[],
+                      summary.id,
+                    ),
+              )
+              .toList(growable: false),
       // The hidden banner's count (the owner's ask): the page's own
       // hidden summary — verdicts removed from this page, not the
       // standing global number.
       hiddenCount: feedState.hidden.verdicts,
     );
+  }
+
+  void _openCircleActivity(CircleActivitySummary summary) {
+    setState(() => _slice = const _CirclesSlice());
+    ref
+        .read(circleFocusProvider.notifier)
+        .open(
+          CircleFocus(kind: summary.kind, id: summary.id, name: summary.name),
+        );
+    ref
+        .read(circleVisitProvider.notifier)
+        .markVisited(summary.id, summary.totalCount);
   }
 
   /// Opens the first-run interest picker (feed tailoring): the
@@ -1639,6 +1708,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             .read(tagAggregatesProvider.notifier)
             .subscribedUnion(ref.read(pinnedTagsProvider));
         return homeSubscribed.isEmpty ? l10n.feedEmptyAll : l10n.feedEmptyHome;
+      case _CirclesSlice():
+        return l10n.circlesNoActivity;
       case _FriendsSlice():
         return l10n.feedEmptyFriends;
       case _DiscoverySlice():
@@ -1692,6 +1763,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             _recordTagVisit(tag, counts[tag] ?? 0);
           },
           onManageAliases: (tag) => TagAliasSheet.show(context, seedTag: tag),
+          onOpenCircle: (summary) {
+            Navigator.of(sheetContext).pop();
+            _openCircleActivity(summary);
+          },
           onOpenAggregate: (TagAggregate aggregate) {
             Navigator.of(sheetContext).pop();
             setState(() {
@@ -2290,11 +2365,13 @@ class _TagRail extends StatelessWidget {
     required this.activeTag,
     required this.activeTagLabel,
     required this.friendsActive,
+    required this.circlesActive,
     required this.discoveryActive,
     required this.homeActive,
     required this.aggregateActive,
     required this.onHome,
     required this.onFriends,
+    required this.onCircles,
     required this.onDiscovery,
     required this.onTag,
     required this.onSubscriptions,
@@ -2304,11 +2381,13 @@ class _TagRail extends StatelessWidget {
   final String? activeTag;
   final String? activeTagLabel;
   final bool friendsActive;
+  final bool circlesActive;
   final bool discoveryActive;
   final bool homeActive;
   final bool aggregateActive;
   final VoidCallback onHome;
   final VoidCallback onFriends;
+  final VoidCallback onCircles;
   final VoidCallback onDiscovery;
   final ValueChanged<String> onTag;
   final VoidCallback onSubscriptions;
@@ -2371,6 +2450,12 @@ class _TagRail extends StatelessWidget {
               label: l10n.feedRailFriends,
               active: friendsActive,
               onTap: onFriends,
+            ),
+            const SizedBox(width: HyfaeTokens.space2),
+            _railChip(
+              label: l10n.circlesTitle,
+              active: circlesActive,
+              onTap: onCircles,
             ),
             const SizedBox(width: HyfaeTokens.space2),
             // The Discovery chip (implicit-endorsement ticket 05):

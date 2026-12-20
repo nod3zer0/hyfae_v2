@@ -26,12 +26,14 @@ func init() { module.Register(&Circle{}) }
 type Circle struct {
 	mu sync.Mutex
 
-	docs   repository.DocumentRepository
-	seal   messaging.Sealer
-	signer identity.Signer
-	self   string
-	now    func() time.Time
-	log    *slog.Logger
+	docs      repository.DocumentRepository
+	retention repository.RetentionRepository
+	notify    module.Notifier
+	seal      messaging.Sealer
+	signer    identity.Signer
+	self      string
+	now       func() time.Time
+	log       *slog.Logger
 
 	// keys caches the current epoch's symmetric key per circle, so
 	// repeated posts within one process don't re-open the roster
@@ -48,6 +50,9 @@ type Circle struct {
 	mediaOnce   sync.Once
 	mediaOpsMap map[string]module.Operation
 	mediaErr    error
+	postOnce    sync.Once
+	postOpsMap  map[string]module.Operation
+	postErr     error
 
 	// publisher sends finished events to the network (the public-mailbox
 	// leg). Nil means no publisher configured; a publicMailbox circle
@@ -84,10 +89,16 @@ func (c *Circle) Provision(ctx module.Context) error {
 		c.signer = ctx.Identity
 	}
 	if ctx.Store != nil {
+		if holder, ok := ctx.Store.(interface {
+			Retention() repository.RetentionRepository
+		}); ok {
+			c.retention = holder.Retention()
+		}
 		if ds, ok := ctx.Store.(repository.DocumentStore); ok {
 			c.docs = ds.Documents()
 		}
 	}
+	c.notify = ctx.Notify
 	c.seal = ctx.Seal
 	c.publisher = ctx.Publish
 	c.mediaHost = ctx
@@ -128,6 +139,7 @@ type CircleInfo struct {
 	CircleID        string         `json:"circleId"`
 	Name            string         `json:"name"`
 	PublicMailbox   bool           `json:"publicMailbox"`
+	OutboundSharing string         `json:"outboundSharing"`
 	Founder         string         `json:"founder"`
 	Members         []RosterMember `json:"members"`
 	MembershipEpoch int64          `json:"membershipEpoch"`
@@ -143,6 +155,23 @@ type ListResponse struct {
 type MemberRequest struct {
 	CircleID string `json:"circleId"`
 	Pubkey   string `json:"pubkey"`
+}
+
+type OutboundSharingRequest struct {
+	CircleID        string `json:"circleId"`
+	OutboundSharing string `json:"outboundSharing"`
+}
+
+type ShareRequest struct {
+	SourceCircleID      string `json:"sourceCircleId,omitempty"`
+	PostID              string `json:"postId"`
+	DestinationCircleID string `json:"destinationCircleId,omitempty"`
+}
+
+type ShareResponse struct {
+	Post         *postEnvelope `json:"post,omitempty"`
+	PublicPostID string        `json:"publicPostId,omitempty"`
+	Published    bool          `json:"published"`
 }
 
 type MutationResponse struct {
@@ -219,6 +248,8 @@ func (c *Circle) Operations() []module.Operation {
 		module.Op("list", c.handleList),
 		module.Op("addMember", c.handleAddMember),
 		module.Op("removeMember", c.handleRemoveMember),
+		module.Op("setOutboundSharing", c.handleSetOutboundSharing),
+		module.Op("share", c.handleShare),
 		module.Op("post", c.handlePost),
 		module.Op("comment", c.handleComment),
 		module.Op("boost", c.handleBoost),
@@ -294,6 +325,7 @@ func (c *Circle) handleCreate(ctx context.Context, req CreateRequest) (CreateRes
 		CircleID:        circleID,
 		Name:            name,
 		PublicMailbox:   publicMailbox,
+		OutboundSharing: OutboundDisabled,
 		Founder:         c.self,
 		Members:         members,
 		History:         history,
@@ -372,6 +404,7 @@ func docInfo(d RosterDoc) CircleInfo {
 		CircleID:        d.CircleID,
 		Name:            d.Name,
 		PublicMailbox:   d.PublicMailbox,
+		OutboundSharing: d.OutboundSharing,
 		Founder:         d.Founder,
 		Members:         d.Members,
 		MembershipEpoch: d.MembershipEpoch,
@@ -440,7 +473,7 @@ func (c *Circle) mutate(ctx context.Context, circleID, action, target, role stri
 	if !isAdmin(doc.Members, c.self) {
 		return MutationResponse{}, fmt.Errorf("circle: only admins may %s", action)
 	}
-	if target != "" {
+	if target != "" && action != "policy" {
 		if err := validatePubkey(target); err != nil {
 			return MutationResponse{}, err
 		}
@@ -475,6 +508,9 @@ func (c *Circle) mutate(ctx context.Context, circleID, action, target, role stri
 	}
 
 	next := doc
+	if action == "policy" {
+		next.OutboundSharing = target
+	}
 	next.History = append(append([]MembershipEntry{}, doc.History...), entry)
 	if len(next.History) > maxHistoryEntries {
 		return MutationResponse{}, fmt.Errorf("circle: history exceeds the %d-entry cap", maxHistoryEntries)
@@ -584,6 +620,15 @@ func (c *Circle) handleRemoveMember(ctx context.Context, req MemberRequest) (Mut
 		return MutationResponse{}, fmt.Errorf("circle: pubkey is required")
 	}
 	return c.mutate(ctx, req.CircleID, "remove", req.Pubkey, "")
+}
+
+func (c *Circle) handleSetOutboundSharing(ctx context.Context, req OutboundSharingRequest) (MutationResponse, error) {
+	switch req.OutboundSharing {
+	case OutboundDisabled, OutboundCircles, OutboundPublic:
+	default:
+		return MutationResponse{}, fmt.Errorf("circle: invalid outbound sharing policy %q", req.OutboundSharing)
+	}
+	return c.mutate(ctx, req.CircleID, "policy", req.OutboundSharing, "")
 }
 
 // --- roster storage ---
@@ -696,11 +741,12 @@ func (c *Circle) writePolicyLocal(ctx context.Context, doc RosterDoc, now int64)
 		return fmt.Errorf("circle: no document store configured")
 	}
 	body, err := json.Marshal(PolicyDoc{
-		CircleID:      doc.CircleID,
-		KeyEpoch:      doc.KeyEpoch,
-		PublicMailbox: doc.PublicMailbox,
-		UpdatedAt:     now,
-		Rev:           doc.Rev,
+		CircleID:        doc.CircleID,
+		KeyEpoch:        doc.KeyEpoch,
+		PublicMailbox:   doc.PublicMailbox,
+		OutboundSharing: doc.OutboundSharing,
+		UpdatedAt:       now,
+		Rev:             doc.Rev,
 	})
 	if err != nil {
 		return err

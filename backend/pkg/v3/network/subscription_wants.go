@@ -16,9 +16,12 @@ import (
 // them — so the SQL filter in the repository and the retention module's
 // subject mapping cannot drift from the wire shape.
 const (
-	NoticeScopePerson = "person-notice"
-	NoticeScopeTag    = "exact-tag-notice"
-	NoticeScopeThread = "thread"
+	NoticeScopePerson        = "person-notice"
+	NoticeScopeTag           = "exact-tag-notice"
+	NoticeScopeThread        = "thread"
+	NoticeScopeCircle        = "circle-notice"
+	NoticeScopeCircleReplies = "circle-replies-notice"
+	NoticeScopeCircleOff     = "circle-off-notice"
 	// WatchScopeThread is the durable content watch. The original thread
 	// notice scope remains the optional forwarder/ack optimization.
 	WatchScopeThread = "thread-content"

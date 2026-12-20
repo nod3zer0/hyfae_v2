@@ -84,6 +84,12 @@ class MockHyfaeEngine implements HyfaeEngine, HyfaeRequestCancellation {
         return 'thread';
       case 'thread-content':
         return 'thread-content';
+      case 'circle':
+        return 'circle-notice';
+      case 'circle-replies':
+        return 'circle-replies-notice';
+      case 'circle-off':
+        return 'circle-off-notice';
       default:
         return null;
     }

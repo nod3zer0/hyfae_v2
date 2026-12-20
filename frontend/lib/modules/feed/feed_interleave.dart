@@ -1,5 +1,6 @@
 import '../../shared/models/post.dart';
 import '../../shared/models/local_event.dart';
+import '../circles/circle_activity_provider.dart';
 import 'feed_tuning_provider.dart';
 import 'trending_objects_provider.dart';
 import 'trending_tags_provider.dart';
@@ -20,6 +21,11 @@ class FeedPostEntry extends FeedEntry {
 class FeedEventEntry extends FeedEntry {
   const FeedEventEntry(this.event);
   final LocalEvent event;
+}
+
+class FeedCircleActivityEntry extends FeedEntry {
+  const FeedCircleActivityEntry(this.summary);
+  final CircleActivitySummary summary;
 }
 
 class FeedActivityEntry extends FeedEntry {
@@ -82,6 +88,7 @@ List<FeedEntry> interleaveFeedItems({
   // arrives.
   List<TrendingObjectView> objects = const <TrendingObjectView>[],
   Set<ObjectRef> subscribedObjects = const <ObjectRef>{},
+  List<CircleActivitySummary> circleActivity = const <CircleActivitySummary>[],
   // The hidden count (the owner's banner ask): posts this viewer's
   // verdicts removed from the page. Zero renders no banner — silence
   // is the interleave's rule; a count rides the same one-per-6-posts
@@ -106,6 +113,7 @@ List<FeedEntry> interleaveFeedItems({
   final List<FeedEntry> eligibleMixed = <FeedEntry>[
     ...eligible.map((TrendingTagView t) => FeedActivityEntry(t)),
     ...objectRows,
+    ...circleActivity.map((summary) => FeedCircleActivityEntry(summary)),
   ];
 
   final List<FeedEntry> out = <FeedEntry>[];

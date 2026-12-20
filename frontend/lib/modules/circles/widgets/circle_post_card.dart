@@ -11,7 +11,6 @@ import '../../../shared/widgets/relative_timestamp.dart';
 import '../../events/event_mention_card.dart';
 import '../circle_models.dart';
 import '../circle_providers.dart';
-import '../circle_service.dart';
 import 'private_media.dart';
 
 /// One decrypted circle post, including rich metadata and private interactions.
@@ -36,6 +35,7 @@ class CirclePostCard extends ConsumerStatefulWidget {
     this.onReply,
     this.onBoost,
     this.onQuote,
+    this.onShare,
   });
 
   final String circleId;
@@ -56,6 +56,7 @@ class CirclePostCard extends ConsumerStatefulWidget {
   final ValueChanged<CirclePost>? onReply;
   final ValueChanged<CirclePost>? onBoost;
   final ValueChanged<CirclePost>? onQuote;
+  final ValueChanged<CirclePost>? onShare;
 
   factory CirclePostCard.fromPost(
     CirclePost post, {
@@ -65,6 +66,7 @@ class CirclePostCard extends ConsumerStatefulWidget {
     ValueChanged<CirclePost>? onReply,
     ValueChanged<CirclePost>? onBoost,
     ValueChanged<CirclePost>? onQuote,
+    ValueChanged<CirclePost>? onShare,
   }) {
     return CirclePostCard(
       circleId: post.groupId,
@@ -85,6 +87,7 @@ class CirclePostCard extends ConsumerStatefulWidget {
       onReply: onReply,
       onBoost: onBoost,
       onQuote: onQuote,
+      onShare: onShare,
     );
   }
 
@@ -351,6 +354,13 @@ class _CirclePostCardState extends ConsumerState<CirclePostCard> {
                     icon: const Icon(Icons.format_quote, size: 20),
                   ),
                   IconButton(
+                    tooltip: l10n.circlesShareToCircle,
+                    onPressed: widget.onShare == null
+                        ? null
+                        : () => widget.onShare!(post),
+                    icon: const Icon(Icons.share_outlined, size: 19),
+                  ),
+                  IconButton(
                     tooltip: l10n.circlesRate,
                     onPressed: _rating ? null : _rate,
                     icon: const Icon(Icons.grid_on, size: 19),
@@ -367,6 +377,7 @@ class _CirclePostCardState extends ConsumerState<CirclePostCard> {
                   onReply: widget.onReply,
                   onBoost: widget.onBoost,
                   onQuote: widget.onQuote,
+                  onShare: widget.onShare,
                 ),
               ),
           ],

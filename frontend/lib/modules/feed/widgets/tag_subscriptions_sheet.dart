@@ -10,6 +10,8 @@ import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/providers/tag_visit_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../post_screen.dart';
+import '../../circles/circle_activity_provider.dart';
+import '../../circles/circle_detail_screen.dart';
 import '../../circles/circle_providers.dart';
 import '../../circles/local_group_detail_screen.dart';
 import '../../circles/widgets/group_picker_sheet.dart';
@@ -31,6 +33,7 @@ class TagSubscriptionsSheet extends ConsumerStatefulWidget {
     required this.onOpenTag,
     required this.onOpenAggregate,
     this.onOpenAll,
+    this.onOpenCircle,
     this.onManageAliases,
   });
 
@@ -39,6 +42,9 @@ class TagSubscriptionsSheet extends ConsumerStatefulWidget {
 
   /// Opens the aggregate's slice in the host feed screen.
   final ValueChanged<TagAggregate> onOpenAggregate;
+
+  /// Opens one circle in the host feed's Circles slice.
+  final ValueChanged<CircleActivitySummary>? onOpenCircle;
 
   /// The Home slice's entry point (null where the host did not wire
   /// it — the sheet is also constructed from tests).
@@ -65,11 +71,12 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
     // forwarding ticket 09): the "Subscribed" label the subscription
     // home shows, so the state reads the same on every subscription
     // surface.
+    final List<NoticeSubscriptionRow> noticeRows =
+        ref.watch(noticeSubscriptionsProvider).value ??
+        const <NoticeSubscriptionRow>[];
     final Map<String, NoticeSubscriptionRow> subscriptions =
         <String, NoticeSubscriptionRow>{
-          for (final NoticeSubscriptionRow row
-              in ref.watch(noticeSubscriptionsProvider).value ??
-                  const <NoticeSubscriptionRow>[])
+          for (final NoticeSubscriptionRow row in noticeRows)
             if (row.kind == 'exact-tag-notice') row.value: row,
         };
 
@@ -140,6 +147,41 @@ class _TagSubscriptionsSheetState extends ConsumerState<TagSubscriptionsSheet> {
             ...subscriptions.keys.where((String t) => !pinned.contains(t)),
           })
             _tagRow(l10n, tag, counts[tag], visits[tag], subscriptions[tag]),
+
+          if ((ref.watch(circleActivityProvider).value ??
+                  const <CircleActivitySummary>[])
+              .any((summary) => summary.kind == circleKindShared)) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                HyfaeTokens.space4,
+                HyfaeTokens.space3,
+                HyfaeTokens.space4,
+                HyfaeTokens.space1,
+              ),
+              child: Text(
+                l10n.circlesSubscriptionsSection,
+                style: HyfaeText.label,
+              ),
+            ),
+            for (final summary
+                in ref.watch(circleActivityProvider).value ??
+                    const <CircleActivitySummary>[])
+              if (summary.kind == circleKindShared)
+                _CircleSubscriptionRow(
+                  summary: summary,
+                  subscriptions: noticeRows
+                      .where((row) => row.value == summary.id)
+                      .toList(growable: false),
+                  onOpen: widget.onOpenCircle == null
+                      ? () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                CircleDetailScreen(circleId: summary.id),
+                          ),
+                        )
+                      : () => widget.onOpenCircle!(summary),
+                ),
+          ],
 
           // Watched threads (the Tags screen's section, ported in the
           // merge): a subscription visible only on the surface that
@@ -739,6 +781,113 @@ class _WatchedThreadRow extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+enum _CircleNotifyMode { off, digest, replies }
+
+class _CircleSubscriptionRow extends ConsumerWidget {
+  const _CircleSubscriptionRow({
+    required this.summary,
+    required this.subscriptions,
+    required this.onOpen,
+  });
+
+  final CircleActivitySummary summary;
+  final List<NoticeSubscriptionRow> subscriptions;
+  final VoidCallback onOpen;
+
+  _CircleNotifyMode get _mode {
+    if (subscriptions.any((row) => row.kind == 'circle-off-notice')) {
+      return _CircleNotifyMode.off;
+    }
+    if (subscriptions.any((row) => row.kind == 'circle-replies-notice')) {
+      return _CircleNotifyMode.replies;
+    }
+    return _CircleNotifyMode.digest;
+  }
+
+  Future<void> _setMode(WidgetRef ref, _CircleNotifyMode mode) async {
+    final controller = ref.read(noticeSubscriptionsProvider.notifier);
+    switch (mode) {
+      case _CircleNotifyMode.off:
+        await controller.setPlan(
+          subject: noticeSubjectCircleOff,
+          value: summary.id,
+        );
+        await controller.remove(
+          subject: noticeSubjectCircle,
+          value: summary.id,
+        );
+        await controller.remove(
+          subject: noticeSubjectCircleReplies,
+          value: summary.id,
+        );
+      case _CircleNotifyMode.digest:
+        await controller.remove(
+          subject: noticeSubjectCircleOff,
+          value: summary.id,
+        );
+        await controller.setPlan(
+          subject: noticeSubjectCircle,
+          value: summary.id,
+        );
+        await controller.remove(
+          subject: noticeSubjectCircleReplies,
+          value: summary.id,
+        );
+      case _CircleNotifyMode.replies:
+        await controller.remove(
+          subject: noticeSubjectCircleOff,
+          value: summary.id,
+        );
+        await controller.setPlan(
+          subject: noticeSubjectCircle,
+          value: summary.id,
+        );
+        await controller.setPlan(
+          subject: noticeSubjectCircleReplies,
+          value: summary.id,
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    return ListTile(
+      dense: true,
+      leading: const Icon(Icons.lock_outline, color: HyfaeTokens.accent),
+      title: Text(summary.name, style: HyfaeText.body),
+      subtitle: Text(
+        summary.unreadCount > 0
+            ? l10n.circlesUnreadCount(summary.unreadCount)
+            : l10n.circlesCommentsCount(summary.commentCount),
+        style: HyfaeText.caption,
+      ),
+      onTap: onOpen,
+      trailing: DropdownButton<_CircleNotifyMode>(
+        value: _mode,
+        isDense: true,
+        items: [
+          DropdownMenuItem(
+            value: _CircleNotifyMode.off,
+            child: Text(l10n.circlesNotifyOff),
+          ),
+          DropdownMenuItem(
+            value: _CircleNotifyMode.digest,
+            child: Text(l10n.circlesNotifyDigest),
+          ),
+          DropdownMenuItem(
+            value: _CircleNotifyMode.replies,
+            child: Text(l10n.circlesNotifyReplies),
+          ),
+        ],
+        onChanged: (mode) {
+          if (mode != null) _setMode(ref, mode);
+        },
+      ),
     );
   }
 }

@@ -28,12 +28,20 @@ import 'edition_display.dart';
 import 'post_language_provider.dart';
 import 'suggest_tags_provider.dart';
 import 'post_mutations.dart';
+import '../circles/circle_models.dart';
+import '../circles/circle_providers.dart';
+import '../circles/circle_service.dart';
+import '../circles/circle_activity_provider.dart';
 
 class ComposeScreen extends ConsumerStatefulWidget {
   const ComposeScreen({
     super.key,
     this.translateOf,
     this.editOf,
+    this.initialCircleId,
+    this.initialCircleName,
+    this.circleParentPost,
+    this.circleBoostPost,
     @visibleForTesting this.pickerOverride,
   });
 
@@ -69,6 +77,15 @@ class ComposeScreen extends ConsumerStatefulWidget {
   /// pick prefers the newest member per language rung).
   final Post? editOf;
 
+  /// Preselected shared-circle audience; null means ordinary public posting.
+  final String? initialCircleId;
+  final String? initialCircleName;
+
+  /// Encrypted-circle reply/boost targets. Their presence pins the audience
+  /// to the source circle and selects circle.comment or circle.boost.
+  final CirclePost? circleParentPost;
+  final CirclePost? circleBoostPost;
+
   @override
   ConsumerState<ComposeScreen> createState() => _ComposeScreenState();
 }
@@ -98,6 +115,10 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   final PersonMentionsController _personMentions = PersonMentionsController();
   final FocusNode _composerFocusNode = FocusNode();
   bool _posting = false;
+  String? _circleId;
+  String? _circleName;
+  bool get _isCircleAudience => _circleId != null;
+  bool get _draftSyncEnabled => !_isCircleAudience;
   // The "suggest new tags?" nudge (ADR 0029's every-post-needs-a-tag
   // rule): true once the user asked, until a suggestion batch is in —
   // then the chips row itself is the answer and the banner hides.
@@ -170,13 +191,13 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   }
 
   void _scheduleDraftSync() {
-    if (!_restoreDraftDone) return;
+    if (!_restoreDraftDone || !_draftSyncEnabled) return;
     _draftSyncTimer?.cancel();
     _draftSyncTimer = Timer(const Duration(milliseconds: 700), _syncDraft);
   }
 
   Future<void> _syncDraft() async {
-    if (!_restoreDraftDone) return;
+    if (!_restoreDraftDone || !_draftSyncEnabled) return;
     final payload = _draftPayload();
     final fingerprint = jsonEncode(payload);
     if (fingerprint == _draftFingerprint) return;
@@ -196,6 +217,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   }
 
   Future<void> _discardDraft() async {
+    if (!_draftSyncEnabled) return;
     _draftFingerprint = '';
     try {
       await SyncService.upsert(
@@ -255,6 +277,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   @override
   void initState() {
     super.initState();
+    _circleId = widget.initialCircleId;
+    _circleName = widget.initialCircleName;
     // The first tab always exists: it is the original. Its language is
     // the provider's current choice (the chip's remembered default),
     // except in the "translate this" prefill where the whole composer
@@ -297,7 +321,13 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     }
     // The browser tier's one-time prompt check rides the first compose
     // open (native stays idle — delivery is the app bundle there).
-    if (source == null) unawaited(_restoreDraft());
+    if (source == null) {
+      if (_isCircleAudience) {
+        _restoreDraftDone = true;
+      } else {
+        unawaited(_restoreDraft());
+      }
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(ref.read(modelDownloadProvider.notifier).checkOffer());
@@ -678,6 +708,73 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
       _selectedMedia.isNotEmpty ||
       _tabs.any((_ComposeTab tab) => tab.controller.text.trim().isNotEmpty);
 
+  Future<void> _submitCirclePost(List<_ComposeTab> posting) async {
+    final service = ref.read(circleServiceProvider);
+    final descriptors = <CircleMediaDescriptor>[];
+    for (final file in _selectedMedia) {
+      final bytes = ComposeScreen.composeOnWeb
+          ? _pickedBytes[file.path]!
+          : await file.readAsBytes();
+      descriptors.add(
+        await service.putMedia(
+          circleId: _circleId!,
+          bytes: Uint8ListBytes(bytes),
+          mimeType: file.mimeType ?? 'application/octet-stream',
+          name: file.name,
+        ),
+      );
+    }
+    final original = posting.first;
+    final translations = [
+      for (final tab in posting.skip(1))
+        CircleTranslation(
+          lang: tab.lang ?? '',
+          content: tab.controller.text.trim(),
+        ),
+    ];
+    if (widget.circleParentPost != null) {
+      await service.comment(
+        circleId: _circleId!,
+        parentId: widget.circleParentPost!.id,
+        content: original.controller.text.trim(),
+        tags: List<String>.of(_selectedTags),
+        media: descriptors,
+        lang: original.lang ?? '',
+        translations: translations,
+        mentionPubkeys: _personMentions.pubkeys,
+        geohash: _placeGeohash ?? '',
+        eventCoordinate: _mentionedEvent?.coordinate ?? '',
+      );
+    } else if (widget.circleBoostPost != null) {
+      await service.boost(
+        circleId: _circleId!,
+        postId: widget.circleBoostPost!.id,
+        content: original.controller.text.trim(),
+        tags: List<String>.of(_selectedTags),
+        media: descriptors,
+        lang: original.lang ?? '',
+        translations: translations,
+        mentionPubkeys: _personMentions.pubkeys,
+        geohash: _placeGeohash ?? '',
+        eventCoordinate: _mentionedEvent?.coordinate ?? '',
+      );
+    } else {
+      await service.post(
+        circleId: _circleId!,
+        content: original.controller.text.trim(),
+        tags: List<String>.of(_selectedTags),
+        media: descriptors,
+        lang: original.lang ?? '',
+        translations: translations,
+        mentionPubkeys: _personMentions.pubkeys,
+        geohash: _placeGeohash ?? '',
+        eventCoordinate: _mentionedEvent?.coordinate ?? '',
+      );
+    }
+    ref.invalidate(circleFeedProvider(_circleId!));
+    ref.invalidate(circleActivityBaseProvider);
+  }
+
   Future<void> _submitPost() async {
     // Captured before the awaits below: the snack-bars show after them,
     // and the context would be stale by then (lint).
@@ -723,50 +820,62 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     setState(() => _posting = true);
 
     try {
-      final media = await _uploadMedia();
-
       final String mentionsPostId = _showMention
           ? _mentionController.text.trim()
           : '';
+      if (_isCircleAudience) {
+        if (!anyText) {
+          if (mounted) {
+            setState(() => _posting = false);
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(l10n.composeEmptyWarning)));
+          }
+          return;
+        }
+        await _submitCirclePost(posting);
+      } else {
+        final media = await _uploadMedia();
 
-      // Publish in tab order (i18n ticket 10): the first version is an
-      // ordinary post; every subsequent one is an edition of the
-      // previous — translateOf chains the group, the backend's
-      // resolveEdition links each e-tag on ingest. A failure mid-chain
-      // keeps the already-published versions (they are real posts);
-      // the catch reports where it stopped.
-      String? previousId = widget.translateOf?.id ?? widget.editOf?.id;
-      bool firstPublished = true;
-      for (final _ComposeTab tab in posting) {
-        final String text = tab.controller.text.trim();
-        previousId = await createPostNow(
-          engine: ref.read(engineProvider),
-          content: text,
-          tags: _selectedTags.isNotEmpty ? _selectedTags : null,
-          // The media belongs to the first published tab only: an
-          // edition re-attaching the shared picker's media duplicated
-          // the whole image set into every version of the group.
-          media: firstPublished && media.isNotEmpty ? media : null,
-          mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
-          mentionPubkeys: _personMentions.pubkeys.isEmpty
-              ? null
-              : _personMentions.pubkeys,
-          // The translated post (i18n ticket 04): the e-tag link that
-          // makes this an edition rather than an ordinary post. The
-          // backend's resolveEdition rejects a target this node does not
-          // hold — and the target is either the viewer's own source
-          // post (held by construction) or the previous tab's note,
-          // just saved by this very loop.
-          translateOf: previousId,
-          geohash: _placeGeohash,
-          eventId: _mentionedEvent?.id,
-          quoteId: widget.translateOf?.quoteId ?? widget.editOf?.quoteId,
-          // The declared language (i18n ticket 03): the tab's state,
-          // null emitting no NIP-32 tag at all — the honest
-          // unspecified.
-          lang: tab.lang,
-        );
-        firstPublished = false;
+        // Publish in tab order (i18n ticket 10): the first version is an
+        // ordinary post; every subsequent one is an edition of the
+        // previous — translateOf chains the group, the backend's
+        // resolveEdition links each e-tag on ingest. A failure mid-chain
+        // keeps the already-published versions (they are real posts);
+        // the catch reports where it stopped.
+        String? previousId = widget.translateOf?.id ?? widget.editOf?.id;
+        bool firstPublished = true;
+        for (final _ComposeTab tab in posting) {
+          final String text = tab.controller.text.trim();
+          previousId = await createPostNow(
+            engine: ref.read(engineProvider),
+            content: text,
+            tags: _selectedTags.isNotEmpty ? _selectedTags : null,
+            // The media belongs to the first published tab only: an
+            // edition re-attaching the shared picker's media duplicated
+            // the whole image set into every version of the group.
+            media: firstPublished && media.isNotEmpty ? media : null,
+            mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
+            mentionPubkeys: _personMentions.pubkeys.isEmpty
+                ? null
+                : _personMentions.pubkeys,
+            // The translated post (i18n ticket 04): the e-tag link that
+            // makes this an edition rather than an ordinary post. The
+            // backend's resolveEdition rejects a target this node does not
+            // hold — and the target is either the viewer's own source
+            // post (held by construction) or the previous tab's note,
+            // just saved by this very loop.
+            translateOf: previousId,
+            geohash: _placeGeohash,
+            eventId: _mentionedEvent?.id,
+            quoteId: widget.translateOf?.quoteId ?? widget.editOf?.quoteId,
+            // The declared language (i18n ticket 03): the tab's state,
+            // null emitting no NIP-32 tag at all — the honest
+            // unspecified.
+            lang: tab.lang,
+          );
+          firstPublished = false;
+        }
       }
 
       // Tags used in a real post feed the local suggestion list.
@@ -854,6 +963,61 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                   downloadPhase == ModelDownloadPhase.failed) ...[
                 _buildModelPrompt(l10n, downloadPhase),
                 const SizedBox(height: 10),
+              ],
+              if (widget.translateOf == null &&
+                  widget.editOf == null &&
+                  widget.circleParentPost == null &&
+                  widget.circleBoostPost == null) ...[
+                DropdownButtonFormField<String>(
+                  initialValue: _circleId ?? '',
+                  decoration: InputDecoration(
+                    labelText: l10n.circlesAudience,
+                    border: const OutlineInputBorder(),
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: '',
+                      child: Text(l10n.circlesAudiencePublic),
+                    ),
+                    for (final circle
+                        in ref.watch(circlesProvider).value ??
+                            const <CircleInfo>[])
+                      DropdownMenuItem(
+                        value: circle.circleId,
+                        child: Text(circle.name),
+                      ),
+                    if (_circleId != null &&
+                        !(ref.watch(circlesProvider).value ??
+                                const <CircleInfo>[])
+                            .any((circle) => circle.circleId == _circleId))
+                      DropdownMenuItem(
+                        value: _circleId,
+                        child: Text(_circleName ?? _circleId!),
+                      ),
+                  ],
+                  onChanged: (value) => setState(() {
+                    final circles =
+                        ref.read(circlesProvider).value ?? const <CircleInfo>[];
+                    _circleId = value == null || value.isEmpty ? null : value;
+                    _circleName = _circleId == null
+                        ? null
+                        : circles
+                                  .where(
+                                    (circle) => circle.circleId == _circleId,
+                                  )
+                                  .firstOrNull
+                                  ?.name ??
+                              _circleName;
+                  }),
+                ),
+                const SizedBox(height: 12),
+              ] else if (widget.circleParentPost != null ||
+                  widget.circleBoostPost != null) ...[
+                Text(
+                  l10n.circlesComposeAudienceShared(_circleName ?? ''),
+                  style: HyfaeText.body,
+                ),
+                const SizedBox(height: 12),
               ],
               Container(
                 padding: const EdgeInsets.all(10),
@@ -1086,20 +1250,21 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                     ),
                   ),
                 ),
-                for (var i = 0; i < _selectedMedia.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: TextField(
-                      controller: _mediaMirrorControllers[i],
-                      keyboardType: TextInputType.url,
-                      minLines: 1,
-                      maxLines: 2,
-                      decoration: InputDecoration(
-                        labelText: l10n.composeMediaMirrorsLabel(i + 1),
-                        hintText: l10n.composeMediaMirrorsHint,
+                if (!_isCircleAudience)
+                  for (var i = 0; i < _selectedMedia.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: TextField(
+                        controller: _mediaMirrorControllers[i],
+                        keyboardType: TextInputType.url,
+                        minLines: 1,
+                        maxLines: 2,
+                        decoration: InputDecoration(
+                          labelText: l10n.composeMediaMirrorsLabel(i + 1),
+                          hintText: l10n.composeMediaMirrorsHint,
+                        ),
                       ),
                     ),
-                  ),
               ],
 
               // Media attach buttons

@@ -285,21 +285,6 @@ _None._
 |---|---|
 | `circles` | `[]circle.CircleInfo` |
 
-### circle.localFeed
-
-**Request**
-
-| Field | Type |
-|---|---|
-| `groupId` | `string` |
-| `limit` | `int` |
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `posts` | `[]circle.localEnvelope` |
-
 ### circle.media
 
 **Request**
@@ -338,32 +323,6 @@ _None._
 | `repostOf` | `string` |
 | `parentId` | `string` |
 | `postId` | `string` |
-
-**Response**
-
-| Field | Type |
-|---|---|
-| `post` | `circle.postEnvelope` |
-
-### circle.publishLocal
-
-**Request**
-
-| Field | Type |
-|---|---|
-| `groupId` | `string` |
-| `groupName` | `string` |
-| `recipients` | `[]string` |
-| `content` | `string` |
-| `tags` | `[]string` |
-| `media` | `[]circle.LocalMediaInput` |
-| `lang` | `string` |
-| `translations` | `[]circle.PostTranslation` |
-| `mentionPubkeys` | `[]string` |
-| `geohash` | `string` |
-| `eventCoordinate` | `string` |
-| `quoteId` | `string` |
-| `repostOf` | `string` |
 
 **Response**
 
@@ -424,6 +383,39 @@ _None._
 | Field | Type |
 |---|---|
 | `circle` | `circle.CircleInfo` |
+
+### circle.setOutboundSharing
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `circleId` | `string` |
+| `outboundSharing` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `circle` | `circle.CircleInfo` |
+
+### circle.share
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `sourceCircleId` | `string` |
+| `postId` | `string` |
+| `destinationCircleId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `post` | `circle.postEnvelope` |
+| `publicPostId` | `string` |
+| `published` | `bool` |
 
 ## comment
 

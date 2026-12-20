@@ -645,6 +645,9 @@ var subscriptionSubjects = map[string]string{
 	"tag":            network.NoticeScopeTag,
 	"thread":         network.NoticeScopeThread,
 	"thread-content": network.WatchScopeThread,
+	"circle":         network.NoticeScopeCircle,
+	"circle-replies": network.NoticeScopeCircleReplies,
+	"circle-off":     network.NoticeScopeCircleOff,
 }
 
 func noticeKindForSubject(subject string) (string, error) {
@@ -668,7 +671,8 @@ func normalizeSubscriptionValue(kind, value string) string {
 
 func isNoticeKind(kind string) bool {
 	switch kind {
-	case network.NoticeScopePerson, network.NoticeScopeTag, network.NoticeScopeThread, network.WatchScopeThread:
+	case network.NoticeScopePerson, network.NoticeScopeTag, network.NoticeScopeThread, network.WatchScopeThread,
+		network.NoticeScopeCircle, network.NoticeScopeCircleReplies, network.NoticeScopeCircleOff:
 		return true
 	default:
 		return false
