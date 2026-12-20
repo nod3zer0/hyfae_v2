@@ -3618,7 +3618,7 @@
   "@circlesPublicMailboxLabel": {
     "description": "Checkbox label for the founder's publicMailbox choice."
   },
-  "circlesPublicMailboxHint": "Publikuje šifrované příspěvky na veřejné relaye. Jen šifrový text: relay se nic čitelného nedozví, ale události existují veřejně.",
+  "circlesPublicMailboxHint": "Zapnuto: rychlejší obnovení zmeškaných šifrovaných příspěvků, ale relaye vidí autora, kroužek, čas a šifrový text, takže členství může být odhaleno. Vypnuto: žádný veřejný archiv — lepší soukromí, ale pomalejší dohledávání přes doručení členům.",
   "@circlesPublicMailboxHint": {
     "description": "Explainer under the publicMailbox checkbox, honest about what publication does and does not expose."
   },

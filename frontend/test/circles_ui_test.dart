@@ -294,6 +294,8 @@ void main() {
     expect(find.textContaining('key epoch 1'), findsOneWidget);
     expect(find.text('admin'), findsOneWidget);
     expect(find.text('member'), findsOneWidget);
+    expect(find.textContaining('slower offline catch-up'), findsOneWidget);
+    expect(find.textContaining('membership may be inferred'), findsOneWidget);
   });
 
   testWidgets(

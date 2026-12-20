@@ -7794,7 +7794,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get circlesPublicMailboxHint =>
-      'Publishes the encrypted post events to public relays. Ciphertext only: a relay learns nothing readable, but the events exist publicly.';
+      'On: faster recovery of missed encrypted posts, but relays can link the author, circle, timing and ciphertext, so membership may be inferred. Off: no public archive—better privacy, but slower offline catch-up through member delivery.';
 
   @override
   String get circlesComposeTitle => 'New post';

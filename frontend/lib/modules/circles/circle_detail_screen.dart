@@ -175,6 +175,11 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
                           : l10n.circlesPublicMailboxOff,
                       style: HyfaeText.caption,
                     ),
+                    const SizedBox(height: HyfaeTokens.space1),
+                    Text(
+                      l10n.circlesPublicMailboxHint,
+                      style: HyfaeText.caption,
+                    ),
                   ],
                 ),
               ),

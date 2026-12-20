@@ -8036,7 +8036,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get circlesPublicMailboxHint =>
-      'Publikuje šifrované příspěvky na veřejné relaye. Jen šifrový text: relay se nic čitelného nedozví, ale události existují veřejně.';
+      'Zapnuto: rychlejší obnovení zmeškaných šifrovaných příspěvků, ale relaye vidí autora, kroužek, čas a šifrový text, takže členství může být odhaleno. Vypnuto: žádný veřejný archiv — lepší soukromí, ale pomalejší dohledávání přes doručení členům.';
 
   @override
   String get circlesComposeTitle => 'Nový příspěvek';

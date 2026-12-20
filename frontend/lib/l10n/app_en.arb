@@ -9648,7 +9648,7 @@
   "@circlesPublicMailboxLabel": {
     "description": "Checkbox label for the founder's publicMailbox choice."
   },
-  "circlesPublicMailboxHint": "Publishes the encrypted post events to public relays. Ciphertext only: a relay learns nothing readable, but the events exist publicly.",
+  "circlesPublicMailboxHint": "On: faster recovery of missed encrypted posts, but relays can link the author, circle, timing and ciphertext, so membership may be inferred. Off: no public archive—better privacy, but slower offline catch-up through member delivery.",
   "@circlesPublicMailboxHint": {
     "description": "Explainer under the publicMailbox checkbox, honest about what publication does and does not expose."
   },

@@ -12066,7 +12066,7 @@ abstract class AppLocalizations {
   /// Explainer under the publicMailbox checkbox, honest about what publication does and does not expose.
   ///
   /// In en, this message translates to:
-  /// **'Publishes the encrypted post events to public relays. Ciphertext only: a relay learns nothing readable, but the events exist publicly.'**
+  /// **'On: faster recovery of missed encrypted posts, but relays can link the author, circle, timing and ciphertext, so membership may be inferred. Off: no public archive—better privacy, but slower offline catch-up through member delivery.'**
   String get circlesPublicMailboxHint;
 
   /// Title of the composer for both shared-circle and local posts.
