@@ -1,0 +1,48 @@
+name: republish-pages
+
+# Recovery path for a successful web artifact whose Pages deployment was
+# skipped, expired, or published before a custom-domain change. This does not
+# rebuild Flutter or alter a release; it only republishes the selected run's
+# existing web bundle with the current custom domain.
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: "Workflow run ID containing the web artifact"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-republish
+  cancel-in-progress: false
+
+jobs:
+  republish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the existing web bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "${{ inputs.source_run }}" --repo "${{ github.repository }}" --name web --path page-input
+
+      - name: Assemble the Pages site
+        run: |
+          mkdir -p pages
+          unzip -q page-input/hyfae-*-web.zip -d page-input/unpacked
+          mv page-input/unpacked/web/* pages/
+          printf 'app.hyfae.network\n' > pages/CNAME
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
