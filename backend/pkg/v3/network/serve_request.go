@@ -1,6 +1,9 @@
 package network
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // Resource identifies the held object a requester is asking about. EventID and
 // MediaSHA256 are mutually exclusive in ordinary requests; a discovery filter
@@ -77,6 +80,23 @@ type ServeRequest struct {
 	Resource       Resource     `json:"resource"`
 	RequestedBytes int64        `json:"requestedBytes,omitempty"`
 	DecisionRuleID string       `json:"-"`
+	// DecisionTrace lets a transport retain the exact decision made by its gate
+	// for later activity recording; it is never part of the wire request.
+	DecisionTrace *Decision `json:"-"`
+}
+
+// ServeObservation is one completed local transfer fact, not a public telemetry
+// payload. Direction is "out" for serving a peer and "in" for a verified fetch.
+type ServeObservation struct {
+	At        time.Time    `json:"at"`
+	Requester string       `json:"requester"`
+	Resource  Resource     `json:"resource"`
+	Class     RequestClass `json:"class"`
+	Direction string       `json:"direction"`
+	Items     int          `json:"items"`
+	Bytes     int64        `json:"bytes"`
+	RuleID    string       `json:"ruleId,omitempty"`
+	Reason    string       `json:"reason,omitempty"`
 }
 
 // DiscoveryResource projects a broad want into the fields that are unambiguous

@@ -264,6 +264,9 @@ collect:
 		blobfile.Remove(path)
 		return "", errors.New("rtc: swarm could not reassemble and verify every requested leaf")
 	}
+	for _, claim := range valid {
+		m.recordFetched(claim, -1)
+	}
 	return path, nil
 }
 
@@ -307,7 +310,11 @@ func (m *Manager) fetchCompatible(ctx context.Context, fs *fetchSession, claim S
 		return "", err
 	}
 	defer route.pc.Close()
-	return m.drainFrames(ctx, route.frames, sha)
+	path, err := m.drainFrames(ctx, route.frames, sha)
+	if err == nil {
+		m.recordFetched(claim, claim.Size)
+	}
+	return path, err
 }
 
 func (m *Manager) openSwarmRoute(ctx context.Context, fs *fetchSession, claim Signal, handle, sha, root string) (*swarmRoute, error) {

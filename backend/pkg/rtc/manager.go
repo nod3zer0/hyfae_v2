@@ -64,6 +64,8 @@ type Manager struct {
 	// Composition-time assignment like the fulfiller's recordServing:
 	// set before sessions exist, never mutated mid-run.
 	serveRecorder func(requester, sha256 string, bytes int64)
+	// observeServing records exact resource decisions for the local operator.
+	observeServing func(network.ServeObservation)
 
 	// signalIntake is the per-sender budget for inbound kind-21006
 	// signaling events (relays-as-trackers ticket 07): a sender past its
@@ -118,6 +120,11 @@ func (m *Manager) SetServeRecorder(record func(requester, sha256 string, bytes i
 	m.serveRecorder = record
 }
 
+// SetServeObservationRecorder installs the local per-resource activity sink.
+func (m *Manager) SetServeObservationRecorder(record func(network.ServeObservation)) {
+	m.observeServing = record
+}
+
 // recordServed fires the recorder once per session. Both call sites
 // run in serveTransfer's goroutine, so the plain flag is race-free;
 // the lock is not taken because nothing else reads it.
@@ -125,14 +132,24 @@ func (m *Manager) SetServeRecorder(record func(requester, sha256 string, bytes i
 // stream, one row, the bytes are the whole payload — correct there,
 // where the stream completed or died after delivering everything.
 func (m *Manager) recordServed(ss *serveSession) {
-	if m.serveRecorder == nil || ss.served {
+	if ss.served {
 		return
 	}
 	ss.served = true
 	// The claim's size is the whole served session's payload: one fetch
 	// session = one row = one item, and the bytes are what actually sat
 	// behind the sha256 (relays-as-trackers ticket 05).
-	m.serveRecorder(ss.claim.fetcher, ss.claim.sha256, ss.claim.size)
+	if m.serveRecorder != nil {
+		m.serveRecorder(ss.claim.fetcher, ss.claim.sha256, ss.claim.size)
+	}
+	if m.observeServing != nil {
+		m.observeServing(network.ServeObservation{
+			Requester: ss.claim.fetcher,
+			Resource:  network.Resource{MediaSHA256: ss.claim.sha256, MediaCID: ss.claim.cid, Bytes: ss.claim.size},
+			Class:     network.AskBlob, Direction: "out", Items: 1, Bytes: ss.claim.size,
+			RuleID: ss.decision.RuleID, Reason: ss.decision.Reason,
+		})
+	}
 }
 
 // recordChunkServed books the CHUNK dialect's serving: the contribution
@@ -141,13 +158,42 @@ func (m *Manager) recordServed(ss *serveSession) {
 // after one 16 KiB chunk books 16 KiB, not the whole advertised blob
 // (the participation ledger's own invariant: amounts are what actually
 // moved). The recorder fires after the frame left the buffer.
+// recordFetched records a verified inbound blob and the peer that supplied it.
+// A negative byte count means exact per-source attribution is unavailable in a
+// multi-source transfer; it is never rendered as zero measured bytes.
+func (m *Manager) recordFetched(claim Signal, bytes int64) {
+	if m.observeServing == nil {
+		return
+	}
+	m.observeServing(network.ServeObservation{
+		Requester: claim.From,
+		Resource:  network.Resource{MediaSHA256: claim.SHA256, MediaCID: claim.CID, Bytes: claim.Size},
+		Class:     network.AskBlob, Direction: "in", Items: 1, Bytes: bytes,
+		Reason: "verified-media-fetch",
+	})
+}
+
 func (m *Manager) recordChunkServed(ss *serveSession, bytes int64) {
-	if m.contributionRecorder != nil && !ss.served {
+	first := !ss.served
+	if m.contributionRecorder != nil && first {
 		ss.served = true
 		m.contributionRecorder(ss.claim.fetcher, ss.claim.sha256)
 	}
 	if m.chunkParticipation != nil {
 		m.chunkParticipation(ss.claim.fetcher, bytes)
+	}
+	if m.observeServing != nil {
+		items := 0
+		if first {
+			items = 1
+			ss.served = true
+		}
+		m.observeServing(network.ServeObservation{
+			Requester: ss.claim.fetcher,
+			Resource:  network.Resource{MediaSHA256: ss.claim.sha256, MediaCID: ss.claim.cid, Bytes: ss.claim.size},
+			Class:     network.AskBlob, Direction: "out", Items: items, Bytes: bytes,
+			RuleID: ss.decision.RuleID, Reason: ss.decision.Reason,
+		})
 	}
 }
 
@@ -531,6 +577,21 @@ func (m *Manager) ActiveBlobServes() int {
 	return len(m.sessions) + len(m.claims)
 }
 
+// ActiveBlobResources returns the same in-flight load broken down by content
+// hash, so the operator can tell which objects are actively being served.
+func (m *Manager) ActiveBlobResources() map[string]int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]int{}
+	for _, claim := range m.claims {
+		out[claim.sha256]++
+	}
+	for _, session := range m.sessions {
+		out[session.claim.sha256]++
+	}
+	return out
+}
+
 // freshClaimsLocked counts the claimants seen for handle within ServeTTL
 // — the anti-herd read, counting only claims that still mean something.
 // Callers hold m.mu.
@@ -751,7 +812,9 @@ func (m *Manager) streamBlob(ctx context.Context, ss *serveSession, dc *webrtc.D
 			// content allocation under the same serve policy and meter
 			// every other byte the leg sends answers to. A distrusted
 			// requester receives no DATA frames here either.
-			if !m.allowChunk(network.MediaServeRequest(ss.claim.fetcher, ss.claim.sha256, ss.claim.cid, size)) {
+			policyRequest := network.MediaServeRequest(ss.claim.fetcher, ss.claim.sha256, ss.claim.cid, size)
+			policyRequest.DecisionTrace = &ss.decision
+			if !m.allowChunk(policyRequest) {
 				rc.Close()
 				return errors.New("media whole-file serving refused by policy or allowance")
 			}
@@ -764,7 +827,9 @@ func (m *Manager) streamBlob(ctx context.Context, ss *serveSession, dc *webrtc.D
 			rc = &chunkSequence{ctx: ctx, store: m.cfg.ChunkStore, pieces: manifest.Pieces}
 			// One whole-file compatibility response is one content allocation,
 			// not a fresh allowance for every old-format DATA frame.
-			if !m.allowChunk(network.MediaServeRequest(ss.claim.fetcher, ss.claim.sha256, ss.claim.cid, size)) {
+			policyRequest := network.MediaServeRequest(ss.claim.fetcher, ss.claim.sha256, ss.claim.cid, size)
+			policyRequest.DecisionTrace = &ss.decision
+			if !m.allowChunk(policyRequest) {
 				rc.Close()
 				return errors.New("media whole-file serving refused by policy or allowance")
 			}
@@ -832,7 +897,9 @@ func (m *Manager) streamChunkRequests(ctx context.Context, ss *serveSession, dc 
 			}
 			continue
 		}
-		if !m.allowChunk(network.MediaServeRequest(ss.claim.fetcher, ss.claim.sha256, ss.claim.cid, matched.Size)) {
+		policyRequest := network.MediaServeRequest(ss.claim.fetcher, ss.claim.sha256, ss.claim.cid, matched.Size)
+		policyRequest.DecisionTrace = &ss.decision
+		if !m.allowChunk(policyRequest) {
 			if !sendFrame(dc, EncodeErr("media chunk serving refused by policy or allowance")) {
 				return errChannelClosed
 			}
@@ -922,8 +989,9 @@ type serveSession struct {
 	cands chan Signal
 	end   chan Signal
 
-	pc     *webrtc.PeerConnection
-	closed chan struct{}
+	pc       *webrtc.PeerConnection
+	closed   chan struct{}
+	decision network.Decision
 
 	// served records that this session already fired the contribution
 	// recorder (ticket 09): a chunked fetch asks many pieces, but it

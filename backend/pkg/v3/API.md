@@ -3655,6 +3655,39 @@ _None._
 
 ## sharing
 
+### sharing.activity.list
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `direction` | `string` |
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `observations` | `[]network.ServeObservation` |
+
+### sharing.content.list
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `author` | `string` |
+| `tag` | `string` |
+| `filter` | `string` |
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `items` | `[]sharing.ContentItem` |
+| `total` | `int` |
+
 ### sharing.policy.get
 
 **Request**
@@ -3695,6 +3728,35 @@ _None._
 |---|---|
 | `decision` | `network.Decision` |
 | `rule` | `sharing.Rule` |
+
+### sharing.status.get
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `observedAt` | `int64` |
+| `selfPubkey` | `string` |
+| `familyId` | `string` |
+| `rosterVersion` | `uint64` |
+| `serving` | `bool` |
+| `posture` | `string` |
+| `reason` | `string` |
+| `connectedRelays` | `int` |
+| `knownRelays` | `int` |
+| `usedBytes` | `int64` |
+| `dailyCapBytes` | `int64` |
+| `serveCapacity` | `int` |
+| `events` | `sharing.PlaneStatus` |
+| `media` | `sharing.PlaneStatus` |
+| `sync` | `sharing.PlaneStatus` |
+| `mirror` | `sharing.MirrorStatus` |
+| `coverage` | `sharing.Coverage` |
+| `devices` | `[]sharing.DeviceStatus` |
 
 ## storage
 

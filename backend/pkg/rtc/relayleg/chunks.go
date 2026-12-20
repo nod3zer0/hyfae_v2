@@ -27,6 +27,9 @@ func ChunkGate(policy network.ServePolicy, meter network.ContentMeter) rtc.Serve
 			return false
 		}
 		decision := policy.Decide(request)
+		if request.DecisionTrace != nil {
+			*request.DecisionTrace = decision
+		}
 		if decision.Verdict == network.VerdictDistrusted {
 			return false
 		}
@@ -84,4 +87,14 @@ func (l *Leg) SetChunkRecorders(
 // (relays-as-trackers ticket 06).
 func (l *Leg) ActiveBlobServes() int {
 	return l.mgr.ActiveBlobServes()
+}
+
+// ActiveBlobResources exposes per-hash in-flight claims and sessions.
+func (l *Leg) ActiveBlobResources() map[string]int {
+	return l.mgr.ActiveBlobResources()
+}
+
+// SetServeObservationRecorder installs the local per-resource activity sink.
+func (l *Leg) SetServeObservationRecorder(record func(network.ServeObservation)) {
+	l.mgr.SetServeObservationRecorder(record)
 }

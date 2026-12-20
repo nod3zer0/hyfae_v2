@@ -291,6 +291,33 @@ func resourceName(request network.ServeRequest) string {
 	return request.Resource.Author
 }
 
+// Shareable reports whether at least one enabled matching audience may receive
+// the resource. It intentionally says nothing about current requester traffic;
+// Seeding combines this with the live plane state in the availability snapshot.
+func (p *Policy) Shareable(request network.ServeRequest) bool {
+	p.mu.RLock()
+	resolver, config := p.resolver, cloneConfig(p.config)
+	p.mu.RUnlock()
+	if resolver != nil {
+		request = resolver.resolve(request)
+	}
+	if !config.Enabled || request.Resource.Protected {
+		return false
+	}
+	for _, rule := range config.Rules {
+		if !rule.Enabled || !p.resourceMatches(rule.Resource, request) {
+			continue
+		}
+		if rule.Audience.Kind == "everyone" {
+			return rule.Serve
+		}
+		if rule.Serve {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *Policy) Reserve(request network.ServeRequest, items int, bytes int64) network.Allowance {
 	rule := p.ruleForMeter(request)
 	if rule == nil {

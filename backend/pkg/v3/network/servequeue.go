@@ -168,6 +168,13 @@ func (q *ServeQueue) Capacity() int {
 	return q.capacity
 }
 
+// Active reports the current in-flight event serves against Capacity.
+func (q *ServeQueue) Active() int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.active
+}
+
 // classifyVerdictsLocked re-derives every cached verdict after the
 // classifier or the floor changes, and lazily garbage-collects the
 // per-peer maps: verdicts past their TTL and junk strikes whose demote

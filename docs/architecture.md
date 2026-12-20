@@ -155,7 +155,11 @@ and WebRTC chunk gates evaluate the same resource-aware policy. Rule allowances
 are rolling item/byte budgets with optional shared outer pools; verified family
 devices consume one family allowance. `sharing.policy.get`, `policy.set`, and
 `policy.simulate` expose the policy and its explanation without a UI-local
-fallback. Protected private/circle records remain on their specialized paths.
+fallback. `status.get`, `content.list`, and `activity.list` expose the same
+availability snapshot, per-resource state, and bounded local observations to the
+Flutter console and to `hyfaed status [-watch] [-json]`. Status inspection does
+not trigger re-mirroring. Protected private/circle records remain on their
+specialized paths.
 
 ## Media plane
 

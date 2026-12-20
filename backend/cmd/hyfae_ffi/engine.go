@@ -1083,6 +1083,10 @@ func InitEngine(configJSON string) error {
 		}
 	}
 
+	_, mediaPresent := modules["media"]
+	_, ratingPresent := modules["rating"]
+	wireSharingStatus(mediaMod, mediaPresent, ratingPresent)
+
 	purgeFirehose(id.Signer.Pubkey())
 
 	reqQueue = make(chan *requestState, 100)
@@ -3402,6 +3406,7 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	b.SetServedRecorder(func(peer string, ids []string) {
 		recordContribution(peer, ids, repository.ContributionKindEvent, "")
 		peerRank.RecordServed(network.PeerID(peer), ids)
+		recordIncomingEvents(peer, ids)
 	})
 	// People-discovery ticket 01: a Have answering one of this node's
 	// tag-shaped wants records the answering peer as serving that tag

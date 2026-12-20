@@ -14,6 +14,9 @@ import (
 // package is the availability daemon; the c-shared form still exports the same
 // FFI entry points for Flutter.
 func runHyfaed(args []string) error {
+	if len(args) > 0 && args[0] == "status" {
+		return runHyfaedStatus(args[1:])
+	}
 	fs := flag.NewFlagSet("hyfaed", flag.ContinueOnError)
 	configPath := fs.String("config", "", "engine JSON config including availability family and roster")
 	once := fs.Bool("once", false, "configure, optionally export, then shut down")
@@ -22,19 +25,9 @@ func runHyfaed(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *configPath == "" {
-		return fmt.Errorf("hyfaed: -config is required")
-	}
-	raw, err := os.ReadFile(*configPath)
+	config, err := loadHyfaedConfig(*configPath)
 	if err != nil {
 		return err
-	}
-	var config engineConfigSpec
-	if err := json.Unmarshal(raw, &config); err != nil {
-		return fmt.Errorf("hyfaed: decode config: %w", err)
-	}
-	if config.Password == "" {
-		config.Password = os.Getenv("HYFAED_PASSWORD")
 	}
 	if *exportDir != "" {
 		if config.Availability == nil {
@@ -73,6 +66,15 @@ func runHyfaed(args []string) error {
 }
 
 func configureAvailability(spec *availabilitySpec) error {
+	if err := configureAvailabilityRole(spec); err != nil {
+		return err
+	}
+	return remirrorAvailability(spec)
+}
+
+// configureAvailabilityRole installs only the family serving role. Read-only
+// status uses this half so inspecting a node never enqueues a mirror upload.
+func configureAvailabilityRole(spec *availabilitySpec) error {
 	for _, call := range []struct {
 		module, operation string
 		payload           any
@@ -93,9 +95,9 @@ func configureAvailability(spec *availabilitySpec) error {
 		}
 	}
 	if err := eng.Restart(context.Background(), "mailbox"); err != nil {
-		return fmt.Errorf("hyfaed: install family mailbox: %w", err)
+		return fmt.Errorf("hyfae: install family mailbox: %w", err)
 	}
-	return remirrorAvailability(spec)
+	return nil
 }
 
 func remirrorAvailability(spec *availabilitySpec) error {

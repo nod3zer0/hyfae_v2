@@ -137,6 +137,9 @@ type Fulfiller struct {
 	// own-experience anchor stays dark without changing the
 	// protocol's behavior.
 	recordServing func(requester string, ids []string)
+	// observeServing receives the exact resource decisions that produced a
+	// completed delivery. It is local operator evidence, not wire telemetry.
+	observeServing func(ServeObservation)
 
 	// participationSink is the participation ledger's writer
 	// (relays-as-trackers ticket 05): fired for the verified serving and
@@ -330,6 +333,11 @@ func (f *Fulfiller) SetDTagSearcher(search func(dTag string, kind int) []string)
 // to stop recording.
 func (f *Fulfiller) SetServeRecorder(record func(requester string, ids []string)) {
 	f.recordServing = record
+}
+
+// SetServeObservationRecorder installs the local per-resource activity sink.
+func (f *Fulfiller) SetServeObservationRecorder(record func(ServeObservation)) {
+	f.observeServing = record
 }
 
 // SetParticipationSink wires the participation ledger's writer
@@ -910,6 +918,15 @@ func (f *Fulfiller) OnFetch(request Note) bool {
 		Items:     len(send),
 		Bytes:     notesBytes(send),
 	})
+	if f.observeServing != nil {
+		for _, booking := range booked {
+			f.observeServing(ServeObservation{
+				Requester: fr.From, Resource: booking.request.Resource, Class: AskContent,
+				Direction: "out", Items: booking.used.Items, Bytes: booking.used.Bytes,
+				RuleID: booking.decision.RuleID, Reason: booking.decision.Reason,
+			})
+		}
+	}
 	return true
 }
 
@@ -1038,8 +1055,10 @@ func (f *Fulfiller) discoveryAsk(request ServeRequest) Decision {
 // branch and touches no bookkeeping at all; Fit still runs on it, so there is one
 // delivery path rather than two that could drift.
 type allowanceBooking struct {
-	request ServeRequest
-	used    Allowance
+	request  ServeRequest
+	decision Decision
+	used     Allowance
+	reserved bool
 }
 
 // charge evaluates and reserves each note independently. One fetch may cross
@@ -1056,23 +1075,23 @@ func (f *Fulfiller) charge(requester string, held []Note) ([]Note, []allowanceBo
 		}
 		request.DecisionRuleID = decision.RuleID
 		candidate := []Note{note}
+		var delivered []Note
+		reserved := false
 		if f.meter == nil || decision.Content.Uncapped() {
-			send = append(send, decision.Content.Fit(candidate)...)
-			continue
-		}
-		granted := f.meter.Reserve(request, 1, noteBytes(note))
-		delivered := granted.Fit(candidate)
-		if granted.Uncapped() {
-			send = append(send, delivered...)
-			continue
+			delivered = decision.Content.Fit(candidate)
+		} else {
+			granted := f.meter.Reserve(request, 1, noteBytes(note))
+			delivered = granted.Fit(candidate)
+			reserved = !granted.Uncapped()
+			used := Allowance{Items: len(delivered), Bytes: notesBytes(delivered)}
+			f.meter.Release(request, granted.Items-used.Items, granted.Bytes-used.Bytes)
 		}
 		used := Allowance{Items: len(delivered), Bytes: notesBytes(delivered)}
-		f.meter.Release(request, granted.Items-used.Items, granted.Bytes-used.Bytes)
 		if used.IsZero() {
 			continue
 		}
 		send = append(send, delivered...)
-		bookings = append(bookings, allowanceBooking{request: request, used: used})
+		bookings = append(bookings, allowanceBooking{request: request, decision: decision, used: used, reserved: reserved})
 	}
 	return send, bookings
 }
@@ -1085,7 +1104,7 @@ func (f *Fulfiller) refund(booked []allowanceBooking) {
 		return
 	}
 	for _, booking := range booked {
-		if !booking.used.IsZero() {
+		if booking.reserved && !booking.used.IsZero() {
 			f.meter.Release(booking.request, booking.used.Items, booking.used.Bytes)
 		}
 	}

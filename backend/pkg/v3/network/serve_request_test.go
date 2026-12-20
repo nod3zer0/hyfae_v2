@@ -25,7 +25,7 @@ func TestChargeEvaluatesEveryResourceIndependently(t *testing.T) {
 		{ID: "denied-event", Author: social.Contact{Node: social.NewNode("denied", "")}, Kind: 1, Raw: []byte("two")},
 	}
 	send, bookings := f.charge("requester", notes)
-	if len(send) != 1 || send[0].ID != "allowed-event" || len(bookings) != 0 {
+	if len(send) != 1 || send[0].ID != "allowed-event" || len(bookings) != 1 || bookings[0].reserved || bookings[0].used.Bytes != 3 {
 		t.Fatalf("mixed-resource charge = send %+v bookings %+v", send, bookings)
 	}
 	if len(seen) != 2 || seen[0].EventID != "allowed-event" || seen[1].EventID != "denied-event" {
