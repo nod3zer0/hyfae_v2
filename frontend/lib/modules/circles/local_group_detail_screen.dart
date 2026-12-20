@@ -8,16 +8,10 @@ import '../../shared/widgets/avatar_widget.dart';
 import '../../shared/widgets/copyable_error_text.dart';
 import 'circle_models.dart';
 import 'circle_providers.dart';
-import 'composer_screen.dart';
 import 'local_group_editor_screen.dart';
-import 'widgets/circle_post_card.dart';
 
-/// One local group's detail: the roster, its two reads, and the
-/// composer. The two tabs answer the two different questions the group
-/// can ask — "what do these people say in public" (the author lens
-/// over ordinary posts) and "what was delivered to us privately" (the
-/// local feed). The lens read carries member keys and a tag filter
-/// only; the group's identity or roster never rides a public query.
+/// One local group's public author lens. The group is only a filter over
+/// ordinary public posts; it has no private posting or recipient feed.
 class LocalGroupDetailScreen extends ConsumerStatefulWidget {
   const LocalGroupDetailScreen({super.key, required this.groupId});
 
@@ -55,85 +49,47 @@ class _LocalGroupDetailScreenState
             body: Center(child: Text(l10n.circlesLocalEmpty)),
           );
         }
-        return DefaultTabController(
-          length: 2,
-          child: Scaffold(
-            appBar: AppBar(
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(group.name),
-                  if (group.trustTag.isNotEmpty)
-                    Text(
-                      l10n.circlesSmartGroupSummary(
-                        group.trustTag,
-                        (group.minimumTrust * 100).round(),
-                      ),
-                      style: HyfaeText.caption,
-                    ),
-                ],
-              ),
-              actions: [
-                IconButton(
-                  tooltip: l10n.circlesSave,
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: () async {
-                    final LocalGroup target = group!;
-                    final saved = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute(
-                        builder: (_) => LocalGroupEditorScreen(group: target),
-                      ),
-                    );
-                    if (saved == true && mounted) {
-                      ref.invalidate(localGroupsProvider);
-                    }
-                  },
-                ),
-              ],
-              bottom: TabBar(
-                tabs: [
-                  Tab(text: l10n.circlesLensTab),
-                  Tab(text: l10n.circlesPrivateTab),
-                ],
-              ),
-            ),
-            floatingActionButton: FloatingActionButton.extended(
-              onPressed:
-                  !effectiveMembers.hasValue ||
-                      (effectiveMembers.value?.isEmpty ?? true)
-                  ? null
-                  : () async {
-                      final LocalGroup target = group!;
-                      await Navigator.of(context).push<void>(
-                        MaterialPageRoute(
-                          builder: (_) => CircleComposerScreen.local(
-                            groupId: target.groupId,
-                            groupName: target.name,
-                            recipients: effectiveMembers.value!,
-                          ),
-                        ),
-                      );
-                      if (mounted) {
-                        ref.invalidate(localFeedProvider(target.groupId));
-                      }
-                    },
-              icon: const Icon(Icons.lock_outline),
-              label: Text(l10n.circlesPostToGroup),
-            ),
-            body: TabBarView(
+        return Scaffold(
+          appBar: AppBar(
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (effectiveMembers.isLoading)
-                  const Center(child: CircularProgressIndicator())
-                else if (effectiveMembers.hasError)
-                  Center(
-                    child: CopyableErrorText(effectiveMembers.error.toString()),
-                  )
-                else
-                  _LensTab(members: effectiveMembers.value ?? const []),
-                _PrivateTab(groupId: group.groupId),
+                Text(group.name),
+                if (group.trustTag.isNotEmpty)
+                  Text(
+                    l10n.circlesSmartGroupSummary(
+                      group.trustTag,
+                      (group.minimumTrust * 100).round(),
+                    ),
+                    style: HyfaeText.caption,
+                  ),
               ],
             ),
+            actions: [
+              IconButton(
+                tooltip: l10n.circlesSave,
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () async {
+                  final LocalGroup target = group!;
+                  final saved = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => LocalGroupEditorScreen(group: target),
+                    ),
+                  );
+                  if (saved == true && mounted) {
+                    ref.invalidate(localGroupsProvider);
+                  }
+                },
+              ),
+            ],
           ),
+          body: effectiveMembers.isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : effectiveMembers.hasError
+              ? Center(
+                  child: CopyableErrorText(effectiveMembers.error.toString()),
+                )
+              : _LensTab(members: effectiveMembers.value ?? const []),
         );
       },
     );
@@ -275,40 +231,3 @@ class _LensTabState extends ConsumerState<_LensTab> {
   }
 }
 
-/// The Private posts tab: what circle.localFeed delivered for this
-/// group. No recipient list exists on any row.
-class _PrivateTab extends ConsumerWidget {
-  const _PrivateTab({required this.groupId});
-
-  final String groupId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final feed = ref.watch(localFeedProvider(groupId));
-    return feed.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (Object error, _) =>
-          Center(child: CopyableErrorText(error.toString())),
-      data: (posts) {
-        if (posts.isEmpty) {
-          return Center(child: Text(l10n.circlesPrivateEmpty));
-        }
-        return RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(localFeedProvider(groupId));
-            await ref.read(localFeedProvider(groupId).future);
-          },
-          child: ListView.builder(
-            physics: const AlwaysScrollableScrollPhysics(),
-            itemCount: posts.length,
-            itemBuilder: (context, index) => CirclePostCard.fromLocal(
-              posts[index],
-              header: l10n.circlesPrivateTab,
-            ),
-          ),
-        );
-      },
-    );
-  }
-}

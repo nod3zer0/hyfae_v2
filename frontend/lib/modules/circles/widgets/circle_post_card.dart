@@ -24,7 +24,6 @@ class CirclePostCard extends ConsumerStatefulWidget {
     required this.createdAt,
     this.tags = const [],
     this.media = const [],
-    this.groupName,
     this.header,
     this.lang = '',
     this.translations = const [],
@@ -45,7 +44,6 @@ class CirclePostCard extends ConsumerStatefulWidget {
   final int createdAt;
   final List<String> tags;
   final List<CircleMediaDescriptor> media;
-  final String? groupName;
   final String? header;
   final String lang;
   final List<CircleTranslation> translations;
@@ -87,24 +85,6 @@ class CirclePostCard extends ConsumerStatefulWidget {
       onReply: onReply,
       onBoost: onBoost,
       onQuote: onQuote,
-    );
-  }
-
-  factory CirclePostCard.fromLocal(LocalPost post, {String? header}) {
-    return CirclePostCard(
-      circleId: localMediaCircleId(post.groupId),
-      author: post.author,
-      body: post.body,
-      createdAt: post.createdAt,
-      tags: post.tags,
-      media: post.media,
-      groupName: post.groupName,
-      header: header,
-      lang: post.lang,
-      translations: post.translations,
-      mentionPubkeys: post.mentionPubkeys,
-      geohash: post.geohash,
-      eventCoordinate: post.eventCoordinate,
     );
   }
 
@@ -234,12 +214,6 @@ class _CirclePostCardState extends ConsumerState<CirclePostCard> {
                     style: HyfaeText.heading,
                   ),
                 ),
-                if (widget.groupName != null &&
-                    widget.groupName!.isNotEmpty) ...[
-                  const SizedBox(width: HyfaeTokens.space2),
-                  Text(widget.groupName!, style: HyfaeText.caption),
-                  const SizedBox(width: HyfaeTokens.space2),
-                ],
                 RelativeTimestamp(
                   when: DateTime.fromMillisecondsSinceEpoch(
                     widget.createdAt * 1000,

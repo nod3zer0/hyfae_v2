@@ -22,11 +22,6 @@ import 'circle_models.dart';
 /// {name, members:[pubkey]}; deletion is a tombstone record.
 const String localGroupsStream = 'local-groups';
 
-/// The circleId prefix the backend routes local-post media lookups by.
-/// A local group's media reads as `local:<groupId>` with the same media
-/// op a shared circle uses.
-String localMediaCircleId(String groupId) => 'local:$groupId';
-
 class CircleService {
   const CircleService(this.ref);
 
@@ -291,80 +286,6 @@ class CircleService {
 
   // ── local posts ─────────────────────────────────────────────────────
 
-  /// Publishes to a local group's recipients. [media] entries are raw
-  /// bytes only: the backend encrypts each attachment under its own
-  /// per-media key before anything is stored, and the key travels
-  /// inside the encrypted post payload — never a public media.put.
-  Future<CirclePost> publishLocal({
-    required String groupId,
-    required String groupName,
-    required List<String> recipients,
-    required String content,
-    List<String> tags = const [],
-    List<LocalMediaInput> media = const [],
-    String lang = '',
-    List<CircleTranslation> translations = const [],
-    List<String> mentionPubkeys = const [],
-    String geohash = '',
-    String eventCoordinate = '',
-    String quoteId = '',
-    String repostOf = '',
-  }) async {
-    final payload = await _engine.query(
-      module: BackendEndpoints.circleModule,
-      operation: BackendEndpoints.circlePublishLocal,
-      payload: <String, Object?>{
-        'groupId': groupId,
-        'groupName': groupName,
-        'recipients': recipients,
-        'content': content,
-        if (tags.isNotEmpty) 'tags': tags,
-        if (lang.isNotEmpty) 'lang': lang,
-        if (translations.isNotEmpty)
-          'translations': [for (final row in translations) row.toJson()],
-        if (mentionPubkeys.isNotEmpty) 'mentionPubkeys': mentionPubkeys,
-        if (geohash.isNotEmpty) 'geohash': geohash,
-        if (eventCoordinate.isNotEmpty) 'eventCoordinate': eventCoordinate,
-        if (quoteId.isNotEmpty) 'quoteId': quoteId,
-        if (repostOf.isNotEmpty) 'repostOf': repostOf,
-        if (media.isNotEmpty)
-          'media': [
-            for (final input in media)
-              <String, Object?>{
-                'dataBase64': input.base64,
-                'name': input.name,
-                if (input.mimeType.isNotEmpty) 'mimeType': input.mimeType,
-                if (input.width > 0) 'width': input.width,
-                if (input.height > 0) 'height': input.height,
-              },
-          ],
-      },
-      timeout: const Duration(seconds: 60),
-    );
-    return CirclePost.fromJson(
-      ((payload['post'] as Map?) ?? const {}).cast<String, Object?>(),
-    );
-  }
-
-  Future<List<LocalPost>> localFeed({
-    String groupId = '',
-    int limit = 50,
-  }) async {
-    final payload = await _engine.query(
-      module: BackendEndpoints.circleModule,
-      operation: BackendEndpoints.circleLocalFeed,
-      payload: <String, Object?>{
-        if (groupId.isNotEmpty) 'groupId': groupId,
-        'limit': limit,
-      },
-      retries: 2,
-    );
-    return (payload['posts'] as List? ?? const [])
-        .whereType<Map>()
-        .map((row) => LocalPost.fromJson(row.cast<String, Object?>()))
-        .toList(growable: false);
-  }
-
   // ── device-local groups (the shared sync plane) ─────────────────────
 
   Future<List<LocalGroup>> localGroups() async {
@@ -453,22 +374,3 @@ class Uint8ListBytes {
   String get base64 => base64Encode(bytes);
 }
 
-/// One raw local-media input: bytes, name and presentation hints. Raw
-/// only — the backend encrypts before storing.
-class LocalMediaInput {
-  const LocalMediaInput({
-    required this.bytes,
-    required this.name,
-    this.mimeType = '',
-    this.width = 0,
-    this.height = 0,
-  });
-
-  final List<int> bytes;
-  final String name;
-  final String mimeType;
-  final int width;
-  final int height;
-
-  String get base64 => base64Encode(bytes);
-}

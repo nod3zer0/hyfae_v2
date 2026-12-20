@@ -170,8 +170,6 @@ abstract final class BackendEndpoints {
   static const String circleBoost = 'boost';
   static const String circleRate = 'rate';
   static const String circleFeed = 'feed';
-  static const String circlePublishLocal = 'publishLocal';
-  static const String circleLocalFeed = 'localFeed';
   static const String circlePutMedia = 'putMedia';
   static const String circleMedia = 'media';
 
@@ -694,8 +692,6 @@ abstract final class BackendEndpoints {
       circleBoost,
       circleRate,
       circleFeed,
-      circlePublishLocal,
-      circleLocalFeed,
       circlePutMedia,
       circleMedia,
     ],

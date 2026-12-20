@@ -213,11 +213,6 @@ type MediaDescriptor struct {
 	Height int `json:"height,omitempty"`
 	// Name is the plaintext file name.
 	Name string `json:"name,omitempty"`
-	// PerMediaKey is the per-post/per-media key material for local
-	// posts: base64, delivered inside the encrypted post payload only
-	// (never on the shared circle key). Empty for shared-circle posts,
-	// which encrypt media under the circle epoch key directly.
-	PerMediaKey string `json:"perMediaKey,omitempty"`
 	// DecryptedSHA256 is the plaintext media's hash — the integrity
 	// check a decryptor runs after Open, before rendering.
 	DecryptedSHA256 string `json:"decryptedSha256,omitempty"`
@@ -286,35 +281,11 @@ type PostPayload struct {
 	Rating   *RatingPayload `json:"rating,omitempty"`
 }
 
-// LocalPostPayload is a local post's plaintext: the same shape as
-// PostPayload plus the group's display label. Recipients cannot infer
-// the full recipient list because each delivery is sealed to one member
-// and the payload names no one but its reader.
-type LocalPostPayload struct {
-	Body            string            `json:"body"`
-	Tags            []string          `json:"tags,omitempty"`
-	Lang            string            `json:"lang,omitempty"`
-	Translations    []PostTranslation `json:"translations,omitempty"`
-	MentionPubkeys  []string          `json:"mentionPubkeys,omitempty"`
-	Media           []MediaDescriptor `json:"media,omitempty"`
-	Geohash         string            `json:"geohash,omitempty"`
-	EventCoordinate string            `json:"eventCoordinate,omitempty"`
-	QuoteID         string            `json:"quoteId,omitempty"`
-	RepostOf        string            `json:"repostOf,omitempty"`
-	ParentID        string            `json:"parentId,omitempty"`
-	GroupName       string            `json:"groupName,omitempty"`
-}
-
-// postEnvelope is the internal record for a post this node has stored
-// decrypted. Shared-circle and local posts share the storage shape;
-// Local posts carry GroupID set to the per-post group id and GroupName
-// to the display label, and are returned only by the private local feed.
+// postEnvelope is the internal record for one decrypted shared-circle post.
 type postEnvelope struct {
-	ID        string            `json:"id"`
-	GroupID   string            `json:"groupId"`
-	GroupName string            `json:"groupName,omitempty"`
-	Local     bool              `json:"local,omitempty"`
-	Author    string            `json:"author"`
+	ID      string `json:"id"`
+	GroupID string `json:"groupId"`
+	Author  string `json:"author"`
 	Body      string            `json:"body"`
 	Tags      []string          `json:"tags,omitempty"`
 	Media     []MediaDescriptor `json:"media,omitempty"`
@@ -349,30 +320,6 @@ type postEnvelope struct {
 	NumRaters    int     `json:"numRaters,omitempty"`
 	AvgQuality   float64 `json:"avgQuality,omitempty"`
 	AvgAgreement float64 `json:"avgAgreement,omitempty"`
-}
-
-// localEnvelope is one delivered local post keyed for the private local
-// feed. Deliveries for the same post id collapse (at-least-once wire),
-// and no recipient list is ever recorded — the feed returns what this
-// reader received, nothing about who else did.
-type localEnvelope struct {
-	ID              string            `json:"id"`
-	GroupID         string            `json:"groupId"`
-	GroupName       string            `json:"groupName"`
-	Author          string            `json:"author"`
-	Body            string            `json:"body"`
-	Tags            []string          `json:"tags,omitempty"`
-	Lang            string            `json:"lang,omitempty"`
-	Translations    []PostTranslation `json:"translations,omitempty"`
-	MentionPubkeys  []string          `json:"mentionPubkeys,omitempty"`
-	Media           []MediaDescriptor `json:"media,omitempty"`
-	Geohash         string            `json:"geohash,omitempty"`
-	EventCoordinate string            `json:"eventCoordinate,omitempty"`
-	QuoteID         string            `json:"quoteId,omitempty"`
-	RepostOf        string            `json:"repostOf,omitempty"`
-	ParentID        string            `json:"parentId,omitempty"`
-	CreatedAt       int64             `json:"createdAt"`
-	DeliveredAt     time.Time         `json:"deliveredAt"`
 }
 
 // canonicalHistoryString is the exact byte string a MembershipEntry's

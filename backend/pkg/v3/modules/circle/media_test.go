@@ -101,7 +101,7 @@ func TestCircle_MediaEncryptedRoundTrip(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "media circle", Members: []string{bob.pubkey()}}, &created)
+	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "media circle", Members: []string{bob.pubkey()}}, &created)
 	net.ReleaseBoot()
 	net.ArmBootBuffer()
 
@@ -187,74 +187,6 @@ func TestCircle_MediaEncryptedRoundTrip(t *testing.T) {
 	}
 }
 
-// TestCircle_LocalMediaPerPostKeys: a local post's media uses per-post
-// keys delivered inside the encrypted payload — the recipient decrypts,
-// a bystander who somehow obtained the ciphertext still cannot.
-func TestCircle_LocalMediaPerPostKeys(t *testing.T) {
-	net := enginetest.NewRecordingNet()
-	alice := newMediaUser(t, net)
-	bob := newMediaUser(t, net)
-	net.ArmBootBuffer()
-
-	plaintext := []byte("local-only attachment bytes")
-	var posted circle.LocalPublishResponse
-	alice.handle(t, "publishLocal", circle.LocalPublishRequest{
-		GroupID:    "lg",
-		GroupName:  "local group",
-		Recipients: []string{bob.pubkey()},
-		Content:    "see attachment",
-		Media: []circle.LocalMediaInput{{
-			DataBase64: base64Of(plaintext),
-			Name:       "note.txt",
-			MIMEType:   "text/plain",
-		}},
-	}, &posted)
-	net.ReleaseBoot()
-	net.ArmBootBuffer()
-	net.ReleaseBoot()
-
-	if len(posted.Post.Media) != 1 {
-		t.Fatalf("local post media = %+v", posted.Post.Media)
-	}
-	desc := posted.Post.Media[0]
-	if desc.PerMediaKey == "" {
-		t.Fatalf("local media descriptor carries no per-media key")
-	}
-
-	// Bob's media store must hold the ciphertext blob (on the real
-	// network the P2P fetch delivers it; the fake bus has no P2P plane,
-	// so the test seeds the same bytes under the same content identity:
-	// read the ciphertext from alice's store, re-put into bob's).
-	var rawGet struct {
-		Path string `json:"path"`
-	}
-	alice.HandleBytes(t, "media", "get", map[string]string{"sha256": desc.SHA256}, &rawGet)
-	ciphertext := readBytes(t, rawGet.Path)
-	if bytes.Equal(ciphertext, plaintext) {
-		t.Fatalf("plaintext bytes stored unencrypted")
-	}
-	var bobPut struct {
-		SHA256 string `json:"sha256"`
-	}
-	bob.HandleBytes(t, "media", "put", map[string]string{"dataBase64": base64Of(ciphertext)}, &bobPut)
-	if bobPut.SHA256 != desc.SHA256 {
-		t.Fatalf("seeded blob hash %s != descriptor %s", bobPut.SHA256, desc.SHA256)
-	}
-
-	// The recipient decrypts through the descriptor's per-media key...
-	// via the local media get path: the feed's descriptor names the
-	// blob; the module resolves the per-post key from the stored
-	// payload. Media get for a local post uses the per-media key.
-	var got circle.MediaGetResponse
-	bob.handle(t, "media", circle.MediaGetRequest{
-		CircleID: "local:" + posted.Post.GroupID,
-		SHA256:   desc.SHA256,
-	}, &got)
-	if !bytes.Equal(decode64(t, got.DataBase64), plaintext) {
-		t.Fatalf("bob's decrypted local media != plaintext")
-	}
-}
-
 // TestCircle_RemovedMemberCannotDecryptFutureMedia: after a removal,
 // the new epoch key encrypts media; the removed member's media get
 // fails on epoch/authorization.
@@ -265,7 +197,7 @@ func TestCircle_RemovedMemberCannotDecryptFutureMedia(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "c", Members: []string{bob.pubkey()}}, &created)
+	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "c", Members: []string{bob.pubkey()}}, &created)
 	net.ReleaseBoot()
 
 	alice.handle(t, "removeMember", circle.MemberRequest{CircleID: created.Circle.CircleID, Pubkey: bob.pubkey()}, nil)

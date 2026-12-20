@@ -117,7 +117,7 @@ func (c *Circle) Validate() error {
 type CreateRequest struct {
 	Name          string   `json:"name"`
 	Members       []string `json:"members"`
-	PublicMailbox bool     `json:"publicMailbox"`
+	PublicMailbox *bool    `json:"publicMailbox"`
 }
 
 type CreateResponse struct {
@@ -179,49 +179,6 @@ type FeedResponse struct {
 	Posts []postEnvelope `json:"posts"`
 }
 
-type LocalPublishRequest struct {
-	GroupID         string            `json:"groupId"`
-	GroupName       string            `json:"groupName"`
-	Recipients      []string          `json:"recipients"`
-	Content         string            `json:"content"`
-	Tags            []string          `json:"tags,omitempty"`
-	Media           []LocalMediaInput `json:"media,omitempty"`
-	Lang            string            `json:"lang,omitempty"`
-	Translations    []PostTranslation `json:"translations,omitempty"`
-	MentionPubkeys  []string          `json:"mentionPubkeys,omitempty"`
-	Geohash         string            `json:"geohash,omitempty"`
-	EventCoordinate string            `json:"eventCoordinate,omitempty"`
-	QuoteID         string            `json:"quoteId,omitempty"`
-	RepostOf        string            `json:"repostOf,omitempty"`
-}
-
-// LocalMediaInput is one local post attachment: the plaintext bytes come
-// from exactly one of FilePath (native) or DataBase64 (browser), the
-// same two-input contract the media module's put enforces. Name and
-// MIMEType describe the plaintext for the recipient's rendering; they
-// ride the encrypted payload only.
-type LocalMediaInput struct {
-	FilePath   string `json:"filePath,omitempty"`
-	DataBase64 string `json:"dataBase64,omitempty"`
-	Name       string `json:"name,omitempty"`
-	MIMEType   string `json:"mimeType,omitempty"`
-	Width      int    `json:"width,omitempty"`
-	Height     int    `json:"height,omitempty"`
-}
-
-type LocalPublishResponse struct {
-	Post postEnvelope `json:"post"`
-}
-
-type LocalFeedRequest struct {
-	GroupID string `json:"groupId,omitempty"`
-	Limit   int    `json:"limit,omitempty"`
-}
-
-type LocalFeedResponse struct {
-	Posts []localEnvelope `json:"posts"`
-}
-
 // MediaPutRequest encrypts and stores one media blob for a shared
 // circle: plaintext bytes in, ciphertext blob stored through the media
 // module, the media key derived from the circle's epoch key.
@@ -267,8 +224,6 @@ func (c *Circle) Operations() []module.Operation {
 		module.Op("boost", c.handleBoost),
 		module.Op("rate", c.handleRate),
 		module.Op("feed", c.handleFeed),
-		module.Op("publishLocal", c.handlePublishLocal),
-		module.Op("localFeed", c.handleLocalFeed),
 		module.Op("putMedia", c.handlePutMedia),
 		module.Op("media", c.handleMediaGet),
 	}
@@ -284,9 +239,6 @@ func syncDocID(circleID string) string   { return circleID + "/sync" }
 // per node holding every decrypted post envelope, latest-revision-wins
 // through the revision counter embedded in the body.
 func postsDocID(circleID string) string { return circleID + "/posts" }
-
-// localDocID is the local post feed's store: delivered local posts.
-func localDocID() string { return "local/posts" }
 
 // --- handlers ---
 
@@ -334,10 +286,14 @@ func (c *Circle) handleCreate(ctx context.Context, req CreateRequest) (CreateRes
 		history = append(history, entry)
 	}
 
+	publicMailbox := true
+	if req.PublicMailbox != nil {
+		publicMailbox = *req.PublicMailbox
+	}
 	doc := RosterDoc{
 		CircleID:        circleID,
 		Name:            name,
-		PublicMailbox:   req.PublicMailbox,
+		PublicMailbox:   publicMailbox,
 		Founder:         c.self,
 		Members:         members,
 		History:         history,

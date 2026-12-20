@@ -18,9 +18,8 @@ import 'circle_models.dart';
 import 'circle_providers.dart';
 import 'circle_service.dart';
 
-/// Rich encrypted composer for a shared circle or a local recipient group.
-/// Every attachment is uploaded through the circle media path, never the
-/// public media.put path. Metadata and translations live in ciphertext.
+/// Rich encrypted composer for a shared circle. Every attachment is uploaded
+/// through the circle media path, never the public media.put path.
 class CircleComposerScreen extends ConsumerStatefulWidget {
   const CircleComposerScreen.circle({
     super.key,
@@ -29,27 +28,12 @@ class CircleComposerScreen extends ConsumerStatefulWidget {
     this.parentPost,
     this.boostPost,
     this.pickerOverride,
-  }) : recipients = const [],
-       _local = false;
-
-  const CircleComposerScreen.local({
-    super.key,
-    required String groupId,
-    required String groupName,
-    required this.recipients,
-    this.pickerOverride,
-  }) : circleId = groupId,
-       circleName = groupName,
-       parentPost = null,
-       boostPost = null,
-       _local = true;
+  });
 
   final String circleId;
   final String circleName;
-  final List<String> recipients;
   final CirclePost? parentPost;
   final CirclePost? boostPost;
-  final bool _local;
   final ImagePicker? pickerOverride;
 
   @override
@@ -251,33 +235,8 @@ class _CircleComposerScreenState extends ConsumerState<CircleComposerScreen> {
       final service = ref.read(circleServiceProvider);
       final lang = _language ?? '';
       final translations = _translationPayload;
-      if (widget._local) {
-        final inputs = <LocalMediaInput>[];
-        for (final file in _media) {
-          inputs.add(
-            LocalMediaInput(
-              bytes: _pickedBytes[file.path] ?? await file.readAsBytes(),
-              name: file.name,
-              mimeType: _mimeType(file),
-            ),
-          );
-        }
-        await service.publishLocal(
-          groupId: widget.circleId,
-          groupName: widget.circleName,
-          recipients: widget.recipients,
-          content: _content.text.trim(),
-          tags: List<String>.of(_tags),
-          media: inputs,
-          lang: lang,
-          translations: translations,
-          mentionPubkeys: _mentions.pubkeys,
-          geohash: _placeGeohash ?? '',
-          eventCoordinate: _mentionedEvent?.coordinate ?? '',
-        );
-      } else {
-        final descriptors = await _uploadSharedMedia(service, l10n);
-        if (widget.parentPost != null) {
+      final descriptors = await _uploadSharedMedia(service, l10n);
+      if (widget.parentPost != null) {
           await service.comment(
             circleId: widget.circleId,
             parentId: widget.parentPost!.id,
@@ -315,7 +274,6 @@ class _CircleComposerScreenState extends ConsumerState<CircleComposerScreen> {
             geohash: _placeGeohash ?? '',
             eventCoordinate: _mentionedEvent?.coordinate ?? '',
           );
-        }
       }
       ref.read(postLanguageProvider.notifier).select(_language);
       if (mounted) Navigator.of(context).pop(true);
@@ -340,18 +298,9 @@ class _CircleComposerScreenState extends ConsumerState<CircleComposerScreen> {
         padding: const EdgeInsets.all(HyfaeTokens.space4),
         children: [
           Text(
-            widget._local
-                ? l10n.circlesComposeAudienceLocal(widget.circleName)
-                : l10n.circlesComposeAudienceShared(widget.circleName),
+            l10n.circlesComposeAudienceShared(widget.circleName),
             style: HyfaeText.heading,
           ),
-          if (widget._local) ...[
-            const SizedBox(height: HyfaeTokens.space1),
-            Text(
-              l10n.circlesComposeRecipientCount(widget.recipients.length),
-              style: HyfaeText.caption,
-            ),
-          ],
           if (widget.parentPost != null || widget.boostPost != null) ...[
             const SizedBox(height: HyfaeTokens.space3),
             Container(

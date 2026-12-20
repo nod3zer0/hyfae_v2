@@ -213,12 +213,6 @@ func (c *Circle) handleMediaGet(ctx context.Context, req MediaGetRequest) (Media
 	if req.CID == "" && req.SHA256 == "" {
 		return MediaGetResponse{}, fmt.Errorf("circle: cid or sha256 is required")
 	}
-	// Local-post media decrypts under the descriptor's own per-media
-	// key (delivered inside the encrypted post payload); the
-	// "local:<group>" circle id routes here without a circle roster.
-	if strings.HasPrefix(req.CircleID, localMediaPrefix) {
-		return c.mediaGetLocal(ctx, req)
-	}
 	c.mu.Lock()
 	key, _, err := c.currentKey(ctx, req.CircleID)
 	c.mu.Unlock()
@@ -305,79 +299,6 @@ type mediaSidecar struct {
 
 func mediaDocID(sha256Hex string) string { return "media/" + sha256Hex }
 
-// putLocalMedia encrypts one local-post attachment under its own random
-// per-media key and stores the ciphertext through the media module.
-// The key is returned for inclusion in the encrypted payload.
-func (c *Circle) putLocalMedia(ctx context.Context, groupID string, in LocalMediaInput) (MediaDescriptor, error) {
-	if (in.FilePath == "") == (in.DataBase64 == "") {
-		return MediaDescriptor{}, fmt.Errorf("circle: exactly one of filePath and dataBase64 is required")
-	}
-	plaintext, cleanup, err := readMediaInput(in.FilePath, in.DataBase64)
-	if err != nil {
-		return MediaDescriptor{}, err
-	}
-	defer cleanup()
-	if len(plaintext) > maxMediaPlaintext {
-		return MediaDescriptor{}, fmt.Errorf("circle: media exceeds the %d-byte cap", maxMediaPlaintext)
-	}
-	keyB64, keyRaw, err := randomKey()
-	if err != nil {
-		return MediaDescriptor{}, err
-	}
-	nonce, ciphertext, err := encryptMedia(keyRaw, plaintext)
-	if err != nil {
-		return MediaDescriptor{}, err
-	}
-	staged := mediaPutRequest{DataBase64: b64(ciphertext)}
-	if in.DataBase64 == "" {
-		tmp, err := blobfile.CreateTemp("", "circle-media-*")
-		if err != nil {
-			return MediaDescriptor{}, fmt.Errorf("circle: stage ciphertext: %w", err)
-		}
-		if _, err := tmp.Write(ciphertext); err != nil {
-			tmp.Close()
-			blobfile.Remove(tmp.Name())
-			return MediaDescriptor{}, fmt.Errorf("circle: stage ciphertext: %w", err)
-		}
-		if err := tmp.Close(); err != nil {
-			blobfile.Remove(tmp.Name())
-			return MediaDescriptor{}, fmt.Errorf("circle: stage ciphertext: %w", err)
-		}
-		defer blobfile.Remove(tmp.Name())
-		staged = mediaPutRequest{FilePath: tmp.Name()}
-	}
-	var put mediaPutResponse
-	if err := c.invokeMediaOp("put", staged, &put); err != nil {
-		return MediaDescriptor{}, err
-	}
-	desc := MediaDescriptor{
-		CID:             put.CID,
-		SHA256:          put.SHA256,
-		Nonce:           b64(nonce),
-		Size:            put.Size,
-		MIMEType:        in.MIMEType,
-		Width:           in.Width,
-		Height:          in.Height,
-		Name:            in.Name,
-		PerMediaKey:     keyB64,
-		DecryptedSHA256: sha256Hex(plaintext),
-	}
-	// The per-media descriptor is the local media's sidecar: it carries
-	// the key AND the nonce the recipient's later media fetch needs.
-	if c.docs != nil {
-		raw, err := json.Marshal(desc)
-		if err == nil {
-			_ = c.docs.Put(ctx, repository.Document{
-				Namespace: RosterNamespace + groupID,
-				ID:        mediaDocID(desc.SHA256),
-				Body:      string(raw),
-				Revision:  1,
-			})
-		}
-	}
-	return desc, nil
-}
-
 // recordMediaSidecar stores one descriptor's nonce for later media
 // fetches. Called on put and on ingest of a post payload.
 func (c *Circle) recordMediaSidecar(ctx context.Context, circleID string, desc MediaDescriptor) {
@@ -398,66 +319,3 @@ func (c *Circle) recordMediaSidecar(ctx context.Context, circleID string, desc M
 	}
 }
 
-// localMediaPrefix scopes media gets to a local post's per-media key.
-const localMediaPrefix = "local:"
-
-// mediaGetLocal decrypts one local post's media with the per-media key
-// the encrypted payload delivered. Authorization is the descriptor
-// itself: the per-media key exists only inside deliveries the recipient
-// was individually sealed, so holding a decryptable descriptor IS the
-// grant. The nonce sidecar is written when the payload was ingested.
-func (c *Circle) mediaGetLocal(ctx context.Context, req MediaGetRequest) (MediaGetResponse, error) {
-	group := strings.TrimPrefix(req.CircleID, localMediaPrefix)
-	var desc MediaDescriptor
-	if err := c.localMediaDescriptor(ctx, group, req.SHA256, &desc); err != nil {
-		return MediaGetResponse{}, err
-	}
-	if desc.PerMediaKey == "" {
-		return MediaGetResponse{}, fmt.Errorf("circle: local media descriptor carries no per-media key")
-	}
-	key, err := decodeKey(desc.PerMediaKey)
-	if err != nil {
-		return MediaGetResponse{}, err
-	}
-	nonce, err := decodeBase64(desc.Nonce)
-	if err != nil {
-		return MediaGetResponse{}, fmt.Errorf("circle: bad nonce encoding: %w", err)
-	}
-	return c.decryptStoredBlobWithNonce(ctx, key, req, nonce)
-}
-
-// localMediaDescriptor reads the stored per-media descriptor sidecar.
-func (c *Circle) localMediaDescriptor(ctx context.Context, group, sha256Hex string, out *MediaDescriptor) error {
-	if c.docs == nil {
-		return fmt.Errorf("circle: no document store configured")
-	}
-	d, err := c.docs.Get(ctx, RosterNamespace+group, mediaDocID(sha256Hex))
-	if err != nil {
-		return fmt.Errorf("circle: local media descriptor for %s: %w", sha256Hex, err)
-	}
-	if err := json.Unmarshal([]byte(d.Body), out); err != nil {
-		return fmt.Errorf("circle: local media descriptor corrupt: %w", err)
-	}
-	return nil
-}
-
-// recordLocalMediaDescriptor stores a delivered local post's media
-// descriptor under the per-post group's namespace: the recipient's
-// authorization record for a later media fetch.
-func (c *Circle) recordLocalMediaDescriptor(ctx context.Context, group string, desc MediaDescriptor) {
-	if c.docs == nil || desc.SHA256 == "" || desc.PerMediaKey == "" {
-		return
-	}
-	raw, err := json.Marshal(desc)
-	if err != nil {
-		return
-	}
-	if err := c.docs.Put(ctx, repository.Document{
-		Namespace: RosterNamespace + group,
-		ID:        mediaDocID(desc.SHA256),
-		Body:      string(raw),
-		Revision:  1,
-	}); err != nil {
-		c.warn("circle: local media descriptor write failed", "err", err)
-	}
-}

@@ -92,12 +92,6 @@ final circleFeedProvider = FutureProvider.autoDispose
       return ref.read(circleServiceProvider).feed(circleId: circleId);
     });
 
-/// One local group's delivered private posts.
-final localFeedProvider = FutureProvider.autoDispose
-    .family<List<LocalPost>, String>((ref, groupId) {
-      return ref.read(circleServiceProvider).localFeed(groupId: groupId);
-    });
-
 /// The public author lens over one local group's member keys: the
 /// ordinary `post.feed {authors}` read (the PostSerializer's row
 /// shape), limited. The lens stays local — the read carries author

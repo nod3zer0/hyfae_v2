@@ -20,7 +20,7 @@ class CircleCreateScreen extends ConsumerStatefulWidget {
 class _CircleCreateScreenState extends ConsumerState<CircleCreateScreen> {
   final _name = TextEditingController();
   final _members = PersonMentionsController();
-  bool _publicMailbox = false;
+  bool _publicMailbox = true;
   bool _creating = false;
   String? _error;
 

@@ -89,7 +89,6 @@ class CircleMediaDescriptor {
     this.width = 0,
     this.height = 0,
     this.name = '',
-    this.perMediaKey = '',
     this.decryptedSha256 = '',
   });
 
@@ -103,8 +102,7 @@ class CircleMediaDescriptor {
         width: (json['width'] as num?)?.toInt() ?? 0,
         height: (json['height'] as num?)?.toInt() ?? 0,
         name: json['name']?.toString() ?? '',
-        perMediaKey: json['perMediaKey']?.toString() ?? '',
-        decryptedSha256: json['decryptedSha256']?.toString() ?? '',
+            decryptedSha256: json['decryptedSha256']?.toString() ?? '',
       );
 
   final String sha256;
@@ -115,7 +113,6 @@ class CircleMediaDescriptor {
   final int width;
   final int height;
   final String name;
-  final String perMediaKey;
   final String decryptedSha256;
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -127,7 +124,6 @@ class CircleMediaDescriptor {
     if (width > 0) 'width': width,
     if (height > 0) 'height': height,
     if (name.isNotEmpty) 'name': name,
-    if (perMediaKey.isNotEmpty) 'perMediaKey': perMediaKey,
     if (decryptedSha256.isNotEmpty) 'decryptedSha256': decryptedSha256,
   };
 
@@ -182,8 +178,6 @@ class CirclePost {
     required this.author,
     required this.body,
     required this.createdAt,
-    this.groupName = '',
-    this.local = false,
     this.tags = const [],
     this.media = const [],
     this.eventId = '',
@@ -204,8 +198,6 @@ class CirclePost {
   factory CirclePost.fromJson(Map<String, Object?> json) => CirclePost(
     id: json['id']?.toString() ?? '',
     groupId: json['groupId']?.toString() ?? '',
-    groupName: json['groupName']?.toString() ?? '',
-    local: json['local'] == true,
     author: json['author']?.toString() ?? '',
     body: json['body']?.toString() ?? '',
     tags: (json['tags'] as List? ?? const []).whereType<String>().toList(
@@ -240,8 +232,6 @@ class CirclePost {
 
   final String id;
   final String groupId;
-  final String groupName;
-  final bool local;
   final String author;
   final String body;
   final List<String> tags;
@@ -264,82 +254,6 @@ class CirclePost {
   final int numRaters;
   final double avgQuality;
   final double avgAgreement;
-}
-
-/// One delivered local post, keyed for the private local feed. No
-/// recipient list exists anywhere on this row: deliveries collapse by
-/// post id and none was ever recorded.
-class LocalPost {
-  const LocalPost({
-    required this.id,
-    required this.groupId,
-    required this.groupName,
-    required this.author,
-    required this.body,
-    required this.createdAt,
-    this.tags = const [],
-    this.media = const [],
-    this.lang = '',
-    this.translations = const [],
-    this.mentionPubkeys = const [],
-    this.geohash = '',
-    this.eventCoordinate = '',
-    this.quoteId = '',
-    this.repostOf = '',
-    this.parentId = '',
-  });
-
-  factory LocalPost.fromJson(Map<String, Object?> json) => LocalPost(
-    id: json['id']?.toString() ?? '',
-    groupId: json['groupId']?.toString() ?? '',
-    groupName: json['groupName']?.toString() ?? '',
-    author: json['author']?.toString() ?? '',
-    body: json['body']?.toString() ?? '',
-    tags: (json['tags'] as List? ?? const []).whereType<String>().toList(
-      growable: false,
-    ),
-    media: (json['media'] as List? ?? const [])
-        .whereType<Map>()
-        .map(
-          (row) => CircleMediaDescriptor.fromJson(row.cast<String, Object?>()),
-        )
-        .toList(growable: false),
-    createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
-    lang: json['lang']?.toString() ?? '',
-    translations: (json['translations'] as List? ?? const [])
-        .whereType<Map>()
-        .map((row) => CircleTranslation.fromJson(row.cast<String, Object?>()))
-        .toList(growable: false),
-    mentionPubkeys: (json['mentionPubkeys'] as List? ?? const [])
-        .whereType<String>()
-        .toList(growable: false),
-    geohash: json['geohash']?.toString() ?? '',
-    eventCoordinate: json['eventCoordinate']?.toString() ?? '',
-    quoteId: json['quoteId']?.toString() ?? '',
-    repostOf: json['repostOf']?.toString() ?? '',
-    parentId: json['parentId']?.toString() ?? '',
-  );
-
-  final String id;
-  final String groupId;
-  final String groupName;
-  final String author;
-  final String body;
-  final List<String> tags;
-  final List<CircleMediaDescriptor> media;
-  final int createdAt;
-
-  DateTime get createdAtDateTime =>
-      DateTime.fromMillisecondsSinceEpoch(createdAt * 1000);
-
-  final String lang;
-  final List<CircleTranslation> translations;
-  final List<String> mentionPubkeys;
-  final String geohash;
-  final String eventCoordinate;
-  final String quoteId;
-  final String repostOf;
-  final String parentId;
 }
 
 /// One record of the shared sync plane's `local-groups` stream: a
@@ -388,7 +302,7 @@ class LocalGroup {
   final String trustTag;
   final double minimumTrust;
 
-  /// The groupId every local post op takes for this group.
+  /// The groupId used by author-lens queries for this group.
   String get groupId => recordId;
 }
 

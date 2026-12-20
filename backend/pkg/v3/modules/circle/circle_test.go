@@ -112,7 +112,7 @@ func TestCircle_CreateDeliversLists(t *testing.T) {
 
 	var created circle.CreateResponse
 	alice.handle(t, "create", circle.CreateRequest{Name: "test circle", Members: []string{bob.pubkey()}}, &created)
-	if created.Circle.CircleID == "" || created.Circle.Name != "test circle" || created.Circle.KeyEpoch != 1 {
+	if created.Circle.CircleID == "" || created.Circle.Name != "test circle" || created.Circle.KeyEpoch != 1 || !created.Circle.PublicMailbox {
 		t.Fatalf("create response = %+v", created.Circle)
 	}
 	if len(created.Circle.Members) != 2 || created.Circle.Members[0].Role != "admin" {
@@ -149,7 +149,7 @@ func TestCircle_PostFeedRoundTrip(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "c", Members: []string{bob.pubkey()}}, &created)
+	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "c", Members: []string{bob.pubkey()}}, &created)
 	deliverBuffered(t, net)
 	net.ArmBootBuffer()
 
@@ -198,7 +198,7 @@ func TestCircle_RemoveMemberRekeys(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "c", Members: []string{bob.pubkey()}}, &created)
+	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "c", Members: []string{bob.pubkey()}}, &created)
 	deliverBuffered(t, net)
 
 	var removed circle.MutationResponse
@@ -265,7 +265,7 @@ func TestCircle_AddMemberJoinForward(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "c", Members: []string{bob.pubkey()}}, &created)
+	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "c", Members: []string{bob.pubkey()}}, &created)
 	deliverBuffered(t, net)
 	net.ArmBootBuffer()
 
@@ -304,7 +304,7 @@ func TestCircle_ConflictingAuthorityRejected(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "c", Members: []string{bob.pubkey()}}, &created)
+	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "c", Members: []string{bob.pubkey()}}, &created)
 	deliverBuffered(t, net)
 
 	// Build a tampered roster rumor on bob's side: take the delivered
@@ -400,7 +400,7 @@ func TestCircle_PublicMailboxOff(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "c", Members: []string{bob.pubkey()}, PublicMailbox: false}, &created)
+	alice.handle(t, "create", circle.CreateRequest{Name: "c", Members: []string{bob.pubkey()}, PublicMailbox: new(false)}, &created)
 	deliverBuffered(t, net)
 	net.ArmBootBuffer()
 
@@ -428,7 +428,7 @@ func TestCircle_PublicMailboxOn(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "c", Members: []string{bob.pubkey()}, PublicMailbox: true}, &created)
+	alice.handle(t, "create", circle.CreateRequest{Name: "c", Members: []string{bob.pubkey()}, PublicMailbox: new(true)}, &created)
 	deliverBuffered(t, net)
 	net.ArmBootBuffer()
 
@@ -465,61 +465,6 @@ func tagsFlat(tags nostr.Tags) []string {
 	return out
 }
 
-// TestCircle_LocalPostNoRecipientInference: a local post's deliveries
-// each name exactly one recipient in their p tag, the payload carries
-// no recipient list, and the private local feed shows the post to a
-// recipient without exposing anyone else.
-func TestCircle_LocalPostNoRecipientInference(t *testing.T) {
-	net := enginetest.NewRecordingNet()
-	alice := newUser(t, net)
-	bob := newUser(t, net)
-	carol := newUser(t, net)
-	net.ArmBootBuffer()
-
-	var posted circle.LocalPublishResponse
-	alice.handle(t, "publishLocal", circle.LocalPublishRequest{
-		GroupID:      "g1",
-		GroupName:    "project",
-		Recipients:   []string{bob.pubkey(), carol.pubkey()},
-		Content:      "private note",
-		Lang:         "en",
-		Translations: []circle.PostTranslation{{Lang: "cs", Content: "soukromá poznámka"}},
-		Geohash:      "u2fkb",
-	}, &posted)
-	deliverBuffered(t, net)
-
-	// Every delivery gift wrap names exactly one p (plus the sender's
-	// sealing); no payload may carry the recipient list.
-	wraps := 0
-	for _, evt := range net.OfKind(nostr.KindGiftWrap) {
-		pRecipients := []string{}
-		for _, tag := range evt.Tags {
-			if tag[0] == "p" {
-				pRecipients = append(pRecipients, tag[1])
-			}
-		}
-		if len(pRecipients) != 1 {
-			t.Fatalf("gift wrap carries %d p tags: %+v", len(pRecipients), pRecipients)
-		}
-		wraps++
-	}
-	if wraps == 0 {
-		t.Fatalf("no gift wraps delivered")
-	}
-
-	// Sender and recipients all see the same local delivery shape. The
-	// sender-side write used to disappear from localFeed.
-	for _, u := range []*user{alice, bob, carol} {
-		var feed circle.LocalFeedResponse
-		u.handle(t, "localFeed", circle.LocalFeedRequest{GroupID: "g1"}, &feed)
-		if len(feed.Posts) != 1 || feed.Posts[0].Body != "private note" || feed.Posts[0].GroupName != "project" {
-			t.Fatalf("%s's local feed = %+v", u.pubkey()[:8], feed.Posts)
-		}
-		if feed.Posts[0].Lang != "en" || len(feed.Posts[0].Translations) != 1 || feed.Posts[0].Translations[0].Content != "soukromá poznámka" || feed.Posts[0].Geohash != "u2fkb" {
-			t.Fatalf("%s's rich local metadata = %+v", u.pubkey()[:8], feed.Posts[0])
-		}
-	}
-}
 
 // TestCircle_MultiDeviceSameSocialKey: two devices of one member share
 // the social key, so a device created on the first reconciles on the
@@ -537,7 +482,7 @@ func TestCircle_MultiDeviceSameSocialKey(t *testing.T) {
 	alice2 := newUserWithIdentity(t, net, alice.id)
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "c", Members: []string{bob.pubkey()}}, &created)
+	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "c", Members: []string{bob.pubkey()}}, &created)
 	deliverBuffered(t, net)
 	net.ArmBootBuffer()
 
@@ -580,7 +525,7 @@ func TestCircle_PublicMailboxOfflineRetrieval(t *testing.T) {
 	bob := newUser(t, net)
 	net.ArmBootBuffer()
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "offline readers", Members: []string{bob.pubkey()}, PublicMailbox: true}, &created)
+	alice.handle(t, "create", circle.CreateRequest{Name: "offline readers", Members: []string{bob.pubkey()}, PublicMailbox: new(true)}, &created)
 	deliverBuffered(t, net)
 	net.ArmBootBuffer()
 	alice.handle(t, "post", circle.PostRequest{CircleID: created.Circle.CircleID, Content: "read after reconnect", Tags: []string{"friends"}}, nil)
@@ -624,7 +569,7 @@ func TestCircle_PostCaps(t *testing.T) {
 	net.ArmBootBuffer()
 
 	var created circle.CreateResponse
-	alice.handle(t, "create", circle.CreateRequest{Name: "c", Members: []string{bob.pubkey()}}, &created)
+	alice.handle(t, "create", circle.CreateRequest{PublicMailbox: new(false), Name: "c", Members: []string{bob.pubkey()}}, &created)
 	deliverBuffered(t, net)
 
 	big := strings.Repeat("x", circle.MaxPostContentLen+1)
