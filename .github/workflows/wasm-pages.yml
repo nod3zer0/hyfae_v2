@@ -81,7 +81,7 @@ jobs:
         run: |
           flutter pub get
           flutter build web --wasm --base-href / \
-            --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}"
+            --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}" \
             --dart-define=HYFAE_CLIENT_URL="https://app.hyfae.network"
 
       - name: Stamp check
@@ -204,7 +204,7 @@ jobs:
         run: |
           flutter pub get
           flutter build apk --release --split-per-abi \
-            --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}"
+            --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}" \
             --dart-define=HYFAE_CLIENT_URL="https://app.hyfae.network"
 
       - name: Stamp check
@@ -293,7 +293,7 @@ jobs:
         run: |
           flutter pub get
           flutter build linux --release \
-            --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}"
+            --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}" \
             --dart-define=HYFAE_CLIENT_URL="https://app.hyfae.network"
 
       - name: Stamp check
@@ -370,7 +370,7 @@ jobs:
         run: |
           flutter pub get
           flutter build windows --release \
-            --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}"
+            --dart-define=BUILD_STAMP="${{ steps.meta.outputs.stamp }}" \
             --dart-define=HYFAE_CLIENT_URL="https://app.hyfae.network"
 
       - name: Stamp check
