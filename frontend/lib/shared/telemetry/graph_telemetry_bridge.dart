@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
+import 'cohort_telemetry.dart';
 import 'graph_telemetry_snapshot.dart';
 import 'network_health_telemetry.dart';
 import 'study_relay_host.dart';
@@ -105,6 +106,13 @@ class GraphTelemetryReporter {
               _ownRelayUrls,
             ),
           );
+          final cohortPayload = await ref
+              .read(engineProvider)
+              .query(
+                module: BackendEndpoints.rendezvousModule,
+                operation: BackendEndpoints.rendezvousStudyCohort,
+              );
+          _telemetry.recordCohort(CohortSnapshot.fromJson(cohortPayload));
         } on Object catch (error) {
           debugPrint('network-health telemetry capture failed: $error');
         }

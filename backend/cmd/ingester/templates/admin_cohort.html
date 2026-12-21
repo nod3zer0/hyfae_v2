@@ -1,0 +1,139 @@
+{{define "admin_cohort.html"}}
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Identifiable cohort</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{font-family:system-ui,sans-serif;color:#172018;background:#fff}
+*{box-sizing:border-box}body{margin:1.25rem;line-height:1.4}button,input,select{font:inherit}
+a{color:#285f35}.muted{color:#5f6b62;font-size:.88rem}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6rem;margin:.8rem 0}
+.stat{border:1px solid #ccd4ce;border-radius:8px;padding:.6rem;background:#f7f9f7}.stat strong{display:block;font-size:1.5rem}
+.toolbar{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:1rem 0}.toolbar input{padding:.45rem;min-width:20rem}
+.tag{display:inline-block;border:1px solid #b9c9bc;border-radius:999px;padding:.2rem .55rem;margin:.15rem;cursor:pointer;background:#f4f8f4}.tag.active{background:#dcefe0;border-color:#387447}
+.people{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:.7rem;margin:.8rem 0}.person{border:1px solid #ccd4ce;border-radius:8px;padding:.7rem;cursor:pointer;background:#fff}.person:hover{border-color:#387447}.person h3{margin:.1rem 0 .3rem}.person .key{font: .75rem ui-monospace,monospace;word-break:break-all;color:#5f6b62}.connections{font-size:.9rem;margin:.35rem 0}.connections span{display:inline-block;margin-right:.45rem}
+.posts{width:100%;border-collapse:collapse;margin-top:.7rem;font-size:.92rem}.posts th,.posts td{text-align:left;vertical-align:top;border-bottom:1px solid #e1e6e2;padding:.55rem}.posts th{background:#f5f7f5}.post-text{max-width:44rem;white-space:pre-wrap;word-break:break-word}.relay-list{font:.78rem ui-monospace,monospace;word-break:break-all}.empty{color:#6a766d;padding:1rem 0}.notice{padding:.7rem;border:1px solid #c9a85c;background:#fff9e9;border-radius:6px}
+</style></head>
+<body>
+{{template "admin_nav.html" .}}
+<h1>Identifiable cohort</h1>
+<p class="notice"><strong>Private testing view:</strong> names, public keys, follows, post text, tags, and relay provenance are shown here. This channel is intentionally separate from pseudonymous telemetry.</p>
+<p class="muted" id="status">Loading cohort snapshots…</p>
+<div class="stats" id="stats"></div>
+<div class="toolbar"><input id="search" type="search" placeholder="Search names, pubkeys, post text, tags, or relay URLs"><button id="clear">Clear filters</button><span id="activeFilter" class="muted"></span></div>
+<h2>People &amp; connections</h2>
+<div id="people" class="people"></div>
+<h2>Tags</h2>
+<div id="tags"></div>
+<h2>Posts &amp; relay provenance</h2>
+<table class="posts"><thead><tr><th>Author</th><th>Kind</th><th>Tags</th><th>Text</th><th>Seen on relays</th><th>Time</th></tr></thead><tbody id="posts"></tbody></table>
+<script>
+'use strict';
+let DATA = {people: [], posts: [], tags: []};
+let selectedPerson = null;
+let selectedTag = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const short = s => s && s.length > 18 ? s.slice(0, 8) + '…' + s.slice(-6) : (s || '');
+const personByKey = key => DATA.people.find(p => p.pubkey === key);
+const label = key => { const p = personByKey(key); return p && p.name ? p.name : short(key); };
+function matches(text) {
+  const q = $('search').value.trim().toLowerCase();
+  return !q || String(text).toLowerCase().includes(q);
+}
+function personVisible(p) {
+  if (!matches([p.name, p.pubkey, p.about, p.website].join(' '))) return false;
+  return !selectedPerson || p.pubkey === selectedPerson || p.following.includes(selectedPerson) || p.followers.includes(selectedPerson);
+}
+function postVisible(post) {
+  if (selectedPerson && post.author !== selectedPerson) return false;
+  if (selectedTag && !post.tags.includes(selectedTag)) return false;
+  return matches([post.id, post.author, post.text, post.tags.join(' '), post.seenOn.join(' ')].join(' '));
+}
+function renderStats() {
+  const follows = DATA.people.reduce((n, p) => n + p.following.length, 0);
+  const relayOrigins = new Set(DATA.posts.flatMap(p => p.seenOn));
+  $('stats').innerHTML = [
+    ['Named participants', DATA.people.filter(p => p.name).length],
+    ['Known pubkeys', DATA.people.length],
+    ['Follow edges', follows],
+    ['Posts', DATA.posts.length],
+    ['Tags', DATA.tags.length],
+    ['Post relay origins', relayOrigins.size],
+  ].map(([k, v]) => `<div class="stat"><strong>${v}</strong>${esc(k)}</div>`).join('');
+}
+function renderPeople() {
+  const rows = DATA.people.filter(personVisible);
+  $('people').innerHTML = rows.length ? rows.map(p => `
+    <article class="person" data-person="${esc(p.pubkey)}">
+      <h3>${esc(p.name || '(unnamed)')}</h3>
+      <div class="key">${esc(p.pubkey)}</div>
+      ${p.installId ? `<div class="muted">Install: ${esc(p.installId)}</div>` : ''}
+      ${p.website ? `<div><a href="${esc(p.website)}" target="_blank" rel="noreferrer">${esc(p.website)}</a></div>` : ''}
+      <div class="connections">
+        <span><strong>Following ${p.following.length}:</strong> ${p.following.map(k => esc(label(k))).join(', ') || '—'}</span><br>
+        <span><strong>Followers ${p.followers.length}:</strong> ${p.followers.map(k => esc(label(k))).join(', ') || '—'}</span>
+      </div>
+      ${p.about ? `<div class="muted">${esc(p.about.slice(0, 300))}</div>` : ''}
+    </article>`).join('') : '<p class="empty">No matching people.</p>';
+}
+function renderTags() {
+  const counts = new Map(DATA.posts.flatMap(p => p.tags).map(t => [t, 0]));
+  DATA.posts.forEach(p => p.tags.forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
+  const tags = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  $('tags').innerHTML = tags.length ? tags.map(([tag, count]) =>
+    `<button class="tag ${selectedTag === tag ? 'active' : ''}" data-tag="${esc(tag)}">#${esc(tag)} (${count})</button>`
+  ).join('') : '<p class="empty">No tags yet.</p>';
+}
+function renderPosts() {
+  const rows = DATA.posts.filter(postVisible);
+  $('posts').innerHTML = rows.length ? rows.map(p => `
+    <tr><td><strong>${esc(label(p.author))}</strong><br><span class="key">${esc(short(p.author))}</span></td>
+    <td>${p.kind === 1111 ? 'Comment' : 'Post'}</td>
+    <td>${p.tags.map(t => `<button class="tag" data-tag="${esc(t)}">#${esc(t)}</button>`).join('') || '—'}</td>
+    <td class="post-text">${esc(p.text)}<div class="key">${esc(p.id)}</div></td>
+    <td class="relay-list">${p.seenOn.map(esc).join('<br>') || '<span class="muted">Not observed on a relay</span>'}</td>
+    <td>${p.createdAt ? esc(new Date(p.createdAt * 1000).toLocaleString()) : '—'}</td></tr>`).join('')
+    : '<tr><td colspan="6" class="empty">No matching posts.</td></tr>';
+}
+function render() {
+  // Update the filter label before replacing controls; a click on a control
+  // that was just replaced must never hide the selected filter or abort the
+  // rest of the view update.
+  $('activeFilter').textContent = [
+    selectedPerson ? `Person: ${label(selectedPerson)}` : '',
+    selectedTag ? `Tag: #${selectedTag}` : '',
+  ].filter(Boolean).join(' · ');
+  renderStats(); renderPeople(); renderTags(); renderPosts();
+}
+$('people').addEventListener('click', event => {
+  const person = event.target.closest('[data-person]');
+  if (!person) return;
+  selectedPerson = selectedPerson === person.dataset.person ? null : person.dataset.person;
+  render();
+});
+for (const id of ['tags', 'posts']) {
+  $(id).addEventListener('click', event => {
+    const tag = event.target.closest('[data-tag]');
+    if (!tag) return;
+    selectedTag = selectedTag === tag.dataset.tag ? null : tag.dataset.tag;
+    render();
+  });
+}
+$('search').addEventListener('input', render);
+$('clear').addEventListener('click', () => {
+  $('search').value = ''; selectedPerson = null; selectedTag = null; render();
+});
+async function load() {
+  try {
+    const response = await fetch('/admin/cohort/data', {cache: 'no-store'});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    DATA = await response.json();
+    $('status').textContent = `Updated ${new Date(DATA.generatedAt * 1000).toLocaleString()} · ${DATA.people.length} people, ${DATA.posts.length} posts`;
+    render();
+  } catch (e) { $('status').textContent = `Cohort data unavailable: ${e.message}`; }
+}
+load();
+</script>
+</body></html>
+{{end}}

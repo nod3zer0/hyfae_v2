@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_stamp.dart';
+import 'cohort_telemetry.dart';
 import 'graph_telemetry_snapshot.dart';
 import 'network_health_telemetry.dart';
 import 'telemetry_file.dart';
@@ -49,7 +50,8 @@ class TelemetryEvent {
       message = null,
       detail = null,
       graph = null,
-      health = null;
+      health = null,
+      cohort = null;
 
   const TelemetryEvent.op({
     required this.module,
@@ -63,7 +65,8 @@ class TelemetryEvent {
        message = null,
        detail = null,
        graph = null,
-       health = null;
+       health = null,
+       cohort = null;
 
   const TelemetryEvent.query({
     required this.module,
@@ -77,7 +80,8 @@ class TelemetryEvent {
        message = null,
        detail = null,
        graph = null,
-       health = null;
+       health = null,
+       cohort = null;
 
   /// Request + response JSON bytes exchanged with the in-process engine.
   /// This is not relay traffic. rows carries the byte count - the ingester
@@ -94,7 +98,8 @@ class TelemetryEvent {
       message = null,
       detail = null,
       graph = null,
-      health = null;
+      health = null,
+      cohort = null;
 
   const TelemetryEvent.diag({
     required this.diagKind,
@@ -108,7 +113,8 @@ class TelemetryEvent {
        latencyMs = null,
        rows = null,
        graph = null,
-       health = null;
+       health = null,
+       cohort = null;
 
   const TelemetryEvent.graph(this.graph)
     : kind = 'graph',
@@ -121,7 +127,8 @@ class TelemetryEvent {
       diagKind = null,
       message = null,
       detail = null,
-      health = null;
+      health = null,
+      cohort = null;
 
   const TelemetryEvent.health(this.health)
     : kind = 'health',
@@ -134,7 +141,22 @@ class TelemetryEvent {
       diagKind = null,
       message = null,
       detail = null,
-      graph = null;
+      graph = null,
+      cohort = null;
+
+  const TelemetryEvent.cohort(this.cohort)
+    : kind = 'cohort',
+      screen = null,
+      module = null,
+      op = null,
+      result = null,
+      latencyMs = null,
+      rows = null,
+      diagKind = null,
+      message = null,
+      detail = null,
+      graph = null,
+      health = null;
 
   const TelemetryEvent.boot({required this.op, required this.latencyMs})
     : kind = 'boot',
@@ -146,7 +168,8 @@ class TelemetryEvent {
       message = null,
       detail = null,
       graph = null,
-      health = null;
+      health = null,
+      cohort = null;
 
   /// nav | op | query | diag | boot - the wire vocabulary of this file.
   final String kind;
@@ -172,6 +195,9 @@ class TelemetryEvent {
 
   /// Sanitized relay connectivity and read/write evidence.
   final TelemetryNetworkHealthSnapshot? health;
+
+  /// Identifiable first-cohort names, keys, follows, posts, and provenance.
+  final CohortSnapshot? cohort;
 
   /// The fixed key set. Keep in step with `knownFields` in
   /// backend/cmd/hyfcollect/main.go - the collector drops anything outside
@@ -206,6 +232,7 @@ class TelemetryEvent {
       if (detail != null) 'detail': detail,
       if (graph != null) 'graph': graph!.toJson(),
       if (health != null) 'health': health!.toJson(),
+      if (cohort != null) 'cohort': cohort!.toJson(),
       if (build != null && build.isNotEmpty) 'build': build,
       if (tier != null && tier.isNotEmpty) 'tier': tier,
     };
@@ -625,7 +652,8 @@ class TelemetryService extends ChangeNotifier {
   }
 
   static bool isStudyInstrumentation(String module, String operation) =>
-      module == 'rendezvous' && operation == 'studySnapshot';
+      module == 'rendezvous' &&
+      (operation == 'studySnapshot' || operation == 'studyCohort');
 
   /// Records a screen transition ([enter] false means popped away from).
   void recordNav(String screen, {bool enter = true}) {
@@ -718,6 +746,20 @@ class TelemetryService extends ChangeNotifier {
     var seen = 0;
     for (var i = _pending.length - 1; i >= 0; i--) {
       if (!_pending[i].contains('"kind":"health"')) continue;
+      seen++;
+      if (seen > 4) _pending.removeAt(i);
+    }
+    _scheduleCheckpoint();
+  }
+
+  /// One identifiable cohort observation. Keep only the latest four while
+  /// offline; the ordinary bounded queue and the same retry/backoff path as
+  /// graph and health carry it to the owner's collector.
+  void recordCohort(CohortSnapshot snapshot) {
+    _enqueue(TelemetryEvent.cohort(snapshot));
+    var seen = 0;
+    for (var i = _pending.length - 1; i >= 0; i--) {
+      if (!_pending[i].contains('"kind":"cohort"')) continue;
       seen++;
       if (seen > 4) _pending.removeAt(i);
     }

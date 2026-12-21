@@ -268,6 +268,19 @@ void main() {
           'success': true,
         },
         'net.state': _healthPayload(),
+        'rendezvous.studyCohort': <String, Object?>{
+          'success': true,
+          'self': <String, Object?>{
+            'pubkey':
+                'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+            'name': 'Test participant',
+          },
+          'follows': <Object?>[],
+          'relays': <Object?>[],
+          'ownRelays': <Object?>[],
+          'postCounts': <String, Object?>{},
+          'posts': <Object?>[],
+        },
       },
       onSend: (EngineRequest request) {
         if (request.operation == 'studySnapshot') snapshotReads++;

@@ -92,6 +92,17 @@ CREATE INDEX IF NOT EXISTS idx_study_health_install_id
 	ON study_health_snapshots(install_id, id);
 CREATE INDEX IF NOT EXISTS idx_study_health_ts
 	ON study_health_snapshots(ts);
+
+CREATE TABLE IF NOT EXISTS study_cohort_snapshots (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	ts          INTEGER NOT NULL,
+	install_id  TEXT NOT NULL,
+	payload     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_study_cohort_install_id
+	ON study_cohort_snapshots(install_id, id);
+CREATE INDEX IF NOT EXISTS idx_study_cohort_ts
+	ON study_cohort_snapshots(ts);
 `
 
 // studyEventLine is the server allowlist of one telemetry line. Unknown
@@ -99,22 +110,23 @@ CREATE INDEX IF NOT EXISTS idx_study_health_ts
 // hyfcollect's knownFields - the ingester's DB is the study's storage of
 // record, so it applies the same posture as the write-ahead log collector.
 type studyEventLine struct {
-	Ts        string              `json:"ts"`
-	InstallID string              `json:"installId"`
-	Kind      string              `json:"kind"`
-	Screen    string              `json:"screen"`
-	Module    string              `json:"module"`
-	Op        string              `json:"op"`
-	Result    string              `json:"result"`
-	LatencyMs *int64              `json:"latencyMs"`
-	Rows      *int64              `json:"rows"`
-	DiagKind  string              `json:"diagKind"`
-	Message   string              `json:"message"`
-	Detail    string              `json:"detail"`
-	Build     string              `json:"build"`
-	Tier      string              `json:"tier"`
-	Graph     *studyGraphSnapshot `json:"graph"`
-	Health    *studyNetworkHealth `json:"health"`
+	Ts        string               `json:"ts"`
+	InstallID string               `json:"installId"`
+	Kind      string               `json:"kind"`
+	Screen    string               `json:"screen"`
+	Module    string               `json:"module"`
+	Op        string               `json:"op"`
+	Result    string               `json:"result"`
+	LatencyMs *int64               `json:"latencyMs"`
+	Rows      *int64               `json:"rows"`
+	DiagKind  string               `json:"diagKind"`
+	Message   string               `json:"message"`
+	Detail    string               `json:"detail"`
+	Build     string               `json:"build"`
+	Tier      string               `json:"tier"`
+	Graph     *studyGraphSnapshot  `json:"graph"`
+	Health    *studyNetworkHealth  `json:"health"`
+	Cohort    *studyCohortSnapshot `json:"cohort"`
 }
 
 // ---------------------------------------------------------------------------
@@ -627,6 +639,9 @@ func (s *server) deleteParticipant(installID string) (int64, error) {
 		return 0, err
 	}
 	if _, err := tx.Exec(`DELETE FROM study_health_snapshots WHERE install_id = ?`, installID); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(`DELETE FROM study_cohort_snapshots WHERE install_id = ?`, installID); err != nil {
 		return 0, err
 	}
 	if _, err := tx.Exec(`DELETE FROM reports WHERE context LIKE ?`, linked); err != nil {

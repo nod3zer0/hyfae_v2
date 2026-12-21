@@ -69,6 +69,7 @@ var knownFields = map[string]bool{
 	"message":   true,
 	"detail":    true,
 	"health":    true, // closed relay-health schema; graph remains intentionally dropped
+	"cohort":    true, // identifiable first-cohort snapshot (owner's named testers)
 	// Study stamp fields (user-testing dashboard ticket): the build stamp
 	// the make recipe baked in and the platform tier, both optional strings
 	// the app adds to every event line for the study cohort breakdown.

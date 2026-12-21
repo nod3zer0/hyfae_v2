@@ -121,6 +121,14 @@ func (s *server) handleStudyEvents(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 		}
+		var cohort *studyCohortSnapshot
+		if evt.Kind == "cohort" {
+			cohort, err = normalizeStudyCohort(evt.Cohort)
+			if err != nil {
+				rejected++
+				continue
+			}
+		}
 		if _, err := stmt.ExecContext(r.Context(),
 			tsVal, evt.InstallID,
 			sanitizeToken(evt.Kind), sanitizeToken(evt.Screen),
@@ -141,6 +149,12 @@ func (s *server) handleStudyEvents(w http.ResponseWriter, r *http.Request) {
 		if health != nil {
 			if err := storeStudyNetworkHealth(r.Context(), tx, evt.InstallID, tsVal, health); err != nil {
 				http.Error(w, "store health", http.StatusInternalServerError)
+				return
+			}
+		}
+		if cohort != nil {
+			if err := storeStudyCohort(r.Context(), tx, evt.InstallID, tsVal, cohort); err != nil {
+				http.Error(w, "store cohort", http.StatusInternalServerError)
 				return
 			}
 		}

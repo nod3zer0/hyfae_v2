@@ -148,6 +148,8 @@ func (s *server) routes(mux *http.ServeMux) {
 		mux.HandleFunc("GET /admin/events", s.requireAdmin(s.handleAdminEvents))
 		mux.HandleFunc("GET /admin/network", s.requireAdmin(s.handleAdminNetwork))
 		mux.HandleFunc("GET /admin/network/data", s.requireAdmin(s.handleAdminNetworkData))
+		mux.HandleFunc("GET /admin/cohort", s.requireAdmin(s.handleAdminCohort))
+		mux.HandleFunc("GET /admin/cohort/data", s.requireAdmin(s.handleAdminCohortData))
 		mux.HandleFunc("GET /admin/surveys", s.requireAdmin(s.handleAdminSurveys))
 		mux.HandleFunc("GET /admin/participant/{id}", s.requireAdmin(s.handleAdminParticipant))
 		mux.HandleFunc("GET /admin/export/{id}", s.requireAdmin(s.handleAdminExport))
