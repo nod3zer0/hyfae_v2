@@ -8953,6 +8953,30 @@ abstract class AppLocalizations {
   /// **'Off - nothing is sent, and nothing is collected until you turn sharing on.'**
   String get diagnosticsShareOffNote;
 
+  /// Collector status while sharing is enabled but no batch has succeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'{pending} events are stored on this device; no successful upload yet.'**
+  String diagnosticsSharePending(int pending);
+
+  /// Collector status after a successful upload, including the currently pending count.
+  ///
+  /// In en, this message translates to:
+  /// **'Last upload succeeded {time}; {pending} events are stored on this device.'**
+  String diagnosticsShareHealthy(String time, int pending);
+
+  /// Collector outage status. Events remain durable locally and the next retry time is shown.
+  ///
+  /// In en, this message translates to:
+  /// **'Collector unavailable. {pending} events are stored on this device; next retry {time}.'**
+  String diagnosticsShareRetry(int pending, String time);
+
+  /// Warning when the collector accepted the HTTP batch but rejected individual lines.
+  ///
+  /// In en, this message translates to:
+  /// **'The last accepted batch had {count} rejected lines.'**
+  String diagnosticsShareRejected(int count);
+
   /// Heading of the what-we-collect list under the share switch, per the ticket: the list belongs on the same screen as the switch, in the user's language.
   ///
   /// In en, this message translates to:
@@ -8962,7 +8986,7 @@ abstract class AppLocalizations {
   /// The what-we-collect list in one paragraph. Every clause names a field on the wire (screen, op result and latency, page rows, the capped engine diag text, the random install id) and the closing sentence names the ticket's deliberately-absent list in user words, including the npub rule.
   ///
   /// In en, this message translates to:
-  /// **'Which screens you opened, which operations failed and how long they took, page sizes, the engine error lines on this screen, a random per-install identifier, and pseudonymous graph structure: random people/relay aliases, relay hosts, trust tags and scores, and relationship/post/reply counts. Never: display names, pubkeys, note IDs, post/article/DM text, searches, or private keys.'**
+  /// **'Which screens you opened, operation outcomes and latency, page sizes, capped engine error lines, a random per-install identifier, pseudonymous graph structure, and relay health: public relay hostnames (IP literals and Nostr-identity hostnames become categories), connection state, latency, last-response/publish times, and classified error reasons. Never: display names, pubkeys, note IDs, post/article/DM text, searches, or private keys.'**
   String get diagnosticsWhatWeCollect;
 
   /// Heading of the field-study survey section on the diagnostics screen. The study is a usability and comprehension evaluation (user-testing-dashboard spec); the heading is an invitation, not a report channel - the report button above stays the way to reach the developers.
@@ -10692,7 +10716,7 @@ abstract class AppLocalizations {
   /// The consent toggle's subtitle naming what is collected and what off means.
   ///
   /// In en, this message translates to:
-  /// **'Study builds start on: load times, feature usage, diagnostics, and pseudonymous graph structure (relay hosts, trust tags, counts). No names, pubkeys, post or DM bodies. Turn off to stop all sending.'**
+  /// **'Study builds start on: load times, feature usage, diagnostics, pseudonymous graph structure, and relay health. Public relay hosts are shared; IP and identity hostnames become categories. No names, pubkeys, post or DM bodies. Turn off to stop all sending.'**
   String get settingsTelemetrySubtitle;
 
   /// The report sheet's title.

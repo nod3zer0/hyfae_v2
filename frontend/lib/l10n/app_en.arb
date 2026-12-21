@@ -6947,11 +6947,31 @@
   "@diagnosticsShareOffNote": {
     "description": "Caption under the share switch while off. Nothing is buffered or sent until sharing is enabled again."
   },
+  "diagnosticsSharePending": "{pending} events are stored on this device; no successful upload yet.",
+  "@diagnosticsSharePending": {
+    "description": "Collector status while sharing is enabled but no batch has succeeded.",
+    "placeholders": {"pending": {"type": "int"}}
+  },
+  "diagnosticsShareHealthy": "Last upload succeeded {time}; {pending} events are stored on this device.",
+  "@diagnosticsShareHealthy": {
+    "description": "Collector status after a successful upload, including the currently pending count.",
+    "placeholders": {"time": {"type": "String"}, "pending": {"type": "int"}}
+  },
+  "diagnosticsShareRetry": "Collector unavailable. {pending} events are stored on this device; next retry {time}.",
+  "@diagnosticsShareRetry": {
+    "description": "Collector outage status. Events remain durable locally and the next retry time is shown.",
+    "placeholders": {"pending": {"type": "int"}, "time": {"type": "String"}}
+  },
+  "diagnosticsShareRejected": "The last accepted batch had {count} rejected lines.",
+  "@diagnosticsShareRejected": {
+    "description": "Warning when the collector accepted the HTTP batch but rejected individual lines.",
+    "placeholders": {"count": {"type": "int"}}
+  },
   "diagnosticsCollectTitle": "What sharing includes",
   "@diagnosticsCollectTitle": {
     "description": "Heading of the what-we-collect list under the share switch, per the ticket: the list belongs on the same screen as the switch, in the user's language."
   },
-  "diagnosticsWhatWeCollect": "Which screens you opened, which operations failed and how long they took, page sizes, the engine error lines on this screen, a random per-install identifier, and pseudonymous graph structure: random people/relay aliases, relay hosts, trust tags and scores, and relationship/post/reply counts. Never: display names, pubkeys, note IDs, post/article/DM text, searches, or private keys.",
+  "diagnosticsWhatWeCollect": "Which screens you opened, operation outcomes and latency, page sizes, capped engine error lines, a random per-install identifier, pseudonymous graph structure, and relay health: public relay hostnames (IP literals and Nostr-identity hostnames become categories), connection state, latency, last-response/publish times, and classified error reasons. Never: display names, pubkeys, note IDs, post/article/DM text, searches, or private keys.",
   "@diagnosticsWhatWeCollect": {
     "description": "The what-we-collect list in one paragraph. Every clause names a field on the wire (screen, op result and latency, page rows, the capped engine diag text, the random install id) and the closing sentence names the ticket's deliberately-absent list in user words, including the npub rule."
   },
@@ -8543,7 +8563,7 @@
   "@settingsTelemetryTitle": {
     "description": "The usage-data consent toggle's title."
   },
-  "settingsTelemetrySubtitle": "Study builds start on: load times, feature usage, diagnostics, and pseudonymous graph structure (relay hosts, trust tags, counts). No names, pubkeys, post or DM bodies. Turn off to stop all sending.",
+  "settingsTelemetrySubtitle": "Study builds start on: load times, feature usage, diagnostics, pseudonymous graph structure, and relay health. Public relay hosts are shared; IP and identity hostnames become categories. No names, pubkeys, post or DM bodies. Turn off to stop all sending.",
   "@settingsTelemetrySubtitle": {
     "description": "The consent toggle's subtitle naming what is collected and what off means."
   },

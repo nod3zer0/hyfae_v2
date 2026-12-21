@@ -72,6 +72,9 @@ type RelayReadout struct {
 	Congested     bool      `json:"congested"`
 	WipedForMe    bool      `json:"wipedForMe"`
 	WipedAt       time.Time `json:"wipedAt,omitempty"`
+	LastAttempt   time.Time `json:"lastAttempt,omitempty"`
+	LastSuccess   time.Time `json:"lastSuccess,omitempty"`
+	LastPublish   time.Time `json:"lastPublish,omitempty"`
 	LastError     string    `json:"lastError,omitempty"`
 	// Degraded is the failover trigger's verdict (relays-as-trackers
 	// ticket 08): the relay's dial failures filled the window. The
@@ -635,6 +638,9 @@ func (s *NetState) relayReadouts() []RelayReadout {
 			Congested:     s.view.CongestionPenalty(id) > 0,
 			WipedForMe:    h.WipedForMe,
 			WipedAt:       h.WipedAt,
+			LastAttempt:   h.LastSeen,
+			LastSuccess:   h.LastAlive,
+			LastPublish:   h.LastPublish,
 			LastError:     h.LastErr,
 			Degraded:      h.Degraded,
 			Temporary:     s.view.IsTemporary(id),

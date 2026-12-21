@@ -35,12 +35,13 @@ Extend `backend/cmd/ingester` and its SQLite database; do not add a second inges
 
 Keep the existing event shape and add only optional `build` and `tier` strings. Reuse `installId`; never use a Nostr pubkey as the study ID.
 
-Allowed fields: `v`, `ts`, `installId`, `kind`, `screen`, `module`, `op`, `result`, `latencyMs`, `rows`, `diagKind`, `message`, `detail`, `build`, `tier`. Unknown fields are dropped server-side. Dynamic message/detail fields remain capped; no arbitrary payload object is accepted.
+Allowed fields: `v`, `ts`, `installId`, `kind`, `screen`, `module`, `op`, `result`, `latencyMs`, `rows`, `diagKind`, `message`, `detail`, `build`, `tier`, `graph`, `health`. Unknown fields are dropped server-side. Dynamic message/detail fields remain capped; no arbitrary payload object is accepted. Graph and health use separate closed nested schemas with salted aliases, sanitized relay hosts, and classified error codes.
 
 ### Dashboard metrics
 
 - Participants started: distinct install IDs, first/last activity, event count, survey status.
-- Actions: counts by metric/operation and result, error rate, average and p95 latency where present, build/tier breakdown.
+- Actions: counts by metric/operation and result, error rate, average and p95 latency where present, build/tier breakdown. Research snapshot calls are excluded from user-action and operation-latency metrics.
+- Network evidence: current connection state, last successful response and publish acceptance, classified relay failures, graph truncation, and explicit fresh/stale/unknown states. Missing telemetry never by itself proves the participant is offline.
 - Surveys: completed count and completion rate, mean usability/confidence scores, comprehension counts, Nostr experience, hardest-step distribution.
 - Participant detail: chronological events and survey response.
 - Export CSV and delete all linked records for one install ID. Deletion leaves only aggregate counts without the ID.
@@ -54,15 +55,15 @@ Optional: comment and a deterministic follow-up shown when the participant has e
 ## Flutter integration
 
 - Populate `build` from `BUILD_STAMP` and `tier` from the actual platform for every telemetry event.
-- Telemetry defaults off until the participant explicitly enables sharing in Diagnostics. Opting out drops pending events and prevents further collection.
+- Study builds with a collector default to sharing on; endpointless builds stay off. The invitation and Settings/Diagnostics disclosures must state this before launch. Opting out drops pending events and prevents further collection.
 - Diagnostics exposes the study survey link containing the current install ID; it is available only when a collector URL is configured.
-- Preserve existing batching, offline pending limits, and account-delete install-ID rotation.
+- Persist bounded pending batches across native and browser restarts. Uploads use timeouts, event/byte caps, exponential jittered backoff, and Retry-After handling; collector outages must not affect app operation. Preserve account-delete install-ID rotation.
 - Update both English and Czech localization and the collector allowlist in `backend/cmd/hyfcollect`.
 
 ## Acceptance
 
 - Public survey can be completed and linked to real telemetry events from the same install ID.
 - Admin can log in, see participants/actions/surveys/aggregate statistics, inspect a participant, export CSV, and delete linked records.
-- No event is sent before explicit sharing opt-in; opt-out drops pending data.
+- Endpointless builds never send; opting out drops pending data and prevents further collection.
 - Unknown event fields are not stored, request bodies/rate limits are enforced, and no IP addresses are logged.
 - Backend tests cover ingestion, survey validation/storage, admin auth, metrics, deletion/export, and rate limiting. Flutter tests cover consent default and build/tier event fields. Deployment and privacy instructions are current.

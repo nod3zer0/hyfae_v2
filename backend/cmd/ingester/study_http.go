@@ -15,6 +15,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -49,9 +51,13 @@ func installIDFromRequest(vals url.Values) string {
 // the exact minted shape, and dynamic text is capped. One bad line never
 // rejects the batch; the reply counts stored/rejected.
 func (s *server) handleStudyEvents(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, s.maxUp))
+	body, err := io.ReadAll(io.LimitReader(r.Body, s.maxUp+1))
 	if err != nil {
 		http.Error(w, "read body", http.StatusBadRequest)
+		return
+	}
+	if int64(len(body)) > s.maxUp {
+		http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
 		return
 	}
 	lines := bytes.Split(bytes.TrimRight(body, "\n"), []byte("\n"))
@@ -107,6 +113,22 @@ func (s *server) handleStudyEvents(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 		}
+		var health *studyNetworkHealth
+		if evt.Kind == "health" {
+			health, err = normalizeStudyNetworkHealth(evt.Health)
+			if err != nil {
+				rejected++
+				continue
+			}
+		}
+		var cohort *studyCohortSnapshot
+		if evt.Kind == "cohort" {
+			cohort, err = normalizeStudyCohort(evt.Cohort)
+			if err != nil {
+				rejected++
+				continue
+			}
+		}
 		if _, err := stmt.ExecContext(r.Context(),
 			tsVal, evt.InstallID,
 			sanitizeToken(evt.Kind), sanitizeToken(evt.Screen),
@@ -121,6 +143,18 @@ func (s *server) handleStudyEvents(w http.ResponseWriter, r *http.Request) {
 		if graph != nil {
 			if err := storeStudyGraph(r.Context(), tx, evt.InstallID, tsVal, graph); err != nil {
 				http.Error(w, "store graph", http.StatusInternalServerError)
+				return
+			}
+		}
+		if health != nil {
+			if err := storeStudyNetworkHealth(r.Context(), tx, evt.InstallID, tsVal, health); err != nil {
+				http.Error(w, "store health", http.StatusInternalServerError)
+				return
+			}
+		}
+		if cohort != nil {
+			if err := storeStudyCohort(r.Context(), tx, evt.InstallID, tsVal, cohort); err != nil {
+				http.Error(w, "store cohort", http.StatusInternalServerError)
 				return
 			}
 		}
@@ -176,6 +210,12 @@ func (s *server) surveyForm(w http.ResponseWriter, r *http.Request, sub *surveyS
 	if id == "" {
 		render(w, http.StatusBadRequest, "survey_invalid.html", nil)
 		return
+	}
+	// On a fresh GET, show the participant's prior answers so an update is an
+	// edit of what they said, not a blank questionnaire. Validation errors
+	// already carry their partially submitted answers and win.
+	if sub == nil {
+		sub = s.savedSurvey(id)
 	}
 	// The form shows a deterministic follow-up chosen from this ID's event
 	// history: error/failure events ask the error question, otherwise the
@@ -344,7 +384,7 @@ func (s *server) overviewData(r *http.Request) (map[string]any, error) {
 		        SUM(CASE WHEN kind = 'op' AND result != '' AND result != 'ok'
 		                 THEN 1 ELSE 0 END) AS err_events,
 		        SUM(CASE WHEN kind = 'op' THEN 1 ELSE 0 END)   AS op_events,
-		        AVG(CASE WHEN latency_ms IS NOT NULL THEN latency_ms END) AS avg_lat,
+		        AVG(CASE WHEN kind = 'op' AND latency_ms IS NOT NULL THEN latency_ms END) AS avg_lat,
 		        MAX(build)          AS build,
 		        MAX(tier)           AS tier
 		 FROM study_events
@@ -598,6 +638,54 @@ func (s *server) handleAdminEvents(w http.ResponseWriter, r *http.Request) {
 		"Events": events,
 		"Limit":  limit,
 	})
+}
+
+// handleAdminReportImage streams a report screenshot to the authenticated
+// dashboard. It resolves only a stored report's file and refuses paths that
+// escape the reports directory; it never serves arbitrary report context.
+func (s *server) handleAdminReportImage(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	var screenshot string
+	if err := s.db.QueryRow(
+		`SELECT screenshot FROM reports WHERE id = ?`, id,
+	).Scan(&screenshot); err != nil {
+		if err == sql.ErrNoRows || screenshot == "" {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "query", http.StatusInternalServerError)
+		return
+	}
+	// The stored value is owned by the collector, but report filenames are
+	// client-supplied. Contain both beneath the configured reports directory.
+	root, err := filepath.Abs(s.reports)
+	if err != nil {
+		http.Error(w, "report path", http.StatusInternalServerError)
+		return
+	}
+	target, err := filepath.Abs(screenshot)
+	if err != nil || (!strings.HasPrefix(target, root+string(filepath.Separator)) && target != root) || target == root {
+		http.Error(w, "report image unavailable", http.StatusNotFound)
+		return
+	}
+	file, err := os.Open(target)
+	if err != nil {
+		if os.IsNotExist(err) {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "open", http.StatusInternalServerError)
+		return
+	}
+	defer file.Close()
+	// The client only uploads PNGs; mime sniffing stays local and safe.
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeContent(w, r, filepath.Base(target), time.Time{}, file)
 }
 
 // handleAdminSurveys renders every stored survey answer.

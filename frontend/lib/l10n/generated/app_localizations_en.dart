@@ -5615,11 +5615,31 @@ class AppLocalizationsEn extends AppLocalizations {
       'Off - nothing is sent, and nothing is collected until you turn sharing on.';
 
   @override
+  String diagnosticsSharePending(int pending) {
+    return '$pending events are stored on this device; no successful upload yet.';
+  }
+
+  @override
+  String diagnosticsShareHealthy(String time, int pending) {
+    return 'Last upload succeeded $time; $pending events are stored on this device.';
+  }
+
+  @override
+  String diagnosticsShareRetry(int pending, String time) {
+    return 'Collector unavailable. $pending events are stored on this device; next retry $time.';
+  }
+
+  @override
+  String diagnosticsShareRejected(int count) {
+    return 'The last accepted batch had $count rejected lines.';
+  }
+
+  @override
   String get diagnosticsCollectTitle => 'What sharing includes';
 
   @override
   String get diagnosticsWhatWeCollect =>
-      'Which screens you opened, which operations failed and how long they took, page sizes, the engine error lines on this screen, a random per-install identifier, and pseudonymous graph structure: random people/relay aliases, relay hosts, trust tags and scores, and relationship/post/reply counts. Never: display names, pubkeys, note IDs, post/article/DM text, searches, or private keys.';
+      'Which screens you opened, operation outcomes and latency, page sizes, capped engine error lines, a random per-install identifier, pseudonymous graph structure, and relay health: public relay hostnames (IP literals and Nostr-identity hostnames become categories), connection state, latency, last-response/publish times, and classified error reasons. Never: display names, pubkeys, note IDs, post/article/DM text, searches, or private keys.';
 
   @override
   String get diagnosticsStudyTitle => 'Help the study';
@@ -6907,7 +6927,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsTelemetrySubtitle =>
-      'Study builds start on: load times, feature usage, diagnostics, and pseudonymous graph structure (relay hosts, trust tags, counts). No names, pubkeys, post or DM bodies. Turn off to stop all sending.';
+      'Study builds start on: load times, feature usage, diagnostics, pseudonymous graph structure, and relay health. Public relay hosts are shared; IP and identity hostnames become categories. No names, pubkeys, post or DM bodies. Turn off to stop all sending.';
 
   @override
   String get reportTitle => 'Report an issue';

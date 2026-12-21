@@ -27,10 +27,9 @@ void main() {
     EngineHelper.resetColdStartForTest();
     TelemetryService.endpointOverride = null; // buffer-only: no wire here
     // start() with no endpoint: mints the install id (recording needs it -
-    // without this the events would park in the pre-start list), reads the
-    // default-off switch (the field-study spec's consent default), and
-    // never arms the flush timer. These tests study what consented
-    // collection records, so they opt in explicitly.
+    // without this the events would park in the pre-start list) and never
+    // arms the flush timer. These tests study consented collection, so they
+    // opt in explicitly.
     await telemetry.start();
     await telemetry.setShareEnabled(true);
   });
@@ -53,10 +52,7 @@ void main() {
       );
       addTearDown(engine.shutdown);
 
-      await engine.query(
-        module: 'post',
-        operation: 'getFeed',
-      );
+      await engine.query(module: 'post', operation: 'getFeed');
 
       // Three lines: the op round trip, the page size, and the cold-start
       // marker (firstData) - no diag line, nothing failed.
@@ -97,20 +93,49 @@ void main() {
       );
       addTearDown(engine.shutdown);
 
-      await engine.query(
-        module: 'profile',
-        operation: 'getOwn',
-      );
-      await engine.query(
-        module: 'post',
-        operation: 'getFeed',
-      );
+      await engine.query(module: 'profile', operation: 'getOwn');
+      await engine.query(module: 'post', operation: 'getFeed');
 
       final int bootLines = telemetry.pendingSnapshot
           .map(jsonDecodeLine)
           .where((Map<String, Object?> l) => l['kind'] == 'boot')
           .length;
       expect(bootLines, 1);
+    },
+  );
+
+  test(
+    'study snapshots do not pollute action metrics or first-data timing',
+    () async {
+      final MockHyfaeEngine engine = MockHyfaeEngine(
+        responses: <String, Map<String, Object?>>{
+          'rendezvous.studySnapshot': <String, Object?>{'people': <Object?>[]},
+          'post.getFeed': <String, Object?>{'posts': <Object?>[]},
+        },
+      );
+      addTearDown(engine.shutdown);
+      var now = DateTime.utc(2026, 12, 21, 12);
+      TelemetryService.clock = () => now;
+      addTearDown(() => TelemetryService.clock = DateTime.now);
+      telemetry.markAccountReady();
+
+      now = now.add(const Duration(milliseconds: 1500));
+      await engine.query(module: 'rendezvous', operation: 'studySnapshot');
+      expect(telemetry.pendingSnapshot, isEmpty);
+
+      now = now.add(const Duration(milliseconds: 500));
+      await engine.query(module: 'post', operation: 'getFeed');
+      final boot = telemetry.pendingSnapshot
+          .map(jsonDecodeLine)
+          .firstWhere((line) => line['kind'] == 'boot');
+      expect(boot['latencyMs'], 2000);
+      expect(
+        telemetry.pendingSnapshot
+            .map(jsonDecodeLine)
+            .where((line) => line['kind'] == 'op')
+            .single['module'],
+        'post',
+      );
     },
   );
 
@@ -125,10 +150,7 @@ void main() {
       addTearDown(engine.shutdown);
 
       await expectLater(
-        engine.query(
-          module: 'post',
-          operation: 'sync',
-        ),
+        engine.query(module: 'post', operation: 'sync'),
         throwsA(isA<Exception>()),
       );
 

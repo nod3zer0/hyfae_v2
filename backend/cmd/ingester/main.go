@@ -53,6 +53,7 @@ type config struct {
 	token     string
 	reports   string
 	maxUpload int64
+	rateLimit int
 	// Field-study dashboard (see docs/user-study-dashboard.md): a separate
 	// admin token for the dashboard, and switches for which public study
 	// endpoints this deployment serves.
@@ -147,9 +148,12 @@ func (s *server) routes(mux *http.ServeMux) {
 		mux.HandleFunc("GET /admin/events", s.requireAdmin(s.handleAdminEvents))
 		mux.HandleFunc("GET /admin/network", s.requireAdmin(s.handleAdminNetwork))
 		mux.HandleFunc("GET /admin/network/data", s.requireAdmin(s.handleAdminNetworkData))
+		mux.HandleFunc("GET /admin/cohort", s.requireAdmin(s.handleAdminCohort))
+		mux.HandleFunc("GET /admin/cohort/data", s.requireAdmin(s.handleAdminCohortData))
 		mux.HandleFunc("GET /admin/surveys", s.requireAdmin(s.handleAdminSurveys))
 		mux.HandleFunc("GET /admin/participant/{id}", s.requireAdmin(s.handleAdminParticipant))
 		mux.HandleFunc("GET /admin/export/{id}", s.requireAdmin(s.handleAdminExport))
+		mux.HandleFunc("GET /admin/reports/{id}", s.requireAdmin(s.handleAdminReportImage))
 		mux.HandleFunc("POST /admin/delete/{id}", s.requireAdmin(s.handleAdminDelete))
 	}
 }
@@ -192,6 +196,7 @@ func main() {
 	flag.StringVar(&cfg.token, "token", "", "bearer token; empty disables auth")
 	flag.StringVar(&cfg.reports, "reports", "reports", "screenshot storage directory")
 	flag.Int64Var(&cfg.maxUpload, "max-upload", 8<<20, "max request body bytes (8 MiB default)")
+	flag.IntVar(&cfg.rateLimit, "rate-limit", 60, "requests per source address per minute (positive integer)")
 	// Field-study dashboard (docs/user-study-dashboard.md).
 	flag.StringVar(&cfg.adminToken, "admin-token", os.Getenv("ADMIN_TOKEN"),
 		"admin dashboard token (or ADMIN_TOKEN); empty disables the dashboard")
@@ -200,6 +205,9 @@ func main() {
 	flag.BoolVar(&cfg.withSurvey, "survey", os.Getenv("STUDY_SURVEY") != "",
 		"serve the public survey page /survey")
 	flag.Parse()
+	if cfg.rateLimit < 1 {
+		log.Fatal("ingester: -rate-limit must be positive")
+	}
 
 	if err := os.MkdirAll(cfg.reports, 0o755); err != nil {
 		log.Fatalf("ingester: report dir: %v", err)
@@ -214,7 +222,7 @@ func main() {
 	if _, err := db.Exec(studySchema); err != nil {
 		log.Fatalf("ingester: study schema: %v", err)
 	}
-	limiter := newRateLimiter(60, time.Minute)
+	limiter := newRateLimiter(cfg.rateLimit, time.Minute)
 	s := &server{
 		db: db, token: cfg.token, reports: cfg.reports, maxUp: cfg.maxUpload,
 		adminToken: cfg.adminToken, limiter: limiter,
@@ -276,9 +284,13 @@ func (s *server) auth(next http.Handler) http.Handler {
 // keeps the whole line verbatim. No server-side interpretation beyond
 // that naming.
 func (s *server) handleTelemetry(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, s.maxUp))
+	body, err := io.ReadAll(io.LimitReader(r.Body, s.maxUp+1))
 	if err != nil {
 		http.Error(w, "read body", http.StatusBadRequest)
+		return
+	}
+	if int64(len(body)) > s.maxUp {
+		http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
 		return
 	}
 	lines := bytes.Split(bytes.TrimRight(body, "\n"), []byte("\n"))

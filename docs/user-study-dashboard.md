@@ -89,7 +89,7 @@ flutter run -d chrome \
 
 Study builds start with sharing on; **Settings → Diagnostics** can turn it off. `INGEST_TOKEN` must match the collector's `-token` when that is set, or telemetry and issue reports receive `401`. `REPORT_URL` is optional: issue reports use the `TELEMETRY_URL` origin automatically, with `REPORT_URL` available as an override. The dashboard is at `http://127.0.0.1:18787/admin/login` with `local-admin-token`.
 
-Open **Live network** during the test. The page polls every 5 seconds, animates changed graph membership, supports pan/zoom and relationship/tag/trust/search filters, and exposes person/relay counts on click. The growth chart uses the last 100 changed snapshots; participant diagnostics and the latest user reports update beside it. The client checks for changes every 15 seconds and sends a changed snapshot immediately, so normal updates appear within a few seconds. Stop the collector and remove `/tmp/hyfae-study-local` to discard the local run.
+Open **Live network** during the test. The page polls every 5 seconds, animates changed graph membership, supports pan/zoom and relationship/tag/trust/search filters, and exposes person/relay counts on click. The growth chart uses the last 100 changed snapshots; participant diagnostics and the latest user reports update beside it. The client checks graph changes every 15 seconds and sends those immediately. Relay health is captured separately about once a minute and drives response/write evidence, classified failure reasons, and fresh/stale/unknown status. Stop the collector and remove `/tmp/hyfae-study-local` to discard the local run.
 
 ## TLS reverse proxy
 
@@ -110,9 +110,9 @@ server {
     location = /v1/reports                  { proxy_pass http://127.0.0.1:8787; }
     location /admin/                        { proxy_pass http://127.0.0.1:8787; }
 
-    # Do NOT add access logging for these locations: the study stores no IP
-    # addresses anywhere, and a proxy access log would join IPs against
-    # install IDs — the exact association the study design avoids.
+    # Do NOT add access logging for these locations: the study stores no
+    # participant source IPs, and a proxy log would join them to install IDs
+    # — the exact association the study design avoids.
     access_log off;
     proxy_set_header X-Forwarded-Proto $scheme;
 
@@ -122,12 +122,19 @@ server {
 
 The rate limiter keys on the socket peer. When the app is behind a proxy on
 the same host, every request shares the proxy's source address; the per-IP
-limit (60 requests/minute/window) then applies to the whole study
-population together. That is the intended safe default for a 5–50
-participant study. If the aggregate ceiling becomes a real problem, change
-the 60-request limit deliberately in `backend/cmd/ingester/main.go` and
-redeploy; never disable it or move it per individual (that would require
-per-client identity, which the study does not keep).
+limit then applies to the whole study population together. The default is 60
+requests/minute/window. Set a deliberate VPS ceiling with `-rate-limit`; for
+example, `-rate-limit 300` gives a 50-person cohort recovery headroom while
+remaining bounded. Do not disable limiting or move it per individual (that
+would require per-client identity, which the study does not keep). A 429
+carries the remaining `Retry-After` window, and clients add jitter before
+retrying. Limiter address buckets are swept during traffic, and oversized
+request bodies receive 413 instead of being truncated.
+
+Clients send at most 250 events or 512 KiB per POST, time out after 15 seconds,
+and back off exponentially with jitter up to 15 minutes. Pending queues are
+bounded and persisted across app/browser restarts. A collector outage therefore
+does not block the app or cause an immediate retry burst when the VPS returns.
 
 ## Backups and restore
 
@@ -151,8 +158,9 @@ IDs — store them with the same care as the live data.
 
 - Dashboard: overview and participant detail pages each carry a
   **Delete** button (`POST /admin/delete/{id}`). It removes all study
-  events, graph snapshot history, and the survey row for that study ID inside
-  one transaction.
+  events, graph and health history, the survey row, and issue reports whose
+  telemetry tail contains that ID inside one transaction. Linked report
+  screenshots are removed from the reports directory as well.
   What remains afterwards are only aggregates over the other participants;
   the deleted ID appears nowhere.
 - On a participant request, ask for the survey link or the app's
@@ -163,21 +171,26 @@ IDs — store them with the same care as the live data.
 
 ## Privacy posture
 
-- **No IP addresses stored.** The ingester keeps no access log, and the
-  rate limiter's per-address buckets live only in process memory and are
-  swept. The reverse proxy must run with `access_log off` for these
-  locations (above).
+- **No participant source IP addresses stored.** The ingester keeps no access
+  log, and the rate limiter's per-address buckets live only in process memory
+  and are swept. The reverse proxy must run with `access_log off` for these
+  locations (above). Literal relay IP addresses and Nostr-identity hostnames
+  are replaced by `localhost`, `private-ip`, `ip-literal`, or
+  `nostr-identity-host`; ordinary public relay DNS names remain.
 - **No identities or content bodies.** Event fields are allowlisted (`v, ts,
   installId, kind, screen, module, op, result, latencyMs, rows, diagKind,
-  message, detail, build, tier, graph`); unknown fields are dropped
+  message, detail, build, tier, graph, health`); unknown fields are dropped
   server-side before storage. `message`/`detail` are capped at 400 characters.
   Graph snapshots use a separate closed schema: random per-install person and
-  relay aliases, follow edges, relay hosts, trust tags/scores, and
-  relationship/post/reply counts. Names, pubkeys, note IDs, post/reply/DM
-  bodies, and the alias salt have no wire fields. Person/relay aliases must
-  match a strict format, so raw keys cannot be smuggled through those fields.
-  Relay hosts, trust tags, and graph structure are behavioral metadata, not
-  content-free data; the participant consent copy names them explicitly.
+  relay aliases, follow edges, sanitized relay hosts, trust tags/scores, and
+  relationship/post/reply counts. Health uses the same aliases and sanitized
+  hosts plus connection/latency evidence, last-response/publish timestamps,
+  and closed error codes. Names, pubkeys, note IDs, post/reply/DM bodies, raw
+  relay errors, and the alias salt have no wire fields. Person/relay aliases
+  must match a strict format, so raw keys cannot be smuggled through those
+  fields. Relay hosts, trust tags, graph structure, and operational health are
+  behavioral metadata, not content-free data; the participant consent copy
+  names them explicitly.
 - **Survey minimality.** The form stores only the fixed spec fields plus
   optional capped comment/follow-up text. Interview contact is not
   collected by default.

@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sort"
 	"time"
@@ -16,6 +17,8 @@ type studyNetworkParticipant struct {
 	Follows     int    `json:"follows"`
 	Issues      int64  `json:"issues"`
 	HasSnapshot bool   `json:"hasSnapshot"`
+	HealthTS    int64  `json:"healthTs"`
+	Connected   int    `json:"connected"`
 }
 
 type studyNetworkHistoryPoint struct {
@@ -43,6 +46,7 @@ type studyNetworkReport struct {
 	Category    string `json:"category"`
 	Description string `json:"description"`
 	Screen      string `json:"screen"`
+	Screenshot  string `json:"screenshot,omitempty"`
 }
 
 type studyNetworkData struct {
@@ -51,6 +55,8 @@ type studyNetworkData struct {
 	Participants []studyNetworkParticipant  `json:"participants"`
 	SnapshotTS   int64                      `json:"snapshotTs"`
 	Snapshot     json.RawMessage            `json:"snapshot"`
+	HealthTS     int64                      `json:"healthTs"`
+	Health       json.RawMessage            `json:"health"`
 	History      []studyNetworkHistoryPoint `json:"history"`
 	Issues       []studyNetworkIssue        `json:"issues"`
 	Reports      []studyNetworkReport       `json:"reports"`
@@ -70,6 +76,7 @@ func (s *server) handleAdminNetworkData(w http.ResponseWriter, r *http.Request) 
 		GeneratedAt:  time.Now().Unix(),
 		Participants: []studyNetworkParticipant{},
 		Snapshot:     json.RawMessage(`{"people":[],"follows":[],"relays":[]}`),
+		Health:       json.RawMessage(`{"relays":[],"wantedIds":0,"inFlightFetches":0}`),
 		History:      []studyNetworkHistoryPoint{},
 		Issues:       []studyNetworkIssue{},
 		Reports:      []studyNetworkReport{},
@@ -154,6 +161,29 @@ func (s *server) networkParticipants(r *http.Request) ([]studyNetworkParticipant
 	}
 
 	rows, err = s.db.QueryContext(r.Context(),
+		`SELECT install_id, ts, connected_count FROM study_health_snapshots
+		 WHERE id IN (SELECT MAX(id) FROM study_health_snapshots GROUP BY install_id)`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id string
+		var healthTS int64
+		var connected int
+		if err := rows.Scan(&id, &healthTS, &connected); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if participant := byID[id]; participant != nil {
+			participant.HealthTS = healthTS
+			participant.Connected = connected
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+
+	rows, err = s.db.QueryContext(r.Context(),
 		`SELECT install_id, COUNT(*) FROM study_events
 		 WHERE kind = 'diag' OR (kind = 'op' AND result != '' AND result != 'ok')
 		 GROUP BY install_id`)
@@ -200,6 +230,17 @@ func (s *server) loadNetworkParticipant(r *http.Request, id string, data *studyN
 		data.Snapshot = json.RawMessage(payload)
 	}
 
+	var healthPayload string
+	err = s.db.QueryRowContext(r.Context(),
+		`SELECT ts, payload FROM study_health_snapshots
+		 WHERE install_id = ? ORDER BY id DESC LIMIT 1`, id).Scan(&data.HealthTS, &healthPayload)
+	if err != nil && err != sql.ErrNoRows {
+		return err
+	}
+	if err == nil {
+		data.Health = json.RawMessage(healthPayload)
+	}
+
 	rows, err := s.db.QueryContext(r.Context(),
 		`SELECT ts, people_count, relay_count, follow_count
 		 FROM study_graph_snapshots WHERE install_id = ?
@@ -242,15 +283,15 @@ func (s *server) loadNetworkParticipant(r *http.Request, id string, data *studyN
 
 func (s *server) loadNetworkReports(r *http.Request, data *studyNetworkData) error {
 	rows, err := s.db.QueryContext(r.Context(),
-		`SELECT id, received_at, category, description, context
+		`SELECT id, received_at, category, description, context, screenshot
 		 FROM reports ORDER BY id DESC LIMIT 20`)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var report studyNetworkReport
-		var contextJSON string
-		if err := rows.Scan(&report.ID, &report.TS, &report.Category, &report.Description, &contextJSON); err != nil {
+		var contextJSON, screenshot string
+		if err := rows.Scan(&report.ID, &report.TS, &report.Category, &report.Description, &contextJSON, &screenshot); err != nil {
 			rows.Close()
 			return err
 		}
@@ -259,6 +300,9 @@ func (s *server) loadNetworkReports(r *http.Request, data *studyNetworkData) err
 		}
 		_ = json.Unmarshal([]byte(contextJSON), &context)
 		report.Screen = context.Screen
+		if screenshot != "" {
+			report.Screenshot = fmt.Sprintf("/admin/reports/%d", report.ID)
+		}
 		data.Reports = append(data.Reports, report)
 	}
 	return rows.Close()

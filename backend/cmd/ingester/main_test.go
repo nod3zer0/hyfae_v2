@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestIngester_TelemetryBatchStored covers the telemetry endpoint (the
@@ -70,6 +71,17 @@ func TestIngester_TelemetryBatchStored(t *testing.T) {
 // sweep's product-insights ticket 02): a multipart report with a
 // screenshot stores the row and the bytes; an empty description is
 // refused; the auth token gates when configured.
+func TestIngester_TelemetryRejectsOversizedBody(t *testing.T) {
+	s := newTestServer(t, t.TempDir(), "")
+	s.maxUp = 32
+	req := httptest.NewRequest(http.MethodPost, "/v1/telemetry", strings.NewReader(`{"kind":"nav","screen":"`+strings.Repeat("x", 64)+`"}`))
+	rec := httptest.NewRecorder()
+	s.handleTelemetry(rec, req)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized telemetry = %d, want 413", rec.Code)
+	}
+}
+
 func TestIngester_ReportWithScreenshot(t *testing.T) {
 	dir := t.TempDir()
 	s := newTestServer(t, dir, "sekrit")
@@ -125,6 +137,73 @@ func TestIngester_ReportWithScreenshot(t *testing.T) {
 	sNoAuth.auth(http.HandlerFunc(sNoAuth.handleReport)).ServeHTTP(rec3, req3)
 	if rec3.Code != http.StatusUnauthorized {
 		t.Fatalf("tokenless POST = %d, want 401", rec3.Code)
+	}
+}
+
+func TestReportImageRequiresAdminSession(t *testing.T) {
+	s, mux := newStudyServer(t)
+	req := httptest.NewRequest("GET", "/admin/reports/1", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("unauthenticated report image = %d, want redirect", rec.Code)
+	}
+
+	cookie := loginAndGetCookie(t, s)
+	req = httptest.NewRequest("GET", "/admin/reports/1", nil)
+	req.AddCookie(cookie)
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing report image = %d, want 404", rec.Code)
+	}
+}
+
+func TestReportImageServesOnlyStoredReportFiles(t *testing.T) {
+	s := newTestServer(t, t.TempDir(), "")
+	s.adminToken = "admintoken"
+	s.limiter = newRateLimiter(1000, time.Minute)
+	png := []byte("\x89PNG-fake-bytes")
+	stored := filepath.Join(s.reports, "1-shot.png")
+	if err := os.WriteFile(stored, png, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO reports (received_at, description, category, context, screenshot) VALUES (1, "report", "bug", "{}", ?)`, stored); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(filepath.Dir(s.reports), "outside.png")
+	if err := os.WriteFile(outside, []byte("private"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO reports (received_at, description, category, context, screenshot) VALUES (2, "escaped", "bug", "{}", ?)`, outside); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	s.routes(mux)
+	cookie := loginAndGetCookie(t, s)
+	req := httptest.NewRequest("GET", "/admin/reports/1", nil)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("report image = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	if rec.Body.Bytes() == nil || string(rec.Body.Bytes()) != string(png) {
+		t.Fatalf("report image bytes mismatch")
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "image/png" {
+		t.Fatalf("content type = %q, want image/png", ct)
+	}
+
+	// The client-supplied filename must not let a report row escape the
+	// collector's reports directory.
+	req = httptest.NewRequest("GET", "/admin/reports/2", nil)
+	req.AddCookie(cookie)
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("escaped report image = %d, want 404", rec.Code)
 	}
 }
 

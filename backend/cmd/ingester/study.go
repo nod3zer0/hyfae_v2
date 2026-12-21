@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -78,6 +79,30 @@ CREATE INDEX IF NOT EXISTS idx_study_graph_install_id
 	ON study_graph_snapshots(install_id, id);
 CREATE INDEX IF NOT EXISTS idx_study_graph_ts
 	ON study_graph_snapshots(ts);
+
+CREATE TABLE IF NOT EXISTS study_health_snapshots (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	ts          INTEGER NOT NULL,
+	install_id  TEXT NOT NULL,
+	payload     TEXT NOT NULL,
+	relay_count INTEGER NOT NULL,
+	connected_count INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_study_health_install_id
+	ON study_health_snapshots(install_id, id);
+CREATE INDEX IF NOT EXISTS idx_study_health_ts
+	ON study_health_snapshots(ts);
+
+CREATE TABLE IF NOT EXISTS study_cohort_snapshots (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	ts          INTEGER NOT NULL,
+	install_id  TEXT NOT NULL,
+	payload     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_study_cohort_install_id
+	ON study_cohort_snapshots(install_id, id);
+CREATE INDEX IF NOT EXISTS idx_study_cohort_ts
+	ON study_cohort_snapshots(ts);
 `
 
 // studyEventLine is the server allowlist of one telemetry line. Unknown
@@ -85,21 +110,23 @@ CREATE INDEX IF NOT EXISTS idx_study_graph_ts
 // hyfcollect's knownFields - the ingester's DB is the study's storage of
 // record, so it applies the same posture as the write-ahead log collector.
 type studyEventLine struct {
-	Ts        string              `json:"ts"`
-	InstallID string              `json:"installId"`
-	Kind      string              `json:"kind"`
-	Screen    string              `json:"screen"`
-	Module    string              `json:"module"`
-	Op        string              `json:"op"`
-	Result    string              `json:"result"`
-	LatencyMs *int64              `json:"latencyMs"`
-	Rows      *int64              `json:"rows"`
-	DiagKind  string              `json:"diagKind"`
-	Message   string              `json:"message"`
-	Detail    string              `json:"detail"`
-	Build     string              `json:"build"`
-	Tier      string              `json:"tier"`
-	Graph     *studyGraphSnapshot `json:"graph"`
+	Ts        string               `json:"ts"`
+	InstallID string               `json:"installId"`
+	Kind      string               `json:"kind"`
+	Screen    string               `json:"screen"`
+	Module    string               `json:"module"`
+	Op        string               `json:"op"`
+	Result    string               `json:"result"`
+	LatencyMs *int64               `json:"latencyMs"`
+	Rows      *int64               `json:"rows"`
+	DiagKind  string               `json:"diagKind"`
+	Message   string               `json:"message"`
+	Detail    string               `json:"detail"`
+	Build     string               `json:"build"`
+	Tier      string               `json:"tier"`
+	Graph     *studyGraphSnapshot  `json:"graph"`
+	Health    *studyNetworkHealth  `json:"health"`
+	Cohort    *studyCohortSnapshot `json:"cohort"`
 }
 
 // ---------------------------------------------------------------------------
@@ -190,6 +217,23 @@ func sanitizeTier(s string) string {
 // Survey validation
 // ---------------------------------------------------------------------------
 
+// savedSurvey returns the participant's prior answers for the public update
+// form. A missing row answers nil so a first-time visit starts blank.
+func (s *server) savedSurvey(installID string) *surveySubmission {
+	var sub surveySubmission
+	err := s.db.QueryRow(
+		`SELECT ease, confidence, agreement, moderation, nostr_exp, hardest,
+		        comment, followup
+		 FROM study_surveys WHERE install_id = ?`, installID).
+		Scan(&sub.Ease, &sub.Confidence, &sub.Agreement, &sub.Moderation,
+			&sub.NostrExp, &sub.Hardest, &sub.Comment, &sub.Followup)
+	if err != nil {
+		return nil
+	}
+	sub.Consent = true
+	return &sub
+}
+
 // surveySubmission is one parsed survey form. The fixed fields are required;
 // the comment is optional; the follow-up is chosen deterministically from
 // the participant's event history, not from anything the form says.
@@ -203,6 +247,7 @@ type surveySubmission struct {
 	Hardest    string
 	Comment    string
 	Followup   string
+	Consent    bool
 }
 
 // parseSurvey validates a form-encoded survey against the spec's fixed
@@ -258,6 +303,7 @@ func parseSurvey(form url.Values) (surveySubmission, string) {
 	sub.Hardest = hardStr
 	sub.Comment = capText(strings.TrimSpace(form.Get("comment")))
 	sub.Followup = capText(strings.TrimSpace(form.Get("followup")))
+	sub.Consent = form.Get("consent") == "on" || form.Get("consent") == "true"
 	return sub, missing
 }
 
@@ -363,7 +409,7 @@ func computeOverall(rows *sql.Rows, err error) (overallMetrics, error) {
 			}
 			m.ByModuleOp[key]++
 		}
-		if latency.Valid {
+		if kind == "op" && latency.Valid {
 			m.LatencySamples++
 			latencies = append(latencies, float64(latency.Int64))
 		}
@@ -557,6 +603,30 @@ func (s *server) deleteParticipant(installID string) (int64, error) {
 		return 0, err
 	}
 	defer tx.Rollback()
+
+	// Issue reports carry a raw telemetry tail. When that tail names the
+	// install, its report and screenshot are linked records too, not an
+	// anonymized aggregate that may outlive the deletion request.
+	linked := `%"installId":"` + installID + `"%`
+	reportRows, err := tx.Query(`SELECT screenshot FROM reports WHERE context LIKE ?`, linked)
+	if err != nil {
+		return 0, err
+	}
+	var screenshots []string
+	for reportRows.Next() {
+		var screenshot string
+		if err := reportRows.Scan(&screenshot); err != nil {
+			reportRows.Close()
+			return 0, err
+		}
+		if screenshot != "" {
+			screenshots = append(screenshots, screenshot)
+		}
+	}
+	if err := reportRows.Close(); err != nil {
+		return 0, err
+	}
+
 	res, err := tx.Exec(`DELETE FROM study_events WHERE install_id = ?`, installID)
 	if err != nil {
 		return 0, err
@@ -568,8 +638,22 @@ func (s *server) deleteParticipant(installID string) (int64, error) {
 	if _, err := tx.Exec(`DELETE FROM study_graph_snapshots WHERE install_id = ?`, installID); err != nil {
 		return 0, err
 	}
+	if _, err := tx.Exec(`DELETE FROM study_health_snapshots WHERE install_id = ?`, installID); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(`DELETE FROM study_cohort_snapshots WHERE install_id = ?`, installID); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(`DELETE FROM reports WHERE context LIKE ?`, linked); err != nil {
+		return 0, err
+	}
 	if err := tx.Commit(); err != nil {
 		return 0, err
+	}
+	for _, screenshot := range screenshots {
+		if err := os.Remove(screenshot); err != nil && !os.IsNotExist(err) {
+			return n, err
+		}
 	}
 	return n, nil
 }
@@ -582,10 +666,11 @@ func (s *server) deleteParticipant(installID string) (int64, error) {
 // only; the key is derived from the remote address without ever being
 // stored or logged anywhere else.
 type rateLimiter struct {
-	mu      sync.Mutex
-	windows map[string]*rateBucket
-	limit   int
-	per     time.Duration
+	mu        sync.Mutex
+	windows   map[string]*rateBucket
+	limit     int
+	per       time.Duration
+	lastSweep time.Time
 }
 
 type rateBucket struct {
@@ -598,9 +683,18 @@ func newRateLimiter(limit int, per time.Duration) *rateLimiter {
 }
 
 // allow records one hit for key and answers whether it is within budget.
+// Stale address buckets are swept inline once per window: a public endpoint
+// cannot grow process memory indefinitely by varying its source address.
 func (rl *rateLimiter) allow(key string, now time.Time) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
+	if rl.lastSweep.IsZero() {
+		rl.lastSweep = now
+	}
+	if now.Sub(rl.lastSweep) >= rl.per {
+		rl.sweepLocked(now)
+		rl.lastSweep = now
+	}
 	b, ok := rl.windows[key]
 	if !ok || now.Sub(b.window) >= rl.per {
 		rl.windows[key] = &rateBucket{count: 1, window: now}
@@ -610,17 +704,41 @@ func (rl *rateLimiter) allow(key string, now time.Time) bool {
 	return b.count <= rl.limit
 }
 
+func (rl *rateLimiter) retryAfter(key string, now time.Time) time.Duration {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	b := rl.windows[key]
+	if b == nil || now.Sub(b.window) >= rl.per {
+		return 0
+	}
+	return rl.per - now.Sub(b.window)
+}
+
 // wrap turns allow() into handler middleware keyed by the request's remote
 // host. The host never leaves memory: it is the map key in this process and
 // is not logged, written, or stored anywhere.
 func (rl *rateLimiter) wrap(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !rl.allow(remoteHost(r), time.Now()) {
-			w.Header().Set("Retry-After", "60")
+		now := time.Now()
+		key := remoteHost(r)
+		if !rl.allow(key, now) {
+			seconds := int(math.Ceil(rl.retryAfter(key, now).Seconds()))
+			if seconds < 1 {
+				seconds = 1
+			}
+			w.Header().Set("Retry-After", strconv.Itoa(seconds))
 			http.Error(w, "too many requests", http.StatusTooManyRequests)
 			return
 		}
 		next(w, r)
+	}
+}
+
+func (rl *rateLimiter) sweepLocked(now time.Time) {
+	for k, b := range rl.windows {
+		if now.Sub(b.window) >= 2*rl.per {
+			delete(rl.windows, k)
+		}
 	}
 }
 
@@ -629,11 +747,7 @@ func (rl *rateLimiter) wrap(next http.HandlerFunc) http.HandlerFunc {
 func (rl *rateLimiter) sweep(now time.Time) {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
-	for k, b := range rl.windows {
-		if now.Sub(b.window) >= 2*rl.per {
-			delete(rl.windows, k)
-		}
-	}
+	rl.sweepLocked(now)
 }
 
 // ---------------------------------------------------------------------------

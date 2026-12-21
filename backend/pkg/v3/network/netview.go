@@ -287,7 +287,10 @@ type RelayHealth struct {
 	// ticket 04): "hasn't answered in three days" is a claim about
 	// successes, not about our attempts.
 	LastAlive time.Time
-	LatencyMS int
+	// LastPublish is when this relay last accepted a publish. It is separate
+	// from LastAlive so the study can distinguish reading from writing.
+	LastPublish time.Time
+	LatencyMS   int
 	// SubCount is how many live subscriptions we currently hold on the relay — a
 	// local proxy for how hard we are leaning on it.
 	SubCount int
@@ -793,6 +796,26 @@ func (v *NetworkView) KnownRelayIDs() []string {
 	}
 	sort.Strings(ids)
 	return ids
+}
+
+// RecordPublishSuccess stamps an actual relay acceptance, not merely a
+// successful dial. It deliberately does not trigger topology changes: proving
+// that a relay accepted one note says nothing about which list should own it.
+func (v *NetworkView) RecordPublishSuccess(relayID string) {
+	now := time.Now()
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	h := v.liveness[relayID]
+	h.Alive = true
+	h.LastSeen = now
+	h.LastAlive = now
+	h.LastPublish = now
+	h.LastErr = ""
+	if h.Degraded {
+		h.Degraded = false
+		h.DegradedAt = time.Time{}
+	}
+	v.liveness[relayID] = h
 }
 
 // RecordDial folds a dial outcome into a relay's health. Called by

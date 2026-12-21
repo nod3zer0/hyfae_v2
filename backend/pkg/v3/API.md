@@ -3294,6 +3294,23 @@ _None._
 | `published` | `bool` |
 | `relays` | `[]string` |
 
+### rendezvous.studyCohort
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `self` | `rendezvous.StudyCohortIdentity` |
+| `follows` | `[]rendezvous.GraphFollowEdge` |
+| `relays` | `[]rendezvous.GraphRelay` |
+| `ownRelays` | `[]rendezvous.GraphSelfRelay` |
+| `postCounts` | `map[string]int` |
+| `posts` | `[]rendezvous.StudyCohortPost` |
+
 ### rendezvous.studySnapshot
 
 **Request**
@@ -3309,6 +3326,7 @@ _None._
 | `follows` | `[]rendezvous.GraphFollowEdge` |
 | `relays` | `[]rendezvous.GraphRelay` |
 | `selfRelays` | `[]rendezvous.GraphSelfRelay` |
+| `relaysTruncated` | `int` |
 
 ### rendezvous.wantlist.broadcast
 

@@ -33,8 +33,14 @@ a{color:#285f35}.toolbar{display:flex;gap:.65rem;align-items:center;flex-wrap:wr
   <div class="stat"><strong id="statPeople">0</strong>known people</div>
   <div class="stat"><strong id="statFollows">0</strong>follow edges</div>
   <div class="stat"><strong id="statRelays">0</strong>relays</div>
+  <div class="stat"><strong id="statConnected">0</strong>connected now</div>
   <div class="stat"><strong id="statIssues">0</strong>participant issues</div>
 </div>
+<section class="panel" aria-label="Network usability evidence">
+  <h2>Network usability</h2>
+  <div id="healthSummary" class="muted">No relay health received.</div>
+  <div id="healthRelays" class="issue-list"></div>
+</section>
 <div class="layout">
   <section class="panel" aria-label="Interactive network graph">
     <div class="filters">
@@ -46,6 +52,7 @@ a{color:#285f35}.toolbar{display:flex;gap:.65rem;align-items:center;flex-wrap:wr
     </div>
     <svg id="graph" viewBox="0 0 960 560" role="img" aria-label="Participant social graph"><g id="viewport"><g id="edges"></g><g id="nodes"></g></g></svg>
     <p class="muted">Drag to pan, wheel or buttons to zoom. Click a person or relay for details. Node motion shows the latest changed snapshot.</p>
+    <p class="muted" id="graphTruncation"></p>
   </section>
   <aside class="panel" id="detail"><h2>Details</h2><p class="muted">Select a graph node.</p></aside>
 </div>
@@ -72,8 +79,8 @@ async function load(manual=false){
     if(!response.ok)throw new Error('HTTP '+response.status);
     const data=await response.json();state.data=data;
     if(!state.selected)state.selected=data.selected;
-    renderParticipants();renderSummary();renderGraph();renderHistory();renderIssues();
-    $('liveStatus').textContent='Live · snapshot '+fmt(data.snapshotTs)+' · checked '+fmt(data.generatedAt);
+    renderParticipants();renderSummary();renderHealth();renderGraph();renderHistory();renderIssues();
+    $('liveStatus').textContent='Graph '+fmt(data.snapshotTs)+' · health '+fmt(data.healthTs)+' · checked '+fmt(data.generatedAt);
   }catch(error){$('liveStatus').textContent='Refresh failed: '+error.message}
 }
 function renderParticipants(){
@@ -83,13 +90,24 @@ function renderParticipants(){
 }
 function renderSummary(){
   const d=state.data,p=currentParticipant(),people=d.snapshot?.people||[],follows=d.snapshot?.follows||[],relays=d.snapshot?.relays||[];
-  $('statParticipants').textContent=d.participants.length;$('statPeople').textContent=people.length;$('statFollows').textContent=follows.length;$('statRelays').textContent=relays.length;$('statIssues').textContent=p?.issues||0;
+  $('statParticipants').textContent=d.participants.length;$('statPeople').textContent=people.length;$('statFollows').textContent=follows.length;$('statRelays').textContent=relays.length;$('statConnected').textContent=(d.health?.relays||[]).filter(r=>r.connected).length;$('statIssues').textContent=p?.issues||0;
+  const omitted=d.snapshot?.relaysTruncated||0;$('graphTruncation').textContent=omitted?`${omitted} additional relay rows omitted by the snapshot cap. Participant-owned relays are prioritized.`:'';
+}
+function renderHealth(){
+  const d=state.data,health=d.health||{relays:[]},relays=health.relays||[],healthAge=d.generatedAt-(d.healthTs||0),fresh=Boolean(d.healthTs)&&healthAge>=-60&&healthAge<=180,recent=ts=>Boolean(ts)&&d.generatedAt-ts>=-60&&d.generatedAt-ts<=300;
+  const connected=relays.some(r=>r.connected&&r.alive),responding=relays.some(r=>recent(r.lastSuccessTs)),latestPublish=Math.max(0,...relays.map(r=>r.lastPublishTs||0));
+  let response='unknown — no health snapshot';if(d.healthTs&& !fresh)response='unknown — health is stale';else if(fresh&&relays.length===0)response='unknown — no relays known';else if(fresh&&responding&&connected)response='usable';else if(fresh&&(responding||relays.some(r=>r.connected)))response='degraded';else if(fresh)response='unusable — no connected relay or recent response';
+  const write=!fresh?'unknown — health is stale':recent(latestPublish)?'usable · last acceptance '+fmt(latestPublish):latestPublish?'no recent acceptance · last '+fmt(latestPublish):'unknown — no publish acceptance recorded';
+  const reasons=[...new Set(relays.map(r=>r.errorKind).filter(Boolean))];
+  $('healthSummary').innerHTML=`<p><strong>Response: ${esc(response)}</strong></p><p>Write: ${esc(write)}</p><p class="muted">${relays.filter(r=>r.connected).length}/${relays.length} connected · ${health.wantedIds||0} wanted IDs · ${health.inFlightFetches||0} fetches in flight · health captured ${esc(fmt(d.healthTs))}${reasons.length?' · reasons: '+esc(reasons.join(', ')):''}</p>`;
+  const rows=relays.filter(r=>r.self||r.connected||r.errorKind).sort((a,b)=>Number(b.self)-Number(a.self)||String(a.host).localeCompare(String(b.host))).slice(0,12);
+  $('healthRelays').innerHTML=rows.length?rows.map(r=>`<article class="issue"><strong>${esc(r.host)}</strong> <span class="muted">${r.self?'participant relay':'peer relay'}</span><div>${r.connected?'connected':'offline'}${r.alive?'':' · not alive'}${r.degraded?' · degraded':''}${r.temporary?' · temporary':''}${r.congested?' · congested':''}${r.wipedForMe?' · wiped for participant':''}${r.subscriptions?' · '+r.subscriptions+' subscriptions':''}${r.latencyMs?' · '+r.latencyMs+' ms':''}</div><div class="muted">last response ${esc(fmt(r.lastSuccessTs))} · last publish ${esc(fmt(r.lastPublishTs))}${r.errorKind?' · '+esc(r.errorKind):''}</div></article>`).join(''):'<p class="empty">No relay health received.</p>';
 }
 function graphModel(){
   const snap=state.data?.snapshot||{people:[],follows:[],relays:[]},query=$('search').value.trim().toLowerCase(),rel=$('relationship').value,tag=$('tag').value.trim().toLowerCase(),min=Number($('trust').value||0);
   const people=(snap.people||[]).filter(p=>(!query||p.id.toLowerCase().includes(query))&&(rel==='all'||rel==='following'&&p.followed||rel==='follower'&&p.follower||rel==='mutual'&&p.followed&&p.follower||rel==='known'&&!p.followed)&&(!tag||Object.keys(p.trustTags||{}).some(t=>t.toLowerCase().includes(tag)))&&(min<=0||p.trustFound&&p.trust>=min));
   const shown=new Set(['self',...people.map(p=>p.id)]);
-  const peopleFiltered=Boolean(query||rel!=='all'||tag||min>0);
+  const peopleFiltered=Boolean(rel!=='all'||tag||min>0);
   const relays=$('showRelays').checked?(snap.relays||[]).filter(r=>(!query||r.host.toLowerCase().includes(query)||r.id.toLowerCase().includes(query)||r.users.some(u=>u.toLowerCase().includes(query)))&&(!peopleFiltered||r.self||r.users.some(u=>shown.has(u)))):[];
   const nodes=[{key:'self',type:'self',id:'self',x:480,y:280}];
   const radius=Math.max(125,Math.min(190,people.length*9));
@@ -128,7 +146,7 @@ function renderHistory(){
 }
 function renderIssues(){
   const issues=state.data.issues||[];$('issues').innerHTML=issues.length?issues.map(i=>`<article class="issue"><strong>${esc(i.diagKind||i.result||i.kind)}</strong> <span class="muted">${esc(fmt(i.ts))}</span><div><code>${esc([i.module,i.op].filter(Boolean).join('.'))}</code></div><div>${esc(i.message||i.detail||'Operation failed')}</div></article>`).join(''):'<p class="empty">No failed operations or diagnostics for this participant.</p>';
-  const reports=state.data.reports||[];$('reports').innerHTML=reports.length?reports.map(r=>`<article class="issue"><strong>${esc(r.category)}</strong> <span class="muted">${esc(fmt(r.ts))} · ${esc(r.screen||'unknown screen')}</span><div>${esc(r.description)}</div></article>`).join(''):'<p class="empty">No user reports yet.</p>';
+  const reports=state.data.reports||[];$('reports').innerHTML=reports.length?reports.map(r=>`<article class="issue"><strong>${esc(r.category)}</strong> <span class="muted">${esc(fmt(r.ts))} · ${esc(r.screen||'unknown screen')}</span><div>${esc(r.description)}</div>${r.screenshot?`<a href="${esc(r.screenshot)}" target="_blank" rel="noopener"><img src="${esc(r.screenshot)}" alt="Participant report screenshot" loading="lazy" style="display:block;max-width:100%;margin-top:.4rem;border:1px solid #ccd4ce;border-radius:6px"></a>`:''}</article>`).join(''):'<p class="empty">No user reports yet.</p>';
 }
 function applyViewport(){$('viewport').setAttribute('transform',`translate(${state.panX} ${state.panY}) scale(${state.zoom})`)}
 $('participant').addEventListener('change',()=>{state.selected=$('participant').value;state.nodeKey=null;load(true)});$('refresh').addEventListener('click',()=>load(true));
