@@ -190,6 +190,9 @@ func (s *Sync) handleUpsert(ctx context.Context, req UpsertRequest) (UpsertRespo
 // RecordOutbox lets an authoring module put its exact signed public event on
 // the account-sync path without crossing the frontend or sharing private keys.
 func (s *Sync) RecordOutbox(ctx context.Context, rawEvent string) error {
+	if s.docs == nil || s.identity == nil || s.seal == nil {
+		return fmt.Errorf("sync: outbox recorder is not provisioned")
+	}
 	var event nostr.Event
 	if err := json.Unmarshal([]byte(rawEvent), &event); err != nil {
 		return fmt.Errorf("sync: decode outbox event: %w", err)
@@ -199,7 +202,9 @@ func (s *Sync) RecordOutbox(ctx context.Context, rawEvent string) error {
 	}
 	if existing, err := s.docs.Get(ctx, streamPrefix+"outbox", event.ID); err == nil {
 		var record Record
-		if json.Unmarshal([]byte(existing.Body), &record) == nil && record.RawEvent == rawEvent {
+		// The event ID already commits to author/kind/content/tags/time. Re-signing
+		// may change signature bytes; it must not create another sync revision.
+		if json.Unmarshal([]byte(existing.Body), &record) == nil && record.RawEvent != "" {
 			return nil
 		}
 	} else if !errors.Is(err, repository.ErrNotFound) {

@@ -102,6 +102,7 @@ var (
 	_ module.Validator   = (*Follow)(nil)
 	_ module.Handler     = (*Follow)(nil)
 	_ module.Subscriber  = (*Follow)(nil)
+	_ module.Worker      = (*Follow)(nil)
 )
 
 // OnFollowsChanged registers a listener fired after self's followed set
@@ -251,6 +252,13 @@ func (f *Follow) Provision(ctx module.Context) error {
 			}
 		}
 	}
+	return nil
+}
+
+// Run replays the current follow edition after sync has provisioned. The
+// worker phase is required because Provision cannot call an uninitialized
+// sibling document store during account unlock.
+func (f *Follow) Run(ctx context.Context) error {
 	if f.outbox != nil {
 		if event, ok := f.CurrentEdition(); ok {
 			raw, _ := json.Marshal(event)
@@ -541,14 +549,22 @@ func (f *Follow) publishEdition(ctx context.Context, followed []string, createdA
 // edition's version, not a fresh clock read, so the re-push cannot
 // outrank a newer commit. False when no signer or no stored list.
 func (f *Follow) CurrentEdition() (nostr.Event, bool) {
-	followed := f.graph.Following(f.self)
 	if f.follow == nil {
 		return nostr.Event{}, false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	// Version and list must come from one locked store snapshot. Reading the
+	// graph first let a concurrent add produce an empty edition with a nonzero
+	// version during boot replay.
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	version, err := f.follow.Version(ctx, f.self)
 	if err != nil || version == 0 {
+		return nostr.Event{}, false
+	}
+	followed, err := f.follow.List(ctx, f.self)
+	if err != nil {
 		return nostr.Event{}, false
 	}
 	evt, ok := f.buildEdition(followed, version)
@@ -595,24 +611,10 @@ func (f *Follow) Subscriptions() []module.Subscription {
 	}
 }
 
-// ingestEdition applies one party's kind-3 edition. Events from anyone
-// are stored — the graph's reverse index (who follows me) is how relay
-// coverage selects audience, and that needs other parties' lists, not
-// just our own.
+// ingestEdition applies one party's kind-3 edition. Self-authored editions are
+// accepted when newer: another account device is a legitimate writer. Stale
+// echoes still cannot overwrite a newer local commit.
 func (f *Follow) ingestEdition(ctx module.Context, evt *nostr.Event) error {
-	// Our own editions echo back (a publish reaching a relay we are also
-	// subscribed to), and they are always redundant: the local commit in
-	// handleAdd/handleRemove wrote the same list with the same timestamp
-	// *before* the publish left. Applying the echo anyway is not just
-	// wasted work — with the publish now off the request path, a delayed
-	// echo can land after a *later* local commit of a different list and
-	// roll the graph back to the echoed (older) list within the same
-	// second, where the timestamp guard cannot tell them apart. Self's
-	// table row is never written by ingest, so self's list has exactly
-	// one writer: the commit path.
-	if evt.PubKey == f.self {
-		return nil
-	}
 	createdAt := evt.CreatedAt.Time().Unix()
 	// A stale edition (older than what the table already holds for this
 	// follower) is dropped by ReplaceAll's own guard; the graph is
@@ -625,6 +627,12 @@ func (f *Follow) ingestEdition(ctx module.Context, evt *nostr.Event) error {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if evt.PubKey == f.self {
+		stored, err := f.follow.Version(ctx, f.self)
+		if err == nil && createdAt <= stored {
+			return nil
+		}
+	}
 	if err := f.follow.ReplaceAll(ctx, evt.PubKey, followed, createdAt); err != nil {
 		return fmt.Errorf("follow: ingest edition from %s: %w", evt.PubKey, err)
 	}
@@ -659,18 +667,13 @@ func (f *Follow) ingestEdition(ctx module.Context, evt *nostr.Event) error {
 	for _, pk := range followed {
 		f.graph.Follow(evt.PubKey, pk)
 	}
-	// The live refresh event rides the ingest — NOTIFICATION ONLY, no
-	// listener fan-out (see notifyChanged): a remote edition changes
-	// what other nodes' lists say (the map's second-hop people), never
-	// self's edges, and the listeners' contract is self's-set changes.
-	// Firing the fan-out here torn the pump down per ingested edition
-	// (the discovery ring inside it never sampled long enough to
-	// answer — the owner's "Discover hangs on Gathering posts"). The
-	// graph above is committed before the fire — the invalidation's
-	// refetch reads the post-commit state. (The echo of self's own
-	// edition never reaches here: ingestEdition drops self-authored
-	// events at the top.)
+	// The graph is committed before notification. Other parties' editions only
+	// refresh the view; a self edition from another account device also re-scopes
+	// this installation's follow-limited subscriptions.
 	f.notifyChanged()
+	if evt.PubKey == f.self {
+		f.fireFollowsChanged()
+	}
 	return nil
 }
 

@@ -16,6 +16,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
+	syncmod "nod3zer0/hyfae-v2/backend/pkg/v3/modules/sync"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
@@ -79,12 +80,26 @@ func (c *scriptedConn) Subscribe(network.Filter) (<-chan network.Note, func(), e
 	return ch, func() { close(ch) }, nil
 }
 
-type outboxProbe struct{ raw []string }
+type outboxProbe struct {
+	raw  []string
+	seen map[string]bool
+}
 
 func (p *outboxProbe) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{ID: "sync", New: func() module.Module { return p }}
 }
 func (p *outboxProbe) RecordOutbox(_ context.Context, raw string) error {
+	var event nostr.Event
+	if err := json.Unmarshal([]byte(raw), &event); err != nil {
+		return err
+	}
+	if p.seen == nil {
+		p.seen = map[string]bool{}
+	}
+	if p.seen[event.ID] {
+		return nil
+	}
+	p.seen[event.ID] = true
 	p.raw = append(p.raw, raw)
 	return nil
 }
@@ -201,6 +216,40 @@ func TestProfile_SetRecordsOutbox(t *testing.T) {
 	}
 }
 
+func TestProfile_BootReplayWaitsForSyncProvision(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	if err := store.Nodes().Save(context.Background(), social.Node{
+		Pubkey: id.Signer.Pubkey(), Name: "existing name", Description: "existing description", UpdatedAt: 100,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	net := enginetest.NewRecordingNet()
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"profile": (&profile.Profile{}).HyfaeModule(),
+		"sync":    (&syncmod.Sync{}).HyfaeModule(),
+	}, engine.WithSigner(id.Signer), engine.WithPublisher(net), engine.WithStore(store))
+	if err != nil {
+		t.Fatalf("boot with existing profile and real sync: %v", err)
+	}
+	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+	net.Register(e)
+	deadline := time.Now().Add(2 * time.Second)
+	for len(net.OfKind(nostr.KindGiftWrap)) == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := len(net.OfKind(nostr.KindGiftWrap)); got != 1 {
+		t.Fatalf("boot replay produced %d sync envelopes, want one", got)
+	}
+}
+
 // TestProfile_IngestStoresNameAndPicture pins the happy path: a
 // kind-0 with name + picture lands in the nodes table and profile.get
 // reads it back.
@@ -250,9 +299,9 @@ func TestProfile_StaleReplayDoesNotRollBack(t *testing.T) {
 	}
 }
 
-// TestProfile_SelfEchoIsSkipped pins the single-writer rule: self's
-// kind-0 echoes never write self's row, only profile.set does.
-func TestProfile_SelfEchoIsSkipped(t *testing.T) {
+// TestProfile_SelfStaleEchoDoesNotRollBack keeps the stale-echo guard while
+// allowing legitimate self-authored updates from another account device.
+func TestProfile_SelfStaleEchoDoesNotRollBack(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	u := newTestUser(t, net, nil)
 
@@ -268,6 +317,17 @@ func TestProfile_SelfEchoIsSkipped(t *testing.T) {
 
 	if resp := u.get(t, u.pubkey()); resp.Name != "me" {
 		t.Fatalf("name = %q, want the committed set to survive the echo", resp.Name)
+	}
+}
+
+func TestProfile_SelfNewerEditionFromAnotherDeviceApplies(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u := newTestUser(t, net, nil)
+	u.call(t, "set", profile.SetRequest{Name: "before"}, &profile.SetResponse{})
+	u.engine.DeliverEvent(metaEvent(u.pubkey(), `{"name":"from-other-device","about":"synced description"}`, time.Now().Add(time.Hour).Unix()))
+	resp := u.get(t, u.pubkey())
+	if resp.Name != "from-other-device" || resp.About != "synced description" {
+		t.Fatalf("self edition from another device = %+v", resp)
 	}
 }
 

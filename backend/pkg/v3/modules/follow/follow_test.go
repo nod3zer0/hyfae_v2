@@ -23,6 +23,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
+	syncmod "nod3zer0/hyfae-v2/backend/pkg/v3/modules/sync"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -40,12 +41,26 @@ func (h *graphHost) HyfaeModule() module.ModuleInfo {
 
 func (h *graphHost) Follows() *social.FollowGraph { return h.graph }
 
-type outboxProbe struct{ raw []string }
+type outboxProbe struct {
+	raw  []string
+	seen map[string]bool
+}
 
 func (p *outboxProbe) HyfaeModule() module.ModuleInfo {
 	return module.ModuleInfo{ID: "sync", New: func() module.Module { return p }}
 }
 func (p *outboxProbe) RecordOutbox(_ context.Context, raw string) error {
+	var event nostr.Event
+	if err := json.Unmarshal([]byte(raw), &event); err != nil {
+		return err
+	}
+	if p.seen == nil {
+		p.seen = map[string]bool{}
+	}
+	if p.seen[event.ID] {
+		return nil
+	}
+	p.seen[event.ID] = true
 	p.raw = append(p.raw, raw)
 	return nil
 }
@@ -134,6 +149,44 @@ func TestFollow_AddRecordsOutbox(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(probe.raw[0]), &event))
 	require.Equal(t, 3, event.Kind)
 	require.Equal(t, target, event.Tags[0][1])
+}
+
+func TestFollow_BootReplayWaitsForSyncProvision(t *testing.T) {
+	id, err := identity.Generate()
+	require.NoError(t, err)
+	store, err := sqlstore.NewStore(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	target := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	require.NoError(t, store.Follows().ReplaceAll(context.Background(), id.Signer.Pubkey(), []string{target}, 100))
+	net := enginetest.NewRecordingNet()
+	host := &graphHost{graph: social.NewFollowGraph()}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"relayhost": host.HyfaeModule(),
+		"follow":    (&follow.Follow{}).HyfaeModule(),
+		"sync":      (&syncmod.Sync{}).HyfaeModule(),
+	}, engine.WithSigner(id.Signer), engine.WithPublisher(net), engine.WithStore(store))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+	net.Register(e)
+	require.Eventually(t, func() bool { return len(net.OfKind(nostr.KindGiftWrap)) == 1 }, 2*time.Second, 10*time.Millisecond)
+}
+
+func TestFollow_SelfEditionFromOtherDeviceAppliesOnlyWhenNewer(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	u := newUser(t, net)
+	first := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	second := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	u.add(t, first)
+	stale := nostr.Event{PubKey: u.id.Signer.Pubkey(), Kind: 3, CreatedAt: 1, Tags: nostr.Tags{{"p", second}}}
+	require.NoError(t, u.id.Signer.Sign(&stale))
+	u.engine.DeliverEvent(&stale)
+	require.Equal(t, []string{first}, u.list(t))
+
+	newer := nostr.Event{PubKey: u.id.Signer.Pubkey(), Kind: 3, CreatedAt: nostr.Timestamp(time.Now().Add(time.Hour).Unix()), Tags: nostr.Tags{{"p", second}}}
+	require.NoError(t, u.id.Signer.Sign(&newer))
+	u.engine.DeliverEvent(&newer)
+	require.Equal(t, []string{second}, u.list(t))
 }
 
 func TestFollow_PersonListsBothDirectionsSorted(t *testing.T) {

@@ -233,6 +233,12 @@ func TestSync_ProfileAndFollowOutboxConvergesExactEvents(t *testing.T) {
 	if err := alice.sync.RecordOutbox(context.Background(), string(rawProfile)); err != nil {
 		t.Fatalf("profile outbox: %v", err)
 	}
+	// Re-signing the same fields may change signature bytes, but never the
+	// event ID used for replay deduplication.
+	if err := id.Signer.Sign(&profile); err != nil {
+		t.Fatal(err)
+	}
+	rawProfile, _ = json.Marshal(profile)
 	if err := alice.sync.RecordOutbox(context.Background(), string(rawProfile)); err != nil {
 		t.Fatalf("profile replay: %v", err)
 	}

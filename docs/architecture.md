@@ -155,6 +155,8 @@ follow kind-3 mutations also enter this outbox as exact signed events, in additi
 to ordinary relay publication, so account sync can forward them when ordinary
 profile/follow relay ingest misses them. Boot also replays the current metadata
 and follow edition; exact signed-event deduplication keeps replay idempotent.
+Replay runs in the post-provision worker phase, and self-authored editions from
+another account device are accepted by timestamp rather than dropped as echoes.
 `sync.devices` lists the current installation and devices discovered from accepted
 records, with a one-time legacy backfill and live updates for new/conflicting
 revisions. Last seen means the newest accepted sync record, not online presence.

@@ -106,6 +106,7 @@ var (
 	_ module.Validator   = (*Profile)(nil)
 	_ module.Handler     = (*Profile)(nil)
 	_ module.Subscriber  = (*Profile)(nil)
+	_ module.Worker      = (*Profile)(nil)
 )
 
 func (*Profile) HyfaeModule() module.ModuleInfo {
@@ -164,6 +165,13 @@ func (p *Profile) Provision(ctx module.Context) error {
 		}
 	}
 	p.backfillSelfMetadataNote(ctx)
+	return nil
+}
+
+// Run replays current metadata only after every module, including sync, has
+// provisioned. Calling RecordOutbox during Provision reaches an uninitialized
+// document store and crashes account unlock.
+func (p *Profile) Run(ctx context.Context) error {
 	if p.outbox != nil {
 		if event, ok := p.CurrentMetadata(); ok {
 			raw, _ := json.Marshal(event)
@@ -568,17 +576,11 @@ func (p *Profile) Subscriptions() []module.Subscription {
 	}
 }
 
-// ingestEvent adapts the subscription's event shape onto ingest.
-// Self's own echoes are skipped, the rule follow's ingestEdition
-// established: the commit path wrote the same metadata with the same
-// timestamp before the publish left, and a delayed echo landing
-// after a later set could otherwise roll the row back within the
-// same second where the guard cannot tell them apart. Self's row
-// has exactly one writer: handleSet.
+// ingestEvent adapts the subscription's event shape onto ingest. Self-authored
+// editions are accepted too: another account device is a legitimate writer.
+// nodes.Save applies the updated_at guard, so stale echoes cannot roll back a
+// newer local commit.
 func (p *Profile) ingestEvent(ctx module.Context, evt *nostr.Event) error {
-	if evt.PubKey == p.self {
-		return nil
-	}
 	// A re-marshal, not the exact wire bytes: a nostr event's
 	// signature is over its structured fields, so this is still
 	// verifiable wire bytes for serving the event to a peer later --
