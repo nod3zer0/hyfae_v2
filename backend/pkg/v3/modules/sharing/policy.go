@@ -155,6 +155,18 @@ func (p *Policy) ApplyDeviceList(event nostr.Event) error {
 	return err
 }
 
+func (p *Policy) VerifyResource(event nostr.Event) (*family.DeviceList, error) {
+	p.directoryMu.RLock()
+	defer p.directoryMu.RUnlock()
+	return p.directory.VerifyResource(event)
+}
+
+func (p *Policy) CurrentDeviceList(familyID string) *family.DeviceList {
+	p.directoryMu.RLock()
+	defer p.directoryMu.RUnlock()
+	return p.directory.CurrentList(familyID)
+}
+
 func (p *Policy) familyForPeer(peer string) (string, bool) {
 	p.directoryMu.RLock()
 	defer p.directoryMu.RUnlock()

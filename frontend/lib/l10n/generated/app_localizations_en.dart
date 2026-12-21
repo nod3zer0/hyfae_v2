@@ -1991,6 +1991,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileTitle => 'profile';
 
   @override
+  String get creatorAvailabilityLoading => 'Checking creator availability…';
+
+  @override
+  String get creatorAvailabilityPresent => 'Availability node recently present';
+
+  @override
+  String get creatorAvailabilityUnknown => 'Creator availability unknown';
+
+  @override
+  String get creatorAvailabilityEvents => 'Event sync advertised';
+
+  @override
+  String get creatorAvailabilityMedia => 'Media seeding advertised';
+
+  @override
+  String creatorAvailabilityLastSuccess(String date) {
+    return 'Last successful retrieval: $date';
+  }
+
+  @override
+  String get creatorAvailabilityNoSuccess =>
+      'No successful retrieval observed on this device';
+
+  @override
+  String get creatorAvailabilityPresenceOnly =>
+      'Recent presence is not a delivery guarantee.';
+
+  @override
   String get profileTabPosts => 'Posts';
 
   @override

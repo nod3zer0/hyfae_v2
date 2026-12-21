@@ -516,6 +516,40 @@ class DeviceStatus {
 }
 
 @immutable
+class CreatorAvailability {
+  const CreatorAvailability({
+    required this.pubkey,
+    required this.state,
+    required this.presenceAt,
+    required this.lastSuccessAt,
+    required this.eventsSupported,
+    required this.mediaSupported,
+    required this.devices,
+  });
+
+  final String pubkey;
+  final String state;
+  final int presenceAt;
+  final int lastSuccessAt;
+  final bool eventsSupported;
+  final bool mediaSupported;
+  final List<DeviceStatus> devices;
+
+  factory CreatorAvailability.fromJson(Map<String, Object?> json) =>
+      CreatorAvailability(
+        pubkey: json['pubkey']?.toString() ?? '',
+        state: json['state']?.toString() ?? 'availability-unknown',
+        presenceAt: _int(json['presenceAt']),
+        lastSuccessAt: _int(json['lastSuccessAt']),
+        eventsSupported: json['eventsSupported'] == true,
+        mediaSupported: json['mediaSupported'] == true,
+        devices: _maps(
+          json['devices'],
+        ).map(DeviceStatus.fromJson).toList(growable: false),
+      );
+}
+
+@immutable
 class AvailabilitySnapshot {
   const AvailabilitySnapshot({
     required this.observedAt,

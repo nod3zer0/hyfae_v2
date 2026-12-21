@@ -292,6 +292,16 @@ func (d *Directory) ActiveMember(familyID, device string) bool {
 	return ok && !member.Revoked && d.memberships[device] == familyID
 }
 
+// CurrentList returns the newest verified roster for familyID, or nil when no
+// roster has been observed. Callers must treat its members as enrollment claims
+// only; presence and service quality are separate evidence.
+func (d *Directory) CurrentList(familyID string) *DeviceList {
+	if d == nil {
+		return nil
+	}
+	return d.lists[familyID]
+}
+
 // ActiveFamilyForDevice resolves the one family a device may currently serve
 // for. It is the quota identity for family-aware sharing: extra device keys do
 // not create extra allowances. Empty means no current roster proves membership.

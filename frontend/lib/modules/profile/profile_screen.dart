@@ -22,6 +22,7 @@ import '../settings/storage_scope_screen.dart';
 import '../trust/rating_source.dart';
 import '../trust/rating_service.dart';
 import 'boosts_provider.dart';
+import 'creator_availability_card.dart';
 import 'expertise_provider.dart';
 import '../../shared/models/profile.dart';
 import 'profile_service.dart';
@@ -733,6 +734,8 @@ class _PostsTab extends ConsumerWidget {
           // capabilities document marks the profile's pubkey as a hyfae
           // node and names what it speaks.
           if (viewingOther) HyfaeNodeMarker(authorPubkey: authorPubkey!),
+          if (viewingOther)
+            CreatorAvailabilityCard(authorPubkey: authorPubkey!),
 
           // Follow/unfollow directly on the viewed author's profile
           // (user report): the npub-paste modal stays for following

@@ -64,6 +64,7 @@ type Status struct {
 	activity  []network.ServeObservation
 	lastSaved time.Time
 	verified  map[string]mediaVerification
+	remote    map[string]nostr.Event
 }
 
 func newStatus(store repository.Store, policy *Policy, self string, now func() time.Time) *Status {
@@ -72,7 +73,7 @@ func newStatus(store repository.Store, policy *Policy, self string, now func() t
 	}
 	s := &Status{
 		store: store, policy: policy, self: self, familyID: self, now: now,
-		verified: map[string]mediaVerification{},
+		verified: map[string]mediaVerification{}, remote: map[string]nostr.Event{},
 	}
 	if store != nil {
 		s.settings = store.Settings()

@@ -10,6 +10,7 @@ var anonymousSession bool
 // semantics have been reviewed. FetchById and media.get write only volatile
 // session cache; the content they retrieve is public and sha/signature gated.
 var anonymousReadOps = map[string]map[string]bool{
+	"sharing":  {"creator.get": true},
 	"identity": {"whoami": true},
 	"post": {
 		"get": true, "feed": true, "fetchById": true, "editions": true,

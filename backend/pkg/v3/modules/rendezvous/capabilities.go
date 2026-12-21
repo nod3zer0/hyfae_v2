@@ -30,6 +30,13 @@ func (r *Rendezvous) buildCapabilitiesDoc() (network.Note, error) {
 	}
 	doc := network.NodeCapabilities{V: 1, Protocols: r.ownProtocols}
 	note := doc.ToNote(social.Contact{Node: social.NewNode(r.self, "")})
+	if r.resourceBinder != nil {
+		bound, err := r.resourceBinder(note)
+		if err != nil {
+			return network.Note{}, fmt.Errorf("rendezvous: bind family capabilities: %w", err)
+		}
+		return bound, nil
+	}
 	signed, err := network.SignNote(r.signer, note)
 	if err != nil {
 		return network.Note{}, fmt.Errorf("rendezvous: sign capabilities: %w", err)

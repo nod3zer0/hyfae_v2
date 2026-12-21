@@ -893,6 +893,11 @@ func InitEngine(configJSON string) error {
 	modules["profile"] = profileInfo
 
 	rendezvousMod := &v3rendezvous.Rendezvous{}
+	if availabilityList != nil {
+		rendezvousMod.SetResourceBinder(func(note network.Note) (network.Note, error) {
+			return availabilityResourceBinder(id.Signer, note)
+		})
+	}
 	rendezvousInfo := rendezvousMod.HyfaeModule()
 	rendezvousInfo.New = func() module.Module { return rendezvousMod }
 	modules["rendezvous"] = rendezvousInfo

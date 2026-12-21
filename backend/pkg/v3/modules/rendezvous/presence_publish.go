@@ -60,10 +60,18 @@ func (r *Rendezvous) buildPresenceFrom(relays []string) (network.Note, error) {
 	if len(relays) > network.BudgetPresenceRelays {
 		relays = relays[:network.BudgetPresenceRelays]
 	}
-	note, err := network.SignNote(r.signer, network.Presence{Relays: relays}.ToNote(
-		social.Contact{Node: social.NewNode(r.self, "")}))
+	note := network.Presence{Relays: relays}.ToNote(
+		social.Contact{Node: social.NewNode(r.self, "")})
+	if r.resourceBinder != nil {
+		bound, err := r.resourceBinder(note)
+		if err != nil {
+			return network.Note{}, fmt.Errorf("rendezvous: bind family presence: %w", err)
+		}
+		return bound, nil
+	}
+	signed, err := network.SignNote(r.signer, note)
 	if err != nil {
 		return network.Note{}, fmt.Errorf("rendezvous: sign presence: %w", err)
 	}
-	return note, nil
+	return signed, nil
 }

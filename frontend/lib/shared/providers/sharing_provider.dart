@@ -119,6 +119,11 @@ class SharingService {
     BackendEndpoints.sharingStatusGet,
   ).then(AvailabilitySnapshot.fromJson);
 
+  Future<CreatorAvailability> creator(String pubkey) => _query(
+    BackendEndpoints.sharingCreatorGet,
+    payload: <String, Object?>{'pubkey': pubkey},
+  ).then(CreatorAvailability.fromJson);
+
   Future<List<ContentItem>> content(ContentQuery query) async {
     final response = await _query(
       BackendEndpoints.sharingContentList,
@@ -225,6 +230,11 @@ class SharingPolicyController extends Notifier<AsyncValue<SharingPolicy>> {
 
   Future<void> refresh() => _load(_generation);
 }
+
+final creatorAvailabilityProvider = FutureProvider.autoDispose
+    .family<CreatorAvailability, String>((ref, pubkey) {
+      return ref.read(sharingServiceProvider).creator(pubkey);
+    });
 
 final sharingPolicyProvider =
     NotifierProvider.autoDispose<

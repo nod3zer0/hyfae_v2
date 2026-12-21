@@ -1,6 +1,7 @@
 package family_test
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -8,6 +9,8 @@ import (
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/family"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 func key(t *testing.T) identity.Signer {
@@ -47,6 +50,41 @@ func TestEnrolledDeviceServesWithIndependentKeys(t *testing.T) {
 	}
 	if _, err := directory.VerifyResource(service); err != nil {
 		t.Fatalf("VerifyResource: %v", err)
+	}
+}
+
+func TestFamilyPresenceAndCapabilityNotesVerify(t *testing.T) {
+	_, device, list := enrolled(t)
+	directory := family.NewDirectory()
+	if _, err := directory.Apply(list.Event); err != nil {
+		t.Fatal(err)
+	}
+	author := social.Contact{Node: social.NewNode(device.Pubkey(), "")}
+	presence, err := family.SignResourceNote(device, list,
+		network.Presence{Relays: []string{"wss://relay.example"}}.ToNote(author), time.Unix(101, 0))
+	if err != nil {
+		t.Fatalf("sign presence: %v", err)
+	}
+	capabilities, err := family.SignResourceNote(device, list,
+		network.NodeCapabilities{V: 1, Protocols: map[string]bool{network.CapWantlist: true, network.CapWebRTCMedia: true}}.ToNote(author),
+		time.Unix(102, 0))
+	if err != nil {
+		t.Fatalf("sign capabilities: %v", err)
+	}
+	for _, note := range []network.Note{presence, capabilities} {
+		var event nostr.Event
+		if err := json.Unmarshal(note.Raw, &event); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := directory.VerifyResource(event); err != nil {
+			t.Fatalf("verify kind %d: %v", event.Kind, err)
+		}
+		if _, ok := network.ParsePresence(note); event.Kind == network.KindPresence && !ok {
+			t.Fatal("signed presence did not parse")
+		}
+		if doc, ok := network.ParseNodeCapabilities(note); event.Kind == network.KindCapabilities && (!ok || !doc.Protocols[network.CapWebRTCMedia]) {
+			t.Fatal("signed media capability did not survive")
+		}
 	}
 }
 

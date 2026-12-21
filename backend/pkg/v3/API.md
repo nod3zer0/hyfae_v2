@@ -3688,6 +3688,26 @@ _None._
 | `items` | `[]sharing.ContentItem` |
 | `total` | `int` |
 
+### sharing.creator.get
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+| `state` | `string` |
+| `presenceAt` | `int64` |
+| `lastSuccessAt` | `int64` |
+| `eventsSupported` | `bool` |
+| `mediaSupported` | `bool` |
+| `devices` | `[]sharing.DeviceStatus` |
+
 ### sharing.policy.get
 
 **Request**

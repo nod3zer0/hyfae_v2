@@ -71,6 +71,23 @@ type AvailabilitySnapshot struct {
 	Devices         []DeviceStatus `json:"devices"`
 }
 
+// CreatorAvailability is a remote, roster-verified view. PresenceAt proves only
+// a fresh signed presence edition; LastSuccessAt is this client's own fetch evidence.
+type CreatorAvailability struct {
+	Pubkey          string         `json:"pubkey"`
+	State           string         `json:"state"`
+	PresenceAt      int64          `json:"presenceAt,omitempty"`
+	LastSuccessAt   int64          `json:"lastSuccessAt,omitempty"`
+	EventsSupported bool           `json:"eventsSupported"`
+	MediaSupported  bool           `json:"mediaSupported"`
+	Devices         []DeviceStatus `json:"devices"`
+}
+
+// CreatorRequest names the social author/family whose availability is read.
+type CreatorRequest struct {
+	Pubkey string `json:"pubkey"`
+}
+
 // ContentItem is one event or media object and its current operator state.
 type ContentItem struct {
 	Resource       network.Resource `json:"resource"`

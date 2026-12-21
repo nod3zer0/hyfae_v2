@@ -2047,6 +2047,35 @@ class AppLocalizationsCs extends AppLocalizations {
   String get profileTitle => 'profil';
 
   @override
+  String get creatorAvailabilityLoading => 'Kontrola dostupnosti autora…';
+
+  @override
+  String get creatorAvailabilityPresent =>
+      'Dostupnostní uzel byl nedávno přítomen';
+
+  @override
+  String get creatorAvailabilityUnknown => 'Dostupnost autora není známa';
+
+  @override
+  String get creatorAvailabilityEvents => 'Synchronizace událostí deklarována';
+
+  @override
+  String get creatorAvailabilityMedia => 'Seedování médií deklarováno';
+
+  @override
+  String creatorAvailabilityLastSuccess(String date) {
+    return 'Poslední úspěšné získání: $date';
+  }
+
+  @override
+  String get creatorAvailabilityNoSuccess =>
+      'Na tomto zařízení nebylo zaznamenáno úspěšné získání';
+
+  @override
+  String get creatorAvailabilityPresenceOnly =>
+      'Nedávná přítomnost není zárukou doručení.';
+
+  @override
   String get profileTabPosts => 'Příspěvky';
 
   @override

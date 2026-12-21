@@ -158,8 +158,13 @@ devices consume one family allowance. `sharing.policy.get`, `policy.set`, and
 fallback. `status.get`, `content.list`, and `activity.list` expose the same
 availability snapshot, per-resource state, and bounded local observations to the
 Flutter console and to `hyfaed status [-watch] [-json]`. Status inspection does
-not trigger re-mirroring. Protected private/circle records remain on their
-specialized paths.
+not trigger re-mirroring. Availability devices bind the existing kind-11006
+presence and kind-11004 capabilities documents to their current kind-11007
+family roster and mirror that already-signed roster verbatim. `creator.get`
+verifies those documents at read time, tolerates roster-after-presence delivery,
+and reports fresh presence, advertised event/media support, and locally measured
+successful retrieval separately. Protected private/circle records remain on
+their specialized paths.
 
 ## Media plane
 

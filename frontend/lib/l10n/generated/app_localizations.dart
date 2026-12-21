@@ -3199,6 +3199,54 @@ abstract class AppLocalizations {
   /// **'profile'**
   String get profileTitle;
 
+  /// Profile availability card while roster and presence evidence is loading.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking creator availability…'**
+  String get creatorAvailabilityLoading;
+
+  /// A family-roster-verified availability device has published presence inside the freshness window. Not an online or delivery guarantee.
+  ///
+  /// In en, this message translates to:
+  /// **'Availability node recently present'**
+  String get creatorAvailabilityPresent;
+
+  /// No current roster-verified presence is known; absence of evidence is not proof that the creator is offline.
+  ///
+  /// In en, this message translates to:
+  /// **'Creator availability unknown'**
+  String get creatorAvailabilityUnknown;
+
+  /// The creator's availability device advertises the event synchronization protocol.
+  ///
+  /// In en, this message translates to:
+  /// **'Event sync advertised'**
+  String get creatorAvailabilityEvents;
+
+  /// The creator's availability device advertises WebRTC media serving. This is a capability, not proof of a completed transfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Media seeding advertised'**
+  String get creatorAvailabilityMedia;
+
+  /// Timestamp of this client's own latest successful event or media retrieval from the creator's author key or availability device.
+  ///
+  /// In en, this message translates to:
+  /// **'Last successful retrieval: {date}'**
+  String creatorAvailabilityLastSuccess(String date);
+
+  /// Fresh presence exists but this client has not recorded a successful event or media retrieval from the creator.
+  ///
+  /// In en, this message translates to:
+  /// **'No successful retrieval observed on this device'**
+  String get creatorAvailabilityNoSuccess;
+
+  /// Honest qualifier beneath creator presence and advertised capabilities.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent presence is not a delivery guarantee.'**
+  String get creatorAvailabilityPresenceOnly;
+
   /// Profile tab: the author's posts.
   ///
   /// In en, this message translates to:

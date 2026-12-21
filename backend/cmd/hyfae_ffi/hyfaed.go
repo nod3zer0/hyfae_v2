@@ -8,6 +8,10 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
+
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 // runHyfaed reuses the ordinary composition root. The executable form of this
@@ -69,7 +73,29 @@ func configureAvailability(spec *availabilitySpec) error {
 	if err := configureAvailabilityRole(spec); err != nil {
 		return err
 	}
+	if err := mirrorAvailabilityRoster(); err != nil {
+		return err
+	}
 	return remirrorAvailability(spec)
+}
+
+// mirrorAvailabilityRoster republishes the social key's existing signed roster
+// verbatim. The availability device cannot author or re-sign that document.
+func mirrorAvailabilityRoster() error {
+	if availabilityList == nil || netQueue == nil {
+		return nil
+	}
+	raw, err := json.Marshal(availabilityList.Event)
+	if err != nil {
+		return err
+	}
+	event := availabilityList.Event
+	netQueue.Enqueue(network.Note{
+		ID: event.ID, Kind: event.Kind,
+		Author:    social.Contact{Node: social.NewNode(availabilityList.Family, "")},
+		Timestamp: time.Unix(int64(event.CreatedAt), 0), Raw: raw,
+	})
+	return nil
 }
 
 // configureAvailabilityRole installs only the family serving role. Read-only

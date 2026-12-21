@@ -3,10 +3,13 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/family"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
 
 type availabilitySpec struct {
@@ -22,6 +25,13 @@ var (
 	availabilityFamily  string
 	availabilityList    *family.DeviceList
 )
+
+func availabilityResourceBinder(signer identity.Signer, note network.Note) (network.Note, error) {
+	if availabilityList == nil {
+		return network.Note{}, fmt.Errorf("hyfae: no verified availability roster")
+	}
+	return family.SignResourceNote(signer, availabilityList, note, time.Now())
+}
 
 func verifyAvailability(spec *availabilitySpec, devicePubkey string) error {
 	if spec.Family == "" || len(spec.Roster) == 0 {
@@ -54,7 +64,7 @@ func availabilityOperationAllowed(req EngineRequest) bool {
 	switch req.Module {
 	case "sharing":
 		switch req.Operation {
-		case "policy.get", "policy.set", "policy.simulate", "status.get", "content.list", "activity.list":
+		case "policy.get", "policy.set", "policy.simulate", "status.get", "content.list", "activity.list", "creator.get":
 			return true
 		}
 	case "mailbox":

@@ -78,6 +78,7 @@ func (s *Sharing) Operations() []module.Operation {
 		module.Op("status.get", s.handleStatusGet),
 		module.Op("content.list", s.handleContentList),
 		module.Op("activity.list", s.handleActivityList),
+		module.Op("creator.get", s.handleCreatorGet),
 	}
 }
 
@@ -145,4 +146,5 @@ var _ module.Validator = (*Sharing)(nil)
 var _ module.Handler = (*Sharing)(nil)
 var _ module.CleanerUpper = (*Sharing)(nil)
 var _ module.Worker = (*Sharing)(nil)
+var _ module.Subscriber = (*Sharing)(nil)
 var _ network.ServePolicy = (*Policy)(nil)

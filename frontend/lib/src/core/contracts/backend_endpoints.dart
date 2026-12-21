@@ -556,6 +556,7 @@ abstract final class BackendEndpoints {
   static const String sharingStatusGet = 'status.get';
   static const String sharingContentList = 'content.list';
   static const String sharingActivityList = 'activity.list';
+  static const String sharingCreatorGet = 'creator.get';
 
   // ── topic (relay-routing signals, ticket 20) ────────────────────────────
 

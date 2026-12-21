@@ -128,6 +128,9 @@ type Rendezvous struct {
 	// signer signs the author-side watermark event; nil disables
 	// publication (the op errors).
 	signer network.SignerOfEvents
+	// resourceBinder, when enrolled as an availability device, adds the current
+	// family roster proof to presence/capability documents before they publish.
+	resourceBinder func(network.Note) (network.Note, error)
 
 	// cachedWot is the people-half's shared trust engine (ticket 16):
 	// one rehydrate per (trust-write epoch, UTC day). The original
@@ -209,6 +212,12 @@ func (r *Rendezvous) peopleWotEngine(ctx context.Context) *wot.WoTEngine {
 		return nil // the neutral-trust fallback, as before
 	}
 	return engine
+}
+
+// SetResourceBinder installs the availability family's resource-note signer.
+// Call before the worker starts; nil restores ordinary social-key signing.
+func (r *Rendezvous) SetResourceBinder(binder func(network.Note) (network.Note, error)) {
+	r.resourceBinder = binder
 }
 
 func (r *Rendezvous) Provision(ctx module.Context) error {

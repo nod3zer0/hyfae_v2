@@ -2539,6 +2539,43 @@
   "@profileTitle": {
     "description": "App-bar title of the profile screen. Lowercase in English on purpose; keep the casing style of the original."
   },
+  "creatorAvailabilityLoading": "Checking creator availability…",
+  "@creatorAvailabilityLoading": {
+    "description": "Profile availability card while roster and presence evidence is loading."
+  },
+  "creatorAvailabilityPresent": "Availability node recently present",
+  "@creatorAvailabilityPresent": {
+    "description": "A family-roster-verified availability device has published presence inside the freshness window. Not an online or delivery guarantee."
+  },
+  "creatorAvailabilityUnknown": "Creator availability unknown",
+  "@creatorAvailabilityUnknown": {
+    "description": "No current roster-verified presence is known; absence of evidence is not proof that the creator is offline."
+  },
+  "creatorAvailabilityEvents": "Event sync advertised",
+  "@creatorAvailabilityEvents": {
+    "description": "The creator's availability device advertises the event synchronization protocol."
+  },
+  "creatorAvailabilityMedia": "Media seeding advertised",
+  "@creatorAvailabilityMedia": {
+    "description": "The creator's availability device advertises WebRTC media serving. This is a capability, not proof of a completed transfer."
+  },
+  "creatorAvailabilityLastSuccess": "Last successful retrieval: {date}",
+  "@creatorAvailabilityLastSuccess": {
+    "description": "Timestamp of this client's own latest successful event or media retrieval from the creator's author key or availability device.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "creatorAvailabilityNoSuccess": "No successful retrieval observed on this device",
+  "@creatorAvailabilityNoSuccess": {
+    "description": "Fresh presence exists but this client has not recorded a successful event or media retrieval from the creator."
+  },
+  "creatorAvailabilityPresenceOnly": "Recent presence is not a delivery guarantee.",
+  "@creatorAvailabilityPresenceOnly": {
+    "description": "Honest qualifier beneath creator presence and advertised capabilities."
+  },
   "profileTabPosts": "Posts",
   "@profileTabPosts": {
     "description": "Profile tab: the author's posts."
