@@ -3,7 +3,7 @@ include go.mk
 STAMP ?= $(shell jj log -r @ --no-graph -T 'change_id.short(8) ++ "+" ++ commit_id.short(8)' 2>/dev/null || echo unstamped)
 LDFLAGS_STAMP = -X main.buildStamp=$(STAMP)
 
-.PHONY: all build clean copy android android-arm64 android-x86_64 android-copy windows-engine wasm wasmtest docs erd resetdb model model-frontend
+.PHONY: all build hyfaed clean copy android android-arm64 android-x86_64 android-copy windows-engine wasm wasmtest docs erd resetdb model model-frontend
 
 # Points at the NDK this machine actually has installed. Auto-detects
 # the highest version directory under ~/Android/Sdk/ndk/ (a pinned
@@ -24,6 +24,10 @@ build:
 copy: build
 	mkdir -p ../frontend/linux
 	cp libhyfae.so ../frontend/linux/libhyfae.so
+
+# Personal availability daemon (native executable, not the c-shared FFI library).
+hyfaed:
+	go build -tags sqlite_fts5 -ldflags "$(LDFLAGS_STAMP)" -o hyfaed ./cmd/hyfae_ffi
 
 # === Android ===
 
@@ -171,7 +175,7 @@ resetdb:
 	@echo "Database deleted (~/Documents/hyfae_v3.db). It will be recreated on next run."
 
 clean:
-	rm -f libhyfae.so libhyfae.h
+	rm -f libhyfae.so libhyfae.h hyfaed
 	rm -rf build/android build/wasmtest
 
 # model converts the Model2Vec checkpoint into the .hyfm artifact the

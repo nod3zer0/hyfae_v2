@@ -185,8 +185,9 @@ entitlement, and `apple-app-site-association`, which are not configured here.
 
 ## Personal availability node
 
-Build the headless binary with `go build -tags sqlite_fts5 -o hyfaed
-./cmd/hyfae_ffi` from `backend/`. The node needs no public IP, domain, inbound
+Build the headless binary with `make hyfaed` from `backend/` (equivalent to
+`go build -tags sqlite_fts5 -o hyfaed ./cmd/hyfae_ffi`, plus the repository's
+build stamp). The node needs no public IP, domain, inbound
 port, or TLS certificate: event service uses outbound relay connections and
 media uses relay-signaled WebRTC with the existing STUN/TURN settings.
 
