@@ -28,6 +28,7 @@ abstract final class BackendEndpoints {
   static const String moderationModule = 'moderation';
   static const String retentionModule = 'retention';
   static const String storageModule = 'storage';
+  static const String sharingModule = 'sharing';
   static const String profileModule = 'profile';
   static const String calendarModule = 'calendar';
   static const String circleModule = 'circle';
@@ -548,6 +549,14 @@ abstract final class BackendEndpoints {
   static const String storagePurgeExecute = 'purgeExecute';
   static const String storageCompact = 'compact';
 
+  // Resource-aware sharing policy and the unified operator availability reads.
+  static const String sharingPolicyGet = 'policy.get';
+  static const String sharingPolicySet = 'policy.set';
+  static const String sharingPolicySimulate = 'policy.simulate';
+  static const String sharingStatusGet = 'status.get';
+  static const String sharingContentList = 'content.list';
+  static const String sharingActivityList = 'activity.list';
+
   // ── topic (relay-routing signals, ticket 20) ────────────────────────────
 
   static const String topicSignal = 'signal';
@@ -876,6 +885,14 @@ abstract final class BackendEndpoints {
       storagePurgePreview,
       storagePurgeExecute,
       storageCompact,
+    ],
+    sharingModule: <String>[
+      sharingPolicyGet,
+      sharingPolicySet,
+      sharingPolicySimulate,
+      sharingStatusGet,
+      sharingContentList,
+      sharingActivityList,
     ],
   };
 }

@@ -8634,4 +8634,495 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileNoPosts => 'No recent posts stored on this device.';
+
+  @override
+  String get sharingTitle => 'Sharing & availability';
+
+  @override
+  String get sharingSettingsSubtitle =>
+      'Choose what to serve, to whom, and watch it work';
+
+  @override
+  String get sharingTabOverview => 'Overview';
+
+  @override
+  String get sharingTabRules => 'Rules';
+
+  @override
+  String get sharingTabContent => 'Content';
+
+  @override
+  String get sharingTabActivity => 'Activity';
+
+  @override
+  String get sharingTabDevices => 'Devices';
+
+  @override
+  String get sharingRefresh => 'Refresh sharing status';
+
+  @override
+  String get sharingRetry => 'Retry';
+
+  @override
+  String sharingError(String error) {
+    return 'Sharing data could not be loaded: $error';
+  }
+
+  @override
+  String get sharingServing => 'Serving';
+
+  @override
+  String get sharingPaused => 'Serving paused';
+
+  @override
+  String sharingPosture(String posture) {
+    return 'Device posture: $posture';
+  }
+
+  @override
+  String sharingRelayCount(int connected, int known) {
+    return 'Relays: $connected connected / $known known';
+  }
+
+  @override
+  String sharingDailyUsage(String used, String cap) {
+    return 'Usage today: $used / $cap';
+  }
+
+  @override
+  String sharingQueueUsage(int active, int capacity) {
+    return 'Active transfers: $active / $capacity';
+  }
+
+  @override
+  String get sharingPlaneEvents => 'Events';
+
+  @override
+  String get sharingPlaneMedia => 'Media';
+
+  @override
+  String get sharingPlaneSync => 'Synchronization';
+
+  @override
+  String get sharingPlaneMirror => 'Public mirrors';
+
+  @override
+  String get sharingPlaneAll => 'Events + media';
+
+  @override
+  String sharingMirrorCounts(int pending, int uploaded, int failed) {
+    return '$pending pending · $uploaded uploaded · $failed failed';
+  }
+
+  @override
+  String sharingActiveCount(int count) {
+    return '$count active';
+  }
+
+  @override
+  String sharingLastSuccess(String time) {
+    return 'last success $time';
+  }
+
+  @override
+  String get sharingNever => 'never';
+
+  @override
+  String get sharingCoverageTitle => 'Archive coverage';
+
+  @override
+  String sharingCoverageDiscovered(int count) {
+    return '$count verified events held (locally discovered archive)';
+  }
+
+  @override
+  String sharingCoverageCheckpoint(int held, int target) {
+    return '$held / $target checkpoint events held';
+  }
+
+  @override
+  String sharingMediaHeld(int held, int referenced, String bytes) {
+    return 'Media: $held / $referenced referenced objects verified · $bytes';
+  }
+
+  @override
+  String sharingMediaPinned(int count) {
+    return '$count media objects pinned';
+  }
+
+  @override
+  String get sharingStateServing => 'serving';
+
+  @override
+  String get sharingStateDegraded => 'degraded';
+
+  @override
+  String get sharingStatePaused => 'paused';
+
+  @override
+  String get sharingStateStarting => 'starting';
+
+  @override
+  String get sharingStateOff => 'off';
+
+  @override
+  String get sharingStateActive => 'active';
+
+  @override
+  String get sharingStateMirrored => 'mirrored';
+
+  @override
+  String get sharingStateUnknown => 'unknown';
+
+  @override
+  String get sharingClassDiscovery => 'Discovery';
+
+  @override
+  String get sharingClassEvents => 'Event bytes';
+
+  @override
+  String get sharingClassMedia => 'Media bytes';
+
+  @override
+  String get sharingRulesIntro =>
+      'Rules are evaluated top to bottom. The first matching resource and audience wins. Global device and data-saver limits still apply.';
+
+  @override
+  String get sharingSimple => 'Simple';
+
+  @override
+  String get sharingAdvanced => 'Advanced';
+
+  @override
+  String get sharingPresets => 'Safe starting points';
+
+  @override
+  String get sharingPresetPersonal => 'Personal archive + family devices';
+
+  @override
+  String get sharingPresetKnown => 'Known peers only';
+
+  @override
+  String get sharingPresetDiscovery => 'Discovery only';
+
+  @override
+  String get sharingPolicyEnabled => 'Enable sharing rules';
+
+  @override
+  String get sharingGlobalLimits => 'Global serving limits';
+
+  @override
+  String get sharingMaxConcurrent => 'Max concurrent transfers';
+
+  @override
+  String get sharingPerPeerConcurrent => 'Max per requester';
+
+  @override
+  String get sharingUploadRate => 'Upload MiB/s (0 = unmanaged)';
+
+  @override
+  String get sharingAddRule => 'Add rule';
+
+  @override
+  String get sharingEditRule => 'Edit rule';
+
+  @override
+  String get sharingDeleteRule => 'Delete rule';
+
+  @override
+  String get sharingMoveUp => 'Move rule up';
+
+  @override
+  String get sharingMoveDown => 'Move rule down';
+
+  @override
+  String get sharingSavePolicy => 'Save policy';
+
+  @override
+  String get sharingSaving => 'Saving…';
+
+  @override
+  String get sharingPolicySaved => 'Sharing policy saved.';
+
+  @override
+  String sharingPolicySaveFailed(String error) {
+    return 'Policy could not be saved: $error';
+  }
+
+  @override
+  String get sharingNoRules =>
+      'No sharing rules. No content bytes will be served until you add one or apply a preset.';
+
+  @override
+  String get sharingSimulator => 'Policy simulator';
+
+  @override
+  String get sharingSimulate => 'Simulate';
+
+  @override
+  String get sharingSimulationResult => 'Effective decision';
+
+  @override
+  String get sharingRequester => 'Requester pubkey';
+
+  @override
+  String get sharingRequestClass => 'Request class';
+
+  @override
+  String get sharingResourceAuthor => 'Resource author (optional)';
+
+  @override
+  String get sharingResourceTag => 'Resource tag (optional)';
+
+  @override
+  String get sharingResourceBytes => 'Object / requested bytes (optional)';
+
+  @override
+  String sharingDecisionReason(String reason) {
+    return 'Reason: $reason';
+  }
+
+  @override
+  String get sharingNoMatchedRule =>
+      'No rule matched; content bytes are denied.';
+
+  @override
+  String sharingDecisionAllowance(int items, String bytes) {
+    return 'Allowance: $items items, $bytes';
+  }
+
+  @override
+  String sharingDiscoverAllowed(bool allowed) {
+    return 'Discovery allowed: $allowed';
+  }
+
+  @override
+  String get sharingRuleId => 'Rule ID';
+
+  @override
+  String get sharingResourceScope => 'Resource scope';
+
+  @override
+  String get sharingResourceValue => 'Resource value';
+
+  @override
+  String get sharingResourcePlane => 'Resource plane';
+
+  @override
+  String get sharingMaxAgeDays => 'Maximum age in days (optional)';
+
+  @override
+  String get sharingMaxObjectMb => 'Maximum object MiB (optional)';
+
+  @override
+  String get sharingAudienceKind => 'Audience';
+
+  @override
+  String get sharingAudienceValue => 'Audience ID';
+
+  @override
+  String get sharingAudiencePeople => 'Pubkeys, comma-separated';
+
+  @override
+  String get sharingTrustedTag => 'Trust topic tag';
+
+  @override
+  String get sharingTrustThreshold => 'Minimum trust percent (1–100)';
+
+  @override
+  String get sharingDiscover => 'Allow discovery / Have responses';
+
+  @override
+  String get sharingServe => 'Serve content bytes';
+
+  @override
+  String get sharingMirror => 'Mirror matching public media';
+
+  @override
+  String get sharingMirrorWarning =>
+      'Public mirrors are not limited by this rule\'s audience. Only peer serving uses that audience.';
+
+  @override
+  String get sharingKeep => 'Retain this scope indefinitely';
+
+  @override
+  String get sharingSubscribe => 'Acquire new content in this scope';
+
+  @override
+  String sharingCollectionFailed(String error) {
+    return 'Sharing rule was edited, but retention/subscription setup failed: $error';
+  }
+
+  @override
+  String get sharingLimits => 'Rolling allowance';
+
+  @override
+  String get sharingLimitItems => 'Items per window (optional)';
+
+  @override
+  String get sharingLimitBytesMb => 'MiB per window (optional)';
+
+  @override
+  String get sharingLimitWindowHours => 'Window hours';
+
+  @override
+  String get sharingPerRequester => 'Apply allowance per requester/family';
+
+  @override
+  String get sharingPoolItems => 'Shared-pool items (optional)';
+
+  @override
+  String get sharingPoolBytesMb => 'Shared-pool MiB (optional)';
+
+  @override
+  String get sharingPoolWindowHours => 'Shared-pool window hours';
+
+  @override
+  String sharingInvalidForm(String error) {
+    return 'Check the rule settings: $error';
+  }
+
+  @override
+  String get sharingCancel => 'Cancel';
+
+  @override
+  String get sharingApply => 'Apply';
+
+  @override
+  String get sharingContentIntro =>
+      'Retained, shareable, seeding, actively served, and mirrored are different states. Missing media includes referenced objects whose bytes are absent or corrupt.';
+
+  @override
+  String get sharingContentTag => 'Filter by tag (optional)';
+
+  @override
+  String get sharingFilter => 'Content state';
+
+  @override
+  String get sharingFilterAll => 'All content';
+
+  @override
+  String get sharingFilterMissing => 'Missing bytes';
+
+  @override
+  String get sharingFilterNotShareable => 'Not shareable';
+
+  @override
+  String get sharingFilterSeeding => 'Seeding';
+
+  @override
+  String get sharingFilterActive => 'Actively serving';
+
+  @override
+  String get sharingFilterMirrorFailed => 'Mirror failed';
+
+  @override
+  String get sharingFilterProtected => 'Protected / specialized';
+
+  @override
+  String get sharingContentApplyFilter => 'Apply filters';
+
+  @override
+  String get sharingContentEmpty => 'No content matches this view.';
+
+  @override
+  String get sharingRetained => 'retained';
+
+  @override
+  String get sharingNotRetained => 'not retained';
+
+  @override
+  String get sharingShareable => 'shareable';
+
+  @override
+  String get sharingNotShareable => 'not shareable';
+
+  @override
+  String get sharingSeeding => 'seeding';
+
+  @override
+  String get sharingProtected => 'protected / specialized';
+
+  @override
+  String get sharingMedia => 'Media';
+
+  @override
+  String get sharingEvent => 'Event';
+
+  @override
+  String sharingBytesServed(String bytes) {
+    return 'served $bytes';
+  }
+
+  @override
+  String sharingLastServed(String time) {
+    return 'last served $time';
+  }
+
+  @override
+  String sharingMirrorState(String state) {
+    return 'mirror: $state';
+  }
+
+  @override
+  String get sharingActivityIntro =>
+      'Local observations only. No requester history or transfer log is published.';
+
+  @override
+  String get sharingDirectionAll => 'Both directions';
+
+  @override
+  String get sharingDirectionOut => 'Serving others';
+
+  @override
+  String get sharingDirectionIn => 'Fetched from others';
+
+  @override
+  String get sharingActivityEmpty => 'No transfer observations yet.';
+
+  @override
+  String sharingActivityRule(String rule) {
+    return 'rule: $rule';
+  }
+
+  @override
+  String sharingActivityItems(int count) {
+    return '$count items';
+  }
+
+  @override
+  String get sharingDevicesIntro =>
+      'Availability devices use independent keys enrolled by your social identity. Presence is evidence, not a service-level guarantee.';
+
+  @override
+  String get sharingNoDevices => 'No availability devices enrolled.';
+
+  @override
+  String sharingRosterVersion(int version) {
+    return 'Roster version: $version';
+  }
+
+  @override
+  String get sharingDeviceRevoked => 'revoked';
+
+  @override
+  String sharingDeviceCapabilities(String capabilities) {
+    return 'Capabilities: $capabilities';
+  }
+
+  @override
+  String sharingDevicePresence(String time) {
+    return 'Presence: $time';
+  }
+
+  @override
+  String sharingDeviceLastSuccess(String time) {
+    return 'Last successful transfer: $time';
+  }
+
+  @override
+  String get sharingEventId => 'Event ID (optional)';
+
+  @override
+  String get sharingMediaId => 'Media SHA-256 (optional)';
 }

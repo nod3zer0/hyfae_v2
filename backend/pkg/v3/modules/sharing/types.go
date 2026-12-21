@@ -61,6 +61,7 @@ type Rule struct {
 	Audience AudienceSelector `json:"audience"`
 	Discover bool             `json:"discover"`
 	Serve    bool             `json:"serve"`
+	Mirror   bool             `json:"mirror,omitempty"`
 	Limit    RuleLimit        `json:"limit,omitempty"`
 }
 

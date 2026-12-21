@@ -53,6 +53,7 @@ import 'package:frontend/modules/settings/flagger_roster_screen.dart';
 import 'package:frontend/modules/feed/widgets/quoted_post_block.dart';
 import 'package:frontend/modules/settings/network_diagnostics_screen.dart';
 import 'package:frontend/modules/settings/settings_screen.dart';
+import 'package:frontend/modules/settings/sharing_screen.dart';
 import 'package:frontend/modules/settings/moderation_screen.dart';
 import 'package:frontend/modules/moderation/network_context_screen.dart';
 import 'package:frontend/modules/moderation/curated_list_detail_screen.dart';
@@ -93,6 +94,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../test/localized_app_harness.dart';
 import '../test/storage_test_fixtures.dart';
+import '../test/sharing_test_fixtures.dart';
 
 /// Wraps the pumped app so the capture boundary sees routes pushed on
 /// top of home (the tag browser's modal sheet) in the same image.
@@ -4872,5 +4874,39 @@ void main() {
     expect(find.text('Delete account from this device?'), findsOneWidget);
     expect(find.textContaining('$_authorName will be removed'), findsOneWidget);
     await _capture(tester, 'account_picker_delete_confirm');
+  });
+
+  testWidgets('sharing availability: live planes and archive coverage', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(780, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'app_locale_preference': 'en',
+    });
+    await pumpLocalizedApp(
+      tester,
+      const SharingScreen(),
+      responses: sharingResponses(),
+      appTheme: true,
+      outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
+    );
+    await _settle(tester);
+    expect(find.text('Serving'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -400));
+    await _settle(tester);
+    expect(find.text('Archive coverage'), findsOneWidget);
+    expect(find.textContaining('12 verified events held'), findsOneWidget);
+    expect(
+      find.textContaining('5 / 7 referenced objects verified'),
+      findsOneWidget,
+    );
+    await _capture(tester, 'sharing_overview');
+
+    await tester.tap(find.widgetWithText(Tab, 'Rules'));
+    await _settle(tester);
+    expect(find.text('Personal archive + family devices'), findsOneWidget);
+    expect(find.text('default-welcome'), findsOneWidget);
+    await _capture(tester, 'sharing_rules');
   });
 }

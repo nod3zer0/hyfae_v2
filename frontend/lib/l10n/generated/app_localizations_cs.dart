@@ -8904,4 +8904,495 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get profileNoPosts =>
       'Na tomto zařízení nejsou uloženy žádné novější příspěvky.';
+
+  @override
+  String get sharingTitle => 'Sdílení a dostupnost';
+
+  @override
+  String get sharingSettingsSubtitle =>
+      'Vyberte, co a komu poskytovat, a sledujte provoz';
+
+  @override
+  String get sharingTabOverview => 'Přehled';
+
+  @override
+  String get sharingTabRules => 'Pravidla';
+
+  @override
+  String get sharingTabContent => 'Obsah';
+
+  @override
+  String get sharingTabActivity => 'Aktivita';
+
+  @override
+  String get sharingTabDevices => 'Zařízení';
+
+  @override
+  String get sharingRefresh => 'Obnovit stav sdílení';
+
+  @override
+  String get sharingRetry => 'Zkusit znovu';
+
+  @override
+  String sharingError(String error) {
+    return 'Data sdílení se nepodařilo načíst: $error';
+  }
+
+  @override
+  String get sharingServing => 'Poskytování aktivní';
+
+  @override
+  String get sharingPaused => 'Poskytování pozastaveno';
+
+  @override
+  String sharingPosture(String posture) {
+    return 'Režim zařízení: $posture';
+  }
+
+  @override
+  String sharingRelayCount(int connected, int known) {
+    return 'Relé: $connected připojená / $known známá';
+  }
+
+  @override
+  String sharingDailyUsage(String used, String cap) {
+    return 'Dnešní spotřeba: $used / $cap';
+  }
+
+  @override
+  String sharingQueueUsage(int active, int capacity) {
+    return 'Aktivní přenosy: $active / $capacity';
+  }
+
+  @override
+  String get sharingPlaneEvents => 'Události';
+
+  @override
+  String get sharingPlaneMedia => 'Média';
+
+  @override
+  String get sharingPlaneSync => 'Synchronizace';
+
+  @override
+  String get sharingPlaneMirror => 'Veřejná zrcadla';
+
+  @override
+  String get sharingPlaneAll => 'Události + média';
+
+  @override
+  String sharingMirrorCounts(int pending, int uploaded, int failed) {
+    return '$pending čeká · $uploaded nahráno · $failed selhalo';
+  }
+
+  @override
+  String sharingActiveCount(int count) {
+    return '$count aktivních';
+  }
+
+  @override
+  String sharingLastSuccess(String time) {
+    return 'poslední úspěch $time';
+  }
+
+  @override
+  String get sharingNever => 'nikdy';
+
+  @override
+  String get sharingCoverageTitle => 'Pokrytí archivu';
+
+  @override
+  String sharingCoverageDiscovered(int count) {
+    return '$count ověřených událostí (lokálně objevený archiv)';
+  }
+
+  @override
+  String sharingCoverageCheckpoint(int held, int target) {
+    return '$held / $target událostí z kontrolního bodu';
+  }
+
+  @override
+  String sharingMediaHeld(int held, int referenced, String bytes) {
+    return 'Média: $held / $referenced ověřených objektů · $bytes';
+  }
+
+  @override
+  String sharingMediaPinned(int count) {
+    return '$count připnutých mediálních objektů';
+  }
+
+  @override
+  String get sharingStateServing => 'poskytuje se';
+
+  @override
+  String get sharingStateDegraded => 'omezeno';
+
+  @override
+  String get sharingStatePaused => 'pozastaveno';
+
+  @override
+  String get sharingStateStarting => 'spouští se';
+
+  @override
+  String get sharingStateOff => 'vypnuto';
+
+  @override
+  String get sharingStateActive => 'aktivní';
+
+  @override
+  String get sharingStateMirrored => 'zrcadleno';
+
+  @override
+  String get sharingStateUnknown => 'neznámý';
+
+  @override
+  String get sharingClassDiscovery => 'Objevování';
+
+  @override
+  String get sharingClassEvents => 'Bajty událostí';
+
+  @override
+  String get sharingClassMedia => 'Bajty médií';
+
+  @override
+  String get sharingRulesIntro =>
+      'Pravidla se vyhodnocují shora dolů. Vyhraje první shoda zdroje a publika. Limity zařízení a úspory dat platí vždy.';
+
+  @override
+  String get sharingSimple => 'Jednoduché';
+
+  @override
+  String get sharingAdvanced => 'Pokročilé';
+
+  @override
+  String get sharingPresets => 'Bezpečné výchozí volby';
+
+  @override
+  String get sharingPresetPersonal => 'Osobní archiv + rodinná zařízení';
+
+  @override
+  String get sharingPresetKnown => 'Pouze známí partneři';
+
+  @override
+  String get sharingPresetDiscovery => 'Pouze objevování';
+
+  @override
+  String get sharingPolicyEnabled => 'Povolit pravidla sdílení';
+
+  @override
+  String get sharingGlobalLimits => 'Globální limity poskytování';
+
+  @override
+  String get sharingMaxConcurrent => 'Maximum souběžných přenosů';
+
+  @override
+  String get sharingPerPeerConcurrent => 'Maximum na žadatele';
+
+  @override
+  String get sharingUploadRate => 'Odesílání MiB/s (0 = automaticky)';
+
+  @override
+  String get sharingAddRule => 'Přidat pravidlo';
+
+  @override
+  String get sharingEditRule => 'Upravit pravidlo';
+
+  @override
+  String get sharingDeleteRule => 'Smazat pravidlo';
+
+  @override
+  String get sharingMoveUp => 'Přesunout pravidlo výš';
+
+  @override
+  String get sharingMoveDown => 'Přesunout pravidlo níž';
+
+  @override
+  String get sharingSavePolicy => 'Uložit pravidla';
+
+  @override
+  String get sharingSaving => 'Ukládání…';
+
+  @override
+  String get sharingPolicySaved => 'Pravidla sdílení byla uložena.';
+
+  @override
+  String sharingPolicySaveFailed(String error) {
+    return 'Pravidla se nepodařilo uložit: $error';
+  }
+
+  @override
+  String get sharingNoRules =>
+      'Žádná pravidla. Dokud nepřidáte pravidlo nebo předvolbu, nebudou poskytovány žádné bajty obsahu.';
+
+  @override
+  String get sharingSimulator => 'Simulátor pravidel';
+
+  @override
+  String get sharingSimulate => 'Simulovat';
+
+  @override
+  String get sharingSimulationResult => 'Výsledné rozhodnutí';
+
+  @override
+  String get sharingRequester => 'Pubkey žadatele';
+
+  @override
+  String get sharingRequestClass => 'Třída požadavku';
+
+  @override
+  String get sharingResourceAuthor => 'Autor zdroje (volitelné)';
+
+  @override
+  String get sharingResourceTag => 'Značka zdroje (volitelné)';
+
+  @override
+  String get sharingResourceBytes => 'Bajty objektu / požadavku (volitelné)';
+
+  @override
+  String sharingDecisionReason(String reason) {
+    return 'Důvod: $reason';
+  }
+
+  @override
+  String get sharingNoMatchedRule =>
+      'Žádné pravidlo neodpovídá; bajty obsahu jsou odepřeny.';
+
+  @override
+  String sharingDecisionAllowance(int items, String bytes) {
+    return 'Příděl: $items položek, $bytes';
+  }
+
+  @override
+  String sharingDiscoverAllowed(bool allowed) {
+    return 'Objevování povoleno: $allowed';
+  }
+
+  @override
+  String get sharingRuleId => 'ID pravidla';
+
+  @override
+  String get sharingResourceScope => 'Rozsah zdroje';
+
+  @override
+  String get sharingResourceValue => 'Hodnota zdroje';
+
+  @override
+  String get sharingResourcePlane => 'Vrstva zdroje';
+
+  @override
+  String get sharingMaxAgeDays => 'Maximální stáří ve dnech (volitelné)';
+
+  @override
+  String get sharingMaxObjectMb => 'Maximální velikost objektu MiB (volitelné)';
+
+  @override
+  String get sharingAudienceKind => 'Publikum';
+
+  @override
+  String get sharingAudienceValue => 'ID publika';
+
+  @override
+  String get sharingAudiencePeople => 'Pubkeye oddělené čárkami';
+
+  @override
+  String get sharingTrustedTag => 'Značka důvěryhodného tématu';
+
+  @override
+  String get sharingTrustThreshold => 'Minimální důvěra v procentech (1–100)';
+
+  @override
+  String get sharingDiscover => 'Povolit objevování / odpovědi Have';
+
+  @override
+  String get sharingServe => 'Poskytovat bajty obsahu';
+
+  @override
+  String get sharingMirror => 'Zrcadlit odpovídající veřejná média';
+
+  @override
+  String get sharingMirrorWarning =>
+      'Veřejné zrcadlo není omezeno publikem pravidla. Publikum platí pouze pro přímé poskytování partnerům.';
+
+  @override
+  String get sharingKeep => 'Uchovat tento rozsah neomezeně';
+
+  @override
+  String get sharingSubscribe => 'Stahovat nový obsah v tomto rozsahu';
+
+  @override
+  String sharingCollectionFailed(String error) {
+    return 'Pravidlo bylo upraveno, ale nastavení retence/odběru selhalo: $error';
+  }
+
+  @override
+  String get sharingLimits => 'Příděl v časovém okně';
+
+  @override
+  String get sharingLimitItems => 'Položek za okno (volitelné)';
+
+  @override
+  String get sharingLimitBytesMb => 'MiB za okno (volitelné)';
+
+  @override
+  String get sharingLimitWindowHours => 'Délka okna v hodinách';
+
+  @override
+  String get sharingPerRequester => 'Příděl pro každého žadatele/rodinu';
+
+  @override
+  String get sharingPoolItems => 'Položky sdíleného fondu (volitelné)';
+
+  @override
+  String get sharingPoolBytesMb => 'MiB sdíleného fondu (volitelné)';
+
+  @override
+  String get sharingPoolWindowHours => 'Okno sdíleného fondu v hodinách';
+
+  @override
+  String sharingInvalidForm(String error) {
+    return 'Zkontrolujte nastavení pravidla: $error';
+  }
+
+  @override
+  String get sharingCancel => 'Zrušit';
+
+  @override
+  String get sharingApply => 'Použít';
+
+  @override
+  String get sharingContentIntro =>
+      'Uloženo, sdíleno, seedováno, aktivně poskytováno a zrcadleno jsou různé stavy. Chybějící média zahrnují reference bez bajtů nebo s poškozenými bajty.';
+
+  @override
+  String get sharingContentTag => 'Filtrovat podle značky (volitelné)';
+
+  @override
+  String get sharingFilter => 'Stav obsahu';
+
+  @override
+  String get sharingFilterAll => 'Všechny obsah';
+
+  @override
+  String get sharingFilterMissing => 'Chybějící bajty';
+
+  @override
+  String get sharingFilterNotShareable => 'Nesdíleno';
+
+  @override
+  String get sharingFilterSeeding => 'Seedováno';
+
+  @override
+  String get sharingFilterActive => 'Aktivně poskytováno';
+
+  @override
+  String get sharingFilterMirrorFailed => 'Zrcadlení selhalo';
+
+  @override
+  String get sharingFilterProtected => 'Chráněno / speciální';
+
+  @override
+  String get sharingContentApplyFilter => 'Použít filtry';
+
+  @override
+  String get sharingContentEmpty => 'Žádný obsah neodpovídá tomuto zobrazení.';
+
+  @override
+  String get sharingRetained => 'uloženo';
+
+  @override
+  String get sharingNotRetained => 'neuloženo';
+
+  @override
+  String get sharingShareable => 'sdíleno';
+
+  @override
+  String get sharingNotShareable => 'nesdíleno';
+
+  @override
+  String get sharingSeeding => 'seedováno';
+
+  @override
+  String get sharingProtected => 'chráněno / speciální';
+
+  @override
+  String get sharingMedia => 'Médium';
+
+  @override
+  String get sharingEvent => 'Událost';
+
+  @override
+  String sharingBytesServed(String bytes) {
+    return 'poskytnuto $bytes';
+  }
+
+  @override
+  String sharingLastServed(String time) {
+    return 'naposledy poskytnuto $time';
+  }
+
+  @override
+  String sharingMirrorState(String state) {
+    return 'zrcadlo: $state';
+  }
+
+  @override
+  String get sharingActivityIntro =>
+      'Pouze lokální pozorování. Historie žadatelů ani přenosy se nepublikují.';
+
+  @override
+  String get sharingDirectionAll => 'Oba směry';
+
+  @override
+  String get sharingDirectionOut => 'Poskytnuto ostatním';
+
+  @override
+  String get sharingDirectionIn => 'Staženo od ostatních';
+
+  @override
+  String get sharingActivityEmpty => 'Zatím žádné pozorované přenosy.';
+
+  @override
+  String sharingActivityRule(String rule) {
+    return 'pravidlo: $rule';
+  }
+
+  @override
+  String sharingActivityItems(int count) {
+    return '$count položek';
+  }
+
+  @override
+  String get sharingDevicesIntro =>
+      'Dostupnostní zařízení používají nezávislé klíče zapsané vaší sociální identitou. Přítomnost je důkaz, nikoli záruka služby.';
+
+  @override
+  String get sharingNoDevices => 'Žádná dostupnostní zařízení nejsou zapsaná.';
+
+  @override
+  String sharingRosterVersion(int version) {
+    return 'Verze seznamu: $version';
+  }
+
+  @override
+  String get sharingDeviceRevoked => 'odvoláno';
+
+  @override
+  String sharingDeviceCapabilities(String capabilities) {
+    return 'Schopnosti: $capabilities';
+  }
+
+  @override
+  String sharingDevicePresence(String time) {
+    return 'Přítomnost: $time';
+  }
+
+  @override
+  String sharingDeviceLastSuccess(String time) {
+    return 'Poslední úspěšný přenos: $time';
+  }
+
+  @override
+  String get sharingEventId => 'ID události (volitelné)';
+
+  @override
+  String get sharingMediaId => 'SHA-256 média (volitelné)';
 }

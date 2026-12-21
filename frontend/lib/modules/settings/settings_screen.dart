@@ -25,6 +25,7 @@ import 'flagger_roster_screen.dart';
 import 'keys_security_screen.dart';
 import 'moderation_screen.dart';
 import 'node_status_screen.dart';
+import 'sharing_screen.dart';
 import 'standing_requests_screen.dart';
 import 'storage_settings_screen.dart';
 import 'data_saver_screen.dart';
@@ -135,6 +136,23 @@ class SettingsScreen extends StatelessWidget {
                     MaterialPageRoute<void>(
                       settings: const RouteSettings(name: 'node-status'),
                       builder: (_) => const NodeStatusScreen(),
+                    ),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.share_outlined,
+                  color: HyfaeColors.accent,
+                ),
+                title: Text(l10n.sharingTitle),
+                subtitle: Text(l10n.sharingSettingsSubtitle),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      settings: const RouteSettings(name: 'sharing'),
+                      builder: (_) => const SharingScreen(),
                     ),
                   );
                 },
@@ -703,11 +721,13 @@ class _AutoSignalsTileState extends ConsumerState<_AutoSignalsTile> {
   /// re-arms — but the snackbar names the miss.
   Future<bool> _send(bool value) async {
     try {
-      await ref.read(engineProvider).command(
-        module: BackendEndpoints.topicModule,
-        operation: BackendEndpoints.topicAutoSignals,
-        payload: <String, Object?>{'enabled': value},
-      );
+      await ref
+          .read(engineProvider)
+          .command(
+            module: BackendEndpoints.topicModule,
+            operation: BackendEndpoints.topicAutoSignals,
+            payload: <String, Object?>{'enabled': value},
+          );
       return true;
     } catch (e) {
       debugPrint('settings: autoSignals write failed: $e');
@@ -775,12 +795,14 @@ class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
 
   Future<void> _load() async {
     try {
-      final Map<String, Object?> payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.relayModule,
-        operation: BackendEndpoints.relayState,
-        // Boot-window congestion: the read re-issues idempotently.
-        retries: 2,
-      );
+      final Map<String, Object?> payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.relayModule,
+            operation: BackendEndpoints.relayState,
+            // Boot-window congestion: the read re-issues idempotently.
+            retries: 2,
+          );
       final String profile = payload['profile']?.toString() ?? '';
       final int budget = (payload['budget'] as num?)?.toInt() ?? 0;
       final int capacity = (payload['capacity'] as num?)?.toInt() ?? 0;
@@ -818,11 +840,13 @@ class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
       // confirms — "Apply" applied exactly your selection, which is
       // none.
       if (_profile != null) {
-        await ref.read(engineProvider).command(
-          module: BackendEndpoints.relayModule,
-          operation: BackendEndpoints.relaySetProfile,
-          payload: <String, Object?>{'profile': _profile},
-        );
+        await ref
+            .read(engineProvider)
+            .command(
+              module: BackendEndpoints.relayModule,
+              operation: BackendEndpoints.relaySetProfile,
+              payload: <String, Object?>{'profile': _profile},
+            );
       }
       final int? capacity = int.tryParse(_capacity?.text.trim() ?? '');
       // Only an actual change goes on the wire: the field is prefilled
@@ -834,11 +858,13 @@ class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
           capacity >= 1 &&
           capacity <= 4096 &&
           capacity != _readCapacity) {
-        await ref.read(engineProvider).command(
-          module: BackendEndpoints.relayModule,
-          operation: BackendEndpoints.relaySetServeCapacity,
-          payload: <String, Object?>{'capacity': capacity},
-        );
+        await ref
+            .read(engineProvider)
+            .command(
+              module: BackendEndpoints.relayModule,
+              operation: BackendEndpoints.relaySetServeCapacity,
+              payload: <String, Object?>{'capacity': capacity},
+            );
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -901,9 +927,7 @@ class _RelayBudgetTileState extends ConsumerState<_RelayBudgetTile> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
               defaultIsBackground
-                  ? l10n.settingsRelayProfileDefaultNoteBackground(
-                      _readBudget,
-                    )
+                  ? l10n.settingsRelayProfileDefaultNoteBackground(_readBudget)
                   : l10n.settingsRelayProfileDefaultNote(_readBudget),
               style: HyfaeText.caption.copyWith(
                 color: HyfaeTokens.textSecondary,

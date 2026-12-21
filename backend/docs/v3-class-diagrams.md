@@ -831,7 +831,7 @@ standard-module API document.
 | rendezvous | yes | yes | yes | yes | yes | - |
 | retention | yes | - | yes | - | yes | - |
 | search | yes | yes | yes | - | - | - |
-| sharing | yes | yes | yes | - | - | yes |
+| sharing | yes | yes | yes | - | yes | yes |
 | storage | yes | yes | yes | - | - | - |
 | sync | yes | yes | yes | yes | - | - |
 | topic | yes | yes | yes | yes | yes | - |

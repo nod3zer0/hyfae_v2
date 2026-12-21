@@ -13388,6 +13388,864 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No recent posts stored on this device.'**
   String get profileNoPosts;
+
+  /// Title of the resource sharing and availability console.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing & availability'**
+  String get sharingTitle;
+
+  /// Subtitle of the sharing settings destination.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what to serve, to whom, and watch it work'**
+  String get sharingSettingsSubtitle;
+
+  /// Sharing overview tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get sharingTabOverview;
+
+  /// Sharing rules tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Rules'**
+  String get sharingTabRules;
+
+  /// Shared content tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Content'**
+  String get sharingTabContent;
+
+  /// Transfer activity tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get sharingTabActivity;
+
+  /// Availability devices tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
+  String get sharingTabDevices;
+
+  /// Refresh action for sharing screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh sharing status'**
+  String get sharingRefresh;
+
+  /// Retry a failed sharing read.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get sharingRetry;
+
+  /// Sharing load failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing data could not be loaded: {error}'**
+  String sharingError(String error);
+
+  /// At least one serving plane is active.
+  ///
+  /// In en, this message translates to:
+  /// **'Serving'**
+  String get sharingServing;
+
+  /// No serving plane is currently active.
+  ///
+  /// In en, this message translates to:
+  /// **'Serving paused'**
+  String get sharingPaused;
+
+  /// Current data-saver posture.
+  ///
+  /// In en, this message translates to:
+  /// **'Device posture: {posture}'**
+  String sharingPosture(String posture);
+
+  /// Relay connection counts.
+  ///
+  /// In en, this message translates to:
+  /// **'Relays: {connected} connected / {known} known'**
+  String sharingRelayCount(int connected, int known);
+
+  /// Daily bandwidth usage and cap or unknown measurement.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage today: {used} / {cap}'**
+  String sharingDailyUsage(String used, String cap);
+
+  /// Active transfers against serve capacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Active transfers: {active} / {capacity}'**
+  String sharingQueueUsage(int active, int capacity);
+
+  /// Event serving plane label.
+  ///
+  /// In en, this message translates to:
+  /// **'Events'**
+  String get sharingPlaneEvents;
+
+  /// Media serving plane label.
+  ///
+  /// In en, this message translates to:
+  /// **'Media'**
+  String get sharingPlaneMedia;
+
+  /// Synchronization plane label.
+  ///
+  /// In en, this message translates to:
+  /// **'Synchronization'**
+  String get sharingPlaneSync;
+
+  /// Public mirror status label.
+  ///
+  /// In en, this message translates to:
+  /// **'Public mirrors'**
+  String get sharingPlaneMirror;
+
+  /// All resource planes in the rule editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Events + media'**
+  String get sharingPlaneAll;
+
+  /// Mirror outbox counts.
+  ///
+  /// In en, this message translates to:
+  /// **'{pending} pending · {uploaded} uploaded · {failed} failed'**
+  String sharingMirrorCounts(int pending, int uploaded, int failed);
+
+  /// Active transfer count.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} active'**
+  String sharingActiveCount(int count);
+
+  /// Last successful plane activity time.
+  ///
+  /// In en, this message translates to:
+  /// **'last success {time}'**
+  String sharingLastSuccess(String time);
+
+  /// No observed activity timestamp.
+  ///
+  /// In en, this message translates to:
+  /// **'never'**
+  String get sharingNever;
+
+  /// Coverage card heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive coverage'**
+  String get sharingCoverageTitle;
+
+  /// Discovered rather than checkpoint-backed event coverage.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} verified events held (locally discovered archive)'**
+  String sharingCoverageDiscovered(int count);
+
+  /// Checkpoint-backed event coverage.
+  ///
+  /// In en, this message translates to:
+  /// **'{held} / {target} checkpoint events held'**
+  String sharingCoverageCheckpoint(int held, int target);
+
+  /// Verified media coverage.
+  ///
+  /// In en, this message translates to:
+  /// **'Media: {held} / {referenced} referenced objects verified · {bytes}'**
+  String sharingMediaHeld(int held, int referenced, String bytes);
+
+  /// Pinned media count.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} media objects pinned'**
+  String sharingMediaPinned(int count);
+
+  /// Serving plane state.
+  ///
+  /// In en, this message translates to:
+  /// **'serving'**
+  String get sharingStateServing;
+
+  /// Degraded plane state.
+  ///
+  /// In en, this message translates to:
+  /// **'degraded'**
+  String get sharingStateDegraded;
+
+  /// Paused plane state.
+  ///
+  /// In en, this message translates to:
+  /// **'paused'**
+  String get sharingStatePaused;
+
+  /// Starting plane state.
+  ///
+  /// In en, this message translates to:
+  /// **'starting'**
+  String get sharingStateStarting;
+
+  /// Off plane state.
+  ///
+  /// In en, this message translates to:
+  /// **'off'**
+  String get sharingStateOff;
+
+  /// Active plane state.
+  ///
+  /// In en, this message translates to:
+  /// **'active'**
+  String get sharingStateActive;
+
+  /// Mirrored state.
+  ///
+  /// In en, this message translates to:
+  /// **'mirrored'**
+  String get sharingStateMirrored;
+
+  /// Unknown plane state.
+  ///
+  /// In en, this message translates to:
+  /// **'unknown'**
+  String get sharingStateUnknown;
+
+  /// Discovery request class.
+  ///
+  /// In en, this message translates to:
+  /// **'Discovery'**
+  String get sharingClassDiscovery;
+
+  /// Event byte request class.
+  ///
+  /// In en, this message translates to:
+  /// **'Event bytes'**
+  String get sharingClassEvents;
+
+  /// Media byte request class.
+  ///
+  /// In en, this message translates to:
+  /// **'Media bytes'**
+  String get sharingClassMedia;
+
+  /// Explains ordered sharing policy semantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Rules are evaluated top to bottom. The first matching resource and audience wins. Global device and data-saver limits still apply.'**
+  String get sharingRulesIntro;
+
+  /// Simple sharing policy mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Simple'**
+  String get sharingSimple;
+
+  /// Advanced sharing policy mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced'**
+  String get sharingAdvanced;
+
+  /// Sharing policy preset heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Safe starting points'**
+  String get sharingPresets;
+
+  /// Personal archive preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal archive + family devices'**
+  String get sharingPresetPersonal;
+
+  /// Known-peer-only serving preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Known peers only'**
+  String get sharingPresetKnown;
+
+  /// Discovery-only preset.
+  ///
+  /// In en, this message translates to:
+  /// **'Discovery only'**
+  String get sharingPresetDiscovery;
+
+  /// Master sharing policy switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable sharing rules'**
+  String get sharingPolicyEnabled;
+
+  /// Global serving limits heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Global serving limits'**
+  String get sharingGlobalLimits;
+
+  /// Global concurrent transfer limit.
+  ///
+  /// In en, this message translates to:
+  /// **'Max concurrent transfers'**
+  String get sharingMaxConcurrent;
+
+  /// Per-requester concurrent transfer limit.
+  ///
+  /// In en, this message translates to:
+  /// **'Max per requester'**
+  String get sharingPerPeerConcurrent;
+
+  /// Global upload-rate limit.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload MiB/s (0 = unmanaged)'**
+  String get sharingUploadRate;
+
+  /// Add a sharing rule.
+  ///
+  /// In en, this message translates to:
+  /// **'Add rule'**
+  String get sharingAddRule;
+
+  /// Edit a sharing rule.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit rule'**
+  String get sharingEditRule;
+
+  /// Delete a sharing rule.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete rule'**
+  String get sharingDeleteRule;
+
+  /// Move a sharing rule earlier in evaluation order.
+  ///
+  /// In en, this message translates to:
+  /// **'Move rule up'**
+  String get sharingMoveUp;
+
+  /// Move a sharing rule later in evaluation order.
+  ///
+  /// In en, this message translates to:
+  /// **'Move rule down'**
+  String get sharingMoveDown;
+
+  /// Save the complete ordered policy.
+  ///
+  /// In en, this message translates to:
+  /// **'Save policy'**
+  String get sharingSavePolicy;
+
+  /// Policy save in progress.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get sharingSaving;
+
+  /// Successful policy save confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing policy saved.'**
+  String get sharingPolicySaved;
+
+  /// Policy save failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Policy could not be saved: {error}'**
+  String sharingPolicySaveFailed(String error);
+
+  /// Empty sharing-rule list.
+  ///
+  /// In en, this message translates to:
+  /// **'No sharing rules. No content bytes will be served until you add one or apply a preset.'**
+  String get sharingNoRules;
+
+  /// Open the sharing policy simulator.
+  ///
+  /// In en, this message translates to:
+  /// **'Policy simulator'**
+  String get sharingSimulator;
+
+  /// Run a policy simulation.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulate'**
+  String get sharingSimulate;
+
+  /// Simulator result heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Effective decision'**
+  String get sharingSimulationResult;
+
+  /// Simulator requester identity.
+  ///
+  /// In en, this message translates to:
+  /// **'Requester pubkey'**
+  String get sharingRequester;
+
+  /// Simulator request class selector.
+  ///
+  /// In en, this message translates to:
+  /// **'Request class'**
+  String get sharingRequestClass;
+
+  /// Simulator resource author.
+  ///
+  /// In en, this message translates to:
+  /// **'Resource author (optional)'**
+  String get sharingResourceAuthor;
+
+  /// Simulator resource tag.
+  ///
+  /// In en, this message translates to:
+  /// **'Resource tag (optional)'**
+  String get sharingResourceTag;
+
+  /// Simulator object or requested byte size.
+  ///
+  /// In en, this message translates to:
+  /// **'Object / requested bytes (optional)'**
+  String get sharingResourceBytes;
+
+  /// Simulator decision reason.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason: {reason}'**
+  String sharingDecisionReason(String reason);
+
+  /// Simulator found no matching rule.
+  ///
+  /// In en, this message translates to:
+  /// **'No rule matched; content bytes are denied.'**
+  String get sharingNoMatchedRule;
+
+  /// Simulator allowance result.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowance: {items} items, {bytes}'**
+  String sharingDecisionAllowance(int items, String bytes);
+
+  /// Simulator discovery decision.
+  ///
+  /// In en, this message translates to:
+  /// **'Discovery allowed: {allowed}'**
+  String sharingDiscoverAllowed(bool allowed);
+
+  /// Sharing rule identifier field.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule ID'**
+  String get sharingRuleId;
+
+  /// Resource scope selector.
+  ///
+  /// In en, this message translates to:
+  /// **'Resource scope'**
+  String get sharingResourceScope;
+
+  /// Resource selector value.
+  ///
+  /// In en, this message translates to:
+  /// **'Resource value'**
+  String get sharingResourceValue;
+
+  /// Resource plane selector.
+  ///
+  /// In en, this message translates to:
+  /// **'Resource plane'**
+  String get sharingResourcePlane;
+
+  /// Optional resource age bound.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum age in days (optional)'**
+  String get sharingMaxAgeDays;
+
+  /// Optional full-object size bound.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum object MiB (optional)'**
+  String get sharingMaxObjectMb;
+
+  /// Audience selector.
+  ///
+  /// In en, this message translates to:
+  /// **'Audience'**
+  String get sharingAudienceKind;
+
+  /// Local-group or shared-circle audience ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Audience ID'**
+  String get sharingAudienceValue;
+
+  /// Explicit audience pubkey list.
+  ///
+  /// In en, this message translates to:
+  /// **'Pubkeys, comma-separated'**
+  String get sharingAudiencePeople;
+
+  /// Topic used for a trusted audience.
+  ///
+  /// In en, this message translates to:
+  /// **'Trust topic tag'**
+  String get sharingTrustedTag;
+
+  /// Topic-trust threshold.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum trust percent (1–100)'**
+  String get sharingTrustThreshold;
+
+  /// Discovery service switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow discovery / Have responses'**
+  String get sharingDiscover;
+
+  /// Content byte service switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Serve content bytes'**
+  String get sharingServe;
+
+  /// Public mirror publication switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Mirror matching public media'**
+  String get sharingMirror;
+
+  /// Explains public mirror versus peer audience semantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Public mirrors are not limited by this rule\'\'s audience. Only peer serving uses that audience.'**
+  String get sharingMirrorWarning;
+
+  /// Optional retention intent in the rule editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Retain this scope indefinitely'**
+  String get sharingKeep;
+
+  /// Optional subscription/acquisition intent.
+  ///
+  /// In en, this message translates to:
+  /// **'Acquire new content in this scope'**
+  String get sharingSubscribe;
+
+  /// Partial collection-intent failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing rule was edited, but retention/subscription setup failed: {error}'**
+  String sharingCollectionFailed(String error);
+
+  /// Rolling allowance heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Rolling allowance'**
+  String get sharingLimits;
+
+  /// Rule item allowance.
+  ///
+  /// In en, this message translates to:
+  /// **'Items per window (optional)'**
+  String get sharingLimitItems;
+
+  /// Rule byte allowance in MiB.
+  ///
+  /// In en, this message translates to:
+  /// **'MiB per window (optional)'**
+  String get sharingLimitBytesMb;
+
+  /// Rolling allowance window in hours.
+  ///
+  /// In en, this message translates to:
+  /// **'Window hours'**
+  String get sharingLimitWindowHours;
+
+  /// Per-requester allowance switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply allowance per requester/family'**
+  String get sharingPerRequester;
+
+  /// Outer shared-pool item cap.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared-pool items (optional)'**
+  String get sharingPoolItems;
+
+  /// Outer shared-pool byte cap.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared-pool MiB (optional)'**
+  String get sharingPoolBytesMb;
+
+  /// Outer shared-pool window.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared-pool window hours'**
+  String get sharingPoolWindowHours;
+
+  /// Rule editor validation error.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the rule settings: {error}'**
+  String sharingInvalidForm(String error);
+
+  /// Cancel an editor without applying.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get sharingCancel;
+
+  /// Apply a rule edit.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get sharingApply;
+
+  /// Explains shared-content state distinctions.
+  ///
+  /// In en, this message translates to:
+  /// **'Retained, shareable, seeding, actively served, and mirrored are different states. Missing media includes referenced objects whose bytes are absent or corrupt.'**
+  String get sharingContentIntro;
+
+  /// Content tag filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by tag (optional)'**
+  String get sharingContentTag;
+
+  /// Content state filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Content state'**
+  String get sharingFilter;
+
+  /// All content filter.
+  ///
+  /// In en, this message translates to:
+  /// **'All content'**
+  String get sharingFilterAll;
+
+  /// Missing or corrupt media filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing bytes'**
+  String get sharingFilterMissing;
+
+  /// Not-shareable content filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Not shareable'**
+  String get sharingFilterNotShareable;
+
+  /// Seeding content filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Seeding'**
+  String get sharingFilterSeeding;
+
+  /// Active-transfer content filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Actively serving'**
+  String get sharingFilterActive;
+
+  /// Failed mirror filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Mirror failed'**
+  String get sharingFilterMirrorFailed;
+
+  /// Protected content filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Protected / specialized'**
+  String get sharingFilterProtected;
+
+  /// Apply content filters.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply filters'**
+  String get sharingContentApplyFilter;
+
+  /// Empty shared-content result.
+  ///
+  /// In en, this message translates to:
+  /// **'No content matches this view.'**
+  String get sharingContentEmpty;
+
+  /// Verified bytes retained.
+  ///
+  /// In en, this message translates to:
+  /// **'retained'**
+  String get sharingRetained;
+
+  /// Bytes absent or unverified.
+  ///
+  /// In en, this message translates to:
+  /// **'not retained'**
+  String get sharingNotRetained;
+
+  /// At least one audience may receive the resource.
+  ///
+  /// In en, this message translates to:
+  /// **'shareable'**
+  String get sharingShareable;
+
+  /// No audience may receive the resource.
+  ///
+  /// In en, this message translates to:
+  /// **'not shareable'**
+  String get sharingNotShareable;
+
+  /// Resource is retained, shareable, and its transport is active.
+  ///
+  /// In en, this message translates to:
+  /// **'seeding'**
+  String get sharingSeeding;
+
+  /// Protected resource uses specialized delivery.
+  ///
+  /// In en, this message translates to:
+  /// **'protected / specialized'**
+  String get sharingProtected;
+
+  /// Media content item label.
+  ///
+  /// In en, this message translates to:
+  /// **'Media'**
+  String get sharingMedia;
+
+  /// Event content item label.
+  ///
+  /// In en, this message translates to:
+  /// **'Event'**
+  String get sharingEvent;
+
+  /// Bytes served or unknown measurement.
+  ///
+  /// In en, this message translates to:
+  /// **'served {bytes}'**
+  String sharingBytesServed(String bytes);
+
+  /// Last served timestamp.
+  ///
+  /// In en, this message translates to:
+  /// **'last served {time}'**
+  String sharingLastServed(String time);
+
+  /// Per-object mirror state.
+  ///
+  /// In en, this message translates to:
+  /// **'mirror: {state}'**
+  String sharingMirrorState(String state);
+
+  /// Explains activity privacy boundary.
+  ///
+  /// In en, this message translates to:
+  /// **'Local observations only. No requester history or transfer log is published.'**
+  String get sharingActivityIntro;
+
+  /// Inbound and outbound activity filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Both directions'**
+  String get sharingDirectionAll;
+
+  /// Outbound activity filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Serving others'**
+  String get sharingDirectionOut;
+
+  /// Inbound activity filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetched from others'**
+  String get sharingDirectionIn;
+
+  /// Empty transfer activity.
+  ///
+  /// In en, this message translates to:
+  /// **'No transfer observations yet.'**
+  String get sharingActivityEmpty;
+
+  /// Matched rule in an activity row.
+  ///
+  /// In en, this message translates to:
+  /// **'rule: {rule}'**
+  String sharingActivityRule(String rule);
+
+  /// Transfer item count.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} items'**
+  String sharingActivityItems(int count);
+
+  /// Explains availability device identity and presence.
+  ///
+  /// In en, this message translates to:
+  /// **'Availability devices use independent keys enrolled by your social identity. Presence is evidence, not a service-level guarantee.'**
+  String get sharingDevicesIntro;
+
+  /// Empty availability device roster.
+  ///
+  /// In en, this message translates to:
+  /// **'No availability devices enrolled.'**
+  String get sharingNoDevices;
+
+  /// Family roster version.
+  ///
+  /// In en, this message translates to:
+  /// **'Roster version: {version}'**
+  String sharingRosterVersion(int version);
+
+  /// Revoked availability device.
+  ///
+  /// In en, this message translates to:
+  /// **'revoked'**
+  String get sharingDeviceRevoked;
+
+  /// Device protocol support claims.
+  ///
+  /// In en, this message translates to:
+  /// **'Capabilities: {capabilities}'**
+  String sharingDeviceCapabilities(String capabilities);
+
+  /// Latest verified device presence.
+  ///
+  /// In en, this message translates to:
+  /// **'Presence: {time}'**
+  String sharingDevicePresence(String time);
+
+  /// Latest measured device transfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Last successful transfer: {time}'**
+  String sharingDeviceLastSuccess(String time);
+
+  /// Simulator event identifier.
+  ///
+  /// In en, this message translates to:
+  /// **'Event ID (optional)'**
+  String get sharingEventId;
+
+  /// Simulator media hash.
+  ///
+  /// In en, this message translates to:
+  /// **'Media SHA-256 (optional)'**
+  String get sharingMediaId;
 }
 
 class _AppLocalizationsDelegate

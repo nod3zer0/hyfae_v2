@@ -152,8 +152,8 @@ const (
 
 // Decision is the policy's answer for one (requester, class) pair.
 type Decision struct {
-	Verdict Verdict
-	Reason  string
+	Verdict Verdict `json:"verdict"`
+	Reason  string  `json:"reason"`
 	// RuleID identifies the persisted sharing rule that made this decision.
 	// Empty means the legacy/no-policy posture rather than a user rule.
 	RuleID string `json:"ruleId,omitempty"`
@@ -170,7 +170,7 @@ type Decision struct {
 	// treating an unset cap as "nothing" fails safe instead of serving
 	// unlimited. For AskContent: uncapped for a trusted peer, whatever the
 	// welcome window still holds for an unevidenced one, and zero for silence.
-	Content Allowance
+	Content Allowance `json:"content"`
 	// Locations says whether this requester may be told *where* things are:
 	// relay-list guidance — which relays an author publishes on — that the
 	// discovery answers give out (fulfiller.go, negentropy.go).
@@ -184,7 +184,7 @@ type Decision struct {
 	// anywhere. Inventory — the Have announcement listing what we hold — is not a
 	// field here because it is exactly what VerdictTrusted means: an inventory is
 	// an enumerable read of this node's store, and no unevidenced pubkey gets one.
-	Locations bool
+	Locations bool `json:"locations"`
 }
 
 // Allowance is a content budget: how many items and how many bytes.
@@ -193,8 +193,8 @@ type Decision struct {
 // because the capped case needs two numbers anyway and a third field saying
 // "ignore those two" would be a state no policy ever returns.
 type Allowance struct {
-	Items int
-	Bytes int64
+	Items int   `json:"items"`
+	Bytes int64 `json:"bytes"`
 }
 
 // NoLimit is the uncapped allowance a trusted requester gets.

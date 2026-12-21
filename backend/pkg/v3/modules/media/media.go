@@ -555,6 +555,13 @@ type OutboxListRequest struct {
 // already holds. It never re-stores or rewrites the blob's identity. Uploaded
 // and pending rows deduplicate; a failed row resumes with the same upload path
 // as retry. This is the availability node's re-mirror primitive.
+// EnqueueMirror is the sibling seam used by sharing publication rules. It
+// preserves the outbox's existing dedupe and never rewrites blob identity.
+func (m *Media) EnqueueMirror(ctx context.Context, cid string) error {
+	_, err := m.handleOutboxEnqueue(ctx, OutboxGetRequest{CID: cid})
+	return err
+}
+
 func (m *Media) handleOutboxEnqueue(ctx context.Context, req OutboxGetRequest) (struct{}, error) {
 	if m.ownerStore == nil {
 		return struct{}{}, fmt.Errorf("media: outbox needs a store")
