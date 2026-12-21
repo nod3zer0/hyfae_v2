@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_stamp.dart';
 import 'graph_telemetry_snapshot.dart';
+import 'network_health_telemetry.dart';
 import 'telemetry_file.dart';
 
 /// The client half of user-testing ticket 08: the same events ticket 07 put
@@ -47,7 +48,8 @@ class TelemetryEvent {
       diagKind = null,
       message = null,
       detail = null,
-      graph = null;
+      graph = null,
+      health = null;
 
   const TelemetryEvent.op({
     required this.module,
@@ -60,7 +62,8 @@ class TelemetryEvent {
        diagKind = null,
        message = null,
        detail = null,
-       graph = null;
+       graph = null,
+       health = null;
 
   const TelemetryEvent.query({
     required this.module,
@@ -73,12 +76,12 @@ class TelemetryEvent {
        diagKind = null,
        message = null,
        detail = null,
-       graph = null;
+       graph = null,
+       health = null;
 
-  /// The wire volume of one engine round trip: request + response
-  /// payload byte counts (identity-presentation ticket 01's "how much
-  /// data per day"). rows carries the byte count - the ingester reads
-  /// it as the value; the daily counter buckets it per day.
+  /// Request + response JSON bytes exchanged with the in-process engine.
+  /// This is not relay traffic. rows carries the byte count - the ingester
+  /// reads it as the value; the daily counter buckets it per day.
   const TelemetryEvent.bytes({required int byteCount})
     : kind = 'bytes',
       screen = null,
@@ -90,7 +93,8 @@ class TelemetryEvent {
       diagKind = null,
       message = null,
       detail = null,
-      graph = null;
+      graph = null,
+      health = null;
 
   const TelemetryEvent.diag({
     required this.diagKind,
@@ -103,7 +107,8 @@ class TelemetryEvent {
        result = null,
        latencyMs = null,
        rows = null,
-       graph = null;
+       graph = null,
+       health = null;
 
   const TelemetryEvent.graph(this.graph)
     : kind = 'graph',
@@ -115,7 +120,21 @@ class TelemetryEvent {
       rows = null,
       diagKind = null,
       message = null,
-      detail = null;
+      detail = null,
+      health = null;
+
+  const TelemetryEvent.health(this.health)
+    : kind = 'health',
+      screen = null,
+      module = null,
+      op = null,
+      result = null,
+      latencyMs = null,
+      rows = null,
+      diagKind = null,
+      message = null,
+      detail = null,
+      graph = null;
 
   const TelemetryEvent.boot({required this.op, required this.latencyMs})
     : kind = 'boot',
@@ -126,7 +145,8 @@ class TelemetryEvent {
       diagKind = null,
       message = null,
       detail = null,
-      graph = null;
+      graph = null,
+      health = null;
 
   /// nav | op | query | diag | boot - the wire vocabulary of this file.
   final String kind;
@@ -149,6 +169,9 @@ class TelemetryEvent {
 
   /// Enabled field-study graph snapshot; aliases and counts only.
   final TelemetryGraphSnapshot? graph;
+
+  /// Sanitized relay connectivity and read/write evidence.
+  final TelemetryNetworkHealthSnapshot? health;
 
   /// The fixed key set. Keep in step with `knownFields` in
   /// backend/cmd/hyfcollect/main.go - the collector drops anything outside
@@ -182,6 +205,7 @@ class TelemetryEvent {
       if (message != null) 'message': message,
       if (detail != null) 'detail': detail,
       if (graph != null) 'graph': graph!.toJson(),
+      if (health != null) 'health': health!.toJson(),
       if (build != null && build.isNotEmpty) 'build': build,
       if (tier != null && tier.isNotEmpty) 'tier': tier,
     };
@@ -199,6 +223,23 @@ class TelemetryService extends ChangeNotifier {
   /// for. Same value bounds the pending file, which is a rewrite of this
   /// list rather than a second store.
   static const int pendingCapacity = 2000;
+
+  /// One POST stays well below the collector's body limit even when the
+  /// queue contains large diagnostics. Backlog drains on later cycles rather
+  /// than turning recovery into a burst of oversized requests.
+  static const int maxBatchEvents = 250;
+  static const int maxBatchBytes = 512 * 1024;
+
+  @visibleForTesting
+  static Duration uploadTimeout = const Duration(seconds: 15);
+  @visibleForTesting
+  static Duration retryBaseDelay = const Duration(seconds: 60);
+  @visibleForTesting
+  static Duration retryMaxDelay = const Duration(minutes: 15);
+  @visibleForTesting
+  static bool retryJitter = true;
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
 
   /// The collector, set at build time with
   /// `--dart-define=TELEMETRY_URL=https://...`. Empty (the default) means
@@ -325,14 +366,24 @@ class TelemetryService extends ChangeNotifier {
   final List<TelemetryEvent> _early = <TelemetryEvent>[];
   final Random _rng = Random();
   final Stopwatch _uptime = Stopwatch()..start();
+  DateTime? _accountReadyAt;
 
   http.Client? _injected;
   http.Client? _owned;
   Timer? _timer;
+  Timer? _checkpointTimer;
+  Future<void> _persistentWrites = Future<void>.value();
   TelemetryFileStore? _file;
   bool _started = false;
   bool _carried = false;
   bool _sending = false;
+  int _consecutiveFailures = 0;
+  DateTime? _retryNotBefore;
+  Duration? _nextTimerDelay;
+  DateTime? _lastUploadAttemptAt;
+  DateTime? _lastUploadSuccessAt;
+  String? _lastUploadError;
+  int _lastRejectedLines = 0;
 
   /// Study builds default on when an endpoint exists; endpointless builds and
   /// an explicit off stay disabled. Off means no buffering, flush timer, or
@@ -352,6 +403,17 @@ class TelemetryService extends ChangeNotifier {
 
   /// Size of that batch without materializing a copy of it.
   int get pendingCount => _pending.length;
+
+  DateTime? get lastUploadAttemptAt => _lastUploadAttemptAt;
+  DateTime? get lastUploadSuccessAt => _lastUploadSuccessAt;
+  String? get lastUploadError => _lastUploadError;
+  int get lastRejectedLines => _lastRejectedLines;
+  bool get retryWaiting =>
+      _retryNotBefore != null && clock().isBefore(_retryNotBefore!);
+
+  DateTime? get retryNotBefore => _retryNotBefore;
+  @visibleForTesting
+  int get consecutiveFailures => _consecutiveFailures;
 
   http.Client get _http => _injected ?? (_owned ??= http.Client());
 
@@ -464,9 +526,8 @@ class TelemetryService extends ChangeNotifier {
     _file ??= await TelemetryFileStore.open(overridePath: testPendingPath);
     if (!_carried) {
       _carried = true;
-      // The previous run's unsent batch (native tiers; the stub answers
-      // empty). They were encoded with the install id that persisted, so
-      // they rejoin the buffer as-is.
+      // The previous run's unsent batch rejoins as-is: its lines already
+      // carry the install id that persisted with them.
       for (final String line in await _file!.readPendingLines()) {
         _appendLine(line);
       }
@@ -483,11 +544,88 @@ class TelemetryService extends ChangeNotifier {
   }
 
   Future<void> _flushAndReschedule() async {
+    final DateTime? blocked = _retryNotBefore;
+    if (blocked != null && clock().isBefore(blocked)) {
+      _timer = Timer(blocked.difference(clock()), _onTimer);
+      return;
+    }
     await flushNow();
     if (_enabled && _endpoint.isNotEmpty) {
-      _timer = Timer(_cycleDelay, _onTimer);
+      _timer = Timer(_nextTimerDelay ?? _cycleDelay, _onTimer);
     }
   }
+
+  Duration _failureDelay(http.Response? response) {
+    final int shift = min(_consecutiveFailures - 1, 6);
+    final int capped = min(
+      retryMaxDelay.inMilliseconds,
+      retryBaseDelay.inMilliseconds * (1 << shift),
+    );
+    final int half = capped ~/ 2;
+    int milliseconds = retryJitter && half > 0
+        ? half + _rng.nextInt(half + 1)
+        : capped;
+
+    // A collector rate limit is explicit backpressure, not a reason to retry
+    // immediately. Honor both delta-seconds and HTTP-date forms.
+    final String? retryAfter = response?.headers['retry-after'];
+    if (retryAfter != null) {
+      final int? seconds = int.tryParse(retryAfter.trim());
+      final DateTime? at = seconds == null
+          ? DateTime.tryParse(retryAfter)
+          : null;
+      final int serverMs = seconds != null
+          ? seconds * 1000
+          : at == null
+          ? 0
+          : max(0, at.difference(clock()).inMilliseconds);
+      milliseconds = max(milliseconds, serverMs);
+      if (retryJitter && serverMs > 0) {
+        // Retry-After otherwise restarts every blocked participant on the
+        // same clock edge. Add up to 10% (bounded at 30s) after the server's
+        // deadline; never retry earlier than it asked.
+        milliseconds += _rng.nextInt(max(1, min(30000, milliseconds ~/ 10)));
+      }
+    }
+    return Duration(milliseconds: milliseconds);
+  }
+
+  void _scheduleCheckpoint() {
+    if (_file == null) return;
+    _checkpointTimer ??= Timer(const Duration(seconds: 1), () {
+      _checkpointTimer = null;
+      unawaited(checkpointPending());
+    });
+  }
+
+  Future<void> _writePersistent(List<String> lines) {
+    final List<String> snapshot = List<String>.unmodifiable(lines);
+    _persistentWrites = _persistentWrites
+        .catchError((Object _) {})
+        .then((_) => _file?.writePendingLines(snapshot));
+    return _persistentWrites;
+  }
+
+  Future<void> _clearPersistent() {
+    _checkpointTimer?.cancel();
+    _checkpointTimer = null;
+    _persistentWrites = _persistentWrites
+        .catchError((Object _) {})
+        .then((_) => _file?.clear());
+    return _persistentWrites;
+  }
+
+  /// Forces the latest bounded queue snapshot to durable storage. The timer
+  /// normally calls this once per second; tests and lifecycle hooks can await
+  /// it directly without waiting for the network flush cadence.
+  Future<void> checkpointPending() {
+    _checkpointTimer?.cancel();
+    _checkpointTimer = null;
+    return _writePersistent(_pending);
+  }
+
+  static bool isStudyInstrumentation(String module, String operation) =>
+      module == 'rendezvous' && operation == 'studySnapshot';
 
   /// Records a screen transition ([enter] false means popped away from).
   void recordNav(String screen, {bool enter = true}) {
@@ -502,6 +640,7 @@ class TelemetryService extends ChangeNotifier {
     required String result,
     int? latencyMs,
   }) {
+    if (isStudyInstrumentation(module, op)) return;
     _enqueue(
       TelemetryEvent.op(
         module: module,
@@ -519,6 +658,7 @@ class TelemetryService extends ChangeNotifier {
     required String op,
     required int rows,
   }) {
+    if (isStudyInstrumentation(module, op)) return;
     _enqueue(TelemetryEvent.query(module: module, op: op, rows: rows));
   }
 
@@ -543,10 +683,13 @@ class TelemetryService extends ChangeNotifier {
     );
   }
 
-  /// The wire volume of one engine round trip (the sweep's
-  /// product-insights ticket 01, the "how much data per day" group).
-  void recordBytes(int byteCount) {
-    if (byteCount <= 0) return;
+  /// Request + response JSON bytes exchanged with the in-process engine.
+  /// This is not relay/network traffic and must not be interpreted as such.
+  void recordBytes(int byteCount, {String? module, String? op}) {
+    if (byteCount <= 0 ||
+        (module != null && op != null && isStudyInstrumentation(module, op))) {
+      return;
+    }
     _enqueue(TelemetryEvent.bytes(byteCount: byteCount));
   }
 
@@ -564,6 +707,21 @@ class TelemetryService extends ChangeNotifier {
       seen++;
       if (seen > 8) _pending.removeAt(i);
     }
+    _scheduleCheckpoint();
+  }
+
+  /// One sanitized operational snapshot. Health is separate from graph growth
+  /// so latency and connection changes do not create fake social-graph history.
+  /// Keep only four while offline; the ordinary queue cap applies independently.
+  void recordNetworkHealth(TelemetryNetworkHealthSnapshot snapshot) {
+    _enqueue(TelemetryEvent.health(snapshot));
+    var seen = 0;
+    for (var i = _pending.length - 1; i >= 0; i--) {
+      if (!_pending[i].contains('"kind":"health"')) continue;
+      seen++;
+      if (seen > 4) _pending.removeAt(i);
+    }
+    _scheduleCheckpoint();
   }
 
   /// Cold-start timing and friends, measured from [start]'s uptime clock.
@@ -572,6 +730,18 @@ class TelemetryService extends ChangeNotifier {
   }
 
   int get uptimeMs => _uptime.elapsedMilliseconds;
+
+  /// Time since identity readiness when available. New-account recovery and
+  /// nickname steps are user onboarding, not engine/network cold-start time.
+  int get dataSessionUptimeMs {
+    final DateTime? ready = _accountReadyAt;
+    if (ready == null) return uptimeMs;
+    return max(0, clock().difference(ready).inMilliseconds);
+  }
+
+  void markAccountReady() {
+    _accountReadyAt ??= clock();
+  }
 
   void _enqueue(TelemetryEvent event) {
     if (_installId == null) {
@@ -707,65 +877,106 @@ class TelemetryService extends ChangeNotifier {
     _pending.add(line);
     final int overflow = _pending.length - pendingCapacity;
     if (overflow > 0) _pending.removeRange(0, overflow);
+    _scheduleCheckpoint();
   }
 
   Future<void> _dropPending() async {
     _pending.clear();
     _early.clear();
-    await _file?.clear();
+    await _clearPersistent();
   }
 
-  /// Sends the buffered batch now. A non-2xx or a throw keeps the batch for
-  /// the next tick - a collector behind a flaky VPN is normal during a test,
-  /// and the bound, not the drop, is what keeps that safe.
+  void _uploadFailed(String reason, http.Response? response) {
+    _consecutiveFailures++;
+    _lastUploadError = reason;
+    final Duration delay = _failureDelay(response);
+    _retryNotBefore = clock().add(delay);
+    _nextTimerDelay = delay;
+    notifyListeners();
+  }
+
+  /// Sends one bounded batch. Any non-2xx response, timeout, or transport
+  /// error keeps it durable for a later retry. Exponential equal-jitter
+  /// backoff applies to every caller, including changed graph snapshots, so
+  /// instrumentation cannot turn a collector outage into a request storm.
   Future<void> flushNow() async {
-    if (!_enabled || !_endpoint.isNotEmpty || _sending || _pending.isEmpty) {
+    final DateTime? blocked = _retryNotBefore;
+    if (!_enabled ||
+        !_endpoint.isNotEmpty ||
+        _sending ||
+        _pending.isEmpty ||
+        (blocked != null && clock().isBefore(blocked))) {
       return;
     }
     _sending = true;
-    final List<String> batch = List<String>.from(_pending);
+    final List<String> batch = <String>[];
+    var batchBytes = 0;
+    for (final String line in _pending) {
+      if (batch.length >= maxBatchEvents) break;
+      final int lineBytes = utf8.encode(line).length + 1;
+      if (batch.isNotEmpty && batchBytes + lineBytes > maxBatchBytes) break;
+      batch.add(line);
+      batchBytes += lineBytes;
+      if (batchBytes >= maxBatchBytes) break;
+    }
+    _lastUploadAttemptAt = clock();
+    http.Response? response;
     try {
-      // Checkpoint before the network: a send that succeeds and a crash
-      // before the clear would lose the batch, so the file is written first
-      // and emptied after - a double-send beats a silent loss, and the
-      // collector's day files are append-only with the client's ts inside.
-      await _file?.writePendingLines(batch);
-      final http.Response response = await _http.post(
-        Uri.parse(_endpoint),
-        headers: <String, String>{
-          ...collectorAuthHeaders,
-          'content-type': 'application/x-ndjson',
-        },
-        body: batch.join('\n'),
-      );
+      // Persist before sending. A crash after the collector accepts but
+      // before acknowledgement may duplicate a batch; it must never lose it.
+      await _writePersistent(batch);
+      response = await _http
+          .post(
+            Uri.parse(_endpoint),
+            headers: <String, String>{
+              ...collectorAuthHeaders,
+              'content-type': 'application/x-ndjson',
+            },
+            body: batch.join('\n'),
+          )
+          .timeout(uploadTimeout);
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        // The study endpoint accepts a batch even when individual lines fail
-        // validation. Do not let a 200 hide a silently rejected graph line.
+        _lastRejectedLines = 0;
         try {
           final result = jsonDecode(response.body);
-          if (result is Map && (result['rejected'] as num? ?? 0) > 0) {
-            debugPrint(
-              'telemetry collector rejected ${result['rejected']} lines',
-            );
+          if (result is Map) {
+            _lastRejectedLines = (result['rejected'] as num? ?? 0).toInt();
           }
         } on Object {
-          // The file collector has a different response shape; no warning.
+          // The file collector has a different success response shape.
         }
-        // Drop exactly what was sent; events recorded during the await stay
-        // for the next batch. min() because the capacity drop may have
-        // shrunk the list past the snapshot while the POST was in flight.
-        final int sent = _pending.length < batch.length
-            ? _pending.length
-            : batch.length;
+        if (_lastRejectedLines > 0) {
+          debugPrint('telemetry collector rejected $_lastRejectedLines lines');
+        }
+
+        // Remove only the acknowledged prefix. If opt-out cleared the queue
+        // while this request was in flight, newly collected lines are not
+        // mistaken for the old batch.
+        var sent = 0;
+        while (sent < batch.length &&
+            sent < _pending.length &&
+            _pending[sent] == batch[sent]) {
+          sent++;
+        }
         _pending.removeRange(0, sent);
+        _consecutiveFailures = 0;
+        _retryNotBefore = null;
+        _nextTimerDelay = _cycleDelay;
+        _lastUploadSuccessAt = clock();
+        _lastUploadError = null;
         if (_pending.isEmpty) {
-          await _file?.clear();
+          await _clearPersistent();
         } else {
-          await _file?.writePendingLines(_pending);
+          await _writePersistent(_pending);
         }
+        notifyListeners();
+      } else {
+        _uploadFailed('http_${response.statusCode}', response);
       }
+    } on TimeoutException {
+      _uploadFailed('timeout', response);
     } on Object {
-      // keep the batch; the file already mirrors it
+      _uploadFailed('unreachable', response);
     } finally {
       _sending = false;
     }
@@ -777,16 +988,25 @@ class TelemetryService extends ChangeNotifier {
   Future<void> reset() async {
     _timer?.cancel();
     _timer = null;
-    await _file?.clear();
+    await _clearPersistent();
     _file = null;
     _pending.clear();
     _early.clear();
     _started = false;
     _carried = false;
     _sending = false;
+    _consecutiveFailures = 0;
+    _retryNotBefore = null;
+    _nextTimerDelay = null;
+    _lastUploadAttemptAt = null;
+    _lastUploadSuccessAt = null;
+    _lastUploadError = null;
+    _lastRejectedLines = 0;
+    _persistentWrites = Future<void>.value();
     _enabled = false;
     _installId = null;
     _graphSalt = null;
+    _accountReadyAt = null;
     notifyListeners();
   }
 

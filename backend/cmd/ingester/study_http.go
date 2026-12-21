@@ -49,9 +49,13 @@ func installIDFromRequest(vals url.Values) string {
 // the exact minted shape, and dynamic text is capped. One bad line never
 // rejects the batch; the reply counts stored/rejected.
 func (s *server) handleStudyEvents(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, s.maxUp))
+	body, err := io.ReadAll(io.LimitReader(r.Body, s.maxUp+1))
 	if err != nil {
 		http.Error(w, "read body", http.StatusBadRequest)
+		return
+	}
+	if int64(len(body)) > s.maxUp {
+		http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
 		return
 	}
 	lines := bytes.Split(bytes.TrimRight(body, "\n"), []byte("\n"))
@@ -107,6 +111,14 @@ func (s *server) handleStudyEvents(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 		}
+		var health *studyNetworkHealth
+		if evt.Kind == "health" {
+			health, err = normalizeStudyNetworkHealth(evt.Health)
+			if err != nil {
+				rejected++
+				continue
+			}
+		}
 		if _, err := stmt.ExecContext(r.Context(),
 			tsVal, evt.InstallID,
 			sanitizeToken(evt.Kind), sanitizeToken(evt.Screen),
@@ -121,6 +133,12 @@ func (s *server) handleStudyEvents(w http.ResponseWriter, r *http.Request) {
 		if graph != nil {
 			if err := storeStudyGraph(r.Context(), tx, evt.InstallID, tsVal, graph); err != nil {
 				http.Error(w, "store graph", http.StatusInternalServerError)
+				return
+			}
+		}
+		if health != nil {
+			if err := storeStudyNetworkHealth(r.Context(), tx, evt.InstallID, tsVal, health); err != nil {
+				http.Error(w, "store health", http.StatusInternalServerError)
 				return
 			}
 		}
@@ -344,7 +362,7 @@ func (s *server) overviewData(r *http.Request) (map[string]any, error) {
 		        SUM(CASE WHEN kind = 'op' AND result != '' AND result != 'ok'
 		                 THEN 1 ELSE 0 END) AS err_events,
 		        SUM(CASE WHEN kind = 'op' THEN 1 ELSE 0 END)   AS op_events,
-		        AVG(CASE WHEN latency_ms IS NOT NULL THEN latency_ms END) AS avg_lat,
+		        AVG(CASE WHEN kind = 'op' AND latency_ms IS NOT NULL THEN latency_ms END) AS avg_lat,
 		        MAX(build)          AS build,
 		        MAX(tier)           AS tier
 		 FROM study_events

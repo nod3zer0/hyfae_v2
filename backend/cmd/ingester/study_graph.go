@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net"
 	"regexp"
 	"strings"
 )
@@ -18,9 +19,10 @@ var (
 )
 
 type studyGraphSnapshot struct {
-	People  []studyGraphPerson `json:"people"`
-	Follows []studyGraphFollow `json:"follows"`
-	Relays  []studyGraphRelay  `json:"relays"`
+	People          []studyGraphPerson `json:"people"`
+	Follows         []studyGraphFollow `json:"follows"`
+	Relays          []studyGraphRelay  `json:"relays"`
+	RelaysTruncated int                `json:"relaysTruncated"`
 }
 
 type studyGraphPerson struct {
@@ -57,9 +59,10 @@ func normalizeStudyGraph(in *studyGraphSnapshot) (*studyGraphSnapshot, error) {
 		return nil, fmt.Errorf("graph payload required")
 	}
 	out := &studyGraphSnapshot{
-		People:  []studyGraphPerson{},
-		Follows: []studyGraphFollow{},
-		Relays:  []studyGraphRelay{},
+		People:          []studyGraphPerson{},
+		Follows:         []studyGraphFollow{},
+		Relays:          []studyGraphRelay{},
+		RelaysTruncated: clampStudyCount(in.RelaysTruncated),
 	}
 	shown := map[string]bool{"self": true}
 	for i, person := range in.People {
@@ -106,16 +109,14 @@ func normalizeStudyGraph(in *studyGraphSnapshot) (*studyGraphSnapshot, error) {
 	relayIDs := map[string]bool{}
 	for _, relay := range in.Relays {
 		if len(out.Relays) == 100 {
-			break
+			out.RelaysTruncated = clampStudyCount(out.RelaysTruncated + 1)
+			continue
 		}
 		if !studyRelayAlias.MatchString(relay.ID) || relayIDs[relay.ID] {
 			return nil, fmt.Errorf("invalid or duplicate relay alias")
 		}
 		clean := relay
-		clean.Host = strings.TrimSpace(capText(relay.Host))
-		if len(clean.Host) > 255 {
-			clean.Host = clean.Host[:255]
-		}
+		clean.Host = sanitizeStudyRelayHost(relay.Host)
 		if clean.Host == "" {
 			continue
 		}
@@ -130,6 +131,35 @@ func normalizeStudyGraph(in *studyGraphSnapshot) (*studyGraphSnapshot, error) {
 		relayIDs[clean.ID] = true
 	}
 	return out, nil
+}
+
+func sanitizeStudyRelayHost(raw string) string {
+	host := strings.ToLower(strings.TrimSpace(capText(raw)))
+	if len(host) > 255 {
+		host = host[:255]
+	}
+	if strings.HasPrefix(host, "npub1") {
+		return "nostr-identity-host"
+	}
+	host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
+	if host == "localhost" {
+		return host
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		switch {
+		case ip.IsLoopback():
+			return "localhost"
+		case ip.IsPrivate() || ip.IsLinkLocalUnicast():
+			return "private-ip"
+		default:
+			return "ip-literal"
+		}
+	}
+	// An IPv6 zone suffix is still an IP literal, not a DNS hostname.
+	if strings.Contains(host, ":") {
+		return "ip-literal"
+	}
+	return host
 }
 
 func clampStudyCount(n int) int {

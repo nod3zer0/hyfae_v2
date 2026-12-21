@@ -70,6 +70,17 @@ func TestIngester_TelemetryBatchStored(t *testing.T) {
 // sweep's product-insights ticket 02): a multipart report with a
 // screenshot stores the row and the bytes; an empty description is
 // refused; the auth token gates when configured.
+func TestIngester_TelemetryRejectsOversizedBody(t *testing.T) {
+	s := newTestServer(t, t.TempDir(), "")
+	s.maxUp = 32
+	req := httptest.NewRequest(http.MethodPost, "/v1/telemetry", strings.NewReader(`{"kind":"nav","screen":"`+strings.Repeat("x", 64)+`"}`))
+	rec := httptest.NewRecorder()
+	s.handleTelemetry(rec, req)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized telemetry = %d, want 413", rec.Code)
+	}
+}
+
 func TestIngester_ReportWithScreenshot(t *testing.T) {
 	dir := t.TempDir()
 	s := newTestServer(t, dir, "sekrit")

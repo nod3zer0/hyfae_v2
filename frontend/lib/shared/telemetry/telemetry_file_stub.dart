@@ -1,20 +1,47 @@
-/// Web/stub half of the telemetry pending-file pair: a browser tab has no
-/// filesystem the app owns, so the pending batch lives in memory only. The
-/// honest wording for the settings screen and this comment is the same: the
-/// browser tier remembers the unsent batch for the session, not across a
-/// reload. The collector receives what the session produced; nothing beyond
-/// that is promised, and a buffer that flushes about every minute has little
-/// to lose either way.
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Browser half of the pending-store pair. SharedPreferences is backed by
+/// local storage on the web, so an unsent batch survives reloads and browser
+/// restarts without adding a second storage convention to the native tiers.
+/// The service still bounds and serializes every snapshot before it reaches
+/// this class; storage failures degrade to memory-only telemetry and must
+/// never prevent the app from starting or running.
 class TelemetryFileStore {
-  const TelemetryFileStore();
+  const TelemetryFileStore._(this._prefs);
 
-  static Future<TelemetryFileStore> open({String? overridePath}) async =>
-      const TelemetryFileStore();
+  final SharedPreferences? _prefs;
 
-  /// The previous run's unsent batch, if any. Never, on this tier.
-  Future<List<String>> readPendingLines() async => const <String>[];
+  static const String _pendingKey = 'telemetry_pending_lines_v1';
 
-  Future<void> writePendingLines(List<String> lines) async {}
+  static Future<TelemetryFileStore> open({String? overridePath}) async {
+    try {
+      return TelemetryFileStore._(await SharedPreferences.getInstance());
+    } on Object {
+      return const TelemetryFileStore._(null);
+    }
+  }
 
-  Future<void> clear() async {}
+  Future<List<String>> readPendingLines() async {
+    try {
+      return _prefs?.getStringList(_pendingKey) ?? const <String>[];
+    } on Object {
+      return const <String>[];
+    }
+  }
+
+  Future<void> writePendingLines(List<String> lines) async {
+    try {
+      await _prefs?.setStringList(_pendingKey, lines);
+    } on Object {
+      // The in-memory queue remains authoritative for this session.
+    }
+  }
+
+  Future<void> clear() async {
+    try {
+      await _prefs?.remove(_pendingKey);
+    } on Object {
+      // See writePendingLines.
+    }
+  }
 }

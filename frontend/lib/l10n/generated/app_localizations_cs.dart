@@ -5734,11 +5734,31 @@ class AppLocalizationsCs extends AppLocalizations {
       'Vypnuto - nic se neposílá a nic se neshromažďuje, dokud sdílení nezapneš.';
 
   @override
+  String diagnosticsSharePending(int pending) {
+    return 'Na zařízení je uloženo $pending záznamů; zatím se nic nepodařilo nahrát.';
+  }
+
+  @override
+  String diagnosticsShareHealthy(String time, int pending) {
+    return 'Poslední nahrání proběhlo $time; na zařízení je $pending záznamů.';
+  }
+
+  @override
+  String diagnosticsShareRetry(int pending, String time) {
+    return 'Kolektor je nedostupný. Na zařízení zůstává $pending záznamů; další pokus $time.';
+  }
+
+  @override
+  String diagnosticsShareRejected(int count) {
+    return 'V poslední přijaté dávce kolektor odmítl $count řádků.';
+  }
+
+  @override
   String get diagnosticsCollectTitle => 'Co sdílení obsahuje';
 
   @override
   String get diagnosticsWhatWeCollect =>
-      'Které obrazovky jsi otevřel, které operace selhaly a jak dlouho trvaly, velikosti stránek, řádky chyb enginu na této obrazovce, náhodné ID instalace a pseudonymizovanou strukturu grafu: náhodné aliasy osob a relé, hostitele relé, štítky a skóre důvěry a počty vztahů, příspěvků a odpovědí. Nikdy: zobrazovaná jména, veřejné klíče, ID poznámek, texty příspěvků, článků či zpráv, hledané výrazy nebo soukromé klíče.';
+      'Otevřené obrazovky, výsledky a latence operací, velikosti stránek, omezené chybové řádky enginu, náhodné ID instalace, pseudonymizovanou strukturu grafu a stav relé: veřejné DNS názvy (IP adresy a Nostr identity se ukládají jen jako kategorie), stav připojení, latence, časy poslední odpovědi či publikace a klasifikované důvody chyb. Nikdy: zobrazovaná jména, veřejné klíče, ID poznámek, texty příspěvků, článků či zpráv, hledané výrazy nebo soukromé klíče.';
 
   @override
   String get diagnosticsStudyTitle => 'Pomoz studii';
@@ -7095,7 +7115,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get settingsTelemetrySubtitle =>
-      'Ve studijních sestaveních zapnuto: časy načítání, používání funkcí, diagnostika a pseudonymizovaná struktura grafu (hostitelé relé, štítky důvěry, počty). Žádná jména, veřejné klíče ani obsah příspěvků či zpráv. Vypnutím zastavíš veškeré odesílání.';
+      'Ve studijních sestaveních zapnuto: časy načítání, používání funkcí, diagnostika, pseudonymizovaná struktura grafu a stav relé. Veřejné DNS názvy se sdílí; IP adresy a Nostr identity se ukládají jako kategorie. Žádná jména, veřejné klíče ani obsah příspěvků či zpráv. Vypnutím zastavíš veškeré odesílání.';
 
   @override
   String get reportTitle => 'Nahlásit problém';

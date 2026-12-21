@@ -125,7 +125,7 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
   /// placeholder of a failed boot costs nothing (it emits no events).
   static void _followEngine(HyfaeEngine engine, EngineInitException? failure) {
     DiagnosticsStore.instance.attachEngine(engine);
-    if (failure != null) {
+    if (failure != null && !AccountReasons.isGateReason(failure.reason)) {
       DiagnosticsStore.instance.recordBootError(
         stage: failure.stage,
         message:
@@ -472,6 +472,7 @@ class _HyfaeMaterialApp extends ConsumerWidget {
   /// "the store has not answered" as "never shown" would flash the tour in front
   /// of every returning reader on the way in.
   Widget _afterIdentity(WidgetRef ref) {
+    TelemetryService.instance.markAccountReady();
     final bool? tourSeen = ref.watch(firstRunTourProvider);
     if (tourSeen == null) return const BootWaitingScreen();
     if (tourSeen) return const _NavigationShell();

@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/shared/diagnostics/diagnostics_store.dart';
+import 'package:frontend/shared/telemetry/network_health_telemetry.dart';
 import 'package:frontend/shared/telemetry/telemetry_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -21,6 +23,7 @@ void main() {
 
   final List<http.Request> sent = <http.Request>[];
   int respondWith = 200;
+  Map<String, String> responseHeaders = <String, String>{};
 
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -30,17 +33,21 @@ void main() {
     TelemetryService.ingestTokenOverride = null;
     TelemetryService.buildOverride = 'study-build-stamp';
     TelemetryService.tierOverride = () => TargetPlatform.linux;
+    TelemetryService.uploadTimeout = const Duration(seconds: 15);
+    TelemetryService.retryBaseDelay = const Duration(seconds: 60);
+    TelemetryService.retryMaxDelay = const Duration(minutes: 15);
+    TelemetryService.retryJitter = false;
+    TelemetryService.clock = DateTime.now;
     sent.clear();
     respondWith = 200;
+    responseHeaders = <String, String>{};
     telemetry.client = MockClient((http.Request request) async {
       sent.add(request);
-      return http.Response('', respondWith);
+      return http.Response('', respondWith, headers: responseHeaders);
     });
     await telemetry.start();
-    // The default is now OFF (the field-study spec's consent default), so
-    // the suite opts in once here and every test below studies post-consent
-    // behavior; the consent-default test re-establishes the pristine state
-    // itself.
+    // Opt in once here so every test below studies post-consent behavior;
+    // the default/on-off test re-establishes each pristine state itself.
     await telemetry.setShareEnabled(true);
   });
 
@@ -50,6 +57,11 @@ void main() {
     TelemetryService.ingestTokenOverride = null;
     TelemetryService.buildOverride = '';
     TelemetryService.tierOverride = () => null;
+    TelemetryService.uploadTimeout = const Duration(seconds: 15);
+    TelemetryService.retryBaseDelay = const Duration(seconds: 60);
+    TelemetryService.retryMaxDelay = const Duration(minutes: 15);
+    TelemetryService.retryJitter = true;
+    TelemetryService.clock = DateTime.now;
   });
 
   List<Map<String, Object?>> flushed() => sent
@@ -168,18 +180,128 @@ void main() {
     expect(telemetry.pendingCount, 0);
   });
 
-  test('a failing collector keeps the batch for the next tick', () async {
-    respondWith = 503;
-    telemetry.recordNav('wiki');
-    await telemetry.flushNow();
-    expect(telemetry.pendingCount, 1);
+  test(
+    'a failing collector keeps the batch and retries after backoff',
+    () async {
+      var now = DateTime.utc(2026, 12, 21, 12);
+      TelemetryService.clock = () => now;
+      respondWith = 503;
+      telemetry.recordNav('wiki');
+      await telemetry.flushNow();
+      expect(telemetry.pendingCount, 1);
+      expect(telemetry.consecutiveFailures, 1);
+      expect(telemetry.retryNotBefore, now.add(const Duration(seconds: 60)));
 
+      respondWith = 200;
+      await telemetry.flushNow();
+      expect(sent, hasLength(1), reason: 'backoff gates every automatic flush');
+      expect(telemetry.pendingCount, 1);
+
+      now = now.add(const Duration(seconds: 60));
+      await telemetry.flushNow();
+      expect(telemetry.pendingCount, 0);
+      expect(telemetry.consecutiveFailures, 0);
+      expect(telemetry.lastUploadSuccessAt, now);
+      // The retry re-sends the SAME line (that is the keep-the-batch promise),
+      // so assert on the successful attempt's body, not on both attempts'.
+      expect(const LineSplitter().convert(sent.last.body), hasLength(1));
+    },
+  );
+
+  test('retry backoff grows, caps, and honors Retry-After', () async {
+    var now = DateTime.utc(2026, 12, 21, 12);
+    TelemetryService.clock = () => now;
+    TelemetryService.retryBaseDelay = const Duration(seconds: 10);
+    TelemetryService.retryMaxDelay = const Duration(seconds: 25);
+    telemetry.recordNav('feed');
+
+    respondWith = 503;
+    for (final int seconds in <int>[10, 20, 25]) {
+      await telemetry.flushNow();
+      expect(telemetry.retryNotBefore, now.add(Duration(seconds: seconds)));
+      final int attempts = sent.length;
+      await telemetry.flushNow();
+      expect(sent, hasLength(attempts));
+      now = now.add(Duration(seconds: seconds));
+    }
+
+    respondWith = 429;
+    responseHeaders = <String, String>{'retry-after': '120'};
+    await telemetry.flushNow();
+    expect(telemetry.retryNotBefore, now.add(const Duration(seconds: 120)));
+
+    now = now.add(const Duration(seconds: 120));
     respondWith = 200;
     await telemetry.flushNow();
     expect(telemetry.pendingCount, 0);
-    // The retry re-sends the SAME line (that is the keep-the-batch promise),
-    // so assert on the successful attempt's body, not on both attempts'.
-    expect(const LineSplitter().convert(sent.last.body), hasLength(1));
+    expect(telemetry.consecutiveFailures, 0);
+  });
+
+  test('an upload timeout keeps the batch and releases the sender', () async {
+    TelemetryService.uploadTimeout = const Duration(milliseconds: 5);
+    telemetry.client = MockClient((http.Request request) async {
+      sent.add(request);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      return http.Response('', 200);
+    });
+    telemetry.recordNav('feed');
+
+    await telemetry.flushNow();
+    expect(telemetry.pendingCount, 1);
+    expect(telemetry.lastUploadError, 'timeout');
+    expect(telemetry.consecutiveFailures, 1);
+  });
+
+  test('recovery uploads bounded event and byte batches', () async {
+    for (var i = 0; i < 300; i++) {
+      telemetry.recordNav('screen-$i');
+    }
+    await telemetry.flushNow();
+    expect(sent, hasLength(1));
+    expect(const LineSplitter().convert(sent.single.body), hasLength(250));
+    expect(telemetry.pendingCount, 50);
+    await telemetry.flushNow();
+    expect(sent, hasLength(2));
+    expect(telemetry.pendingCount, 0);
+
+    sent.clear();
+    for (var i = 0; i < 200; i++) {
+      telemetry.recordNav('${i.toString()}-${'x' * 5000}');
+    }
+    await telemetry.flushNow();
+    expect(sent, hasLength(1));
+    expect(
+      sent.single.bodyBytes.length,
+      lessThanOrEqualTo(TelemetryService.maxBatchBytes),
+    );
+    expect(telemetry.pendingCount, greaterThan(0));
+  });
+
+  test('an in-flight success cannot drop post-opt-in events', () async {
+    final Completer<http.Response> response = Completer<http.Response>();
+    telemetry.client = MockClient((http.Request request) {
+      sent.add(request);
+      return response.future;
+    });
+    telemetry.recordNav('feed');
+    final Future<void> flushing = telemetry.flushNow();
+    await Future<void>.delayed(Duration.zero);
+    expect(sent, hasLength(1));
+
+    await telemetry.setShareEnabled(false);
+    await telemetry.setShareEnabled(true);
+    telemetry.recordNav('settings');
+    response.complete(http.Response('', 200));
+    await flushing;
+
+    expect(telemetry.pendingCount, 1);
+    expect(
+      (jsonDecode(telemetry.pendingSnapshot.single)
+          as Map<String, Object?>)['screen'],
+      'settings',
+    );
+    await telemetry.flushNow();
+    expect(telemetry.pendingCount, 0);
   });
 
   test(
@@ -292,6 +414,25 @@ void main() {
     expect(line.containsKey('latencyMs'), isFalse);
   });
 
+  test('new events reach durable storage before a network flush', () async {
+    final Directory dir = await Directory.systemTemp.createTemp('telemetries');
+    addTearDown(() => dir.delete(recursive: true));
+    await telemetry.reset();
+    TelemetryService.testPendingPath = '${dir.path}/pending.ndjson';
+    addTearDown(() => TelemetryService.testPendingPath = null);
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await telemetry.start();
+
+    telemetry.recordNav('feed');
+    await telemetry.checkpointPending();
+
+    final String stored = await File(
+      TelemetryService.testPendingPath!,
+    ).readAsString();
+    expect(stored, contains('"screen":"feed"'));
+    expect(sent, isEmpty);
+  });
+
   test('opt-out leaves the previous run pending-file unread', () async {
     // The carry-on-start path is the one way old data could survive the
     // new default: a participant who opted in last session, opted out, and
@@ -360,6 +501,13 @@ void main() {
     telemetry.recordOp(module: 'post', op: 'sync', result: 'ok', latencyMs: 9);
     telemetry.recordQuery(module: 'post', op: 'getFeed', rows: 3);
     telemetry.recordBoot(op: 'firstData', latencyMs: 800);
+    telemetry.recordNetworkHealth(
+      const TelemetryNetworkHealthSnapshot(
+        relays: <TelemetryNetworkRelayHealth>[],
+        wantedIds: 0,
+        inFlightFetches: 0,
+      ),
+    );
     DiagnosticsStore.instance.recordBootError(
       stage: 'identity',
       message: 'no key on this device',
@@ -373,10 +521,10 @@ void main() {
       }
     }
     expect(violations, isEmpty);
-    // And all five kinds actually made the round trip.
+    // And all six kinds actually made the round trip.
     expect(
       flushed().map((Map<String, Object?> l) => l['kind']).toSet(),
-      <String>{'nav', 'op', 'query', 'boot', 'diag'},
+      <String>{'nav', 'op', 'query', 'boot', 'health', 'diag'},
     );
   });
 }

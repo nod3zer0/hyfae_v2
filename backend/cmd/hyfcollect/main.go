@@ -68,6 +68,7 @@ var knownFields = map[string]bool{
 	"diagKind":  true,
 	"message":   true,
 	"detail":    true,
+	"health":    true, // closed relay-health schema; graph remains intentionally dropped
 	// Study stamp fields (user-testing dashboard ticket): the build stamp
 	// the make recipe baked in and the platform tier, both optional strings
 	// the app adds to every event line for the study cohort breakdown.
@@ -95,7 +96,7 @@ func main() {
 		os.Exit(1)
 	}
 	srv := &http.Server{
-		Addr: *addr,
+		Addr:    *addr,
 		Handler: newMux(maxBatchOr(*maxBatch), *dir),
 		// A stalled tester browser should not park a goroutine forever;
 		// batches are tiny, so these are generous by any real need.

@@ -87,15 +87,18 @@ class TelemetryGraphSnapshot {
     required this.people,
     required this.follows,
     required this.relays,
+    this.relaysTruncated = 0,
   });
 
   final List<TelemetryGraphPerson> people;
   final List<TelemetryGraphFollow> follows;
   final List<TelemetryGraphRelay> relays;
+  final int relaysTruncated;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'people': people.map((TelemetryGraphPerson p) => p.toJson()).toList(),
     'follows': follows.map((TelemetryGraphFollow e) => e.toJson()).toList(),
     'relays': relays.map((TelemetryGraphRelay r) => r.toJson()).toList(),
+    'relaysTruncated': relaysTruncated,
   };
 }

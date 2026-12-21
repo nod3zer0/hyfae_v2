@@ -3306,6 +3306,7 @@ _None._
 | `follows` | `[]rendezvous.GraphFollowEdge` |
 | `relays` | `[]rendezvous.GraphRelay` |
 | `selfRelays` | `[]rendezvous.GraphSelfRelay` |
+| `relaysTruncated` | `int` |
 
 ### rendezvous.wantlist.broadcast
 

@@ -62,6 +62,7 @@ func TestAdminNetworkDataIncludesGrowthIssuesAndReports(t *testing.T) {
 	seedEvents(t, mux, studyID)
 	postStudyEvents(t, mux, graphEvent(studyID, "2026-12-16T10:00:00Z", 1))
 	postStudyEvents(t, mux, graphEvent(studyID, "2026-12-16T10:05:00Z", 2))
+	postStudyEvents(t, mux, `{"v":1,"ts":"2026-12-16T10:06:00Z","installId":"`+studyID+`","kind":"health","health":{"relays":[{"id":"`+relayA+`","host":"relay.example","self":true,"connected":true,"alive":true,"lastSuccessTs":1797806340,"lastPublishTs":1797806280}],"wantedIds":0,"inFlightFetches":0}}`+"\n")
 	if _, err := s.db.Exec(`INSERT INTO reports (received_at, description, category, context)
 		VALUES (?, ?, ?, ?)`, 1790000000, "map stopped updating", "bug", `{"screen":"network-map"}`); err != nil {
 		t.Fatal(err)
@@ -94,12 +95,19 @@ func TestAdminNetworkDataIncludesGrowthIssuesAndReports(t *testing.T) {
 	if err := json.Unmarshal(data.Snapshot, &graph); err != nil || len(graph.People) != 2 {
 		t.Fatalf("latest snapshot = %+v err=%v", graph, err)
 	}
+	var health studyNetworkHealth
+	if err := json.Unmarshal(data.Health, &health); err != nil || len(health.Relays) != 1 || health.Relays[0].LastPublishTS == 0 {
+		t.Fatalf("latest health = %+v err=%v", health, err)
+	}
+	if data.HealthTS == 0 || data.Participants[0].Connected != 1 || data.Participants[0].HealthTS == 0 {
+		t.Fatalf("participant health summary = %+v", data.Participants[0])
+	}
 
 	req = httptest.NewRequest("GET", "/admin/network", nil)
 	req.AddCookie(cookie)
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
-	for _, want := range []string{`id="graph"`, "Snapshot growth", "Latest user reports", "setInterval"} {
+	for _, want := range []string{`id="graph"`, "Snapshot growth", "Network usability", "renderHealth", "Latest user reports", "setInterval"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("network page missing %q", want)
 		}
@@ -111,6 +119,9 @@ func TestAdminNetworkDataIncludesGrowthIssuesAndReports(t *testing.T) {
 	var count int
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM study_graph_snapshots WHERE install_id = ?`, studyID).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("snapshots remain after deletion: %d err=%v", count, err)
+	}
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM study_health_snapshots WHERE install_id = ?`, studyID).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("health remains after deletion: %d err=%v", count, err)
 	}
 }
 

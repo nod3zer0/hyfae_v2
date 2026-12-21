@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -169,6 +170,20 @@ func TestStudyEventsStoredWithAllowlist(t *testing.T) {
 	}
 }
 
+func TestStudyEventsRejectsOversizedBodyWithoutStoringPrefix(t *testing.T) {
+	s, mux := newStudyServer(t)
+	s.maxUp = 64
+	body := `{"v":1,"installId":"` + studyID + `","kind":"diag","message":"` + strings.Repeat("x", 100) + `"}` + "\n"
+	rec := postStudyEvents(t, mux, body)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized batch = %d, want 413", rec.Code)
+	}
+	var count int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM study_events`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("oversized prefix stored: count=%d err=%v", count, err)
+	}
+}
+
 func TestStudyEventsIngestTokenStillGates(t *testing.T) {
 	s, _ := newStudyServer(t)
 	s.token = "sekrit"
@@ -228,6 +243,11 @@ func TestSurveyValidationAndStorage(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "confidence") {
 		t.Errorf("error does not name the missing field")
 	}
+	for _, want := range []string{`name="consent" value="on" checked`, `type="submit"`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("validation rerender lost %q", want)
+		}
+	}
 	var n int
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM study_surveys`).Scan(&n)
 	if n != 0 {
@@ -240,6 +260,9 @@ func TestSurveyValidationAndStorage(t *testing.T) {
 	rec = getSurvey(mux, "POST", "/survey?installId="+studyID, form)
 	if !strings.Contains(rec.Body.String(), "consent") {
 		t.Errorf("consent error not shown")
+	}
+	if !strings.Contains(rec.Body.String(), `type="submit"`) {
+		t.Errorf("no-consent rerender lost the submit button")
 	}
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM study_surveys`).Scan(&n)
 	if n != 0 {
@@ -469,9 +492,9 @@ func TestParticipantMetricsAggregates(t *testing.T) {
 	if m.Errors != 1 || m.ErrorRate != 0.5 {
 		t.Fatalf("errors = %d rate = %v, want 1 / 0.5", m.Errors, m.ErrorRate)
 	}
-	// Latency samples: 900, 420, 30000 → avg 10440, p95 30000 (p95 index of
-	// 3 samples lands on the highest).
-	if m.LatencySamples != 3 || m.AvgLatency != 10440 || m.P95Latency != 30000 {
+	// Only operation latencies aggregate: 420 and 30000 → avg 15210, p95 30000.
+	// The separate 900 ms boot marker does not distort operation statistics.
+	if m.LatencySamples != 2 || m.AvgLatency != 15210 || m.P95Latency != 30000 {
 		t.Fatalf("latency samples=%d avg=%v p95=%v", m.LatencySamples, m.AvgLatency, m.P95Latency)
 	}
 	if m.ByBuild["abc+123"] != 6 || m.ByTier["linux"] != 6 {
@@ -539,6 +562,17 @@ func TestCSVExportAndDeletion(t *testing.T) {
 
 	// Deletion removes every linked record for the ID but nothing else.
 	seedEvents(t, mux, otherID) // second participant must survive
+	screenshot := filepath.Join(s.reports, "linked-report.png")
+	if err := os.WriteFile(screenshot, []byte("test screenshot"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.db.Exec(`INSERT INTO reports (received_at, description, category, context, screenshot) VALUES
+		(?, ?, ?, ?, ?), (?, ?, ?, ?, ?)`,
+		1, "linked", "bug", `{"telemetryTail":[{"installId":"`+studyID+`"}]}`, screenshot,
+		2, "other", "bug", `{"telemetryTail":[{"installId":"`+otherID+`"}]}`, "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	req = httptest.NewRequest("POST", "/admin/delete/"+studyID, nil)
 	req.AddCookie(cookie)
 	rec = httptest.NewRecorder()
@@ -558,6 +592,15 @@ func TestCSVExportAndDeletion(t *testing.T) {
 	if err := s.db.QueryRow(
 		`SELECT COUNT(*) FROM study_events WHERE install_id = ?`, otherID).Scan(&n); err != nil || n != 6 {
 		t.Fatalf("other participant's events = %d err=%v, want 6", n, err)
+	}
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM reports WHERE description = 'linked'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("linked report remains = %d err=%v", n, err)
+	}
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM reports WHERE description = 'other'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("unlinked report removed = %d err=%v", n, err)
+	}
+	if _, err := os.Stat(screenshot); !os.IsNotExist(err) {
+		t.Fatalf("linked screenshot still exists: %v", err)
 	}
 
 	// After deletion the overview no longer contains the ID anywhere.
@@ -605,6 +648,9 @@ func TestRateLimiting(t *testing.T) {
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("fourth request = %d, want 429", rec.Code)
 	}
+	if retry := rec.Header().Get("Retry-After"); retry == "" || retry == "0" || len(retry) > 2 {
+		t.Fatalf("Retry-After = %q, want remaining seconds in the one-minute window", retry)
+	}
 
 	// A different source address is a different bucket.
 	req := httptest.NewRequest("POST", "/v1/study/events",
@@ -623,6 +669,20 @@ func TestRateLimiting(t *testing.T) {
 	s.limiter.mu.Unlock()
 	if n != 0 {
 		t.Fatalf("sweep left %d buckets", n)
+	}
+}
+
+func TestRateLimiterSweepsStaleAddressesDuringTraffic(t *testing.T) {
+	rl := newRateLimiter(1, time.Minute)
+	start := time.Now()
+	rl.allow("one", start)
+	rl.allow("two", start)
+	rl.allow("three", start.Add(2*time.Minute))
+
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	if len(rl.windows) != 1 || rl.windows["three"] == nil {
+		t.Fatalf("stale buckets survived automatic sweep: %+v", rl.windows)
 	}
 }
 

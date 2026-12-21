@@ -366,12 +366,11 @@ class EngineHelper {
       );
     }
 
-    // The wire volume (product-insights ticket 01, "how much data per
-    // day"): this round trip's request + response payload sizes. The
-    // daily counter buckets it per day; the raw event carries the
-    // split only as the op's own record.
+    // In-process engine request + response JSON sizes, not network traffic.
     TelemetryService.instance.recordBytes(
       jsonEncode(payload ?? {}).length + jsonEncode(event.payload).length,
+      module: module,
+      op: operation,
     );
 
     // Telemetry (ticket 08): page size is the count of the payload's first
@@ -389,11 +388,12 @@ class EngineHelper {
     // The first query that answered anything is this app's cold-start
     // marker: the feed itself arrives through raw events, not here, so the
     // closest honest figure is "boot until the node answered with data".
-    if (!_firstDataRecorded) {
+    if (!_firstDataRecorded &&
+        !TelemetryService.isStudyInstrumentation(module, operation)) {
       _firstDataRecorded = true;
       TelemetryService.instance.recordBoot(
         op: 'firstData',
-        latencyMs: TelemetryService.instance.uptimeMs,
+        latencyMs: TelemetryService.instance.dataSessionUptimeMs,
       );
     }
 

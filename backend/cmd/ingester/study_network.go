@@ -16,6 +16,8 @@ type studyNetworkParticipant struct {
 	Follows     int    `json:"follows"`
 	Issues      int64  `json:"issues"`
 	HasSnapshot bool   `json:"hasSnapshot"`
+	HealthTS    int64  `json:"healthTs"`
+	Connected   int    `json:"connected"`
 }
 
 type studyNetworkHistoryPoint struct {
@@ -51,6 +53,8 @@ type studyNetworkData struct {
 	Participants []studyNetworkParticipant  `json:"participants"`
 	SnapshotTS   int64                      `json:"snapshotTs"`
 	Snapshot     json.RawMessage            `json:"snapshot"`
+	HealthTS     int64                      `json:"healthTs"`
+	Health       json.RawMessage            `json:"health"`
 	History      []studyNetworkHistoryPoint `json:"history"`
 	Issues       []studyNetworkIssue        `json:"issues"`
 	Reports      []studyNetworkReport       `json:"reports"`
@@ -70,6 +74,7 @@ func (s *server) handleAdminNetworkData(w http.ResponseWriter, r *http.Request) 
 		GeneratedAt:  time.Now().Unix(),
 		Participants: []studyNetworkParticipant{},
 		Snapshot:     json.RawMessage(`{"people":[],"follows":[],"relays":[]}`),
+		Health:       json.RawMessage(`{"relays":[],"wantedIds":0,"inFlightFetches":0}`),
 		History:      []studyNetworkHistoryPoint{},
 		Issues:       []studyNetworkIssue{},
 		Reports:      []studyNetworkReport{},
@@ -154,6 +159,29 @@ func (s *server) networkParticipants(r *http.Request) ([]studyNetworkParticipant
 	}
 
 	rows, err = s.db.QueryContext(r.Context(),
+		`SELECT install_id, ts, connected_count FROM study_health_snapshots
+		 WHERE id IN (SELECT MAX(id) FROM study_health_snapshots GROUP BY install_id)`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id string
+		var healthTS int64
+		var connected int
+		if err := rows.Scan(&id, &healthTS, &connected); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if participant := byID[id]; participant != nil {
+			participant.HealthTS = healthTS
+			participant.Connected = connected
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+
+	rows, err = s.db.QueryContext(r.Context(),
 		`SELECT install_id, COUNT(*) FROM study_events
 		 WHERE kind = 'diag' OR (kind = 'op' AND result != '' AND result != 'ok')
 		 GROUP BY install_id`)
@@ -198,6 +226,17 @@ func (s *server) loadNetworkParticipant(r *http.Request, id string, data *studyN
 	}
 	if err == nil {
 		data.Snapshot = json.RawMessage(payload)
+	}
+
+	var healthPayload string
+	err = s.db.QueryRowContext(r.Context(),
+		`SELECT ts, payload FROM study_health_snapshots
+		 WHERE install_id = ? ORDER BY id DESC LIMIT 1`, id).Scan(&data.HealthTS, &healthPayload)
+	if err != nil && err != sql.ErrNoRows {
+		return err
+	}
+	if err == nil {
+		data.Health = json.RawMessage(healthPayload)
 	}
 
 	rows, err := s.db.QueryContext(r.Context(),

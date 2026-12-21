@@ -462,6 +462,21 @@ class _VerboseEntryTile extends StatelessWidget {
   };
 }
 
+String _collectorStatus(TelemetryService telemetry, AppLocalizations l10n) {
+  final DateTime? retry = telemetry.retryNotBefore;
+  if (telemetry.retryWaiting && retry != null) {
+    return l10n.diagnosticsShareRetry(telemetry.pendingCount, _stampOf(retry));
+  }
+  final DateTime? success = telemetry.lastUploadSuccessAt;
+  if (success != null) {
+    return l10n.diagnosticsShareHealthy(
+      _stampOf(success),
+      telemetry.pendingCount,
+    );
+  }
+  return l10n.diagnosticsSharePending(telemetry.pendingCount);
+}
+
 /// Ticket 08's half of this screen: the opt-out switch, the caption that
 /// states its immediate effect in both positions, and the what-we-collect
 /// list. On by default is the owner's decision for the closed test (opt-out,
@@ -515,6 +530,18 @@ class _ShareSection extends StatelessWidget {
                 on ? l10n.diagnosticsShareOnNote : l10n.diagnosticsShareOffNote,
                 style: HyfaeText.caption,
               ),
+              if (on) ...<Widget>[
+                const SizedBox(height: HyfaeTokens.space1),
+                Text(
+                  _collectorStatus(telemetry, l10n),
+                  style: HyfaeText.caption,
+                ),
+                if (telemetry.lastRejectedLines > 0)
+                  Text(
+                    l10n.diagnosticsShareRejected(telemetry.lastRejectedLines),
+                    style: HyfaeText.caption.copyWith(color: HyfaeTokens.amber),
+                  ),
+              ],
               const SizedBox(height: HyfaeTokens.space2),
               Text(l10n.diagnosticsCollectTitle, style: HyfaeText.bodySmall),
               const SizedBox(height: HyfaeTokens.space1),
@@ -617,10 +644,7 @@ class _NetworkSection extends ConsumerWidget {
             data: (NetStateSnapshot snap) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  l10n.diagnosticsNetworkReading,
-                  style: sub,
-                ),
+                Text(l10n.diagnosticsNetworkReading, style: sub),
                 const SizedBox(height: HyfaeTokens.space1),
                 if (snap.relays.isEmpty)
                   Text(l10n.diagnosticsNetworkNoRelays, style: line)
@@ -839,10 +863,7 @@ class _ParticipationSection extends ConsumerWidget {
         ),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: rows,
-    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows);
   }
 
   /// The exchange ratio as a percentage word: "100%", "42%", or "—"

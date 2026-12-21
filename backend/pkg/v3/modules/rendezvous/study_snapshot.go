@@ -30,11 +30,12 @@ type StudyPerson struct {
 // all public keys. Relationship and activity counts are local observations,
 // never network-wide totals.
 type StudySnapshotResponse struct {
-	Self       string            `json:"self"`
-	People     []StudyPerson     `json:"people"`
-	Follows    []GraphFollowEdge `json:"follows"`
-	Relays     []GraphRelay      `json:"relays"`
-	SelfRelays []GraphSelfRelay  `json:"selfRelays"`
+	Self            string            `json:"self"`
+	People          []StudyPerson     `json:"people"`
+	Follows         []GraphFollowEdge `json:"follows"`
+	Relays          []GraphRelay      `json:"relays"`
+	SelfRelays      []GraphSelfRelay  `json:"selfRelays"`
+	RelaysTruncated int               `json:"relaysTruncated"`
 }
 
 // authorActivityCounter is implemented by the SQL note repository. Keeping
@@ -83,6 +84,7 @@ func (r *Rendezvous) handleStudySnapshot(ctx context.Context) (StudySnapshotResp
 		follows = append(follows, edge)
 	}
 	graph.Follows = follows
+	relaysTruncated := max(0, len(graph.Relays)-relayCap)
 	if len(graph.Relays) > relayCap {
 		graph.Relays = graph.Relays[:relayCap]
 	}
@@ -115,10 +117,11 @@ func (r *Rendezvous) handleStudySnapshot(ctx context.Context) (StudySnapshotResp
 		})
 	}
 	return StudySnapshotResponse{
-		Self:       graph.Self,
-		People:     people,
-		Follows:    graph.Follows,
-		Relays:     graph.Relays,
-		SelfRelays: graph.SelfRelays,
+		Self:            graph.Self,
+		People:          people,
+		Follows:         graph.Follows,
+		Relays:          graph.Relays,
+		SelfRelays:      graph.SelfRelays,
+		RelaysTruncated: relaysTruncated,
 	}, nil
 }

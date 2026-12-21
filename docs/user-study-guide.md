@@ -29,10 +29,13 @@ Everything below is optional. There is no required order and no success score.
 
 - Random install ID, timestamp, build stamp, and platform tier.
 - Screen/action or operation name, result, latency, row count, and bounded engine/render diagnostic text.
-- Changed social-graph snapshots: random per-install person aliases, follow relationships, relay hosts, trust tags and scores, and relationship/post/reply counts from your device's local view. These snapshots let the researcher watch graph growth and movement during the test. Aliases use a random salt that never leaves your device and cannot be joined across participants.
+- Changed social-graph snapshots: random per-install person aliases, follow relationships, public relay DNS hostnames, trust tags and scores, and relationship/post/reply counts from your device's local view. These snapshots let the researcher watch graph growth and movement during the test. Aliases use a random salt that never leaves your device and cannot be joined across participants. Literal relay IPs and Nostr-identity hostnames are replaced by categories.
+- Relay-health snapshots about once a minute: salted relay aliases, connection state, subscriptions, latency, usefulness, last-response and publish-acceptance times, and classified error reasons (for example `timeout` or `read_only`). Raw relay errors are not sent.
 - Survey fields: ease and confidence ratings, Agreement-versus-Quality comprehension, viewer-local moderation comprehension, Nostr experience, hardest step, optional comments, and deterministic follow-ups.
 
-The collector does **not** store display names, Nostr pubkeys, note IDs, post/reply or DM bodies, recovery phrases, private keys, arbitrary payloads, or IP addresses. Unknown event fields are dropped server-side, and graph aliases have a validated format. The reverse proxy is configured without access logging.
+The collector does **not** store display names, Nostr pubkeys, note IDs, post/reply or DM bodies, recovery phrases, private keys, arbitrary payloads, participant source IP addresses, or literal relay IP addresses. Unknown event fields are dropped server-side, and graph aliases have a validated format. The reverse proxy is configured without access logging.
+
+If the collector is unreachable, the app keeps working. Pending events are stored on your device across restarts and uploaded with bounded, jittered retries after the collector returns. Diagnostics shows the pending count and next retry time.
 
 You can inspect the same operation names in Diagnostics. Public relays and media/network services have their own logs and privacy policies outside this study's control.
 

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +10,8 @@ import 'package:frontend/shared/l10n/locale_provider.dart';
 import 'package:frontend/shared/telemetry/telemetry_service.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'localized_app_harness.dart';
@@ -18,15 +22,16 @@ import 'localized_app_harness.dart';
 DiagnosticsStore get store => DiagnosticsStore.instance;
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final String? Function() realPlatformLanguageCode = platformLanguageCode;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     platformLanguageCode = () => 'en';
     DiagnosticsStore.instance.reset();
-    // The screen renders the share switch off this singleton (ticket 08):
-    // reset restores the field-study spec's OFF default for each test in
-    // file order; start() mints the install id the survey section embeds.
+    // The screen renders the share switch off this singleton. Reset plus an
+    // endpointless test build restores that state; start() mints the install
+    // id the survey section embeds.
     await TelemetryService.instance.reset();
     await TelemetryService.instance.start();
   });
@@ -219,9 +224,16 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('What sharing includes'), findsOneWidget);
-      // The two claims a privacy reader came for, in the tester's own language.
-      expect(find.textContaining('not your account key'), findsOneWidget);
-      expect(find.textContaining('Never: post text'), findsOneWidget);
+      // The random pseudonym and the explicit no-content/no-key boundary.
+      expect(
+        find.textContaining('random per-install identifier'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Never: display names, pubkeys'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('post/article/DM text'), findsOneWidget);
     },
   );
 
@@ -246,6 +258,48 @@ void main() {
       expect(prefs.getBool('telemetry_share_enabled'), isTrue);
     },
   );
+
+  testWidgets('collector outage shows durable pending events and retry time', (
+    WidgetTester tester,
+  ) async {
+    final telemetry = TelemetryService.instance;
+    TelemetryService.endpointOverride = 'http://collector.test/ingest';
+    TelemetryService.retryJitter = false;
+    TelemetryService.clock = () => DateTime.utc(2026, 12, 21, 12);
+    telemetry.client = MockClient(
+      (_) async => http.Response('unavailable', 503),
+    );
+    final Directory dir = (await tester.runAsync(
+      () => Directory.systemTemp.createTemp('diagnostics-outage'),
+    ))!;
+    TelemetryService.testPendingPath = '${dir.path}/pending.ndjson';
+    addTearDown(() {
+      telemetry.client = null;
+      TelemetryService.endpointOverride = null;
+      TelemetryService.testPendingPath = null;
+      TelemetryService.retryJitter = true;
+      TelemetryService.clock = DateTime.now;
+      dir.delete(recursive: true);
+    });
+    await tester.runAsync(() async {
+      await telemetry.setShareEnabled(true);
+      telemetry.recordNav('feed');
+      await telemetry.flushNow();
+    });
+
+    await pumpLocalizedApp(
+      tester,
+      const DiagnosticsScreen(),
+      responses: <String, Map<String, Object?>>{
+        'net.state': <String, Object?>{'reading': <String, Object?>{}},
+      },
+    );
+    await tester.pump();
+
+    expect(find.textContaining('Collector unavailable'), findsOneWidget);
+    expect(find.textContaining('next retry'), findsOneWidget);
+    expect(find.textContaining('stored on this device'), findsWidgets);
+  });
 
   testWidgets(
     'the survey link renders only with a collector and carries the install id',
@@ -411,6 +465,8 @@ void main() {
       );
 
       await pumpLocalizedApp(tester, const DiagnosticsScreen());
+      await tester.pump();
+      await tester.ensureVisible(find.text('Copy diagnostics'));
       await tester.pump();
       await tester.tap(find.text('Copy diagnostics'));
       await tester.pump();

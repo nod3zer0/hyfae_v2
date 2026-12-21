@@ -714,6 +714,7 @@ func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string
 			lastErr = err
 			continue
 		}
+		c.view.RecordPublishSuccess(ep.Relay.ID)
 		c.relayRateSuccess(ep.Relay.ID)
 		sent++
 		c.markResponseAccepted(note, ep.Relay.ID)

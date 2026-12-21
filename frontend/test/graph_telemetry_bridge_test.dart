@@ -53,6 +53,38 @@ Map<String, Object?> _payload() => <String, Object?>{
   ],
 };
 
+Map<String, Object?> _healthPayload() => <String, Object?>{
+  'indexing': <String, Object?>{
+    'ownList': <String, Object?>{
+      'published': true,
+      'relays': <String>['wss://relay.example/path'],
+    },
+  },
+  'reading': <String, Object?>{
+    'pending': <String, Object?>{'wantedIds': 3, 'inFlightFetches': 2},
+    'relays': <Object>[
+      <String, Object?>{
+        'relay': 'wss://peer.example',
+        'connected': false,
+        'alive': false,
+        'lastError': 'context deadline exceeded',
+      },
+      <String, Object?>{
+        'relay': 'wss://relay.example/path',
+        'connected': true,
+        'alive': true,
+        'subscriptions': 2,
+        'latencyMs': 42,
+        'usefulness': 0.75,
+        'lastError': 'msg: read-only: queries only',
+        'lastAttempt': '2026-12-21T12:00:00Z',
+        'lastSuccess': '2026-12-21T11:59:00Z',
+        'lastPublish': '2026-12-21T11:58:00Z',
+      },
+    ],
+  },
+};
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final telemetry = TelemetryService.instance;
@@ -108,6 +140,94 @@ void main() {
     },
   );
 
+  test('own relays survive peer caps and omissions are explicit', () async {
+    final payload = _payload();
+    payload['selfRelays'] = <Object>[
+      <String, Object?>{'url': 'wss://own-one.example'},
+      <String, Object?>{'url': 'wss://own-two.example'},
+    ];
+    payload['relays'] = <Object>[
+      for (var i = 0; i < 110; i++)
+        <String, Object?>{'url': 'wss://peer-$i.example'},
+    ];
+    payload['relaysTruncated'] = 10;
+
+    final snapshot = studyGraphSnapshotFromPayload(payload, telemetry);
+    expect(snapshot.relays, hasLength(100));
+    expect(snapshot.relays.take(2).every((relay) => relay.self), isTrue);
+    expect(snapshot.relaysTruncated, 22);
+  });
+
+  test(
+    'published own-list and pinned flags identify participant relays',
+    () async {
+      final payload = _payload();
+      payload['selfRelays'] = <Object>[];
+      final graph = studyGraphSnapshotFromPayload(
+        payload,
+        telemetry,
+        ownRelayUrls: <String>{'wss://relay.example/path'},
+      );
+      expect(graph.relays.single.self, isTrue);
+
+      final health = studyNetworkHealthFromPayload(
+        _healthPayload(),
+        telemetry,
+        const <String>{},
+      );
+      expect(health.relays.first.self, isTrue);
+    },
+  );
+
+  test(
+    'health carries sanitized connectivity and read/write evidence',
+    () async {
+      await telemetry.setShareEnabled(true);
+      final health = studyNetworkHealthFromPayload(
+        _healthPayload(),
+        telemetry,
+        <String>{'wss://relay.example/path'},
+      );
+      expect(health.relays, hasLength(2));
+      expect(health.relays.first.self, isTrue);
+      expect(health.relays.first.connected, isTrue);
+      expect(health.relays.first.errorKind, 'read_only');
+      expect(health.relays.first.lastSuccessTs, greaterThan(0));
+      expect(health.relays.first.lastPublishTs, greaterThan(0));
+      expect(health.relays.last.errorKind, 'timeout');
+      expect(health.wantedIds, 3);
+      expect(health.inFlightFetches, 2);
+
+      final encoded = jsonEncode(health.toJson());
+      expect(encoded, isNot(contains('msg: read-only')));
+      telemetry.recordNetworkHealth(health);
+      final event =
+          jsonDecode(telemetry.pendingSnapshot.single) as Map<String, Object?>;
+      expect(event['kind'], 'health');
+      expect(event['health'], isA<Map<String, Object?>>());
+    },
+  );
+
+  test('offline pending buffer keeps only four health snapshots', () async {
+    await telemetry.setShareEnabled(true);
+    for (var i = 0; i < 6; i++) {
+      final payload = _healthPayload();
+      ((payload['reading'] as Map<String, Object?>)['pending']
+              as Map<String, Object?>)['wantedIds'] =
+          i;
+      telemetry.recordNetworkHealth(
+        studyNetworkHealthFromPayload(payload, telemetry, const <String>{}),
+      );
+    }
+    final events = telemetry.pendingSnapshot
+        .map((line) => jsonDecode(line) as Map<String, Object?>)
+        .where((line) => line['kind'] == 'health')
+        .toList();
+    expect(events, hasLength(4));
+    expect((events.first['health'] as Map<String, Object?>)['wantedIds'], 2);
+    expect((events.last['health'] as Map<String, Object?>)['wantedIds'], 5);
+  });
+
   test(
     'offline pending buffer keeps only the newest eight graph snapshots',
     () async {
@@ -147,6 +267,7 @@ void main() {
           ..._payload(),
           'success': true,
         },
+        'net.state': _healthPayload(),
       },
       onSend: (EngineRequest request) {
         if (request.operation == 'studySnapshot') snapshotReads++;
@@ -177,5 +298,9 @@ void main() {
         .map((line) => jsonDecode(line) as Map<String, Object?>)
         .firstWhere((line) => line['kind'] == 'graph');
     expect(event['graph'], isA<Map<String, Object?>>());
+    expect(
+      telemetry.pendingSnapshot.any((line) => line.contains('"kind":"health"')),
+      isTrue,
+    );
   });
 }

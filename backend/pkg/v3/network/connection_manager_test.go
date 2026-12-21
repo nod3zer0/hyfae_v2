@@ -614,6 +614,9 @@ func TestPublish_RecordsDialOutcomeOnSuccess(t *testing.T) {
 	_ = mgr.Publish(makeNote())
 	h := view.Health("r1")
 	assert.True(t, h.Alive, "successful dial should mark relay alive")
+	assert.NotZero(t, h.LastAlive, "a publish is proof of a successful relay response")
+	assert.NotZero(t, h.LastPublish, "publish acceptance proves write usability")
+	assert.Empty(t, h.LastErr)
 }
 
 func TestPublish_MarksRelayUnhealthyOnPublishError(t *testing.T) {
