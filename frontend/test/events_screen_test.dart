@@ -14,20 +14,22 @@ import 'localized_app_harness.dart';
 Map<String, Object?> _event({
   String id = 'event-1',
   String title = 'Board game night',
+  String author = 'organizer',
+  int? start,
   int attending = 2,
   int tentative = 1,
   String? ownStatus,
 }) => {
   'id': id,
-  'author': 'organizer',
+  'author': author,
   'd': 'board-night',
-  'coordinate': '31923:organizer:board-night',
+  'coordinate': '31923:$author:board-night',
   'title': title,
   'summary': 'Games for everyone',
   'description': 'Bring a favorite game or just yourself.',
   'locations': ['Community hall'],
-  'start': 2000000000,
-  'end': 2000007200,
+  'start': start ?? 2000000000,
+  'end': (start ?? 2000000000) + 7200,
   'tags': ['prague', 'board-games'],
   'createdAt': 1999990000,
   'attending': attending,
@@ -54,6 +56,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Board game night'), findsOneWidget);
     expect(find.text('2 attending · 1 tentative'), findsOneWidget);
+    expect(
+      requests
+          .firstWhere((r) => r.module == 'calendar' && r.operation == 'feed')
+          .payload['askNetwork'],
+      isTrue,
+    );
 
     await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
@@ -70,6 +78,52 @@ void main() {
     final place = requests.lastWhere((r) => r.operation == 'feed');
     expect(place.module, 'calendar');
     expect(place.payload['placeTag'], 'Brno');
+  });
+
+  testWidgets('calendar month shows own event with shared author actions', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime.now();
+    final own = _event(
+      author: 'self',
+      start: now.millisecondsSinceEpoch ~/ 1000,
+      ownStatus: 'accepted',
+    );
+    await pumpLocalizedApp(
+      tester,
+      const EventsScreen(),
+      responses: {
+        'identity.whoami': {'pubkey': 'self', 'npub': 'npub1self'},
+        'calendar.feed': {
+          'events': [own],
+        },
+        'calendar.agenda': {
+          'events': [own],
+        },
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Edit event'), findsOneWidget);
+    expect(find.text('Delete event'), findsOneWidget);
+
+    await tester.tap(find.text('Calendar'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(GridView), findsOneWidget);
+    expect(find.text('Board game night'), findsOneWidget);
+    expect(find.text('Edit event'), findsOneWidget);
+    expect(find.text('Delete event'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Next month'));
+    await tester.pumpAndSettle();
+    expect(find.text('Board game night'), findsNothing);
+    await tester.tap(find.text('Today'));
+    await tester.pumpAndSettle();
+    expect(find.text('Board game night'), findsOneWidget);
   });
 
   testWidgets('event form publishes title place topics and times', (

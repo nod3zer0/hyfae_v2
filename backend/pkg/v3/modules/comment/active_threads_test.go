@@ -1,14 +1,17 @@
 package comment_test
 
 import (
+	"context"
 	"testing"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	comment "nod3zer0/hyfae-v2/backend/pkg/v3/modules/comment"
 	post "nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
 
-func TestComment_ActiveThreadsOrdersHeldPostsByRecentComments(t *testing.T) {
+func TestComment_ActiveThreadsIncludesOnlyWatchedPosts(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)
 	bob := newUser(t, net)
@@ -28,13 +31,16 @@ func TestComment_ActiveThreadsOrdersHeldPostsByRecentComments(t *testing.T) {
 
 	var active comment.ActiveThreadsResponse
 	alice.handle(t, "comment", "activeThreads", comment.ActiveThreadsRequest{Limit: 10}, &active)
-	if len(active.Threads) != 2 {
-		t.Fatalf("active threads = %d, want two held roots", len(active.Threads))
+	if len(active.Threads) != 0 {
+		t.Fatalf("unwatched active threads = %+v, want none", active.Threads)
 	}
-	if active.Threads[0].Note.ID != first.Note.ID || active.Threads[0].CommentCount != 2 {
-		t.Fatalf("first active thread = %+v, want busy root with two comments", active.Threads[0])
+	if err := alice.store.Retention().SubscribeNoticeInterest(context.Background(), repository.NoticeSubscription{
+		Kind: network.WatchScopeThread, Value: second.Note.ID,
+	}, 10); err != nil {
+		t.Fatalf("watch quieter thread: %v", err)
 	}
-	if active.Threads[1].Note.ID != second.Note.ID || active.Threads[1].CommentCount != 1 {
-		t.Fatalf("second active thread = %+v, want quieter root with one comment", active.Threads[1])
+	alice.handle(t, "comment", "activeThreads", comment.ActiveThreadsRequest{Limit: 1}, &active)
+	if len(active.Threads) != 1 || active.Threads[0].Note.ID != second.Note.ID || active.Threads[0].CommentCount != 1 {
+		t.Fatalf("watched active threads = %+v, want only the quieter watched root", active.Threads)
 	}
 }

@@ -5,11 +5,9 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../shared/models/local_event.dart';
 import '../../shared/providers/events_provider.dart';
 import '../../shared/widgets/copyable_error_text.dart';
-import '../../src/core/identity/identity_provider.dart';
 import '../feed/post_screen.dart';
 import 'attendee_list.dart';
 import 'event_card.dart';
-import 'event_delete.dart';
 
 class EventDetailsScreen extends ConsumerWidget {
   const EventDetailsScreen({super.key, required this.eventId});
@@ -36,31 +34,20 @@ class EventDetailsScreen extends ConsumerWidget {
   }
 }
 
-class _EventRoot extends ConsumerWidget {
+class _EventRoot extends StatelessWidget {
   const _EventRoot({required this.event});
 
   final LocalEvent event;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final self = ref.watch(identityProvider).value?['pubkey'] as String?;
-    final own = self != null && event.author == self;
+  Widget build(BuildContext context) {
     return Column(
       children: [
         EventCard(
           event: event,
-          onDelete: own
-              ? () async {
-                  final deleted = await deleteEventWithConfirmation(
-                    context,
-                    ref,
-                    event,
-                  );
-                  if (deleted && context.mounted) {
-                    Navigator.of(context).pop();
-                  }
-                }
-              : null,
+          onDeleted: () {
+            if (context.mounted) Navigator.of(context).pop();
+          },
         ),
         AttendeeList(eventId: event.id),
       ],

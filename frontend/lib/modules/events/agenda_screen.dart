@@ -6,8 +6,6 @@ import '../../shared/providers/events_provider.dart';
 import '../../shared/widgets/copyable_error_text.dart';
 import '../../src/core/identity/identity_provider.dart';
 import 'event_card.dart';
-import 'event_create_screen.dart';
-import 'event_delete.dart';
 import 'event_details_screen.dart';
 
 class AgendaScreen extends ConsumerWidget {
@@ -33,37 +31,14 @@ class AgendaScreen extends ConsumerWidget {
             itemCount: items.length,
             itemBuilder: (context, index) {
               final event = items[index];
-              final own = event.author == self;
-              final role = own
-                  ? l10n.eventOrganizing
-                  : event.ownStatus == 'accepted'
-                  ? l10n.eventsJoined
-                  : l10n.eventsInterested;
               return EventCard(
                 event: event,
-                roleLabel: role,
-                onEdit: own
-                    ? () async {
-                        await Navigator.of(context).push<bool>(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                EventCreateScreen(initialEvent: event),
-                          ),
-                        );
-                        ref.invalidate(agendaProvider);
-                      }
-                    : null,
+                roleLabel: eventPersonalRoleLabel(l10n, event, self),
                 onOpen: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => EventDetailsScreen(eventId: event.id),
                   ),
                 ),
-                onDelete: own
-                    ? () async {
-                        await deleteEventWithConfirmation(context, ref, event);
-                        ref.invalidate(agendaProvider);
-                      }
-                    : null,
               );
             },
           ),

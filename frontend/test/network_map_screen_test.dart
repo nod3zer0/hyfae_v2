@@ -4,6 +4,7 @@
 // self + people + relay nodes from it, tap-through opens the profile,
 // and the own-profile tile opens the map (absent on other profiles).
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -112,20 +113,29 @@ void main() {
       );
       await tester.pumpAndSettle(const Duration(seconds: 1));
 
-      // Self node with the localized label, the person nodes (named
-      // and short-key fallback), and the relay glyphs. The relay
-      // chips are GLYPH-ONLY now (the thinning: sixty-plus host-name
-      // chips painted the ring into an unreadable wall), so the name
-      // is asserted on the TOOLTIP — the affordance the glyph keeps.
+      // Relay chips stay glyph-only; semantics carry the host name.
       expect(find.text('You'), findsOneWidget);
       expect(find.text('Alice'), findsOneWidget);
       // Bob has no stored name: the short-key fallback, 8 hex chars of
       // his pubkey.
       expect(find.text('person-b'), findsOneWidget);
-      expect(find.byTooltip('relay.example'), findsOneWidget);
-      expect(find.byTooltip('own.relay.example'), findsOneWidget);
+      expect(find.bySemanticsLabel('relay.example'), findsOneWidget);
+      expect(find.bySemanticsLabel('own.relay.example'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('relay.example'));
+      final TestGesture hover = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+      );
+      await hover.addPointer(location: Offset.zero);
+      addTearDown(hover.removePointer);
+      await hover.moveTo(
+        tester.getCenter(find.bySemanticsLabel('relay.example')),
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      expect(find.byType(GraphView), findsOneWidget);
+      expect(find.text('Alice'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('relay.example'));
       await tester.pumpAndSettle(const Duration(seconds: 1));
       expect(find.byType(RelayDetailScreen), findsOneWidget);
     },
@@ -504,7 +514,7 @@ void main() {
     // The map pans: outer-ring relays are reachable, not silently dropped.
     for (
       int i = 0;
-      i < 6 && find.byTooltip('relay-89.example').evaluate().isEmpty;
+      i < 6 && find.bySemanticsLabel('relay-89.example').evaluate().isEmpty;
       i++
     ) {
       await tester.drag(
@@ -513,7 +523,7 @@ void main() {
       );
       await tester.pumpAndSettle(const Duration(milliseconds: 200));
     }
-    expect(find.byTooltip('relay-89.example'), findsOneWidget);
+    expect(find.bySemanticsLabel('relay-89.example'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

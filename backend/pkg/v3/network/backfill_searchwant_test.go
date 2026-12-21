@@ -92,6 +92,24 @@ func TestSearchWant_TagSearchTracked(t *testing.T) {
 	assert.Equal(t, []int{KindTextNote}, pending.SearchWants[0].Kinds)
 }
 
+func TestSearchWant_KindSearchCarriesCalendarKind(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	b.RequestKind(31923, 50)
+	require.Len(t, published, 1)
+	want, ok := ParseWantList(published[0])
+	require.True(t, ok)
+	assert.Equal(t, []int{31923}, want.Kinds)
+	assert.Empty(t, want.Tags)
+	assert.Empty(t, want.Query)
+	assert.Equal(t, 50, want.Limit)
+}
+
 // TestSearchWant_Cancel is the cancel half: RetractSearchWant removes the
 // row and the emitted want carries Retracted — and parses back, because
 // the retraction shape (Handle + Retracted, no other constraint) is valid

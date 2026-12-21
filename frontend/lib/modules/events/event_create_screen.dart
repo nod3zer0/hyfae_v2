@@ -11,6 +11,7 @@ import '../../shared/widgets/copyable_error_text.dart';
 import '../../shared/widgets/image_attachments.dart';
 import '../../shared/widgets/tag_selection_field.dart';
 import '../../shared/models/local_event.dart';
+import '../feed/home_feed_provider.dart';
 import 'location_provider.dart';
 import 'location_picker_screen.dart';
 
@@ -188,6 +189,7 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
       );
       ref.invalidate(eventsProvider);
       ref.invalidate(agendaProvider);
+      ref.invalidate(homeFeedProvider);
       final edited = widget.initialEvent;
       if (edited != null) {
         ref.invalidate(eventDetailsProvider(edited.id));

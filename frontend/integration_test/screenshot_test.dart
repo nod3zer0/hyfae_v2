@@ -30,6 +30,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // ignore: depend_on_referenced_packages
 import 'package:riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart' as intl;
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/modules/network/network_view_screen.dart';
 import 'package:frontend/modules/notifications/notification_center_screen.dart';
@@ -2420,6 +2421,21 @@ void main() {
     expect(find.text('Board game night'), findsOneWidget);
     expect(find.text('8 attending · 1 tentative'), findsOneWidget);
     await _capture(tester, 'local_events_discovery');
+
+    final now = DateTime.now();
+    final calendarEvent = event('board-night', 'Board game night', 8)
+      ..['start'] = now.millisecondsSinceEpoch ~/ 1000
+      ..['end'] =
+          now.add(const Duration(hours: 2)).millisecondsSinceEpoch ~/ 1000;
+    responses['calendar.agenda'] = <String, Object?>{
+      'events': <Object>[calendarEvent],
+    };
+    await tester.tap(find.text('Calendar'));
+    await _settle(tester);
+    expect(find.byType(GridView), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text(intl.DateFormat.yMMMM('en').format(now)), findsOneWidget);
+    await _capture(tester, 'local_events_calendar');
 
     await pumpLocalizedApp(
       tester,

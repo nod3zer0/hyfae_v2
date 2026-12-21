@@ -25,14 +25,16 @@ const publishRequestTimeout = 3 * time.Second
 // package's own existing, already-tested Publish path (ticket 17:
 // module system had never been wired to a real network before).
 type EnginePublisher struct {
-	Conn *ConnectionManager
+	Conn  *ConnectionManager
+	Queue *DeliveryQueue
 }
 
 // Publish converts evt — already signed by the caller — into a Note
 // (Raw carries the exact signed bytes, which wssConn.Publish requires)
-// and sends it via Conn.Publish, which resolves the right relays
-// (outbox, recipients, thread hints) the same way every other Note this
-// node originates does. Populating Note.Tags from "t" tags is what
+// and hands it to Queue when the composition root provides the retrying
+// outbound path (otherwise it uses Conn.Publish directly). Both resolve the
+// right relays (outbox, recipients, thread hints) the same way every other
+// Note this node originates does. Populating Note.Tags from "t" tags is what
 // makes GetPublishRelays' own topic-relay routing (RelaysByTagActivity)
 // actually fire for tagged content (posts, comments, wiki revisions);
 // without it, publishing would silently fall back to author-outbox/
@@ -70,6 +72,13 @@ func (p EnginePublisher) Publish(ctx context.Context, evt nostr.Event) error {
 		case "p":
 			note.Mentions = append(note.Mentions, tag[1])
 		}
+	}
+	if p.Queue != nil {
+		// The module has already persisted the signed event. Hand it to the
+		// retrying outbound path without holding a UI operation on relay I/O;
+		// a nil return means accepted for delivery, not received by a peer.
+		go p.Queue.Enqueue(note)
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, publishRequestTimeout)
 	defer cancel()

@@ -284,8 +284,8 @@ type SetResponse struct {
 	Published bool `json:"published"`
 }
 
-// FetchRequest names authors whose kind-0 this node lacks; the
-// network is asked for their latest metadata and results land
+// FetchRequest names authors whose latest kind-0 this node requests;
+// known authors are refreshed too, since kind-0 is replaceable. Results land
 // through the same ingest parse the subscription uses. An EMPTY
 // pubkey list is the people-set convention (network-map-v2 ticket
 // 05, the rendezvous relayList.fetch empty-request convention's
@@ -460,8 +460,9 @@ func (p *Profile) CurrentMetadata() (nostr.Event, bool) {
 	return evt, true
 }
 
-// handleFetch asks the relays for kind-0s this node lacks. The query
-// opts into the bootstrap fallback (the user's own "benefit of the
+// handleFetch asks the relays for the latest kind-0 of every named author.
+// Stored profiles are refresh candidates, not a reason to skip the query.
+// The query opts into the bootstrap fallback (the user's own "benefit of the
 // doubt" rule, ticket 01, applied to profiles): a node with no relay
 // signals still asks the seeds, because an empty answer here is
 // otherwise indistinguishable from "these authors have no profile".
@@ -482,20 +483,23 @@ func (p *Profile) handleFetch(ctx context.Context, req FetchRequest) (FetchRespo
 		}
 		pubkeys = set
 	}
-	missing := make([]string, 0, len(pubkeys))
+	authors := make([]string, 0, len(pubkeys))
+	seen := make(map[string]struct{}, len(pubkeys))
 	for _, pk := range pubkeys {
 		if pk == "" {
 			continue
 		}
-		if _, err := p.nodes.Get(ctx, pk); err == repository.ErrNotFound {
-			missing = append(missing, pk)
+		if _, duplicate := seen[pk]; duplicate {
+			continue
 		}
+		seen[pk] = struct{}{}
+		authors = append(authors, pk)
 	}
-	if len(missing) == 0 {
+	if len(authors) == 0 {
 		return FetchResponse{}, nil
 	}
 	notes, err := p.conn.Query(network.Filter{
-		Authors:             missing,
+		Authors:             authors,
 		Kinds:               []int{KindMetadata},
 		Mode:                network.QueryRecent,
 		FallbackToBootstrap: true,

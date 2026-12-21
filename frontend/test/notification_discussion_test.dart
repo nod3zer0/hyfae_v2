@@ -27,7 +27,7 @@ Map<String, Object?> _notification(
 };
 
 void main() {
-  testWidgets('notification center shows held active discussions', (
+  testWidgets('notification center shows watched active discussions', (
     tester,
   ) async {
     await pumpLocalizedApp(
@@ -45,7 +45,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Active discussions'), findsOneWidget);
     expect(
-      find.text('Held posts with comments in the last 7 days'),
+      find.text('Watched posts with comments in the last 7 days'),
       findsOneWidget,
     );
     expect(find.text('Busy discussion'), findsOneWidget);

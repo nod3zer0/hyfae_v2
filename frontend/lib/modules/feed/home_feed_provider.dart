@@ -75,6 +75,23 @@ final homeFeedProvider = NotifierProvider.autoDispose
 final Map<HomeFeedKey, FeedState> homeUnionPageCache =
     <HomeFeedKey, FeedState>{};
 
+/// Removes every held revision of a deleted calendar event before invalidated
+/// controllers reseed from the session caches. Without this, a rebuilt feed
+/// repaints the deleted card from [feedPageCache] or [homeUnionPageCache].
+void removeDeletedEventFromFeedCaches(LocalEvent deleted) {
+  FeedState purge(FeedState state) => state.copyWith(
+    events: state.events
+        .where(
+          (event) =>
+              event.id != deleted.id && event.coordinate != deleted.coordinate,
+        )
+        .toList(growable: false),
+  );
+
+  feedPageCache.updateAll((_, state) => purge(state));
+  homeUnionPageCache.updateAll((_, state) => purge(state));
+}
+
 /// The live-ingest counter (the "optimistic feed" ask): bumps every
 /// time the engine's posts handler reports new bytes landed
 /// (post.ingested, throttled backend-side to one signal per window).

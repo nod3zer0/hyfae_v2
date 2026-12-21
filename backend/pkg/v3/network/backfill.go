@@ -1702,6 +1702,20 @@ func (b *Backfill) RequestContentSearch(query string, kind int, limit int) {
 	})
 }
 
+// RequestKind publishes an explicit kind-scoped public-content discovery want.
+// It is the bounded fallback for surfaces whose content has no required tag,
+// such as the calendar's unfiltered discovery view. Have/fetch reuse the
+// ordinary two-phase path; query-only search wants are unchanged.
+func (b *Backfill) RequestKind(kind int, limit int) {
+	if b.queue == nil || kind <= 0 {
+		return
+	}
+	if limit < 0 {
+		limit = 0
+	}
+	b.emitWant(WantList{Handle: b.newHandle(), Kinds: []int{kind}, Limit: limit})
+}
+
 // RequestTagSearch publishes an explicit tag-scoped content discovery want.
 // The ordinary emission path expands accepted members and splits large groups.
 func (b *Backfill) RequestTagSearch(tags []string, kind int, limit int) {

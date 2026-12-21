@@ -33,6 +33,7 @@ Future<bool> deleteEventWithConfirmation(
   if (confirmed != true) return false;
   final deleted = await EventService.delete(ref.read(engineProvider), event.id);
   if (!deleted) return false;
+  removeDeletedEventFromFeedCaches(event);
   ref.invalidate(eventsProvider);
   ref.invalidate(agendaProvider);
   ref.invalidate(homeFeedProvider);

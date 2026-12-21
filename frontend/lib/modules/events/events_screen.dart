@@ -7,6 +7,7 @@ import '../../shared/providers/events_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/copyable_error_text.dart';
 import 'agenda_screen.dart';
+import 'calendar_screen.dart';
 import 'event_card.dart';
 import 'event_create_screen.dart';
 import 'event_details_screen.dart';
@@ -101,7 +102,7 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
       ),
       body: Column(
         children: [
-          if (_index != 1)
+          if (_index == 0 || _index == 3)
             Padding(
               padding: const EdgeInsets.all(HyfaeTokens.space3),
               child: Column(
@@ -183,6 +184,7 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
             child: switch (_index) {
               0 => _discover(),
               1 => const AgendaScreen(),
+              2 => const CalendarScreen(),
               _ => EventsMapScreen(key: ValueKey(_place), placeTag: _place),
             },
           ),
@@ -197,8 +199,12 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
             label: l10n.eventsDiscover,
           ),
           NavigationDestination(
-            icon: const Icon(Icons.calendar_month),
+            icon: const Icon(Icons.view_agenda_outlined),
             label: l10n.eventsAgenda,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.calendar_month),
+            label: l10n.eventsCalendar,
           ),
           NavigationDestination(
             icon: const Icon(Icons.map_outlined),

@@ -12,10 +12,23 @@ import '../../shared/widgets/action_button.dart';
 import '../../shared/widgets/compass_education.dart';
 import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/content_rating_mixin.dart';
+import '../../src/core/identity/identity_provider.dart';
 import '../feed/home_feed_provider.dart';
 import '../feed/media_viewer_screen.dart';
 import '../feed/widgets/post_card.dart';
+import 'event_create_screen.dart';
+import 'event_delete.dart';
 import 'event_time.dart';
+
+String eventPersonalRoleLabel(
+  AppLocalizations l10n,
+  LocalEvent event,
+  String? self,
+) {
+  if (self != null && event.author == self) return l10n.eventOrganizing;
+  if (event.ownStatus == 'accepted') return l10n.eventsJoined;
+  return l10n.eventsInterested;
+}
 
 class EventCard extends ConsumerStatefulWidget {
   const EventCard({
@@ -23,15 +36,13 @@ class EventCard extends ConsumerStatefulWidget {
     required this.event,
     this.onOpen,
     this.roleLabel,
-    this.onEdit,
-    this.onDelete,
+    this.onDeleted,
   });
 
   final LocalEvent event;
   final VoidCallback? onOpen;
   final String? roleLabel;
-  final VoidCallback? onEdit;
-  final VoidCallback? onDelete;
+  final VoidCallback? onDeleted;
 
   @override
   ConsumerState<EventCard> createState() => _EventCardState();
@@ -101,10 +112,29 @@ class _EventCardState extends ConsumerState<EventCard>
     );
   }
 
+  Future<void> _edit() async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => EventCreateScreen(initialEvent: widget.event),
+      ),
+    );
+  }
+
+  Future<void> _delete() async {
+    final deleted = await deleteEventWithConfirmation(
+      context,
+      ref,
+      widget.event,
+    );
+    if (deleted) widget.onDeleted?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final event = widget.event;
+    final self = ref.watch(identityProvider).value?['pubkey'] as String?;
+    final own = self != null && event.author == self;
     final joined = event.ownStatus == 'accepted';
     final interested = event.ownStatus == 'tentative';
     return InkWell(
@@ -278,18 +308,18 @@ class _EventCardState extends ConsumerState<EventCard>
                     label: '${event.repostCount}',
                     onPressed: showQuoteDialog,
                   ),
-                  if (widget.onEdit != null)
+                  if (own) ...[
                     OutlinedButton.icon(
-                      onPressed: widget.onEdit,
+                      onPressed: _edit,
                       icon: const Icon(Icons.edit_outlined),
                       label: Text(l10n.eventEditTitle),
                     ),
-                  if (widget.onDelete != null)
                     OutlinedButton.icon(
-                      onPressed: widget.onDelete,
+                      onPressed: _delete,
                       icon: const Icon(Icons.delete_outline),
                       label: Text(l10n.eventDeleteTitle),
                     ),
+                  ],
                 ],
               ),
           ],

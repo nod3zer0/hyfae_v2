@@ -6,7 +6,7 @@ import '../engine/engine_helper.dart';
 import '../models/post.dart';
 import '../models/serializers/post_serializer.dart';
 
-/// Held posts with the most comments in the backend's recency window.
+/// Watched posts with the most comments in the backend's recency window.
 /// This is local activity, never a claim about every discussion on Nostr.
 final activeThreadsProvider = FutureProvider.autoDispose<List<Post>>((
   ref,

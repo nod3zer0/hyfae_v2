@@ -95,6 +95,7 @@ void main() {
 
     expect(find.text('Attendees'), findsOneWidget);
     expect(find.text('Alice'), findsWidgets);
+    expect(find.text('Edit event'), findsOneWidget);
     await tester.tap(find.text('Delete event'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete event'));
@@ -103,5 +104,46 @@ void main() {
       (r) => r.module == 'calendar' && r.operation == 'delete',
     );
     expect(delete.payload['eventId'], 'event-1');
+  });
+
+  testWidgets('deleting from discover removes the card without re-login', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final own = _event(ownStatus: true);
+    final responses = <String, Map<String, Object?>>{
+      'identity.whoami': {'pubkey': 'self', 'npub': 'npub1self'},
+      'calendar.feed': {
+        'events': [own],
+      },
+      'calendar.agenda': {
+        'events': [own],
+      },
+      'calendar.delete': {'deleted': true},
+    };
+    await pumpLocalizedApp(
+      tester,
+      const EventsScreen(),
+      responses: responses,
+      onSend: (request) {
+        if (request.module == 'calendar' && request.operation == 'delete') {
+          responses['calendar.feed'] = {'events': <Object?>[]};
+          responses['calendar.agenda'] = {'events': <Object?>[]};
+        }
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Board game night'), findsOneWidget);
+
+    await tester.tap(find.text('Delete event'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete event'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Board game night'), findsNothing);
+    expect(find.text('No upcoming events held here yet.'), findsOneWidget);
   });
 }

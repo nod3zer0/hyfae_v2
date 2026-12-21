@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 )
@@ -44,6 +45,27 @@ func TestEnginePublisher_PublishConvertsAndDeliversTheSignedEvent(t *testing.T) 
 	}
 	if roundTripped.ID != evt.ID {
 		t.Fatalf("note.Raw round-trips to id %q, want %q", roundTripped.ID, evt.ID)
+	}
+}
+
+func TestEnginePublisher_QueueAcceptsPersistedEventWithoutBlocking(t *testing.T) {
+	published := make(chan Note, 1)
+	queue := NewDeliveryQueueFunc(func(note Note) error {
+		published <- note
+		return nil
+	})
+	pub := EnginePublisher{Queue: queue}
+	evt := nostr.Event{ID: "event-31923", PubKey: "organizer", Kind: 31923, Content: "held locally"}
+	if err := pub.Publish(context.Background(), evt); err != nil {
+		t.Fatalf("queue handoff: %v", err)
+	}
+	select {
+	case note := <-published:
+		if note.ID != evt.ID || note.Kind != evt.Kind {
+			t.Fatalf("queued note = %+v, want the signed calendar event", note)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("signed event never reached the retrying delivery queue")
 	}
 }
 

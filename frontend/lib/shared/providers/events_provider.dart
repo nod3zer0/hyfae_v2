@@ -40,6 +40,7 @@ final eventsProvider = FutureProvider.autoDispose
             module: BackendEndpoints.calendarModule,
             operation: BackendEndpoints.calendarFeed,
             payload: {
+              'askNetwork': true,
               if (query.placeTag.trim().isNotEmpty)
                 'placeTag': query.placeTag.trim(),
               if (query.nearGeohash.isNotEmpty)

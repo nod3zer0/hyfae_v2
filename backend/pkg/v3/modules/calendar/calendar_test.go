@@ -13,7 +13,9 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/calendar"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
 
 type calendarUser struct {
@@ -21,6 +23,16 @@ type calendarUser struct {
 	store  *sqlstore.SQLStore
 	engine *engine.Engine
 }
+
+type calendarBackfillHost struct {
+	backfill *network.Backfill
+}
+
+func (h *calendarBackfillHost) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "relayhost", New: func() module.Module { return h }}
+}
+
+func (h *calendarBackfillHost) Backfill() *network.Backfill { return h.backfill }
 
 func newCalendarUser(t *testing.T, net *enginetest.RecordingNet) *calendarUser {
 	t.Helper()
@@ -42,6 +54,40 @@ func newCalendarUser(t *testing.T, net *enginetest.RecordingNet) *calendarUser {
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 	net.Register(e)
 	return &calendarUser{id: id, store: store, engine: e}
+}
+
+func newCalendarUserWithBackfill(t *testing.T) (*calendarUser, <-chan network.Note) {
+	t.Helper()
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := sqlstore.NewStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	view := network.NewNetworkView()
+	mgr := network.NewConnectionManager(network.NewRendezvous(view, id.Signer.Pubkey(), nil), view)
+	noteStore := network.NewNoteStore(8)
+	published := make(chan network.Note, 2)
+	queue := network.NewDeliveryQueueFunc(func(note network.Note) error {
+		published <- note
+		return nil
+	})
+	backfill := network.NewBackfill(mgr, noteStore, noteStore, social.Contact{Node: social.NewNode(id.Signer.Pubkey(), "")}, queue)
+	t.Cleanup(func() { _ = backfill.Stop() })
+	net := enginetest.NewRecordingNet()
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"calendar":  (&calendar.Calendar{}).HyfaeModule(),
+		"relayhost": (&calendarBackfillHost{backfill: backfill}).HyfaeModule(),
+	}, engine.WithSigner(id.Signer), engine.WithPublisher(net), engine.WithStore(store))
+	if err != nil {
+		t.Fatalf("engine.New: %v", err)
+	}
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	net.Register(e)
+	return &calendarUser{id: id, store: store, engine: e}, published
 }
 
 func (u *calendarUser) pubkey() string { return u.id.Signer.Pubkey() }
@@ -124,6 +170,20 @@ func TestCalendar_CreateUsesNIP52TimeBasedShape(t *testing.T) {
 	}
 	if len(places) != 1 || len(topics) != 2 {
 		t.Fatalf("normalized place/topic tags = %+v", collectTags(evt.Tags, "t"))
+	}
+}
+
+func TestCalendar_FeedAskNetworkEmitsKindAndPlaceWants(t *testing.T) {
+	alice, published := newCalendarUserWithBackfill(t)
+	alice.handle(t, "feed", calendar.FeedRequest{AskNetwork: true, Limit: 50}, &calendar.FeedResponse{})
+	want, ok := network.ParseWantList(<-published)
+	if !ok || len(want.Kinds) != 1 || want.Kinds[0] != calendar.KindEvent || len(want.Tags) != 0 {
+		t.Fatalf("unfiltered calendar want = %+v, want kind %d without tags", want, calendar.KindEvent)
+	}
+	alice.handle(t, "feed", calendar.FeedRequest{AskNetwork: true, PlaceTag: "New York", Limit: 50}, &calendar.FeedResponse{})
+	want, ok = network.ParseWantList(<-published)
+	if !ok || len(want.Kinds) != 1 || want.Kinds[0] != calendar.KindEvent || len(want.Tags) != 1 || want.Tags[0] != "new-york" {
+		t.Fatalf("place calendar want = %+v, want kind %d and normalized place", want, calendar.KindEvent)
 	}
 }
 

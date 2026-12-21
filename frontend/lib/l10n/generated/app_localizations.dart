@@ -4603,6 +4603,30 @@ abstract class AppLocalizations {
   /// **'Agenda'**
   String get eventsAgenda;
 
+  /// Month-grid personal calendar tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar'**
+  String get eventsCalendar;
+
+  /// Calendar previous-month navigation tooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous month'**
+  String get eventsPreviousMonth;
+
+  /// Calendar next-month navigation tooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Next month'**
+  String get eventsNextMonth;
+
+  /// Calendar action returning to the current month and day.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get eventsToday;
+
   /// Event map tab.
   ///
   /// In en, this message translates to:
@@ -4657,10 +4681,10 @@ abstract class AppLocalizations {
   /// **'Active discussions'**
   String get notificationsActiveThreads;
 
-  /// Scope label clarifying that active discussions are local observations only.
+  /// Scope label clarifying that only watched local discussions appear.
   ///
   /// In en, this message translates to:
-  /// **'Held posts with comments in the last 7 days'**
+  /// **'Watched posts with comments in the last 7 days'**
   String get notificationsActiveThreadsScope;
 
   /// Notification title for a direct reply to the user's nested comment.

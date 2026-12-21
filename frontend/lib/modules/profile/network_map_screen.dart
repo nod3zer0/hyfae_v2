@@ -1045,35 +1045,44 @@ class _RelayNode extends StatelessWidget {
     final Color color = disabled
         ? HyfaeColors.textMuted
         : (isSelf ? HyfaeColors.accent : HyfaeColors.textDim);
-    return Tooltip(
-      // The glyph no longer reads as a word, so the name rides the
-      // tooltip: tap-and-hold (long-press) names the relay without
-      // any chip growing — the label lives where a reader can ask
-      // for it, not painted sixty times around the ring.
-      message: NetworkGraphRelay(
-        url: url,
-        kind: 'both',
-        users: const <String>[],
-      ).host,
+    final String host = NetworkGraphRelay(
+      url: url,
+      kind: 'both',
+      users: const <String>[],
+    ).host;
+    // graphview 1.5.1 unmounts keyed node children when Tooltip's hover
+    // overlay triggers a child-only relayout. Keep the chip layout-stable:
+    // semantics and long-press name it without inserting a hover overlay.
+    return Semantics(
+      label: host,
+      button: true,
       child: GestureDetector(
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => RelayDetailScreen(relayId: url),
           ),
         ),
-        child: Container(
-          width: 26,
-          height: 26,
-          padding: const EdgeInsets.all(5),
-          decoration: BoxDecoration(
-            color: isSelf ? HyfaeColors.accentGlow : HyfaeColors.surface,
-            borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: color, width: disabled ? 0.5 : 1),
-          ),
-          child: Icon(
-            disabled ? Icons.power_settings_new : Icons.dns_outlined,
-            size: 12,
-            color: color,
+        onLongPress: () {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(host)));
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: Container(
+            width: 26,
+            height: 26,
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: isSelf ? HyfaeColors.accentGlow : HyfaeColors.surface,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: color, width: disabled ? 0.5 : 1),
+            ),
+            child: Icon(
+              disabled ? Icons.power_settings_new : Icons.dns_outlined,
+              size: 12,
+              color: color,
+            ),
           ),
         ),
       ),

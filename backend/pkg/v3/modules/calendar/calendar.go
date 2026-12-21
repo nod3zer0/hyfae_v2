@@ -22,6 +22,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/messaging"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/relay"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
@@ -39,9 +40,14 @@ const (
 
 func init() { module.Register(&Calendar{}) }
 
+type backfillHost interface {
+	Backfill() *network.Backfill
+}
+
 type Calendar struct {
 	identity identity.Signer
 	publish  messaging.Publisher
+	backfill *network.Backfill
 	notes    repository.NoteRepository
 	ratings  repository.RatingRepository
 	reposts  repository.RepostRepository
@@ -77,6 +83,12 @@ func (c *Calendar) Provision(ctx module.Context) error {
 		c.reposts = ctx.Store.Reposts()
 		if ds, ok := ctx.Store.(repository.DocumentStore); ok {
 			c.docs = ds.Documents()
+		}
+	}
+	c.backfill = nil
+	if host, err := ctx.Module(relay.HostID); err == nil {
+		if h, ok := host.(backfillHost); ok {
+			c.backfill = h.Backfill()
 		}
 	}
 	return nil
@@ -158,6 +170,7 @@ type GetResponse struct {
 }
 
 type FeedRequest struct {
+	AskNetwork   bool     `json:"askNetwork,omitempty"`
 	PlaceTag     string   `json:"placeTag,omitempty"`
 	Authors      []string `json:"authors,omitempty"`
 	AttendingBy  []string `json:"attendingBy,omitempty"`
@@ -371,6 +384,14 @@ func (c *Calendar) handleGet(ctx context.Context, req GetRequest) (GetResponse, 
 }
 
 func (c *Calendar) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {
+	place := normalizePlaceTag(req.PlaceTag)
+	if req.AskNetwork && c.backfill != nil {
+		if place != "" {
+			c.backfill.RequestTagSearch([]string{place}, KindEvent, req.Limit)
+		} else {
+			c.backfill.RequestKind(KindEvent, req.Limit)
+		}
+	}
 	events, err := c.latestEvents(ctx)
 	if err != nil {
 		return FeedResponse{}, err
@@ -383,7 +404,6 @@ func (c *Calendar) handleFeed(ctx context.Context, req FeedRequest) (FeedRespons
 	if since == 0 {
 		since = time.Now().Unix()
 	}
-	place := normalizePlaceTag(req.PlaceTag)
 	var near *geoPoint
 	if req.NearGeohash != "" {
 		point, err := decodeGeohash(req.NearGeohash)

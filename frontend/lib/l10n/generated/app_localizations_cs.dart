@@ -2901,6 +2901,18 @@ class AppLocalizationsCs extends AppLocalizations {
   String get eventsAgenda => 'Agenda';
 
   @override
+  String get eventsCalendar => 'Kalendář';
+
+  @override
+  String get eventsPreviousMonth => 'Předchozí měsíc';
+
+  @override
+  String get eventsNextMonth => 'Další měsíc';
+
+  @override
+  String get eventsToday => 'Dnes';
+
+  @override
   String get eventsMap => 'Mapa';
 
   @override
@@ -2933,7 +2945,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get notificationsActiveThreadsScope =>
-      'Uložené příspěvky s komentáři za posledních 7 dní';
+      'Sledované příspěvky s komentáři za posledních 7 dní';
 
   @override
   String get notificationsReplyToYourComment => 'Odpověď na váš komentář';

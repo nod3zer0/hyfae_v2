@@ -395,22 +395,30 @@ func TestProfile_SetPublishesKind0(t *testing.T) {
 	t.Fatal("no kind-0 reached the wire")
 }
 
-// TestProfile_FetchQueriesNetworkAndIngests pins the fetch path: a
-// missing author's kind-0 comes back from the network through the
-// same ingest parse the subscription uses, and an author already
-// held is not re-asked.
+// TestProfile_FetchQueriesNetworkAndIngests pins both halves of replaceable
+// kind-0 retrieval: a missing profile arrives and an already-held name is
+// refreshed rather than pinning the first edition forever.
 func TestProfile_FetchQueriesNetworkAndIngests(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 
 	stranger := strings.Repeat("12", 32)
 	known := strings.Repeat("34", 32)
-	remote := []network.Note{{
-		ID:        "evt-remote",
-		Kind:      profile.KindMetadata,
-		Content:   `{"name":"remote-name","picture":"https://example.com/r.png"}`,
-		Timestamp: timeFromUnix(5000),
-		Author:    socialContact(stranger),
-	}}
+	remote := []network.Note{
+		{
+			ID:        "evt-remote",
+			Kind:      profile.KindMetadata,
+			Content:   `{"name":"remote-name","picture":"https://example.com/r.png"}`,
+			Timestamp: timeFromUnix(5000),
+			Author:    socialContact(stranger),
+		},
+		{
+			ID:        "evt-known-new",
+			Kind:      profile.KindMetadata,
+			Content:   `{"name":"updated-known"}`,
+			Timestamp: timeFromUnix(5000),
+			Author:    socialContact(known),
+		},
+	}
 
 	view := network.NewNetworkView()
 	view.SetTransportUsable(network.TransportWSS, true)
@@ -421,32 +429,29 @@ func TestProfile_FetchQueriesNetworkAndIngests(t *testing.T) {
 		"relayhost": (&feedHost{view: view, conn: conn}).HyfaeModule(),
 	})
 
-	// The known author is already stored; fetch must not re-query it
-	// (the query only names the missing stranger).
 	if err := u.store.Nodes().Save(context.Background(), nodeWith(known, "known-name", "", 4000)); err != nil {
 		t.Fatalf("seed known node: %v", err)
 	}
 
 	var resp profile.FetchResponse
 	u.call(t, "fetch", profile.FetchRequest{Pubkeys: []string{stranger, known}}, &resp)
-	if resp.Fetched != 1 {
-		t.Fatalf("fetched = %d, want 1", resp.Fetched)
+	if resp.Fetched != 2 {
+		t.Fatalf("fetched = %d, want both the missing and refreshed profiles", resp.Fetched)
 	}
 	if got := u.get(t, stranger); got.Name != "remote-name" {
 		t.Fatalf("stranger name = %q, want the fetched one", got.Name)
 	}
-	if got := u.get(t, known); got.Name != "known-name" {
-		t.Fatalf("known name = %q, want the stored one (not re-queried)", got.Name)
+	if got := u.get(t, known); got.Name != "updated-known" {
+		t.Fatalf("known name = %q, want the newer network edition", got.Name)
 	}
 }
 
 // TestProfile_FetchEmptyDerivesPeopleSet pins network-map-v2 ticket
 // 05's empty-request convention: no pubkeys in the request means the
 // module derives self + follows ∪ the self trust vector's targets,
-// then asks the network for the MISSING ones only — a trust target
-// nobody follows (the map's nameless person, the user report the
-// ticket exists for) gets a kind-0 query, and a follow already held
-// is not re-asked. The map's own people set is the same union minus
+// then asks the network for their latest replaceable kind-0 editions —
+// including authors already held locally. A trust target nobody follows
+// gets the same query as a follow. The map's own people set is the union minus
 // self (rendezvous's peopleSet); the extra self leg refreshes the
 // user's own kind-0 on the same course.
 func TestProfile_FetchEmptyDerivesPeopleSet(t *testing.T) {
@@ -454,7 +459,7 @@ func TestProfile_FetchEmptyDerivesPeopleSet(t *testing.T) {
 
 	followed := strings.Repeat("12", 32)
 	trusted := strings.Repeat("56", 32)
-	known := strings.Repeat("34", 32) // followed AND already stored — never re-queried
+	known := strings.Repeat("34", 32) // followed AND already stored — refreshed too
 	remote := []network.Note{
 		{
 			ID:        "evt-followed",
@@ -511,22 +516,18 @@ func TestProfile_FetchEmptyDerivesPeopleSet(t *testing.T) {
 		t.Fatalf("known name = %q, want the stored one (not re-queried)", got.Name)
 	}
 
-	// The queried author set is the derived missing set: self (its own
-	// kind-0 is a refresh leg too), the follow, the trust target — and
-	// NOT the already-held follow.
+	// The queried author set includes self, both follows, and the trust
+	// target. A stored row is a stale-cache candidate, not a reason to skip.
 	asked := make(map[string]bool)
 	for _, f := range scripted.recordedQueries() {
 		for _, author := range f.Authors {
 			asked[author] = true
 		}
 	}
-	for _, want := range []string{u.pubkey(), followed, trusted} {
+	for _, want := range []string{u.pubkey(), followed, trusted, known} {
 		if !asked[want] {
 			t.Fatalf("queried authors %v: %s was never asked for", asked, want)
 		}
-	}
-	if asked[known] {
-		t.Fatalf("queried authors %v: %s was re-asked though already stored", asked, known)
 	}
 }
 

@@ -2,6 +2,7 @@ package module
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -115,5 +116,8 @@ func NewContext(p ContextParams) Context {
 // the only sanctioned dynamic lookup in the contract, used instead of one
 // feature module importing another's package directly.
 func (c Context) Module(id string) (any, error) {
+	if c.resolve == nil {
+		return nil, fmt.Errorf("module %q: resolver unavailable", id)
+	}
 	return c.resolve(id)
 }

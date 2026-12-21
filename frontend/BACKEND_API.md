@@ -96,6 +96,7 @@ Scope note: this lists the statically-registered modules. The composition root's
 
 | Field | Type |
 |---|---|
+| `askNetwork` | `bool` |
 | `placeTag` | `string` |
 | `authors` | `[]string` |
 | `attendingBy` | `[]string` |

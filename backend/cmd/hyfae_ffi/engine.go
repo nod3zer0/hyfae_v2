@@ -3129,7 +3129,7 @@ func newNetworkPublisher(self string, store repository.Store) network.EnginePubl
 		log.Printf("Failed start relay failover: %v\n", err)
 	}
 
-	return network.EnginePublisher{Conn: conn}
+	return network.EnginePublisher{Conn: conn, Queue: queue}
 }
 
 // startBackfill builds and starts the historical-fetch machinery over the

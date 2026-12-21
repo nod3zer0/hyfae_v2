@@ -82,8 +82,9 @@ type Comment struct {
 	// fill the post module's feed path does, applied to the comment
 	// list. Nil in an engine that provisions comment without a store;
 	// the list then carries bare pubkeys, the frontend's npub fallback.
-	nodes repository.NodeRepository
-	self  string
+	nodes     repository.NodeRepository
+	retention repository.RetentionRepository
+	self      string
 	// backfill is the on-demand two-phase want-list path (relays-as-
 	// trackers ticket 21), resolved from the relayhost pseudo-module the
 	// same way post.go resolves conn/view. Nil in an engine without that
@@ -127,10 +128,16 @@ func (c *Comment) Provision(ctx module.Context) error {
 	c.notes = nil
 	c.nodes = nil
 	c.ratings = nil
+	c.retention = nil
 	if ctx.Store != nil {
 		c.notes = ctx.Store.Notes()
 		c.nodes = ctx.Store.Nodes()
 		c.ratings = ctx.Store.Ratings()
+		if store, ok := ctx.Store.(interface {
+			Retention() repository.RetentionRepository
+		}); ok {
+			c.retention = store.Retention()
+		}
 		// The ingest gate's inputs (the sweep's security M2, ticket 03).
 		c.wotStore = ctx.Store.WoT()
 		c.wotCache = wot.NewCachedEngine()
@@ -216,7 +223,7 @@ type CreateResponse struct {
 	Published bool `json:"published"`
 }
 
-// ActiveThreadsRequest asks for the locally held posts with the most
+// ActiveThreadsRequest asks for the viewer's watched posts with the most
 // comments inside a recency window. Since is unix seconds; zero means the
 // last seven days. The read never asks the network or claims completeness.
 type ActiveThreadsRequest struct {
@@ -292,6 +299,22 @@ func (c *Comment) Operations() []module.Operation {
 }
 
 func (c *Comment) handleActiveThreads(ctx context.Context, req ActiveThreadsRequest) (ActiveThreadsResponse, error) {
+	if c.retention == nil {
+		return ActiveThreadsResponse{Threads: []ActiveThread{}}, nil
+	}
+	interests, err := c.retention.ListActiveInterests(ctx)
+	if err != nil {
+		return ActiveThreadsResponse{}, fmt.Errorf("comment: watched threads: %w", err)
+	}
+	watched := make(map[string]struct{}, len(interests))
+	for _, interest := range interests {
+		if interest.Kind == network.WatchScopeThread && interest.Subscribed && interest.Value != "" {
+			watched[interest.Value] = struct{}{}
+		}
+	}
+	if len(watched) == 0 {
+		return ActiveThreadsResponse{Threads: []ActiveThread{}}, nil
+	}
 	since := req.Since
 	if since == 0 {
 		since = time.Now().Add(-7 * 24 * time.Hour).Unix()
@@ -303,22 +326,33 @@ func (c *Comment) handleActiveThreads(ctx context.Context, req ActiveThreadsRequ
 	if limit > 50 {
 		limit = 50
 	}
-	counts, err := c.notes.HotCommented(ctx, since, 1, limit)
-	if err != nil {
-		return ActiveThreadsResponse{}, fmt.Errorf("comment: active threads: %w", err)
-	}
 	visible, err := c.notes.ListByKind(ctx, 1)
 	if err != nil {
 		return ActiveThreadsResponse{}, fmt.Errorf("comment: active thread visibility: %w", err)
+	}
+	if len(visible) == 0 {
+		return ActiveThreadsResponse{Threads: []ActiveThread{}}, nil
+	}
+	// Filter after ranking all held roots, not before: applying the UI limit
+	// first can hide a watched quieter thread behind unwatched hotter ones.
+	counts, err := c.notes.HotCommented(ctx, since, 1, len(visible))
+	if err != nil {
+		return ActiveThreadsResponse{}, fmt.Errorf("comment: active threads: %w", err)
 	}
 	byID := make(map[string]network.Note, len(visible))
 	for _, note := range visible {
 		byID[note.ID] = note
 	}
-	threads := make([]ActiveThread, 0, len(counts))
+	threads := make([]ActiveThread, 0, min(limit, len(counts)))
 	for _, count := range counts {
+		if _, ok := watched[count.PostID]; !ok {
+			continue
+		}
 		if root, ok := byID[count.PostID]; ok {
 			threads = append(threads, ActiveThread{Note: root, CommentCount: count.Count})
+			if len(threads) == limit {
+				break
+			}
 		}
 	}
 	return ActiveThreadsResponse{Threads: threads}, nil

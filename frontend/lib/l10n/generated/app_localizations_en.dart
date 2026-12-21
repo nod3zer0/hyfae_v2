@@ -2817,6 +2817,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventsAgenda => 'Agenda';
 
   @override
+  String get eventsCalendar => 'Calendar';
+
+  @override
+  String get eventsPreviousMonth => 'Previous month';
+
+  @override
+  String get eventsNextMonth => 'Next month';
+
+  @override
+  String get eventsToday => 'Today';
+
+  @override
   String get eventsMap => 'Map';
 
   @override
@@ -2848,7 +2860,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notificationsActiveThreadsScope =>
-      'Held posts with comments in the last 7 days';
+      'Watched posts with comments in the last 7 days';
 
   @override
   String get notificationsReplyToYourComment => 'Reply to your comment';
