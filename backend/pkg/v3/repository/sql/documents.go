@@ -41,6 +41,20 @@ func (r *sqlDocumentRepo) List(ctx context.Context, namespace string) ([]reposit
 	return out, nil
 }
 
+func (r *sqlDocumentRepo) ListPrefix(ctx context.Context, prefix string) ([]repository.Document, error) {
+	rows, err := r.q.ListDocumentsPrefix(ctx, db.ListDocumentsPrefixParams{
+		SUBSTR: int64(len(prefix)), Namespace: prefix,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.Document, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, repository.Document{Namespace: row.Namespace, ID: row.ID, Body: row.Body, Revision: row.Revision})
+	}
+	return out, nil
+}
+
 func (r *sqlDocumentRepo) Delete(ctx context.Context, namespace, id string) error {
 	return r.q.DeleteDocument(ctx, db.DeleteDocumentParams{Namespace: namespace, ID: id})
 }

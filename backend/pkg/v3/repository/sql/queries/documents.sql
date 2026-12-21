@@ -8,5 +8,9 @@ SELECT namespace, id, body, revision FROM documents WHERE namespace = ? AND id =
 -- name: ListDocuments :many
 SELECT namespace, id, body, revision FROM documents WHERE namespace = ? ORDER BY id;
 
+-- name: ListDocumentsPrefix :many
+SELECT namespace, id, body, revision FROM documents
+WHERE substr(namespace, 1, ?) = ? ORDER BY namespace, id;
+
 -- name: DeleteDocument :exec
 DELETE FROM documents WHERE namespace = ? AND id = ?;

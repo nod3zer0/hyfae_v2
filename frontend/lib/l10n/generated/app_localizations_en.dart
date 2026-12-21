@@ -8057,6 +8057,47 @@ class AppLocalizationsEn extends AppLocalizations {
   String get devicesThisDevice => 'This device';
 
   @override
+  String get devicesAccountDevicesTitle => 'Account devices';
+
+  @override
+  String get devicesDiscoveryBody =>
+      'Devices appear after their first accepted sync record. Last seen is sync activity, not online presence.';
+
+  @override
+  String get devicesRecentSync => 'Recent sync';
+
+  @override
+  String get devicesStaleSync => 'Stale sync';
+
+  @override
+  String get devicesSyncAttention => 'Sync conflicts need review';
+
+  @override
+  String get devicesRegistered => 'Registered; no sync yet';
+
+  @override
+  String get devicesLastSync => 'Last sync:';
+
+  @override
+  String get devicesNoSyncYet => 'No sync records yet';
+
+  @override
+  String devicesLastRecord(String stream, int revision) {
+    return '$stream · revision $revision';
+  }
+
+  @override
+  String devicesConflictCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count conflicts',
+      one: '$count conflict',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get devicesIdLabel => 'Sync installation ID';
 
   @override

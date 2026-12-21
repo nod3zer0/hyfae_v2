@@ -147,6 +147,17 @@ destinations. Notice planes use the same transport primitives but maintain
 separate liveness and policy scopes. Direct WebRTC transfer of arbitrary
 Nostr events is retired (ADR 0051).
 
+## Account synchronization
+
+Interactive account devices hold the same social key and synchronize protected
+state through self-addressed encrypted records (ADR 0058). `sync.devices` lists
+the current installation and devices discovered from accepted records, with a
+one-time legacy backfill and live updates for new/conflicting revisions. Last
+seen means the newest accepted sync record, not online presence. Recent, stale,
+registered, and conflict states are shown separately; identical relay replays do
+not refresh activity. Resource-only availability nodes remain independently keyed
+and appear in the sharing roster instead.
+
 ## Resource sharing
 
 The `sharing` module owns ordered, persisted resource/audience rules for

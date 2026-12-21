@@ -126,6 +126,65 @@ func TestSync_DelayedRecordsConvergeWithConflictsAndTombstones(t *testing.T) {
 	if deviceA.DeviceID == "" || deviceB.DeviceID == "" || deviceA.DeviceID == deviceB.DeviceID {
 		t.Fatalf("device IDs must be stable and installation-specific: %q %q", deviceA.DeviceID, deviceB.DeviceID)
 	}
+	var devices syncmod.DevicesResponse
+	alice.handle(t, "devices", struct{}{}, &devices)
+	if len(devices.Devices) != 2 {
+		t.Fatalf("discovered account devices = %+v", devices.Devices)
+	}
+	var current, remote int
+	for _, device := range devices.Devices {
+		if device.Current {
+			current++
+			if device.DeviceID != deviceA.DeviceID || device.State != "this-device" {
+				t.Fatalf("current device = %+v", device)
+			}
+		} else {
+			remote++
+			if device.DeviceID != deviceB.DeviceID || device.LastSeenAt == 0 || device.LastStream == "" {
+				t.Fatalf("remote sync evidence = %+v", device)
+			}
+		}
+	}
+	if current != 1 || remote != 1 {
+		t.Fatalf("current/remote counts = %d/%d", current, remote)
+	}
+}
+
+func TestSync_DeviceInventoryBackfillsStoredRecords(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	net := enginetest.NewRecordingNet()
+	alice := newSyncUser(t, id, net)
+	legacy := syncmod.Record{
+		V: 1, Stream: "settings", RecordID: "legacy", DeviceID: "legacy-device",
+		Revision: 7, Payload: json.RawMessage(`{}`), CreatedAt: 100,
+	}
+	body, _ := json.Marshal(legacy)
+	if err := alice.store.Documents().Put(context.Background(), repository.Document{
+		Namespace: "sync/settings", ID: legacy.RecordID, Body: string(body), Revision: legacy.Revision,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var response syncmod.DevicesResponse
+	alice.handle(t, "devices", struct{}{}, &response)
+	var found *syncmod.DeviceStatus
+	for i := range response.Devices {
+		if response.Devices[i].DeviceID == legacy.DeviceID {
+			found = &response.Devices[i]
+		}
+	}
+	if found == nil || found.LastSeenAt != 100 || found.LastRevision != 7 || found.State != "stale-sync" {
+		t.Fatalf("backfilled device = %+v", found)
+	}
+	var again syncmod.DevicesResponse
+	alice.handle(t, "devices", struct{}{}, &again)
+	for _, device := range again.Devices {
+		if device.DeviceID == legacy.DeviceID && device.LastSeenAt != 100 {
+			t.Fatalf("status read refreshed legacy activity: %+v", device)
+		}
+	}
 }
 
 func TestSync_AppliesSiblingMutationExactlyOnce(t *testing.T) {

@@ -1344,6 +1344,12 @@ type DocumentStore interface {
 	Documents() DocumentRepository
 }
 
+// DocumentPrefixRepository is an optional inventory capability used for one-time
+// sync-device backfill. Ordinary document consumers keep exact-namespace reads.
+type DocumentPrefixRepository interface {
+	ListPrefix(ctx context.Context, prefix string) ([]Document, error)
+}
+
 // SettingsRepository is the kv store for one-time flags and small
 // host-side values (composition-root concerns, not module state).
 type SettingsRepository interface {

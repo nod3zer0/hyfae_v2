@@ -4060,6 +4060,18 @@ _None._
 |---|---|
 | `deviceId` | `string` |
 
+### sync.devices
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `devices` | `[]sync.DeviceStatus` |
+
 ### sync.list
 
 **Request**

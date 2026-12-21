@@ -2474,6 +2474,28 @@ void main() {
     final responses = <String, Map<String, Object?>>{
       ..._responses(),
       'sync.device': <String, Object?>{'deviceId': 'renderer-phone-01'},
+      'sync.devices': <String, Object?>{
+        'devices': <Object?>[
+          <String, Object?>{
+            'deviceId': 'renderer-phone-01',
+            'current': true,
+            'state': 'this-device',
+            'lastSeenAt': 1766000000,
+            'lastStream': 'settings',
+            'lastRevision': 12,
+            'conflicts': 0,
+          },
+          <String, Object?>{
+            'deviceId': 'renderer-laptop-02',
+            'current': false,
+            'state': 'recent-sync',
+            'lastSeenAt': 1766000000,
+            'lastStream': 'outbox',
+            'lastRevision': 18,
+            'conflicts': 0,
+          },
+        ],
+      },
       'sync.list': <String, Object?>{
         'records': <Object>[
           <String, Object?>{

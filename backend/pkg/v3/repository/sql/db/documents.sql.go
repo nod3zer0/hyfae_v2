@@ -76,6 +76,44 @@ func (q *Queries) ListDocuments(ctx context.Context, namespace string) ([]Docume
 	return items, nil
 }
 
+const listDocumentsPrefix = `-- name: ListDocumentsPrefix :many
+SELECT namespace, id, body, revision FROM documents
+WHERE substr(namespace, 1, ?) = ? ORDER BY namespace, id
+`
+
+type ListDocumentsPrefixParams struct {
+	SUBSTR    int64
+	Namespace string
+}
+
+func (q *Queries) ListDocumentsPrefix(ctx context.Context, arg ListDocumentsPrefixParams) ([]Document, error) {
+	rows, err := q.db.QueryContext(ctx, listDocumentsPrefix, arg.SUBSTR, arg.Namespace)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Document{}
+	for rows.Next() {
+		var i Document
+		if err := rows.Scan(
+			&i.Namespace,
+			&i.ID,
+			&i.Body,
+			&i.Revision,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putDocument = `-- name: PutDocument :exec
 INSERT INTO documents (namespace, id, body, revision) VALUES (?, ?, ?, ?)
     ON CONFLICT(namespace, id) DO UPDATE SET body = excluded.body, revision = excluded.revision

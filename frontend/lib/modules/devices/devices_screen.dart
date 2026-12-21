@@ -8,7 +8,9 @@ import '../../shared/theme/app_theme.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/identity/identity_provider.dart';
+import '../../shared/widgets/relative_timestamp.dart';
 import '../circles/circles_screen.dart';
+import 'account_devices_provider.dart';
 import '../settings/keys_security_screen.dart';
 import 'device_qr_screen.dart';
 
@@ -30,6 +32,7 @@ class DevicesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final device = ref.watch(_deviceIdProvider);
+    final accountDevices = ref.watch(accountDevicesProvider);
     final npub = ref.watch(identityProvider).value?['npub'] as String? ?? '';
     return Scaffold(
       appBar: AppBar(title: Text(l10n.devicesTitle)),
@@ -72,6 +75,27 @@ class DevicesScreen extends ConsumerWidget {
                           SelectableText(id, style: HyfaeText.bodySmall),
                         ],
                       ),
+              ),
+            ],
+          ),
+          const SizedBox(height: HyfaeTokens.space4),
+          _Section(
+            icon: Icons.devices_other,
+            title: l10n.devicesAccountDevicesTitle,
+            children: [
+              Text(l10n.devicesDiscoveryBody, style: HyfaeText.bodySmall),
+              const SizedBox(height: HyfaeTokens.space3),
+              accountDevices.when(
+                loading: () =>
+                    Text(l10n.devicesLoading, style: HyfaeText.bodySmall),
+                error: (_, _) =>
+                    Text(l10n.devicesLoadFailed, style: HyfaeText.bodySmall),
+                data: (devices) => Column(
+                  children: [
+                    for (final status in devices)
+                      _AccountDeviceTile(status: status),
+                  ],
+                ),
               ),
             ],
           ),
@@ -123,6 +147,89 @@ class DevicesScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _AccountDeviceTile extends StatelessWidget {
+  const _AccountDeviceTile({required this.status});
+
+  final AccountDeviceStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final state = switch (status.state) {
+      'this-device' => l10n.devicesThisDevice,
+      'recent-sync' => l10n.devicesRecentSync,
+      'stale-sync' => l10n.devicesStaleSync,
+      'attention' => l10n.devicesSyncAttention,
+      _ => l10n.devicesRegistered,
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: HyfaeTokens.space3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            status.current ? Icons.phone_iphone : Icons.devices_other,
+            color: status.state == 'attention'
+                ? HyfaeTokens.amber
+                : HyfaeTokens.accent,
+          ),
+          const SizedBox(width: HyfaeTokens.space3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  status.current
+                      ? l10n.devicesThisDevice
+                      : _shortDeviceId(status.deviceId),
+                  style: HyfaeText.body,
+                ),
+                if (!status.current) Text(state, style: HyfaeText.bodySmall),
+                if (status.lastSeenAt > 0)
+                  Row(
+                    children: [
+                      Text(l10n.devicesLastSync, style: HyfaeText.caption),
+                      const SizedBox(width: HyfaeTokens.space1),
+                      Expanded(
+                        child: RelativeTimestamp(
+                          when: DateTime.fromMillisecondsSinceEpoch(
+                            status.lastSeenAt * 1000,
+                          ),
+                          compact: true,
+                          style: HyfaeText.caption,
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  Text(l10n.devicesNoSyncYet, style: HyfaeText.caption),
+                if (status.lastStream.isNotEmpty)
+                  Text(
+                    l10n.devicesLastRecord(
+                      status.lastStream,
+                      status.lastRevision,
+                    ),
+                    style: HyfaeText.caption,
+                  ),
+                if (status.conflicts > 0)
+                  Text(
+                    l10n.devicesConflictCount(status.conflicts),
+                    style: HyfaeText.caption.copyWith(color: HyfaeTokens.amber),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _shortDeviceId(String id) {
+  if (id.length <= 18) return id;
+  return '${id.substring(0, 8)}…${id.substring(id.length - 6)}';
 }
 
 class _Section extends StatelessWidget {

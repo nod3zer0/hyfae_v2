@@ -139,6 +139,7 @@ type ListResponse struct {
 func (s *Sync) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("device", s.handleDevice),
+		module.Op("devices", s.handleDevices),
 		module.Op("upsert", s.handleUpsert),
 		module.Op("list", s.handleList),
 	}
@@ -271,6 +272,9 @@ func (s *Sync) merge(ctx context.Context, candidate Record) (Record, bool, error
 		if err := s.docs.Put(ctx, repository.Document{Namespace: namespace, ID: candidate.RecordID, Body: body, Revision: candidate.Revision}); err != nil {
 			return Record{}, false, err
 		}
+		if err := s.recordDevice(ctx, candidate); err != nil {
+			return Record{}, false, err
+		}
 		return candidate, true, nil
 	}
 	if err != nil {
@@ -292,9 +296,15 @@ func (s *Sync) merge(ctx context.Context, candidate Record) (Record, bool, error
 		if err := s.docs.Put(ctx, repository.Document{Namespace: namespace, ID: candidate.RecordID, Body: body, Revision: candidate.Revision}); err != nil {
 			return Record{}, false, err
 		}
+		if err := s.recordDevice(ctx, candidate); err != nil {
+			return Record{}, false, err
+		}
 		return candidate, true, nil
 	}
 	if err := s.putConflict(ctx, candidate); err != nil {
+		return Record{}, false, err
+	}
+	if err := s.recordDevice(ctx, candidate); err != nil {
 		return Record{}, false, err
 	}
 	return current, false, nil

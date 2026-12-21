@@ -12513,6 +12513,66 @@ abstract class AppLocalizations {
   /// **'This device'**
   String get devicesThisDevice;
 
+  /// Heading for interactive devices discovered through account sync records.
+  ///
+  /// In en, this message translates to:
+  /// **'Account devices'**
+  String get devicesAccountDevicesTitle;
+
+  /// Explains account-device discovery and the last-seen evidence boundary.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices appear after their first accepted sync record. Last seen is sync activity, not online presence.'**
+  String get devicesDiscoveryBody;
+
+  /// Device produced an accepted sync record within the recent window.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent sync'**
+  String get devicesRecentSync;
+
+  /// Device has not produced a recent sync record; not an offline claim.
+  ///
+  /// In en, this message translates to:
+  /// **'Stale sync'**
+  String get devicesStaleSync;
+
+  /// Device has conflicting sync revisions visible locally.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync conflicts need review'**
+  String get devicesSyncAttention;
+
+  /// Known installation without accepted sync records.
+  ///
+  /// In en, this message translates to:
+  /// **'Registered; no sync yet'**
+  String get devicesRegistered;
+
+  /// Label before the latest accepted sync record timestamp.
+  ///
+  /// In en, this message translates to:
+  /// **'Last sync:'**
+  String get devicesLastSync;
+
+  /// Device has no accepted sync records.
+  ///
+  /// In en, this message translates to:
+  /// **'No sync records yet'**
+  String get devicesNoSyncYet;
+
+  /// Latest sync stream and revision for a device.
+  ///
+  /// In en, this message translates to:
+  /// **'{stream} · revision {revision}'**
+  String devicesLastRecord(String stream, int revision);
+
+  /// Number of visible sync conflicts for a device.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} conflict} other{{count} conflicts}}'**
+  String devicesConflictCount(int count);
+
   /// Label above the stable random installation identifier used to merge sync revisions.
   ///
   /// In en, this message translates to:

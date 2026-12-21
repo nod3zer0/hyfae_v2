@@ -8303,6 +8303,50 @@ class AppLocalizationsCs extends AppLocalizations {
   String get devicesThisDevice => 'Toto zařízení';
 
   @override
+  String get devicesAccountDevicesTitle => 'Zařízení účtu';
+
+  @override
+  String get devicesDiscoveryBody =>
+      'Zařízení se objeví po prvním přijatém synchronizačním záznamu. Poslední záznam je aktivita synchronizace, ne důkaz přítomnosti online.';
+
+  @override
+  String get devicesRecentSync => 'Nedávná synchronizace';
+
+  @override
+  String get devicesStaleSync => 'Zastaralá synchronizace';
+
+  @override
+  String get devicesSyncAttention =>
+      'Konflikty synchronizace vyžadují kontrolu';
+
+  @override
+  String get devicesRegistered => 'Registrováno; zatím bez synchronizace';
+
+  @override
+  String get devicesLastSync => 'Poslední synchronizace:';
+
+  @override
+  String get devicesNoSyncYet => 'Zatím žádné synchronizační záznamy';
+
+  @override
+  String devicesLastRecord(String stream, int revision) {
+    return '$stream · revize $revision';
+  }
+
+  @override
+  String devicesConflictCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count konfliktů',
+      many: '$count konfliktů',
+      few: '$count konflikty',
+      one: '$count konflikt',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get devicesIdLabel => 'ID synchronizační instalace';
 
   @override
