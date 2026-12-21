@@ -9,6 +9,7 @@ import (
 	"log"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -143,6 +144,9 @@ type Backfill struct {
 	// freshness rotation's roster. Nil keeps the rotation off (the
 	// pre-feature shape: the watermark and the live tail only).
 	followSource func() []string
+	// followerSource returns the identity whose incoming kind-3 editions
+	// need recovery. A new follower cannot appear in followSource's roster.
+	followerSource func() string
 	// freshnessCursor is the rotation's position in the follow list.
 	// In-memory by design: a boot restarts the rotation from the top,
 	// which only re-orders whose ask fires first.
@@ -659,6 +663,12 @@ func (b *Backfill) SetFollowSource(src func() []string) {
 	b.followSource = src
 }
 
+// SetFollowerSource wires incoming-follow recovery into the ordinary sweep.
+// Nil disables it. No startup dial or extra relay subscription is created.
+func (b *Backfill) SetFollowerSource(src func() string) {
+	b.followerSource = src
+}
+
 // SetMaintenanceGate wires the resource policy's read side for this
 // component: the gate closes and opens the sweep per tick (posture
 // changes land within one sweep interval, no restart), and the scale
@@ -780,6 +790,7 @@ func (b *Backfill) sweep() {
 	b.promotePendingClaims()
 	b.retractSatisfiedWants()
 	b.RefreshSubscriptionWants()
+	b.refreshFollowers()
 	b.reconcileFollowBatchIfDue()
 	b.fillGaps()
 	b.rotateAuthorFreshness()
@@ -816,6 +827,18 @@ func (b *Backfill) fillGaps() {
 			}
 		}
 		b.fill(gap)
+	}
+}
+
+func (b *Backfill) refreshFollowers() {
+	b.mu.Lock()
+	source := b.followerSource
+	b.mu.Unlock()
+	if source == nil {
+		return
+	}
+	if self := source(); self != "" {
+		b.RequestFollowers(self)
 	}
 }
 
@@ -1714,6 +1737,34 @@ func (b *Backfill) RequestKind(kind int, limit int) {
 		limit = 0
 	}
 	b.emitWant(WantList{Handle: b.newHandle(), Kinds: []int{kind}, Limit: limit})
+}
+
+// RequestCoordinate publishes a want for one NIP-33 kind:author:d address.
+// Quoted replaceable events carry this coordinate rather than an event id, so
+// an ordinary id-only gap walk cannot recover them.
+func (b *Backfill) RequestCoordinate(coordinate string, limit int) {
+	parts := strings.SplitN(strings.TrimSpace(coordinate), ":", 3)
+	if b.queue == nil || len(parts) != 3 {
+		return
+	}
+	kind, err := strconv.Atoi(parts[0])
+	if err != nil || kind <= 0 || parts[1] == "" || parts[2] == "" {
+		return
+	}
+	if limit < 0 {
+		limit = 0
+	}
+	b.emitWant(WantList{Handle: b.newHandle(), Kinds: []int{kind}, Authors: []string{parts[1]}, DTag: parts[2], Limit: limit})
+}
+
+// RequestFollowers asks which held kind-3 editions name this identity. It is
+// the pull half of follow.received: a new follower is not in our follow graph,
+// so author-scoped history cannot discover their edition.
+func (b *Backfill) RequestFollowers(pubkey string) {
+	if b.queue == nil || pubkey == "" {
+		return
+	}
+	b.emitWant(WantList{Handle: b.newHandle(), Kinds: []int{KindFollowList}, RefPubkeys: []string{pubkey}})
 }
 
 // RequestTagSearch publishes an explicit tag-scoped content discovery want.

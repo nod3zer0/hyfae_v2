@@ -149,5 +149,47 @@ void main() {
       requests.where((r) => r.module == 'post' && r.operation == 'get'),
       isEmpty,
     );
+    expect(
+      requests.singleWhere((r) => r.module == 'calendar').payload['askNetwork'],
+      isTrue,
+    );
+  });
+
+  testWidgets('quoted calendar preview retries when its event arrives', (
+    tester,
+  ) async {
+    final failures = <String, Map<String, Object?>>{
+      'calendar.get': {'message': 'calendar: event not found'},
+    };
+    final engine = await pumpLocalizedApp(
+      tester,
+      const Scaffold(
+        body: QuotedPostBlock(quoteId: '31923:organizer:board-night'),
+      ),
+      responses: {
+        'calendar.get': {'event': _event()},
+      },
+      failures: failures,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Board game night'), findsNothing);
+
+    failures.remove('calendar.get');
+    engine.emit(
+      const EngineEvent(
+        type: 'notification',
+        module: 'calendar',
+        operation: 'event.ingested',
+        payload: {
+          'type': 'event.ingested',
+          'payload': {
+            'eventId': 'event-1',
+            'coordinate': '31923:organizer:board-night',
+          },
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Board game night'), findsOneWidget);
   });
 }

@@ -25,6 +25,7 @@ import (
 	v3engine "nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	v3calendar "nod3zer0/hyfae-v2/backend/pkg/v3/modules/calendar"
 	v3follow "nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
 	v3identity "nod3zer0/hyfae-v2/backend/pkg/v3/modules/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
@@ -1638,6 +1639,9 @@ var liveOnlyNotifications = map[string]bool{
 	// bell — and the type carries no single post id, so persisting it
 	// would only fill the center with identical empty rows.
 	"post.post.ingested": true,
+	// Calendar arrival refreshes event feeds and quoted-event cards; it is
+	// not a user-facing alert by itself.
+	"calendar.event.ingested": true,
 }
 
 func (s sinkNotifier) Notify(ctx context.Context, n module.Notification) error {
@@ -1961,7 +1965,7 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 	// the atlas relays where the tags live, pins/bootstrap at day zero —
 	// the same "few selected relays" the rest of the pump rides.
 	if len(subscribedTags) > 0 {
-		sub, err := conn.SubscribeRole(network.RoleAttention, network.Filter{Kinds: []int{postKind}, Tags: subscribedTags, Since: marks.tags().since(now)})
+		sub, err := conn.SubscribeRole(network.RoleAttention, network.Filter{Kinds: []int{postKind, v3calendar.KindEvent}, Tags: subscribedTags, Since: marks.tags().since(now)})
 		if err != nil {
 			log.Printf("Tags push ingestion not started (relay subscription failed: %v) — tag pushes stay widen-only this session\n", err)
 		} else {
@@ -3333,6 +3337,9 @@ func startBackfill(self social.Contact, store repository.Store, signer network.S
 	// co-followers who both read this node and are known to it. The
 	// batch rides the sweep at most once per FollowReconcileWindow.
 	b.SetCofollowers(func() []string { return netFollows.Mutuals(self.Node.Pubkey) })
+	// Incoming follow editions ride the ordinary sweep, not an extra startup
+	// dial or relay subscription that would hold boot/shutdown open.
+	b.SetFollowerSource(func() string { return self.Node.Pubkey })
 	if err := b.Start(); err != nil {
 		log.Printf("Failed to start backfill: %v\n", err)
 	}

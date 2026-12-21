@@ -38,6 +38,36 @@ func TestCalendar_AttendeesAndFriendAttendanceFeed(t *testing.T) {
 	}
 }
 
+func TestCalendar_FeedUnionsSubscribedTagsWithSocialScopes(t *testing.T) {
+	net := enginetest.NewRecordingNet()
+	alice := newCalendarUser(t, net)
+	bob := newCalendarUser(t, net)
+	carol := newCalendarUser(t, net)
+	const start = int64(2000000000)
+	own := createEvent(t, alice, "own", "Own Prague event", "prague", start)
+	tagged := createEvent(t, bob, "tagged", "Tagged Brno event", "brno", start+100)
+	createEvent(t, carol, "other", "Other event", "olomouc", start+200)
+
+	var feed calendar.FeedResponse
+	alice.handle(t, "feed", calendar.FeedRequest{
+		Authors: []string{alice.pubkey()}, Tags: []string{" Brno "}, Since: start,
+	}, &feed)
+	if len(feed.Events) != 2 {
+		t.Fatalf("author/tag union = %+v, want own and tagged events", feed.Events)
+	}
+	ids := map[string]bool{}
+	for _, event := range feed.Events {
+		ids[event.ID] = true
+	}
+	if !ids[own.ID] || !ids[tagged.ID] {
+		t.Fatalf("author/tag union ids = %v, want %s and %s", ids, own.ID, tagged.ID)
+	}
+	alice.handle(t, "feed", calendar.FeedRequest{Tags: []string{"brno"}, Since: start}, &feed)
+	if len(feed.Events) != 1 || feed.Events[0].ID != tagged.ID {
+		t.Fatalf("tag-only feed = %+v, want only the Brno event", feed.Events)
+	}
+}
+
 func TestCalendar_DeleteOwnEventRemovesAllRevisionsAndPublishesNIP09(t *testing.T) {
 	net := enginetest.NewRecordingNet()
 	alice := newCalendarUser(t, net)

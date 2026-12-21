@@ -605,6 +605,12 @@ class _PostsTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef watchRef) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    if (viewingOther) {
+      // Keep the snapshot's watch set alive before _PeerParticipationLine
+      // mounts. Its derived family must not add the first listener while the
+      // snapshot is completing during this build (Riverpod 3.3.2).
+      watchRef.watch(participationProvider);
+    }
     return SingleChildScrollView(
       child: Column(
         children: <Widget>[

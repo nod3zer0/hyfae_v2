@@ -73,26 +73,29 @@ func (p EnginePublisher) Publish(ctx context.Context, evt nostr.Event) error {
 			note.Mentions = append(note.Mentions, tag[1])
 		}
 	}
-	if p.Queue != nil {
-		// The module has already persisted the signed event. Hand it to the
-		// retrying outbound path without holding a UI operation on relay I/O;
-		// a nil return means accepted for delivery, not received by a peer.
-		go p.Queue.Enqueue(note)
-		return nil
-	}
 	ctx, cancel := context.WithTimeout(ctx, publishRequestTimeout)
 	defer cancel()
 	published := make(chan error, 1)
 	go func() { published <- p.Conn.Publish(note) }()
+	var publishErr error
 	select {
 	case err := <-published:
-		return err
+		if err == nil {
+			return nil
+		}
+		publishErr = err
 	case <-ctx.Done():
 		// The module has already persisted the signed event. Reporting this
 		// as an error lets it answer Published:false promptly; a relay call
 		// already in flight retains its own transport deadline and cannot
 		// strand the command here. The buffered result channel releases the
 		// worker when that transport call eventually returns.
-		return fmt.Errorf("network: publish did not complete before the request deadline: %w", ctx.Err())
+		publishErr = fmt.Errorf("network: publish did not complete before the request deadline: %w", ctx.Err())
 	}
+	if p.Queue != nil {
+		// Preserve Published:false for this attempt while the durable event
+		// gets the retrying outbound path rather than remaining store-only.
+		go p.Queue.Enqueue(note)
+	}
+	return publishErr
 }

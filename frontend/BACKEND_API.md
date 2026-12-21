@@ -97,6 +97,7 @@ Scope note: this lists the statically-registered modules. The composition root's
 | Field | Type |
 |---|---|
 | `askNetwork` | `bool` |
+| `tags` | `[]string` |
 | `placeTag` | `string` |
 | `authors` | `[]string` |
 | `attendingBy` | `[]string` |
@@ -121,6 +122,7 @@ Scope note: this lists the statically-registered modules. The composition root's
 |---|---|
 | `eventId` | `string` |
 | `coordinate` | `string` |
+| `askNetwork` | `bool` |
 
 **Response**
 

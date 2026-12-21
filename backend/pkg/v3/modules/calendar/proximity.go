@@ -250,10 +250,24 @@ func (c *Calendar) ingestEvent(ctx module.Context, evt *nostr.Event) error {
 	if err := ctx.Store.Notes().Save(ctx, network.NoteFromEvent(*evt)); err != nil {
 		return err
 	}
-	if !firstIngest || ctx.Notify == nil {
+	if !firstIngest {
 		return nil
 	}
 	event, ok := eventFromNote(network.NoteFromEvent(*evt))
+	if ctx.Notify == nil {
+		return nil
+	}
+	if ok {
+		// A row refresh for open calendars and feeds, never a bell row.
+		_ = ctx.Notify.Notify(ctx, module.Notification{
+			Type: "event.ingested",
+			For:  c.self,
+			Payload: struct {
+				EventID    string `json:"eventId"`
+				Coordinate string `json:"coordinate"`
+			}{EventID: event.ID, Coordinate: event.Coordinate},
+		})
+	}
 	if !ok || event.Geohash == "" {
 		return nil
 	}

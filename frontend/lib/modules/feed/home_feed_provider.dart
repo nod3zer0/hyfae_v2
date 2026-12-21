@@ -116,8 +116,13 @@ class PostIngestedSignal extends Notifier<int> {
 
   void _onEvent(EngineEvent event) {
     if (event.type != 'notification') return;
-    if (event.module != BackendEndpoints.postModule) return;
-    if (event.operation != 'post.ingested') return;
+    final isPost =
+        event.module == BackendEndpoints.postModule &&
+        event.operation == 'post.ingested';
+    final isCalendar =
+        event.module == BackendEndpoints.calendarModule &&
+        event.operation == 'event.ingested';
+    if (!isPost && !isCalendar) return;
     state = state + 1;
   }
 }
@@ -444,7 +449,7 @@ class HomeFeedController extends Notifier<FeedState> {
         // With both scopes, their hidden sets can overlap, so neither
         // response's count is a truthfully scoped Home total.
       }
-      if (eventOrganizers.isNotEmpty) {
+      if (eventOrganizers.isNotEmpty || tags.isNotEmpty) {
         final eventPayload = await engine.query(
           module: BackendEndpoints.calendarModule,
           operation: BackendEndpoints.calendarFeed,
@@ -452,6 +457,7 @@ class HomeFeedController extends Notifier<FeedState> {
             'authors': eventOrganizers,
             'attendingBy': authors,
             'boostedBy': authors,
+            if (tags.isNotEmpty) 'tags': tags,
             'limit': _pageSize,
           },
           retries: 2,

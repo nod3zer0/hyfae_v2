@@ -158,6 +158,7 @@ type CreateResponse struct {
 type GetRequest struct {
 	EventID    string `json:"eventId,omitempty"`
 	Coordinate string `json:"coordinate,omitempty"`
+	AskNetwork bool   `json:"askNetwork,omitempty"`
 }
 
 type AgendaRequest struct {
@@ -171,6 +172,7 @@ type GetResponse struct {
 
 type FeedRequest struct {
 	AskNetwork   bool     `json:"askNetwork,omitempty"`
+	Tags         []string `json:"tags,omitempty"`
 	PlaceTag     string   `json:"placeTag,omitempty"`
 	Authors      []string `json:"authors,omitempty"`
 	AttendingBy  []string `json:"attendingBy,omitempty"`
@@ -361,6 +363,9 @@ func (c *Calendar) handleCreate(ctx context.Context, req CreateRequest) (CreateR
 }
 
 func (c *Calendar) handleGet(ctx context.Context, req GetRequest) (GetResponse, error) {
+	if req.AskNetwork && req.Coordinate != "" && c.backfill != nil {
+		c.backfill.RequestCoordinate(req.Coordinate, 1)
+	}
 	events, err := c.latestEvents(ctx)
 	if err != nil {
 		return GetResponse{}, err
@@ -385,10 +390,26 @@ func (c *Calendar) handleGet(ctx context.Context, req GetRequest) (GetResponse, 
 
 func (c *Calendar) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, error) {
 	place := normalizePlaceTag(req.PlaceTag)
+	wantedTags := make([]string, 0, len(req.Tags))
+	seenTags := make(map[string]struct{}, len(req.Tags))
+	for _, candidate := range req.Tags {
+		tag := normalizePlaceTag(candidate)
+		if tag == "" {
+			continue
+		}
+		if _, duplicate := seenTags[tag]; duplicate {
+			continue
+		}
+		seenTags[tag] = struct{}{}
+		wantedTags = append(wantedTags, tag)
+	}
 	if req.AskNetwork && c.backfill != nil {
-		if place != "" {
+		switch {
+		case len(wantedTags) > 0:
+			c.backfill.RequestTagSearch(wantedTags, KindEvent, req.Limit)
+		case place != "":
 			c.backfill.RequestTagSearch([]string{place}, KindEvent, req.Limit)
-		} else {
+		default:
 			c.backfill.RequestKind(KindEvent, req.Limit)
 		}
 	}
@@ -452,8 +473,15 @@ func (c *Calendar) handleFeed(ctx context.Context, req FeedRequest) (FeedRespons
 		event.FromNetwork = pubkeyIn(req.Authors, event.Author)
 		event.FriendAttending = len(req.AttendingBy) > 0 && eventAttendedBy(event, rsvps, req.AttendingBy)
 		event.FriendBoosted = boosted[event.ID]
-		if len(req.Authors) > 0 || len(req.AttendingBy) > 0 || len(req.BoostedBy) > 0 {
-			if !event.FromNetwork && !event.FriendAttending && !event.FriendBoosted {
+		tagMatch := false
+		for _, tag := range wantedTags {
+			if hasPlaceTag(event.Tags, tag) {
+				tagMatch = true
+				break
+			}
+		}
+		if len(req.Authors) > 0 || len(req.AttendingBy) > 0 || len(req.BoostedBy) > 0 || len(wantedTags) > 0 {
+			if !event.FromNetwork && !event.FriendAttending && !event.FriendBoosted && !tagMatch {
 				continue
 			}
 		}

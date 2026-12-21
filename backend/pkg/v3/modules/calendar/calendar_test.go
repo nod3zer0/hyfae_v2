@@ -187,6 +187,16 @@ func TestCalendar_FeedAskNetworkEmitsKindAndPlaceWants(t *testing.T) {
 	}
 }
 
+func TestCalendar_GetAskNetworkRequestsExactCoordinate(t *testing.T) {
+	alice, published := newCalendarUserWithBackfill(t)
+	created := createEvent(t, alice, "board-night", "Board night", "prague", 2000000000)
+	alice.handle(t, "get", calendar.GetRequest{Coordinate: created.Coordinate, AskNetwork: true}, &calendar.GetResponse{})
+	want, ok := network.ParseWantList(<-published)
+	if !ok || want.DTag != "board-night" || len(want.Authors) != 1 || want.Authors[0] != alice.pubkey() || len(want.Kinds) != 1 || want.Kinds[0] != calendar.KindEvent {
+		t.Fatalf("quoted event want = %+v, want exact calendar coordinate", want)
+	}
+}
+
 func TestCalendar_FeedRanksPopularityAndLatestRSVPWithoutDoubleCounting(t *testing.T) {
 	net := enginetest.NewRecordingNet()
 	alice := newCalendarUser(t, net)

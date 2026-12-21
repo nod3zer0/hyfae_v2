@@ -110,6 +110,45 @@ func TestSearchWant_KindSearchCarriesCalendarKind(t *testing.T) {
 	assert.Equal(t, 50, want.Limit)
 }
 
+func TestSearchWant_CoordinateAndFollowerTargets(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+
+	b.RequestCoordinate("31923:organizer:board:night", 1)
+	b.RequestFollowers("self")
+	require.Len(t, published, 2)
+	coordinate, ok := ParseWantList(published[0])
+	require.True(t, ok)
+	assert.Equal(t, []int{31923}, coordinate.Kinds)
+	assert.Equal(t, []string{"organizer"}, coordinate.Authors)
+	assert.Equal(t, "board:night", coordinate.DTag)
+	followers, ok := ParseWantList(published[1])
+	require.True(t, ok)
+	assert.Equal(t, []int{KindFollowList}, followers.Kinds)
+	assert.Equal(t, []string{"self"}, followers.RefPubkeys)
+}
+
+func TestBackfill_FollowerRefreshRidesOrdinarySweep(t *testing.T) {
+	view := NewNetworkView()
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	store := NewNoteStore(8)
+	var published []Note
+	q := NewDeliveryQueueFunc(func(n Note) error { published = append(published, n); return nil })
+	b := NewBackfill(mgr, store, store, contact("self"), q)
+	b.SetFollowerSource(func() string { return "self" })
+
+	b.sweep()
+	require.Len(t, published, 1)
+	want, ok := ParseWantList(published[0])
+	require.True(t, ok)
+	assert.Equal(t, []int{KindFollowList}, want.Kinds)
+	assert.Equal(t, []string{"self"}, want.RefPubkeys)
+}
+
 // TestSearchWant_Cancel is the cancel half: RetractSearchWant removes the
 // row and the emitted want carries Retracted — and parses back, because
 // the retraction shape (Handle + Retracted, no other constraint) is valid

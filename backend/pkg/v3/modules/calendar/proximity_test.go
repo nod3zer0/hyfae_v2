@@ -103,8 +103,20 @@ func TestCalendar_ProximityAlertNotifiesOnceAndPersists(t *testing.T) {
 		}
 	}
 	notifications := notifier.All()
-	if len(notifications) != 1 || notifications[0].Type != "calendar.proximity" || notifications[0].For != alice.pubkey() {
-		t.Fatalf("proximity notifications = %+v", notifications)
+	proximityCount, ingestCount := 0, 0
+	for _, notification := range notifications {
+		switch notification.Type {
+		case "calendar.proximity":
+			proximityCount++
+			if notification.For != alice.pubkey() {
+				t.Fatalf("proximity notification recipient = %q", notification.For)
+			}
+		case "event.ingested":
+			ingestCount++
+		}
+	}
+	if proximityCount != 1 || ingestCount != 2 {
+		t.Fatalf("notifications = %+v, want one proximity alert and two ingest refreshes", notifications)
 	}
 
 	var deleted calendar.DeleteProximityAlertResponse

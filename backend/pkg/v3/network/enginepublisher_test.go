@@ -3,6 +3,7 @@ package network
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -48,16 +49,21 @@ func TestEnginePublisher_PublishConvertsAndDeliversTheSignedEvent(t *testing.T) 
 	}
 }
 
-func TestEnginePublisher_QueueAcceptsPersistedEventWithoutBlocking(t *testing.T) {
+func TestEnginePublisher_QueueRetriesAfterFailedDirectPublish(t *testing.T) {
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	outboxRelay(view, "organizer", "organizer-outbox", "wss://organizer-outbox")
+	mgr := NewConnectionManager(NewRendezvous(view, "organizer", nil), view)
+	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: &fakeConn{publishErr: errors.New("relay wedged")}})
 	published := make(chan Note, 1)
 	queue := NewDeliveryQueueFunc(func(note Note) error {
 		published <- note
 		return nil
 	})
-	pub := EnginePublisher{Queue: queue}
+	pub := EnginePublisher{Conn: mgr, Queue: queue}
 	evt := nostr.Event{ID: "event-31923", PubKey: "organizer", Kind: 31923, Content: "held locally"}
-	if err := pub.Publish(context.Background(), evt); err != nil {
-		t.Fatalf("queue handoff: %v", err)
+	if err := pub.Publish(context.Background(), evt); err == nil {
+		t.Fatal("failed direct attempt must still report unpublished")
 	}
 	select {
 	case note := <-published:

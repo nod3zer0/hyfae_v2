@@ -308,6 +308,55 @@ void main() {
       expect(engine.feedAttempts, initialFeeds + 2);
     },
   );
+  test('calendar ingest refreshes an open Home feed', () async {
+    final engine = _HomeEngine(
+      followed: const <String>[],
+      tagPosts: const <String>[],
+      authorPosts: const <String>[],
+      friendEvents: <String>[],
+    );
+    final container = ProviderContainer(
+      overrides: <Override>[engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+    const key = HomeFeedKey(<String>['home-tag'], <ObjectRef>[]);
+    final sub = container.listen(homeFeedProvider(key), (_, _) {});
+    addTearDown(sub.close);
+    final initial = await _settled(container, key);
+    expect(initial.events, isEmpty);
+
+    engine.friendEvents.add('event-arrived');
+    engine.emitCalendarIngested();
+    await _until(() => container.read(homeFeedProvider(key)).events.isNotEmpty);
+    expect(
+      container.read(homeFeedProvider(key)).events.single.id,
+      'event-arrived',
+    );
+  });
+
+  test(
+    'home includes events matching subscribed tags without an organizer',
+    () async {
+      final engine = _HomeEngine(
+        followed: const <String>[],
+        tagPosts: const <String>[],
+        authorPosts: const <String>[],
+        friendEvents: const <String>['event-tag'],
+      );
+      final container = ProviderContainer(
+        overrides: <Override>[engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
+      const key = HomeFeedKey(<String>['home-tag'], <ObjectRef>[]);
+      final sub = container.listen(homeFeedProvider(key), (_, _) {});
+      addTearDown(sub.close);
+      final state = await _settled(container, key);
+      expect(state.events.map((event) => event.id), ['event-tag']);
+      expect(engine.calendarPayloads.single['tags'], ['home-tag']);
+      expect(engine.calendarPayloads.single['authors'], isEmpty);
+    },
+  );
+
   test('home includes events accepted by followed people', () async {
     final engine = _HomeEngine(
       followed: const <String>['friend'],
@@ -386,6 +435,15 @@ class _HomeEngine implements HyfaeEngine {
       type: 'notification',
       module: BackendEndpoints.postModule,
       operation: 'post.ingested',
+      payload: <String, Object?>{},
+    ),
+  );
+
+  void emitCalendarIngested() => _controller.add(
+    const EngineEvent(
+      type: 'notification',
+      module: BackendEndpoints.calendarModule,
+      operation: 'event.ingested',
       payload: <String, Object?>{},
     ),
   );

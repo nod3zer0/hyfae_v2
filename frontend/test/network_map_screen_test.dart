@@ -411,10 +411,14 @@ void main() {
       const ProfileScreen(
         authorPubkey: 'person-alice-pubkey-0000000000000000000000000',
       ),
-      responses: <String, Map<String, Object?>>{..._baseResponses},
+      responses: <String, Map<String, Object?>>{
+        ..._baseResponses,
+        'rendezvous.participation': <String, Object?>{'peers': <Object?>[]},
+      },
     );
     await tester.pumpAndSettle(const Duration(seconds: 1));
 
+    expect(tester.takeException(), isNull);
     // The graph read is self-perspective only — no entry on someone
     // else's profile (and no rendezvous.graph call either).
     expect(find.text('Network map'), findsNothing);

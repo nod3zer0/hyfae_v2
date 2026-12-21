@@ -4672,6 +4672,14 @@ func (p *Post) Subscriptions() []module.Subscription {
 					}
 					return err
 				}
+				if firstIngest && note.EventCoordinate != "" {
+					// A quote carries the event's NIP-33 address, not its id. Ask
+					// for that exact kind/author/d coordinate immediately instead of
+					// hoping the unfiltered calendar discovery finds the organizer.
+					if backfill := p.backfillNow(); backfill != nil {
+						backfill.RequestCoordinate(note.EventCoordinate, 1)
+					}
+				}
 				// The live-ingest signal (the "optimistic feed" ask):
 				// reads answer from the local store, so the moment new
 				// bytes LAND is the moment the open feed may have more

@@ -32,8 +32,26 @@ class EventFeedQuery {
   int get hashCode => Object.hash(placeTag, nearGeohash, radiusMeters);
 }
 
+void _refreshOnCalendarIngest(Ref ref, [String? target]) {
+  final sub = ref.read(engineProvider).events.listen((event) {
+    if (event.type != 'notification' ||
+        event.module != BackendEndpoints.calendarModule ||
+        event.operation != 'event.ingested') {
+      return;
+    }
+    if (target != null) {
+      final raw = event.payload;
+      final inner = raw['payload'] is Map ? raw['payload'] as Map : raw;
+      if (inner['eventId'] != target && inner['coordinate'] != target) return;
+    }
+    ref.invalidateSelf();
+  });
+  ref.onDispose(sub.cancel);
+}
+
 final eventsProvider = FutureProvider.autoDispose
     .family<List<LocalEvent>, EventFeedQuery>((ref, query) async {
+      _refreshOnCalendarIngest(ref);
       final payload = await ref
           .read(engineProvider)
           .query(
@@ -61,6 +79,7 @@ final eventsProvider = FutureProvider.autoDispose
 final agendaProvider = FutureProvider.autoDispose<List<LocalEvent>>((
   ref,
 ) async {
+  _refreshOnCalendarIngest(ref);
   final payload = await ref
       .read(engineProvider)
       .query(
@@ -78,13 +97,14 @@ final agendaProvider = FutureProvider.autoDispose<List<LocalEvent>>((
 
 final eventDetailsProvider = FutureProvider.autoDispose
     .family<LocalEvent, String>((ref, eventId) async {
+      _refreshOnCalendarIngest(ref, eventId);
       final payload = await ref
           .read(engineProvider)
           .query(
             module: BackendEndpoints.calendarModule,
             operation: BackendEndpoints.calendarGet,
             payload: eventId.startsWith('31923:')
-                ? {'coordinate': eventId}
+                ? {'coordinate': eventId, 'askNetwork': true}
                 : {'eventId': eventId},
           );
       return LocalEvent.fromJson(

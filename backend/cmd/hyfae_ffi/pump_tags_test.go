@@ -30,15 +30,16 @@ func TestStartEventPump_TagsSubStandsAndRoutesOrdinary(t *testing.T) {
 		}
 	}, tags)
 
-	// The tags REQ was stood: kinds [1], the subscribed tag, no author
-	// constraint (strangers are the point), a since cutoff like every
-	// sub.
+	// The tags REQ was stood: posts and calendar events, the subscribed tag,
+	// no author constraint (strangers are the point), a since cutoff like
+	// every sub.
 	found := false
 	for _, f := range h.conn.subFms {
 		if len(f.Tags) == 1 && f.Tags[0] == "mycology" {
 			found = true
-			require.Len(t, f.Kinds, 1)
-			assert.Equal(t, 1, f.Kinds[0])
+			require.Len(t, f.Kinds, 2)
+			assert.Contains(t, f.Kinds, 1)
+			assert.Contains(t, f.Kinds, 31923)
 			assert.Nil(t, f.Authors)
 			assert.False(t, f.Since.IsZero(), "the tags REQ carries its own since cutoff")
 		}
