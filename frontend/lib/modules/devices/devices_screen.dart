@@ -12,6 +12,7 @@ import '../../shared/widgets/relative_timestamp.dart';
 import '../circles/circles_screen.dart';
 import 'account_devices_provider.dart';
 import '../settings/keys_security_screen.dart';
+import 'sync_conflicts_screen.dart';
 import 'device_qr_screen.dart';
 
 final _deviceIdProvider = FutureProvider.autoDispose<String>((ref) async {
@@ -94,6 +95,19 @@ class DevicesScreen extends ConsumerWidget {
                   children: [
                     for (final status in devices)
                       _AccountDeviceTile(status: status),
+                    if (devices.any((status) => status.conflicts > 0))
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            settings: const RouteSettings(
+                              name: 'sync-conflicts',
+                            ),
+                            builder: (_) => const SyncConflictsScreen(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.difference_outlined),
+                        label: Text(l10n.devicesReviewConflicts),
+                      ),
                   ],
                 ),
               ),

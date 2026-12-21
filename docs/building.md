@@ -195,8 +195,12 @@ Enrollment uses independent keys, never a copied social private key. The app's
 **Sharing & availability → Devices → Add availability device** flow is the
 primary UI: it shows a `hyfaed -enrollment-proof` command, accepts the proof
 JSON, signs and publishes the roster with the app's social signer, and returns
-the roster JSON for the daemon config. The social recovery phrase never enters
-this flow. The equivalent file/mnemonic CLI remains useful for offline setup:
+the roster JSON for the daemon config. The proof command needs no `hyfaed.json`:
+the first run creates `./hyfaed-data` and securely prompts for a new device
+password (or reads `HYFAED_PASSWORD` when non-interactive); repeated proof runs
+unlock that same slot. Normal daemon startup still needs the completed roster
+config. The social recovery phrase never enters this flow. The equivalent
+file/mnemonic CLI remains useful for offline setup:
 
 1. Set `HYFAE_DEVICE_MNEMONIC` to the device's own phrase and run
    `hyffamily proof -family <social-pubkey> -device-id pc -version 1 -out proof.json`.

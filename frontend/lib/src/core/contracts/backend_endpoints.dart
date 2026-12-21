@@ -184,6 +184,8 @@ abstract final class BackendEndpoints {
 
   static const String syncDevice = 'device';
   static const String syncDevices = 'devices';
+  static const String syncConflicts = 'conflicts';
+  static const String syncConflictReview = 'conflict.review';
   static const String syncUpsert = 'upsert';
   static const String syncList = 'list';
 
@@ -726,7 +728,14 @@ abstract final class BackendEndpoints {
       circlePutMedia,
       circleMedia,
     ],
-    syncModule: [syncDevice, syncDevices, syncUpsert, syncList],
+    syncModule: [
+      syncDevice,
+      syncDevices,
+      syncConflicts,
+      syncConflictReview,
+      syncUpsert,
+      syncList,
+    ],
     ratingModule: [
       ratingRate,
       ratingGet,

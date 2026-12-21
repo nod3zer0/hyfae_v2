@@ -40,6 +40,16 @@ func (h *graphHost) HyfaeModule() module.ModuleInfo {
 
 func (h *graphHost) Follows() *social.FollowGraph { return h.graph }
 
+type outboxProbe struct{ raw []string }
+
+func (p *outboxProbe) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "sync", New: func() module.Module { return p }}
+}
+func (p *outboxProbe) RecordOutbox(_ context.Context, raw string) error {
+	p.raw = append(p.raw, raw)
+	return nil
+}
+
 // user bundles one identity's engine, store, and the live graph its
 // module writes through.
 type user struct {
@@ -53,6 +63,13 @@ func newUser(t *testing.T, net interface {
 	Publish(context.Context, nostr.Event) error
 	Register(*engine.Engine)
 }, opts ...engine.Option) *user {
+	return newUserWithModules(t, net, nil, opts...)
+}
+
+func newUserWithModules(t *testing.T, net interface {
+	Publish(context.Context, nostr.Event) error
+	Register(*engine.Engine)
+}, extra map[string]module.ModuleInfo, opts ...engine.Option) *user {
 	t.Helper()
 	id, err := identity.Generate()
 	require.NoError(t, err)
@@ -62,10 +79,14 @@ func newUser(t *testing.T, net interface {
 
 	graph := social.NewFollowGraph()
 	host := &graphHost{graph: graph}
-	e, err := engine.New(map[string]module.ModuleInfo{
+	mods := map[string]module.ModuleInfo{
 		"relayhost": host.HyfaeModule(),
 		"follow":    (&follow.Follow{}).HyfaeModule(),
-	},
+	}
+	for id, info := range extra {
+		mods[id] = info
+	}
+	e, err := engine.New(mods,
 		append([]engine.Option{
 			engine.WithSigner(id.Signer),
 			engine.WithPublisher(net),
@@ -100,6 +121,19 @@ func (u *user) list(t *testing.T) []string {
 func (u *user) add(t *testing.T, pubkey string) {
 	t.Helper()
 	u.handle(t, "add", map[string]string{"pubkey": pubkey}, nil)
+}
+
+func TestFollow_AddRecordsOutbox(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	probe := &outboxProbe{}
+	alice := newUserWithModules(t, net, map[string]module.ModuleInfo{"sync": probe.HyfaeModule()})
+	target := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	alice.add(t, target)
+	require.Eventually(t, func() bool { return len(probe.raw) == 1 }, time.Second, 10*time.Millisecond)
+	var event nostr.Event
+	require.NoError(t, json.Unmarshal([]byte(probe.raw[0]), &event))
+	require.Equal(t, 3, event.Kind)
+	require.Equal(t, target, event.Tags[0][1])
 }
 
 func TestFollow_PersonListsBothDirectionsSorted(t *testing.T) {

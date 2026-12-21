@@ -142,7 +142,14 @@ func (s *Sync) handleDevices(ctx context.Context, _ struct{}) (DevicesResponse, 
 	}
 	for _, doc := range conflictDocs {
 		var record Record
-		if json.Unmarshal([]byte(doc.Body), &record) == nil {
+		if json.Unmarshal([]byte(doc.Body), &record) != nil {
+			continue
+		}
+		reviewed, err := s.conflictReviewed(ctx, conflictID(record.Stream, record.RecordID, record.DeviceID, record.Revision))
+		if err != nil {
+			return DevicesResponse{}, err
+		}
+		if !reviewed {
 			conflicts[record.DeviceID]++
 		}
 	}

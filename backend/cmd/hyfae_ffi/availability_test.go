@@ -110,44 +110,57 @@ func TestAvailabilityRejectsRevokedOrWrongDeviceRoster(t *testing.T) {
 
 func TestHyfaedEnrollmentProofCommandProducesEnrollableJSON(t *testing.T) {
 	master, _ := identity.Generate()
-	device, _ := identity.Generate()
-	config := marshalStatic(map[string]any{
-		"dataDir": t.TempDir(), "password": testPassphrase, "restore": device.Mnemonic,
-		"blossomServer": "off",
-	})
-	path := filepath.Join(t.TempDir(), "hyfaed.json")
-	if err := os.WriteFile(path, config, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	old := os.Stdout
-	reader, writer, err := os.Pipe()
+	t.Setenv("HYFAED_PASSWORD", testPassphrase)
+	working, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	os.Stdout = writer
-	runErr := runHyfaed([]string{
-		"-enrollment-proof", "-config", path,
-		"-family", master.Signer.Pubkey(), "-device-id", "home-server", "-roster-version", "1",
-	})
-	_ = writer.Close()
-	os.Stdout = old
-	raw, readErr := io.ReadAll(reader)
-	_ = reader.Close()
-	if runErr != nil {
-		t.Fatalf("runHyfaed enrollment proof: %v", runErr)
+	if err := os.Chdir(t.TempDir()); err != nil {
+		t.Fatal(err)
 	}
-	if readErr != nil {
-		t.Fatal(readErr)
+	t.Cleanup(func() { _ = os.Chdir(working) })
+	runProof := func() nostr.Event {
+		t.Helper()
+		old := os.Stdout
+		reader, writer, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.Stdout = writer
+		runErr := runHyfaed([]string{
+			"-enrollment-proof", "-family", master.Signer.Pubkey(),
+			"-device-id", "home-server", "-roster-version", "1",
+		})
+		_ = writer.Close()
+		os.Stdout = old
+		raw, readErr := io.ReadAll(reader)
+		_ = reader.Close()
+		if runErr != nil {
+			t.Fatalf("runHyfaed enrollment proof: %v", runErr)
+		}
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		var proof nostr.Event
+		if err := json.Unmarshal(raw, &proof); err != nil {
+			t.Fatalf("proof output is not one JSON event: %v\n%s", err, raw)
+		}
+		return proof
 	}
-	var proof nostr.Event
-	if err := json.Unmarshal(raw, &proof); err != nil {
-		t.Fatalf("proof output is not one JSON event: %v\n%s", err, raw)
+	first := runProof()
+	second := runProof()
+	if first.PubKey == "" || first.PubKey != second.PubKey {
+		t.Fatalf("repeat proof did not unlock the same device: %s / %s", first.PubKey, second.PubKey)
 	}
-	if proof.PubKey != device.Signer.Pubkey() {
-		t.Fatalf("proof signed by %s, want independent device", proof.PubKey)
-	}
-	if _, err := family.EnrollWithProof(master.Signer, proof, nil, time.Now()); err != nil {
+	if _, err := family.EnrollWithProof(master.Signer, first, nil, time.Now()); err != nil {
 		t.Fatalf("social signer cannot enroll CLI proof: %v", err)
+	}
+}
+
+func TestHyfaedEnrollmentBootstrapRequiresPasswordNonInteractive(t *testing.T) {
+	t.Setenv("HYFAED_PASSWORD", "")
+	if _, err := loadHyfaedEnrollmentConfig(""); err == nil || !strings.Contains(err.Error(), "HYFAED_PASSWORD") {
+		t.Fatalf("missing non-interactive password error: %v", err)
 	}
 }
 

@@ -16,6 +16,13 @@ type Notifier interface {
 	Notify(ctx context.Context, n Notification) error
 }
 
+// OutboxRecorder is the sync module's signed-public-event seam. Authoring
+// modules hand it exact signed JSON; sync carries it in self-encrypted records
+// and republishes the same event without inventing a second authoring path.
+type OutboxRecorder interface {
+	RecordOutbox(ctx context.Context, rawEvent string) error
+}
+
 // Context is everything the host hands a module. It embeds
 // context.Context, so a module never writes context.Background() itself.
 //

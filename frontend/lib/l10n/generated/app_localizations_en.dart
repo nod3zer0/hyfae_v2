@@ -8098,6 +8098,39 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get devicesReviewConflicts => 'Review sync conflicts';
+
+  @override
+  String get devicesConflictIntro =>
+      'A conflict is another revision for the same stream and record. It is evidence, not automatically a current failure. Compare the records; marking reviewed only clears the warning on this device.';
+
+  @override
+  String get devicesNoConflicts => 'No sync conflicts.';
+
+  @override
+  String get devicesReviewed => 'Reviewed';
+
+  @override
+  String devicesConflictRevision(String device, int revision) {
+    return '$device · revision $revision';
+  }
+
+  @override
+  String get devicesCanonicalRecord => 'Current canonical record';
+
+  @override
+  String get devicesConflictingRecord => 'Conflicting record';
+
+  @override
+  String get devicesMarkReviewed => 'Mark reviewed';
+
+  @override
+  String get devicesNoCanonical => 'No canonical record is stored.';
+
+  @override
+  String get devicesConflictDeleted => 'Tombstone revision';
+
+  @override
   String get devicesIdLabel => 'Sync installation ID';
 
   @override
@@ -9239,7 +9272,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sharingDevicePairingIntro =>
-      'Run the proof command on hyfaed, then paste its JSON here. The app signs the roster with your social key; no master recovery phrase is needed.';
+      'Run the proof command on hyfaed, then paste its JSON here. The first run creates ./hyfaed-data and asks for a new device password. The app signs the roster with your social key; no master recovery phrase is needed.';
 
   @override
   String get sharingDeviceId => 'Device label';

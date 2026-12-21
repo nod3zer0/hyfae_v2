@@ -2492,10 +2492,36 @@ void main() {
             'lastSeenAt': 1766000000,
             'lastStream': 'outbox',
             'lastRevision': 18,
-            'conflicts': 0,
+            'conflicts': 1,
           },
         ],
       },
+      'sync.conflicts': <String, Object?>{
+        'conflicts': <Object?>[
+          <String, Object?>{
+            'stream': 'settings',
+            'recordId': 'theme',
+            'conflicting': <String, Object?>{
+              'stream': 'settings',
+              'recordId': 'theme',
+              'deviceId': 'renderer-laptop-02',
+              'revision': 10,
+              'createdAt': 1766000000,
+              'payload': <String, Object?>{'value': 'light'},
+            },
+            'canonical': <String, Object?>{
+              'stream': 'settings',
+              'recordId': 'theme',
+              'deviceId': 'renderer-phone-01',
+              'revision': 11,
+              'createdAt': 1766000001,
+              'payload': <String, Object?>{'value': 'dark'},
+            },
+            'reviewed': false,
+          },
+        ],
+      },
+      'sync.conflict.review': <String, Object?>{},
       'sync.list': <String, Object?>{
         'records': <Object>[
           <String, Object?>{
@@ -2644,6 +2670,16 @@ void main() {
     await _settle(tester);
     expect(find.text('renderer-phone-01'), findsOneWidget);
     await _capture(tester, 'devices_sync');
+
+    await tester.tap(find.text('Review sync conflicts'));
+    await _settle(tester);
+    await tester.tap(find.text('settings / theme'));
+    await _settle(tester);
+    expect(find.text('Current canonical record'), findsOneWidget);
+    expect(find.textContaining('"value": "dark"'), findsOneWidget);
+    await _capture(tester, 'sync_conflicts');
+    await tester.pageBack();
+    await _settle(tester);
 
     await pumpLocalizedApp(
       tester,

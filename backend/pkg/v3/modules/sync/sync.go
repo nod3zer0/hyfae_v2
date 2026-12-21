@@ -140,6 +140,8 @@ func (s *Sync) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("device", s.handleDevice),
 		module.Op("devices", s.handleDevices),
+		module.Op("conflicts", s.handleConflicts),
+		module.Op("conflict.review", s.handleConflictReview),
 		module.Op("upsert", s.handleUpsert),
 		module.Op("list", s.handleList),
 	}
@@ -183,6 +185,22 @@ func (s *Sync) handleUpsert(ctx context.Context, req UpsertRequest) (UpsertRespo
 		return UpsertResponse{}, err
 	}
 	return UpsertResponse{Record: canonical, Merged: merged}, nil
+}
+
+// RecordOutbox lets an authoring module put its exact signed public event on
+// the account-sync path without crossing the frontend or sharing private keys.
+func (s *Sync) RecordOutbox(ctx context.Context, rawEvent string) error {
+	var event nostr.Event
+	if err := json.Unmarshal([]byte(rawEvent), &event); err != nil {
+		return fmt.Errorf("sync: decode outbox event: %w", err)
+	}
+	if event.ID == "" {
+		return fmt.Errorf("sync: outbox event has no id")
+	}
+	_, err := s.handleUpsert(ctx, UpsertRequest{
+		Stream: "outbox", RecordID: event.ID, RawEvent: rawEvent, Payload: json.RawMessage(`{}`),
+	})
+	return err
 }
 
 func (s *Sync) handleList(ctx context.Context, req ListRequest) (ListResponse, error) {

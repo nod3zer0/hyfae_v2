@@ -34,7 +34,13 @@ func runHyfaed(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	config, err := loadHyfaedConfig(*configPath)
+	var config engineConfigSpec
+	var err error
+	if *enrollmentProof {
+		config, err = loadHyfaedEnrollmentConfig(*configPath)
+	} else {
+		config, err = loadHyfaedConfig(*configPath)
+	}
 	if err != nil {
 		return err
 	}

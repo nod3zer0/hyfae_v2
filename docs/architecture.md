@@ -150,13 +150,17 @@ Nostr events is retired (ADR 0051).
 ## Account synchronization
 
 Interactive account devices hold the same social key and synchronize protected
-state through self-addressed encrypted records (ADR 0058). `sync.devices` lists
-the current installation and devices discovered from accepted records, with a
-one-time legacy backfill and live updates for new/conflicting revisions. Last
-seen means the newest accepted sync record, not online presence. Recent, stale,
-registered, and conflict states are shown separately; identical relay replays do
-not refresh activity. Resource-only availability nodes remain independently keyed
-and appear in the sharing roster instead.
+state through self-addressed encrypted records (ADR 0058). Profile kind-0 and
+follow kind-3 mutations also enter this outbox as exact signed events, in addition
+to ordinary relay publication, so account devices need not share a relay.
+`sync.devices` lists the current installation and devices discovered from accepted
+records, with a one-time legacy backfill and live updates for new/conflicting
+revisions. Last seen means the newest accepted sync record, not online presence.
+Recent, stale, registered, and conflict states are shown separately; identical
+relay replays do not refresh activity. `sync.conflicts` exposes canonical and
+conflicting payloads for inspection; `conflict.review` only marks evidence reviewed
+locally and clears its warning without choosing or deleting content. Resource-only
+availability nodes remain independently keyed and appear in the sharing roster instead.
 
 ## Resource sharing
 

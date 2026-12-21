@@ -79,6 +79,16 @@ func (c *scriptedConn) Subscribe(network.Filter) (<-chan network.Note, func(), e
 	return ch, func() { close(ch) }, nil
 }
 
+type outboxProbe struct{ raw []string }
+
+func (p *outboxProbe) HyfaeModule() module.ModuleInfo {
+	return module.ModuleInfo{ID: "sync", New: func() module.Module { return p }}
+}
+func (p *outboxProbe) RecordOutbox(_ context.Context, raw string) error {
+	p.raw = append(p.raw, raw)
+	return nil
+}
+
 type testUser struct {
 	id     *identity.Identity
 	store  *sqlstore.SQLStore
@@ -172,6 +182,23 @@ func socialContact(pubkey string) social.Contact {
 
 func nodeWith(pubkey, name, avatar string, updatedAt int64) social.Node {
 	return social.Node{Pubkey: pubkey, Name: name, AvatarURL: avatar, UpdatedAt: updatedAt}
+}
+
+func TestProfile_SetRecordsOutbox(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	probe := &outboxProbe{}
+	u := newTestUser(t, net, map[string]module.ModuleInfo{"sync": probe.HyfaeModule()})
+	u.call(t, "set", profile.SetRequest{Name: "PC name", About: "shared description"}, &profile.SetResponse{})
+	if len(probe.raw) != 1 {
+		t.Fatalf("profile outbox records = %d, want one", len(probe.raw))
+	}
+	var event nostr.Event
+	if err := json.Unmarshal([]byte(probe.raw[0]), &event); err != nil {
+		t.Fatal(err)
+	}
+	if event.Kind != 0 || !strings.Contains(event.Content, "PC name") || !strings.Contains(event.Content, "shared description") {
+		t.Fatalf("profile outbox event = %+v", event)
+	}
 }
 
 // TestProfile_IngestStoresNameAndPicture pins the happy path: a

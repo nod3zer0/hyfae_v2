@@ -18,6 +18,7 @@ package follow
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -58,6 +59,7 @@ type Follow struct {
 	nodes   repository.NodeRepository
 	signer  identity.Signer
 	publish messaging.Publisher
+	outbox  module.OutboxRecorder
 	// notify emits the "you were followed" alert. The write side is the
 	// host's persisting sink, the same one-place wiring every other
 	// emitting module rides; nil (a test engine without a notifier)
@@ -208,6 +210,9 @@ func (f *Follow) Provision(ctx module.Context) error {
 	}
 	f.signer = ctx.Identity
 	f.publish = ctx.Publish
+	if sibling, err := ctx.Module("sync"); err == nil {
+		f.outbox, _ = sibling.(module.OutboxRecorder)
+	}
 	f.notify = ctx.Notify
 	f.self = ""
 	if ctx.Identity != nil {
@@ -514,6 +519,11 @@ func (f *Follow) publishEdition(ctx context.Context, followed []string, createdA
 	evt, ok := f.buildEdition(followed, createdAt)
 	if !ok {
 		return false
+	}
+	if f.outbox != nil {
+		raw, _ := json.Marshal(evt)
+		// Account sync supplements, never replaces, the public NIP-02 edition.
+		_ = f.outbox.RecordOutbox(ctx, string(raw))
 	}
 	return f.publish.Publish(ctx, *evt) == nil
 }

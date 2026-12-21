@@ -21,6 +21,7 @@ type syncUser struct {
 	store  *sqlstore.SQLStore
 	engine *engine.Engine
 	probe  *applyProbe
+	sync   *syncmod.Sync
 }
 
 type applyProbe struct {
@@ -48,8 +49,11 @@ func newSyncUser(t *testing.T, id *identity.Identity, net *enginetest.RecordingN
 	}
 	t.Cleanup(func() { store.Close() })
 	probe := &applyProbe{}
+	syncModule := &syncmod.Sync{}
+	syncInfo := syncModule.HyfaeModule()
+	syncInfo.New = func() module.Module { return syncModule }
 	e, err := engine.New(map[string]module.ModuleInfo{
-		"sync":  (&syncmod.Sync{}).HyfaeModule(),
+		"sync":  syncInfo,
 		"probe": probe.HyfaeModule(),
 	}, engine.WithSigner(id.Signer), engine.WithPublisher(net), engine.WithStore(store))
 	if err != nil {
@@ -57,7 +61,7 @@ func newSyncUser(t *testing.T, id *identity.Identity, net *enginetest.RecordingN
 	}
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 	net.Register(e)
-	return &syncUser{store: store, engine: e, probe: probe}
+	return &syncUser{store: store, engine: e, probe: probe, sync: syncModule}
 }
 
 func (u *syncUser) handle(t *testing.T, op string, req, resp any) {
@@ -148,6 +152,31 @@ func TestSync_DelayedRecordsConvergeWithConflictsAndTombstones(t *testing.T) {
 	if current != 1 || remote != 1 {
 		t.Fatalf("current/remote counts = %d/%d", current, remote)
 	}
+	var conflicts syncmod.ConflictsResponse
+	alice.handle(t, "conflicts", struct{}{}, &conflicts)
+	if len(conflicts.Conflicts) == 0 || conflicts.Conflicts[0].Canonical == nil {
+		t.Fatalf("conflict inspector lacks canonical comparison: %+v", conflicts.Conflicts)
+	}
+	for _, conflict := range conflicts.Conflicts {
+		alice.handle(t, "conflict.review", syncmod.ConflictReviewRequest{
+			Stream: conflict.Stream, RecordID: conflict.RecordID,
+			DeviceID: conflict.Conflicting.DeviceID, Revision: conflict.Conflicting.Revision,
+		}, &struct{}{})
+	}
+	var reviewed syncmod.ConflictsResponse
+	alice.handle(t, "conflicts", struct{}{}, &reviewed)
+	for _, conflict := range reviewed.Conflicts {
+		if !conflict.Reviewed {
+			t.Fatalf("conflict review marker missing: %+v", conflict)
+		}
+	}
+	var afterReview syncmod.DevicesResponse
+	alice.handle(t, "devices", struct{}{}, &afterReview)
+	for _, device := range afterReview.Devices {
+		if device.Conflicts != 0 {
+			t.Fatalf("reviewed conflict still warns on device: %+v", device)
+		}
+	}
 }
 
 func TestSync_DeviceInventoryBackfillsStoredRecords(t *testing.T) {
@@ -183,6 +212,43 @@ func TestSync_DeviceInventoryBackfillsStoredRecords(t *testing.T) {
 	for _, device := range again.Devices {
 		if device.DeviceID == legacy.DeviceID && device.LastSeenAt != 100 {
 			t.Fatalf("status read refreshed legacy activity: %+v", device)
+		}
+	}
+}
+
+func TestSync_ProfileAndFollowOutboxConvergesExactEvents(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	net := enginetest.NewRecordingNet()
+	alice := newSyncUser(t, id, net)
+	bob := newSyncUser(t, id, net)
+	net.ArmBootBuffer()
+	profile := nostr.Event{PubKey: id.Signer.Pubkey(), Kind: 0, Content: `{"name":"PC name","about":"shared description"}`}
+	if err := id.Signer.Sign(&profile); err != nil {
+		t.Fatal(err)
+	}
+	rawProfile, _ := json.Marshal(profile)
+	if err := alice.sync.RecordOutbox(context.Background(), string(rawProfile)); err != nil {
+		t.Fatalf("profile outbox: %v", err)
+	}
+	follow := nostr.Event{PubKey: id.Signer.Pubkey(), Kind: 3, Content: "", Tags: nostr.Tags{{"p", "followed-key"}}}
+	if err := id.Signer.Sign(&follow); err != nil {
+		t.Fatal(err)
+	}
+	rawFollow, _ := json.Marshal(follow)
+	if err := alice.sync.RecordOutbox(context.Background(), string(rawFollow)); err != nil {
+		t.Fatalf("follow outbox: %v", err)
+	}
+	net.ReleaseBoot()
+	for _, event := range []nostr.Event{profile, follow} {
+		stored, err := bob.store.Notes().Get(context.Background(), event.ID)
+		if err != nil {
+			t.Fatalf("kind %d did not converge: %v", event.Kind, err)
+		}
+		if stored.ID != event.ID || len(stored.Raw) == 0 {
+			t.Fatalf("kind %d lost exact signed event: %+v", event.Kind, stored)
 		}
 	}
 }

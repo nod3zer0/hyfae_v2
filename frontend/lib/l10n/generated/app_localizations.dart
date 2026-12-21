@@ -12573,6 +12573,66 @@ abstract class AppLocalizations {
   /// **'{count, plural, one{{count} conflict} other{{count} conflicts}}'**
   String devicesConflictCount(int count);
 
+  /// Open the canonical-versus-conflicting sync record inspector.
+  ///
+  /// In en, this message translates to:
+  /// **'Review sync conflicts'**
+  String get devicesReviewConflicts;
+
+  /// Explains conflict history and the non-destructive review action.
+  ///
+  /// In en, this message translates to:
+  /// **'A conflict is another revision for the same stream and record. It is evidence, not automatically a current failure. Compare the records; marking reviewed only clears the warning on this device.'**
+  String get devicesConflictIntro;
+
+  /// Empty sync conflict inspector.
+  ///
+  /// In en, this message translates to:
+  /// **'No sync conflicts.'**
+  String get devicesNoConflicts;
+
+  /// Conflict has been marked reviewed locally.
+  ///
+  /// In en, this message translates to:
+  /// **'Reviewed'**
+  String get devicesReviewed;
+
+  /// Device and revision label in the conflict inspector.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} · revision {revision}'**
+  String devicesConflictRevision(String device, int revision);
+
+  /// Heading above the currently accepted sync record.
+  ///
+  /// In en, this message translates to:
+  /// **'Current canonical record'**
+  String get devicesCanonicalRecord;
+
+  /// Heading above the alternate conflicting sync record.
+  ///
+  /// In en, this message translates to:
+  /// **'Conflicting record'**
+  String get devicesConflictingRecord;
+
+  /// Clears one conflict warning locally without choosing or deleting content.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark reviewed'**
+  String get devicesMarkReviewed;
+
+  /// Conflict has no current canonical comparison record.
+  ///
+  /// In en, this message translates to:
+  /// **'No canonical record is stored.'**
+  String get devicesNoCanonical;
+
+  /// Marks a deleted sync record revision.
+  ///
+  /// In en, this message translates to:
+  /// **'Tombstone revision'**
+  String get devicesConflictDeleted;
+
   /// Label above the stable random installation identifier used to merge sync revisions.
   ///
   /// In en, this message translates to:
@@ -14430,7 +14490,7 @@ abstract class AppLocalizations {
   /// Explains secure daemon-proof/app-roster enrollment split.
   ///
   /// In en, this message translates to:
-  /// **'Run the proof command on hyfaed, then paste its JSON here. The app signs the roster with your social key; no master recovery phrase is needed.'**
+  /// **'Run the proof command on hyfaed, then paste its JSON here. The first run creates ./hyfaed-data and asks for a new device password. The app signs the roster with your social key; no master recovery phrase is needed.'**
   String get sharingDevicePairingIntro;
 
   /// Operator-chosen label used in the hyfaed proof command.

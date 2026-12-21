@@ -183,7 +183,7 @@ class _DeviceEnrollmentDialogState
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final command =
-        'hyfaed --headless -enrollment-proof -config hyfaed.json '
+        'hyfaed --headless -enrollment-proof '
         '-family ${widget.familyID} -device-id ${_deviceID.text} '
         '-roster-version ${widget.nextVersion}';
     return AlertDialog(

@@ -62,6 +62,7 @@ type Profile struct {
 	notes   repository.NoteRepository
 	signer  identity.Signer
 	publish messaging.Publisher
+	outbox  module.OutboxRecorder
 	self    string
 	// now is the clock every timestamped write stamps from, the same
 	// commit-stamped rule follow's edition carries: never a clock read
@@ -145,6 +146,9 @@ func (p *Profile) Provision(ctx module.Context) error {
 	}
 	p.signer = ctx.Identity
 	p.publish = ctx.Publish
+	if sibling, err := ctx.Module("sync"); err == nil {
+		p.outbox, _ = sibling.(module.OutboxRecorder)
+	}
 	p.notify = ctx.Notify
 	p.now = ctx.Now
 	p.self = ""
@@ -390,6 +394,12 @@ func (p *Profile) publishMetadata(ctx context.Context, content []byte, createdAt
 		if err := p.notes.Save(ctx, network.NoteFromEvent(evt)); err != nil {
 			return false
 		}
+	}
+	if p.outbox != nil {
+		raw, _ := json.Marshal(evt)
+		// Account sync is an additional best-effort path; public relay publish
+		// below remains authoritative when no sync module is available.
+		_ = p.outbox.RecordOutbox(ctx, string(raw))
 	}
 	go func() {
 		// Same best-effort shape as a publish failure: the local

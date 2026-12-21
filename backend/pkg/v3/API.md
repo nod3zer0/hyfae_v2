@@ -4048,6 +4048,33 @@ _None._
 
 ## sync
 
+### sync.conflict.review
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `stream` | `string` |
+| `recordId` | `string` |
+| `deviceId` | `string` |
+| `revision` | `int64` |
+
+**Response**
+
+_None._
+
+### sync.conflicts
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `conflicts` | `[]sync.ConflictView` |
+
 ### sync.device
 
 **Request**

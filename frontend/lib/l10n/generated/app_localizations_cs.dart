@@ -8347,6 +8347,39 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String get devicesReviewConflicts => 'Zkontrolovat konflikty synchronizace';
+
+  @override
+  String get devicesConflictIntro =>
+      'Konflikt je jiná revize stejného proudu a záznamu. Je to důkaz, ne automaticky aktuální chyba. Porovnejte záznamy; označení jako zkontrolované pouze skryje varování na tomto zařízení.';
+
+  @override
+  String get devicesNoConflicts => 'Žádné konflikty synchronizace.';
+
+  @override
+  String get devicesReviewed => 'Zkontrolováno';
+
+  @override
+  String devicesConflictRevision(String device, int revision) {
+    return '$device · revize $revision';
+  }
+
+  @override
+  String get devicesCanonicalRecord => 'Aktuální kanonický záznam';
+
+  @override
+  String get devicesConflictingRecord => 'Konfliktní záznam';
+
+  @override
+  String get devicesMarkReviewed => 'Označit jako zkontrolované';
+
+  @override
+  String get devicesNoCanonical => 'Kanonický záznam není uložen.';
+
+  @override
+  String get devicesConflictDeleted => 'Revize náhrobku';
+
+  @override
   String get devicesIdLabel => 'ID synchronizační instalace';
 
   @override
@@ -9517,7 +9550,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get sharingDevicePairingIntro =>
-      'Spusťte na hyfaed příkaz pro důkaz a vložte sem jeho JSON. Aplikace podepíše seznam zařízení sociálním klíčem; hlavní obnovovací fráze není potřeba.';
+      'Spusťte na hyfaed příkaz pro důkaz a vložte sem jeho JSON. První spuštění vytvoří ./hyfaed-data a zeptá se na nové heslo zařízení. Aplikace podepíše seznam zařízení sociálním klíčem; hlavní obnovovací fráze není potřeba.';
 
   @override
   String get sharingDeviceId => 'Název zařízení';
