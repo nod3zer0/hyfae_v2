@@ -164,6 +164,12 @@ func (p *Profile) Provision(ctx module.Context) error {
 		}
 	}
 	p.backfillSelfMetadataNote(ctx)
+	if p.outbox != nil {
+		if event, ok := p.CurrentMetadata(); ok {
+			raw, _ := json.Marshal(event)
+			_ = p.outbox.RecordOutbox(ctx, string(raw))
+		}
+	}
 	return nil
 }
 

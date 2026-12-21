@@ -251,6 +251,12 @@ func (f *Follow) Provision(ctx module.Context) error {
 			}
 		}
 	}
+	if f.outbox != nil {
+		if event, ok := f.CurrentEdition(); ok {
+			raw, _ := json.Marshal(event)
+			_ = f.outbox.RecordOutbox(ctx, string(raw))
+		}
+	}
 	return nil
 }
 

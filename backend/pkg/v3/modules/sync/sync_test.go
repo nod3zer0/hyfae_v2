@@ -233,6 +233,12 @@ func TestSync_ProfileAndFollowOutboxConvergesExactEvents(t *testing.T) {
 	if err := alice.sync.RecordOutbox(context.Background(), string(rawProfile)); err != nil {
 		t.Fatalf("profile outbox: %v", err)
 	}
+	if err := alice.sync.RecordOutbox(context.Background(), string(rawProfile)); err != nil {
+		t.Fatalf("profile replay: %v", err)
+	}
+	if got := len(net.OfKind(nostr.KindGiftWrap)); got != 1 {
+		t.Fatalf("identical profile replay produced %d sync envelopes, want one", got)
+	}
 	follow := nostr.Event{PubKey: id.Signer.Pubkey(), Kind: 3, Content: "", Tags: nostr.Tags{{"p", "followed-key"}}}
 	if err := id.Signer.Sign(&follow); err != nil {
 		t.Fatal(err)

@@ -197,6 +197,14 @@ func (s *Sync) RecordOutbox(ctx context.Context, rawEvent string) error {
 	if event.ID == "" {
 		return fmt.Errorf("sync: outbox event has no id")
 	}
+	if existing, err := s.docs.Get(ctx, streamPrefix+"outbox", event.ID); err == nil {
+		var record Record
+		if json.Unmarshal([]byte(existing.Body), &record) == nil && record.RawEvent == rawEvent {
+			return nil
+		}
+	} else if !errors.Is(err, repository.ErrNotFound) {
+		return err
+	}
 	_, err := s.handleUpsert(ctx, UpsertRequest{
 		Stream: "outbox", RecordID: event.ID, RawEvent: rawEvent, Payload: json.RawMessage(`{}`),
 	})
