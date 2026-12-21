@@ -153,7 +153,10 @@ class _ProximityAlertEditScreenState
           if (_geohash.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: HyfaeTokens.space2),
-              child: Text('Geohash: $_geohash', style: HyfaeText.bodySmall),
+              child: Text(
+                l10n.geohashLabel(_geohash),
+                style: HyfaeText.bodySmall,
+              ),
             ),
           const SizedBox(height: HyfaeTokens.space3),
           DropdownButtonFormField<int>(

@@ -210,9 +210,11 @@ Telemetry sends nothing unless an endpoint was compiled into the build. If
 one is configured, field-study telemetry starts on and can be disabled in
 Diagnostics; turning it off drops pending events. Enabled graph snapshots
 also share pseudonymous follow structure, relay hosts, trust tags/scores, and
-local activity counts for the live study dashboard. Names, pubkeys, note IDs,
-content bodies, and the alias salt are excluded. It is not accurate to assume
-that every diagnostic string is free of identifiers or user-influenced text.
+local activity counts. The named first-cohort view additionally shares your
+public display name, pubkey, follows, post/comment text and IDs, tags, and
+relay provenance. Searches, DM text, private keys, and the alias salt are
+excluded. It is not accurate to assume that every diagnostic string is free
+of identifiers or user-influenced text.
 
 ## What is not here
 

@@ -3,6 +3,7 @@ package rendezvous_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -11,6 +12,25 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
+
+func TestStudyCohortCapsRecentPostsButKeepsTotalCounts(t *testing.T) {
+	env, id, store := watermarkSetup(t)
+	self := id.Signer.Pubkey()
+	for i := range 105 {
+		require.NoError(t, store.Notes().Save(context.Background(), network.Note{
+			ID: fmt.Sprintf("post-%03d", i), Author: social.Contact{Node: social.NewNode(self, "")},
+			Kind: network.KindTextNote, Content: "bounded study post", Tags: []string{"study"},
+			Timestamp: time.Unix(int64(1700000000+i), 0),
+		}))
+	}
+	response := invoke(t, env.e, "studyCohort", struct{}{})
+	var snapshot rendezvous.StudyCohortSnapshot
+	require.NoError(t, json.Unmarshal(response, &snapshot))
+	require.Len(t, snapshot.Posts, 100)
+	require.Equal(t, 105, snapshot.PostCounts["1"])
+	require.Equal(t, "post-104", snapshot.Posts[0].ID)
+	require.Equal(t, "post-005", snapshot.Posts[99].ID)
+}
 
 func TestStudyCohortIncludesNameFollowPostAndRelayOrigin(t *testing.T) {
 	env, id, store := watermarkSetup(t)

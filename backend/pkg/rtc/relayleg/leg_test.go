@@ -4,10 +4,12 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/rtc"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/media"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -81,6 +83,80 @@ func TestStandAfterConnectionTeardownDoesNotPanic(t *testing.T) {
 	case <-leg.doneCh:
 	case <-time.After(time.Second):
 		t.Fatal("nil-connection stand did not finish")
+	}
+}
+
+type gatedLegDialer struct {
+	target  string
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (d *gatedLegDialer) Transport() network.Transport { return network.TransportWSS }
+func (d *gatedLegDialer) Dial(addr network.Address) (network.Conn, error) {
+	if addr.Addr == d.target {
+		d.once.Do(func() { close(d.entered) })
+		<-d.release
+	}
+	return &legTestConn{ep: network.Endpoint{Address: addr}, notes: make(chan network.Note)}, nil
+}
+
+type legTestConn struct {
+	ep    network.Endpoint
+	notes chan network.Note
+	once  sync.Once
+}
+
+func (c *legTestConn) Endpoint() network.Endpoint { return c.ep }
+func (c *legTestConn) Healthy() bool              { return true }
+func (c *legTestConn) Publish(network.Note) error { return nil }
+func (c *legTestConn) Query(network.Filter) ([]network.Note, error) {
+	return nil, nil
+}
+func (c *legTestConn) Subscribe(network.Filter) (<-chan network.Note, func(), error) {
+	return c.notes, func() { c.once.Do(func() { close(c.notes) }) }, nil
+}
+func (c *legTestConn) Close() error { return nil }
+
+func TestStandStopDuringDialForgetsUnpinnedRelay(t *testing.T) {
+	previous := network.DefaultBootstrapRelays
+	network.DefaultBootstrapRelays = nil
+	t.Cleanup(func() { network.DefaultBootstrapRelays = previous })
+
+	const target = "wss://mid-dial-removal.example"
+	view := network.NewNetworkView()
+	view.SetTransportUsable(network.TransportWSS, true)
+	mgr := network.NewConnectionManager(network.NewRendezvous(view, "self", nil), view)
+	dialer := &gatedLegDialer{
+		target: target, entered: make(chan struct{}), release: make(chan struct{}),
+	}
+	mgr.RegisterDialer(dialer)
+	view.PinRelay(network.Relay{
+		ID: target, Addresses: []network.Address{{Transport: network.TransportWSS, Addr: target}},
+	})
+	leg := Stand(Deps{
+		Conn: mgr, Source: &media.WebRTCSource{}, Media: &media.Media{},
+		SelfPubkey: strings.Repeat("ab", 32),
+		Config:     rtc.Config{LoopbackOnlyICE: true},
+	})
+	select {
+	case <-dialer.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("media stand never entered the gated dial")
+	}
+
+	// relay.remove unpins and stops the old leg before the dial finishes.
+	view.UnpinRelay(target)
+	leg.Stop()
+	close(dialer.release)
+	select {
+	case <-leg.doneCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("stopped media stand did not drain")
+	}
+	if ids := mgr.ConnectedRelayIDs(); slices.Contains(ids, target) {
+		t.Fatalf("late media dial left removed relay pooled: %v", ids)
 	}
 }
 

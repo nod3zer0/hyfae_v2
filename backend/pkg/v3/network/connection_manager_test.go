@@ -2,6 +2,7 @@ package network
 
 import (
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -921,6 +922,50 @@ func (m *multiConnDialer) Dial(addr Address) (Conn, error) {
 		return m.conns[i], nil
 	}
 	return &fakeConn{}, nil
+}
+
+func TestReleaseHomeAnchorInvalidatesInFlightReplacement(t *testing.T) {
+	const target = "wss://uncommitted-home.example"
+	view := NewNetworkView()
+	view.SetTransportUsable(TransportWSS, true)
+	mgr := NewConnectionManager(NewRendezvous(view, "self", nil), view)
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	mgr.RegisterDialer(&multiConnDialer{
+		transport: TransportWSS,
+		onDial: func(string) {
+			once.Do(func() { close(entered) })
+			<-release
+		},
+	})
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- mgr.SetHomeAnchors([]Relay{{
+			ID: target, Addresses: []Address{{Transport: TransportWSS, Addr: target}},
+		}})
+	}()
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Home replacement never entered its dial")
+	}
+	// The new anchor is still uncommitted, so c.home has no lease to release.
+	// Removal must nevertheless supersede the in-flight plan.
+	mgr.ReleaseHomeAnchor(target)
+	close(release)
+	if err := <-errCh; err == nil {
+		t.Fatal("uncommitted Home replacement survived removal")
+	}
+	for _, relay := range mgr.homeRelays() {
+		if relay.ID == target {
+			t.Fatalf("removed Home anchor was reinstalled: %v", relay)
+		}
+	}
+	if ids := mgr.ConnectedRelayIDs(); slices.Contains(ids, target) {
+		t.Fatalf("canceled Home replacement left its dialed relay pooled: %v", ids)
+	}
 }
 
 // TestForgetIdle_DropsOnlyUnwantedIdleConns pins the outrank order

@@ -270,7 +270,7 @@ class _CirclePostCardState extends ConsumerState<CirclePostCard> {
             Padding(
               padding: const EdgeInsets.only(top: HyfaeTokens.space2),
               child: Text(
-                'Geohash: ${widget.geohash}',
+                l10n.geohashLabel(widget.geohash),
                 style: HyfaeText.caption,
               ),
             ),

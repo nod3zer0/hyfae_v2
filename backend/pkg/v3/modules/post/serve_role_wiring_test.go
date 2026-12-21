@@ -26,7 +26,9 @@ func TestServingInputsCarryNoRoleField(t *testing.T) {
 		"IFollow":   true,
 		"ServedUs":  true,
 		"Trust":     true,
-		"Now":       true,
+		// Topic-scoped opinion is evidence, not a vouch/exclusion role.
+		"TrustTopic": true,
+		"Now":        true,
 	}
 	tp := reflect.TypeOf(network.ServingInputs{})
 	if tp.NumField() == 0 {

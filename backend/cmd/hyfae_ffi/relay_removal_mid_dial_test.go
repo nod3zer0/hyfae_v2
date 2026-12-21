@@ -67,10 +67,10 @@ func TestRelayRemovalWhileSupersededPumpIsDialing(t *testing.T) {
 		return requestID - 1
 	}
 	d := &midDialRemovalDialer{
-		target:     target,
-		entered:    make(chan struct{}),
-		release:    make(chan struct{}),
-		inserted:   make(chan struct{}),
+		target:   target,
+		entered:  make(chan struct{}),
+		release:  make(chan struct{}),
+		inserted: make(chan struct{}),
 	}
 	var releaseOnce sync.Once
 	release := func() { releaseOnce.Do(func() { close(d.release) }) }
@@ -115,7 +115,7 @@ func TestRelayRemovalWhileSupersededPumpIsDialing(t *testing.T) {
 	// No pump can consume the pooled direct connection while startMu is held.
 	// From this point the target's next actual dial is the scheduled pump path.
 	d.block.Store(true)
-	if err := netConn.Disconnect(target); err != nil {
+	if err := netConn.DisconnectForce(target); err != nil {
 		t.Fatalf("disconnect direct target connection: %v", err)
 	}
 	startMu.Unlock()

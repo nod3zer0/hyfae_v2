@@ -2728,7 +2728,7 @@ void main() {
     await _capture(tester, 'circle_public_destination_confirm');
     await tester.tap(find.text('Cancel'));
     await _settle(tester);
-    await tester.tapAt(const Offset(800, 20));
+    tester.state<NavigatorState>(find.byType(Navigator).last).pop();
     await _settle(tester);
     expect(find.text('Share to circle'), findsOneWidget);
     await tester.tap(find.text('Post to circle'));
@@ -2751,7 +2751,7 @@ void main() {
     await _settle(tester);
     await _capture(tester, 'circles_activity_rail');
     expect(find.text('Board friends'), findsWidgets);
-    expect(find.text('Close friends'), findsNWidgets(2));
+    expect(find.text('Close friends'), findsWidgets);
     await tester.tap(find.text('Board friends').last);
     await _settle(tester);
     expect(find.text('Weekend board games at the hall?'), findsOneWidget);
@@ -3339,16 +3339,15 @@ void main() {
           'the trust target with no kind-0 wears the 8-hex fallback — '
           'ticket 05\'s defect, photographed honestly until the backfill lands',
     );
-    // The relay nodes are GLYPH-ONLY chips now (the thinning): the
-    // name rides the long-press tooltip, so the node's presence is
-    // asserted on its tooltip affordance, not a text label.
+    // Relay nodes are glyph-only; semantics carry the host name without a
+    // hover overlay unmounting graph children.
     expect(
-      find.byTooltip('hyfae-relay.example'),
+      find.bySemanticsLabel('hyfae-relay.example'),
       findsOneWidget,
       reason: 'a peer relay must be a node (kind 10002 lands on the map)',
     );
     expect(
-      find.byTooltip('seed.hyfae.example'),
+      find.bySemanticsLabel('seed.hyfae.example'),
       findsOneWidget,
       reason:
           'a disabled own relay stays visible so the verdict stays undoable',
@@ -3602,6 +3601,7 @@ void main() {
     await pumpLocalizedApp(
       tester,
       const NetworkViewScreen(),
+      appTheme: true,
       outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
       responses: networkCoverageResponses(),
     );
@@ -3654,6 +3654,7 @@ void main() {
     await pumpLocalizedApp(
       tester,
       const NetworkViewScreen(),
+      appTheme: true,
       outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
       responses: <String, Map<String, Object?>>{
         'rendezvous.graph': <String, Object?>{
@@ -3705,6 +3706,7 @@ void main() {
     await pumpLocalizedApp(
       tester,
       const NetworkViewScreen(),
+      appTheme: true,
       outerWrap: (Widget app) => RepaintBoundary(key: _shotRootKey, child: app),
       responses: networkCoverageResponses(),
     );

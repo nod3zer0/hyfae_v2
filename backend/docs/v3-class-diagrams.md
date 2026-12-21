@@ -816,7 +816,7 @@ standard-module API document.
 | circle | yes | yes | yes | yes | - | - |
 | comment | yes | yes | yes | yes | - | - |
 | dm | yes | yes | yes | yes | - | - |
-| follow | yes | yes | yes | yes | - | - |
+| follow | yes | yes | yes | yes | yes | - |
 | identity | yes | yes | yes | - | - | - |
 | mailbox | yes | yes | yes | yes | - | - |
 | media | yes | yes | yes | yes | yes | - |
@@ -825,13 +825,13 @@ standard-module API document.
 | noticetrust | yes | yes | yes | yes | yes | - |
 | post | yes | yes | yes | yes | yes | - |
 | preview | yes | yes | yes | - | - | - |
-| profile | yes | yes | yes | yes | - | - |
+| profile | yes | yes | yes | yes | yes | - |
 | rating | yes | yes | yes | yes | yes | - |
 | relay | yes | yes | yes | - | - | - |
 | rendezvous | yes | yes | yes | yes | yes | - |
 | retention | yes | - | yes | - | yes | - |
 | search | yes | yes | yes | - | - | - |
-| sharing | yes | yes | yes | - | yes | yes |
+| sharing | yes | yes | yes | yes | yes | yes |
 | storage | yes | yes | yes | - | - | - |
 | sync | yes | yes | yes | yes | - | - |
 | topic | yes | yes | yes | yes | yes | - |

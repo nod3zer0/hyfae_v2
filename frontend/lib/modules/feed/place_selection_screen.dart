@@ -150,7 +150,7 @@ class _PlaceSelectionScreenState extends ConsumerState<PlaceSelectionScreen> {
           if (_geohash != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: HyfaeTokens.space3),
-              child: Text('Geohash: $_geohash', style: HyfaeText.body),
+              child: Text(l10n.geohashLabel(_geohash!), style: HyfaeText.body),
             ),
           const SizedBox(height: HyfaeTokens.space3),
           FilledButton.icon(

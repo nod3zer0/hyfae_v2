@@ -22,6 +22,14 @@ OUT := dist/testbuild-$(STAMP)
 DEFINE := --dart-define=BUILD_STAMP=$(STAMP)
 PUBLIC_CLIENT_URL ?= https://app.hyfae.network
 DEFINE += --dart-define=HYFAE_CLIENT_URL=$(PUBLIC_CLIENT_URL)
+# Study artifacts carry the collector only when explicitly configured. With no
+# TELEMETRY_URL the resulting app remains endpointless and sends nothing.
+ifneq ($(TELEMETRY_URL),)
+DEFINE += --dart-define=TELEMETRY_URL=$(TELEMETRY_URL)
+endif
+ifneq ($(INGEST_TOKEN),)
+DEFINE += --dart-define=INGEST_TOKEN=$(INGEST_TOKEN)
+endif
 
 .PHONY: testbuild ci engines
 

@@ -26,6 +26,7 @@ pages over the same SQLite file.
 | `GET/POST /admin/login`, `POST /admin/logout` | admin token on the form | Session issue/clear |
 | `GET /admin/`, `/admin/network`, `/admin/events`, `/admin/surveys`, `/admin/participant/{id}` | signed session cookie | Dashboard pages, including the auto-refreshing interactive network view |
 | `GET /admin/network/data?installId=<id>` | signed session cookie | Latest graph snapshot, growth history, participant diagnostics, and recent user reports |
+| `GET /admin/cohort`, `GET /admin/cohort/data` | signed session cookie | Named-cohort people, follows, recent authored content, tags, and relay provenance |
 | `GET /admin/export/{id}` | signed session cookie | CSV export of one participant |
 | `POST /admin/delete/{id}` | signed session cookie | Delete every linked record for one ID |
 
@@ -91,6 +92,21 @@ Study builds start with sharing on; **Settings → Diagnostics** can turn it off
 
 Open **Live network** during the test. The page polls every 5 seconds, animates changed graph membership, supports pan/zoom and relationship/tag/trust/search filters, and exposes person/relay counts on click. The growth chart uses the last 100 changed snapshots; participant diagnostics and the latest user reports update beside it. The client checks graph changes every 15 seconds and sends those immediately. Relay health is captured separately about once a minute and drives response/write evidence, classified failure reasons, and fresh/stale/unknown status. Stop the collector and remove `/tmp/hyfae-study-local` to discard the local run.
 
+## Cohort artifacts and later review
+
+Build every tier with the same collector and build stamp by passing the study values through `make testbuild`:
+
+```sh
+make testbuild \
+  TELEMETRY_URL=https://study.example.net/v1/study/events \
+  INGEST_TOKEN="$INGEST_TOKEN" \
+  PUBLIC_CLIENT_URL=https://app.hyfae.network
+```
+
+Without `TELEMETRY_URL`, artifacts remain endpointless and send nothing. The dashboard's **Cohort (names & content)** page shows the latest named-participant snapshot: profiles, follows, the newest 100 posts/comments per participant, tags, and relay provenance. Snapshots upload only when that data changes. **Live network**, **Recent events**, **Surveys**, and each participant page provide the operational and chronological views; CSV export and deletion are per install ID.
+
+The invitation must disclose both channels before launch: ordinary behavioral/pseudonymous telemetry and the named first-cohort channel (display name, pubkey, follows, post/comment text and IDs, tags, and relay provenance). Searches, DM text, and private keys are excluded. Diagnostics repeats this disclosure and the same switch controls both channels; opting out drops pending data from both. Deleting an account drops pending telemetry and rotates the install ID.
+
 ## TLS reverse proxy
 
 The ingester serves plain HTTP and binds whatever `-addr` says. Public
@@ -151,8 +167,9 @@ systemctl start hyfae-study
 ```
 
 Report screenshots are plain files under `-reports`; back the directory up
-alongside the database. Backups contain survey answers and pseudonymous
-IDs — store them with the same care as the live data.
+alongside the database. Backups contain survey answers, install IDs, and the
+named-cohort's public profile keys and authored text — store them with the
+same care as the live data.
 
 ## Manual deletion
 
@@ -177,20 +194,20 @@ IDs — store them with the same care as the live data.
   locations (above). Literal relay IP addresses and Nostr-identity hostnames
   are replaced by `localhost`, `private-ip`, `ip-literal`, or
   `nostr-identity-host`; ordinary public relay DNS names remain.
-- **No identities or content bodies.** Event fields are allowlisted (`v, ts,
-  installId, kind, screen, module, op, result, latencyMs, rows, diagKind,
-  message, detail, build, tier, graph, health`); unknown fields are dropped
-  server-side before storage. `message`/`detail` are capped at 400 characters.
-  Graph snapshots use a separate closed schema: random per-install person and
-  relay aliases, follow edges, sanitized relay hosts, trust tags/scores, and
-  relationship/post/reply counts. Health uses the same aliases and sanitized
-  hosts plus connection/latency evidence, last-response/publish timestamps,
-  and closed error codes. Names, pubkeys, note IDs, post/reply/DM bodies, raw
-  relay errors, and the alias salt have no wire fields. Person/relay aliases
-  must match a strict format, so raw keys cannot be smuggled through those
-  fields. Relay hosts, trust tags, graph structure, and operational health are
-  behavioral metadata, not content-free data; the participant consent copy
-  names them explicitly.
+- **Operational channel.** Event fields are allowlisted (`v, ts, installId,
+  kind, screen, module, op, result, latencyMs, rows, diagKind, message, detail,
+  build, tier, graph, health, cohort`); unknown fields are dropped server-side
+  before storage. `message`/`detail` are capped at 400 characters. Graph
+  snapshots use random per-install aliases, follow edges, sanitized relay
+  hosts, trust tags/scores, and counts. Health uses the same aliases plus
+  connection/latency evidence, response/publish timestamps, and closed error
+  codes. Alias salts and raw relay errors have no wire fields.
+- **Identifiable first-cohort channel.** The separate `cohort` schema
+  deliberately carries the participant's public display name, pubkey, follow
+  edges, newest 100 post/comment texts and IDs per participant, tags, and relay
+  provenance. It exists only for the owner's named testing cohort and must be
+  disclosed in the invitation and Diagnostics. It never includes searches, DM
+  text, or private keys. Both channels stop and drop pending data on opt-out.
 - **Survey minimality.** The form stores only the fixed spec fields plus
   optional capped comment/follow-up text. Interview contact is not
   collected by default.

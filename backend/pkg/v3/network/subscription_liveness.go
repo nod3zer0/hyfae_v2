@@ -214,10 +214,23 @@ func (c *ConnectionManager) streamFromRelay(ep Endpoint, filter Filter, leg subL
 		case <-time.After(delay):
 		}
 
+		select {
+		case <-done:
+			return
+		default:
+		}
 		conn, err := c.dial(ep)
 		if err != nil {
 			// dial recorded the failure in the view; keep backing off.
 			continue
+		}
+		select {
+		case <-done:
+			// The dial completed after cancellation and has already pooled
+			// the connection; no live owner will forget it otherwise.
+			c.ForgetIdle(ep.Relay.ID)
+			return
+		default:
 		}
 		f := filter
 		f.Since = c.restandSince(watermark)
@@ -249,6 +262,7 @@ func (c *ConnectionManager) streamFromRelay(ep Endpoint, filter Filter, leg subL
 		select {
 		case <-done:
 			next.release()
+			c.ForgetIdle(ep.Relay.ID)
 			return
 		default:
 		}

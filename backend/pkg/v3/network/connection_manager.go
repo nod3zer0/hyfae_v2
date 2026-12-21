@@ -67,6 +67,7 @@ type ConnectionManager struct {
 	homePlanMu  sync.Mutex
 	homeMu      sync.Mutex
 	homeEpoch   uint64
+	homeRemoved map[string]uint64
 	home        map[string]*RelayLease
 	homeEnabled bool
 	responses   *responseBroker
@@ -1282,8 +1283,11 @@ func (c *ConnectionManager) SetHomeAnchors(relays []Relay) error {
 
 	acquired := make(map[string]*RelayLease)
 	releaseAcquired := func() {
-		for _, held := range acquired {
+		for id, held := range acquired {
 			held.Release()
+			// A canceled replacement has no owner for the connections it
+			// already dialed. Release drops the Home lease, not the pool row.
+			c.ForgetIdle(id)
 		}
 	}
 	for _, relay := range chosen {
@@ -1347,16 +1351,23 @@ func (c *ConnectionManager) ReleaseHomeAnchor(relayID string) {
 	// wedged dial instead of advancing the epoch that cancels the old plan.
 	c.homeMu.Lock()
 	lease := c.home[relayID]
-	if lease == nil {
-		c.homeMu.Unlock()
-		return
+	if lease != nil {
+		delete(c.home, relayID)
 	}
-	delete(c.home, relayID)
+	// Invalidate even when the removed anchor has not committed yet. An
+	// in-flight SetHomeAnchors holds no c.home entry at this point; without
+	// the epoch bump it can finish after the removal and reinstall the relay.
 	c.homeEpoch++
+	if c.homeRemoved == nil {
+		c.homeRemoved = make(map[string]uint64)
+	}
+	c.homeRemoved[relayID] = c.homeEpoch
 	remaining := len(c.home)
 	c.homeMu.Unlock()
 	c.leases.expectHomes(remaining)
-	lease.Release()
+	if lease != nil {
+		lease.Release()
+	}
 }
 
 // Connect ensures a live pooled connection to relay exists over its best
@@ -1490,6 +1501,15 @@ func (c *ConnectionManager) ForgetIdle(relayID string) {
 	subs := c.subCounts[relayID]
 	c.mu.Unlock()
 	if !pooled || subs > 0 {
+		return
+	}
+	c.homeMu.Lock()
+	removed := c.homeRemoved[relayID] > 0
+	c.homeMu.Unlock()
+	if removed {
+		// Explicit removal cancels the stale work that kept role/query
+		// leases alive; only that case may force the pool row out.
+		_ = c.DisconnectForce(relayID)
 		return
 	}
 	for _, pin := range c.view.PinnedRelays() {
@@ -1679,6 +1699,21 @@ func (c *ConnectionManager) dialTopology(ep Endpoint, allowTopology bool) (Conn,
 	if !ok {
 		return nil, fmt.Errorf("network: no dialer registered for transport %s", ep.Address.Transport)
 	}
+	c.homeMu.Lock()
+	removedAt := c.homeRemoved[ep.Relay.ID]
+	c.homeMu.Unlock()
+	if removedAt > 0 {
+		pinned := false
+		for _, pin := range c.view.PinnedRelays() {
+			if pin.ID == ep.Relay.ID {
+				pinned = true
+				break
+			}
+		}
+		if !pinned {
+			return nil, fmt.Errorf("network: relay %s removed while dialing", ep.Relay.ID)
+		}
+	}
 
 	dialStats.dials.Add(1)
 	recordDialSite()
@@ -1697,6 +1732,27 @@ func (c *ConnectionManager) dialTopology(ep Endpoint, allowTopology bool) (Conn,
 		log.Printf("dial-trace: MISS manager=%p want=%s pooled=%v", c, ep.Relay.ID, keys)
 	}
 	conn, err := d.Dial(ep.Address)
+	if err == nil {
+		c.homeMu.Lock()
+		removed := c.homeRemoved[ep.Relay.ID] > removedAt
+		c.homeMu.Unlock()
+		if removed {
+			pinned := false
+			for _, pin := range c.view.PinnedRelays() {
+				if pin.ID == ep.Relay.ID {
+					pinned = true
+					break
+				}
+			}
+			if !pinned {
+				// The attempt began before the user removed this relay. Its
+				// late connection must not re-enter the pool as an ownerless
+				// ghost; a deliberate re-pin after the removal still wins.
+				conn.Close()
+				err = fmt.Errorf("network: relay %s removed while dialing", ep.Relay.ID)
+			}
+		}
+	}
 	c.view.RecordDialTopology(ep, err, allowTopology)
 	if err != nil {
 		return nil, err

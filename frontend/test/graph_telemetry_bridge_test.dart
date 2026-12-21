@@ -291,7 +291,8 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    container.read(graphTelemetryBridgeProvider);
+    final reporter = container.read(graphTelemetryBridgeProvider);
+    addTearDown(reporter.dispose);
     await Future<void>.delayed(const Duration(milliseconds: 30));
     expect(snapshotReads, 0);
 
@@ -314,6 +315,22 @@ void main() {
     expect(
       telemetry.pendingSnapshot.any((line) => line.contains('"kind":"health"')),
       isTrue,
+    );
+    expect(
+      telemetry.pendingSnapshot.any((line) => line.contains('"kind":"cohort"')),
+      isTrue,
+    );
+
+    // The fifth capture reads the cohort again; unchanged data is not
+    // duplicated into the bounded pending queue or uploaded every minute.
+    for (var i = 0; i < 4; i++) {
+      await reporter.capture();
+    }
+    expect(
+      telemetry.pendingSnapshot.where(
+        (line) => line.contains('"kind":"cohort"'),
+      ),
+      hasLength(1),
     );
   });
 }

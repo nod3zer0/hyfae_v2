@@ -450,20 +450,25 @@ class HomeFeedController extends Notifier<FeedState> {
         // response's count is a truthfully scoped Home total.
       }
       if (eventOrganizers.isNotEmpty || tags.isNotEmpty) {
-        final eventPayload = await engine.query(
-          module: BackendEndpoints.calendarModule,
-          operation: BackendEndpoints.calendarFeed,
-          payload: <String, Object?>{
-            'authors': eventOrganizers,
-            'attendingBy': authors,
-            'boostedBy': authors,
-            if (tags.isNotEmpty) 'tags': tags,
-            'limit': _pageSize,
-          },
-          retries: 2,
-        );
-        if (!_stillCurrent(generation)) return;
-        events.addAll(_parseEvents(eventPayload));
+        try {
+          final eventPayload = await engine.query(
+            module: BackendEndpoints.calendarModule,
+            operation: BackendEndpoints.calendarFeed,
+            payload: <String, Object?>{
+              'authors': eventOrganizers,
+              'attendingBy': authors,
+              'boostedBy': authors,
+              if (tags.isNotEmpty) 'tags': tags,
+              'limit': _pageSize,
+            },
+            retries: 2,
+          );
+          if (!_stillCurrent(generation)) return;
+          events.addAll(_parseEvents(eventPayload));
+        } on Exception {
+          // Calendar expansion is optional: an unavailable calendar module
+          // must not erase an otherwise readable post page.
+        }
       }
       if (tags.isNotEmpty && (_tagsCursor == null || _tagsHasMore)) {
         final Map<String, Object?> payload = await engine.query(

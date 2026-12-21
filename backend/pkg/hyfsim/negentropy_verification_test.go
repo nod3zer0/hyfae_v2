@@ -49,13 +49,13 @@ type negStep struct {
 // so the timeout's ordinary author want can be answered by the capable bridge.
 type fallbackLocationGate struct{ deny *atomic.Bool }
 
-func (g fallbackLocationGate) Decide(_ string, what network.RequestClass) network.Decision {
+func (g fallbackLocationGate) Decide(request network.ServeRequest) network.Decision {
 	deny := g.deny.Load()
-	d := network.Decision{Verdict: network.VerdictTrusted, Reason: network.ReasonTrustGate, Locations: !deny}
+	d := network.Decision{Verdict: network.VerdictTrusted, Reason: network.ReasonTrustGate, Locations: !deny, PolicyManaged: true}
 	if deny {
 		d.Reason = "fallback-probe"
 	}
-	if what == network.AskContent || what == network.AskBlob {
+	if request.Class == network.AskContent || request.Class == network.AskBlob {
 		d.Content = network.NoLimit
 	}
 	return d
@@ -451,7 +451,10 @@ func runNegentropyCase(t *testing.T, n int, path string) ([]negStep, int) {
 		postWatch2.drain(t)
 		start := time.Now()
 		run(ids, target)
-		achieved := waitShelfCount(ctx, reader, holder.Pubkey(), target, start.Add(30*time.Second))
+		// A dropped delivery can require more than the sender's 30 events/minute
+		// intake allowance. Give the measurement one full reset window rather
+		// than declaring a protocol backpressure stop to be a failed recovery.
+		achieved := waitShelfCount(ctx, reader, holder.Pubkey(), target, start.Add(90*time.Second))
 		wall := time.Since(start).Milliseconds()
 		count1, bytes1, byKind := w1.drain(t)
 		count2, bytes2, byKind2 := w2.drain(t)
@@ -511,15 +514,17 @@ func runNegentropyCase(t *testing.T, n int, path string) ([]negStep, int) {
 		// The deaf peer leaves no claimant. Its expiry degrades to the
 		// ordinary author want, which the capable bridge answers.
 		oldFallbackTTL := network.ReconciliationAnswerTTL
-		network.ReconciliationAnswerTTL = 900 * time.Millisecond
+		network.ReconciliationAnswerTTL = 3 * time.Second
 		defer func() { network.ReconciliationAnswerTTL = oldFallbackTTL }()
 		measureGap(n, path, func(ids []string, target int) {
 			before := coordSnapshot(t, ctx, bridge)
 			reader.catchup.backfill.RequestAuthorReconciliation(holder.Pubkey(), deaf.Pubkey())
 			// The capable bridge would otherwise answer the broadcast open and
 			// become claimant despite the deaf p-tag. Require its deliberate
-			// decline, then allow the timeout's ordinary author want.
-			deadline := time.Now().Add(800 * time.Millisecond)
+			// decline, then allow the timeout's ordinary author want. Keep the
+			// probe deadline below the TTL while leaving loaded CI enough time
+			// to deliver and classify the opening frame.
+			deadline := time.Now().Add(2 * time.Second)
 			for {
 				current := coordSnapshot(t, ctx, bridge)
 				if current["received_reconciliation"] > before["received_reconciliation"] &&

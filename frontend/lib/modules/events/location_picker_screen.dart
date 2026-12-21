@@ -93,7 +93,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Geohash: $geohash', style: HyfaeText.body),
+                Text(l10n.geohashLabel(geohash), style: HyfaeText.body),
                 const SizedBox(height: HyfaeTokens.space3),
                 FilledButton.icon(
                   onPressed: () => Navigator.of(context).pop(

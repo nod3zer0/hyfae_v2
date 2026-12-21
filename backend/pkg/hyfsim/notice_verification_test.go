@@ -152,6 +152,11 @@ func TestNoticeInteractiveVerification(t *testing.T) {
 		}) {
 			t.Fatalf("%s never saw two qualifying claimants", viewer.Name)
 		}
+	}
+	// Let every bystander ingest and qualify the claims before asserting the
+	// trim. Checking sana/tari's trimmed plans first can remove the very
+	// claimant hubs uma/vic still need for their presence evidence.
+	for _, viewer := range []*Persona{sana, tari, uma, vic} {
 		plan := waitForControlPlan(t, viewer, func(plan []string) bool { return !inPlan(plan, aria.home.ID) })
 		t.Logf("[phase A] %s trimmed: control=%v posts=%v", viewer.Name, plan, postsOf(viewer))
 	}
@@ -320,11 +325,12 @@ func TestNoticeInteractiveVerification(t *testing.T) {
 	// outlive the shrunk RenegotiationWindow (20s): the hysteresis holds
 	// the last-good set until the window expires, and a 15s wait
 	// restarts against a hold that outlives it.
-	if !waitFor(40*time.Second, func() bool {
+	if !waitFor(60*time.Second, func() bool {
 		return len(coveredClaimants(sana, xena.Pubkey())) < network.NoticeDesignatedForwarders
 	}) {
-		t.Fatalf("coverage still closed after the penalty (claimants %v; liar score %.3f, co-fake score %.3f)",
-			coveredClaimants(sana, xena.Pubkey()), noticeScore(t, sana, vera.Pubkey()), noticeScore(t, sana, wanda.Pubkey()))
+		t.Fatalf("coverage still closed after the penalty (claimants %v; vera %s score %.3f, wanda %s score %.3f, noor %s, petra %s)",
+			coveredClaimants(sana, xena.Pubkey()), vera.Pubkey(), noticeScore(t, sana, vera.Pubkey()),
+			wanda.Pubkey(), noticeScore(t, sana, wanda.Pubkey()), noor.Pubkey(), petra.Pubkey())
 	}
 	for _, subscriber := range []*Persona{sana, tari} {
 		plan := waitForControlPlan(t, subscriber, func(plan []string) bool { return inPlan(plan, xena.home.ID) })

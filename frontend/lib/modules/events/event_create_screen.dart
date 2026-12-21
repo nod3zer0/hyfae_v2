@@ -278,8 +278,10 @@ class _EventCreateScreenState extends ConsumerState<EventCreateScreen> {
             Padding(
               padding: const EdgeInsets.only(top: HyfaeTokens.space2),
               child: Text(
-                'Geohash: $_geohash '
-                '(${_approximate ? l10n.eventApproximate : l10n.eventPrecise})',
+                l10n.eventGeohashPrecision(
+                  _geohash!,
+                  _approximate ? l10n.eventApproximate : l10n.eventPrecise,
+                ),
                 style: HyfaeText.caption,
               ),
             ),

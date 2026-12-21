@@ -13,6 +13,8 @@ import (
 // StudySnapshotResponse's per-install pseudonyms, this shape deliberately
 // carries public profile names, keys, authored text, and relay provenance.
 // It is only for the owner's named first testing cohort.
+const studyCohortRecentPostLimit = 100
+
 type StudyCohortSnapshot struct {
 	Self       StudyCohortIdentity `json:"self"`
 	Follows    []GraphFollowEdge   `json:"follows"`
@@ -159,6 +161,9 @@ func (r *Rendezvous) handleStudyCohort(ctx context.Context) (StudyCohortSnapshot
 			continue
 		}
 		out.PostCounts[fmt.Sprint(note.Kind)]++
+		if len(out.Posts) >= studyCohortRecentPostLimit {
+			continue
+		}
 		seenOn, err := r.notes.OriginsFor(ctx, note.ID)
 		if err != nil {
 			return StudyCohortSnapshot{}, fmt.Errorf("rendezvous: cohort post origins: %w", err)

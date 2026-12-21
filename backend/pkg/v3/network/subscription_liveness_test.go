@@ -2,6 +2,7 @@ package network
 
 import (
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -475,6 +476,43 @@ func TestSubscribe_BoundedRequestIsNotReStood(t *testing.T) {
 			assert.Equal(t, 1, dialer.lastConn().cancelCount(), "with the leg released once, by Cancel alone")
 		})
 	}
+}
+
+type gatedRestandDialer struct {
+	*livenessDialer
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (d *gatedRestandDialer) Dial(addr Address) (Conn, error) {
+	if d.dialCount() > 0 {
+		d.once.Do(func() { close(d.entered) })
+		<-d.release
+	}
+	return d.livenessDialer.Dial(addr)
+}
+
+func TestSubscribe_CancelDuringRestandDialForgetsPooledRelay(t *testing.T) {
+	mgr, dialer, _ := newLivenessSetup(t)
+	gated := &gatedRestandDialer{
+		livenessDialer: dialer, entered: make(chan struct{}), release: make(chan struct{}),
+	}
+	mgr.RegisterDialer(gated)
+	sub, err := mgr.Subscribe(livenessFilter())
+	require.NoError(t, err)
+
+	dialer.lastConn().hangUp()
+	select {
+	case <-gated.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("re-stand never entered its dial")
+	}
+	sub.Cancel()
+	close(gated.release)
+	require.Eventually(t, func() bool {
+		return !slices.Contains(mgr.ConnectedRelayIDs(), "wss://author.test")
+	}, 2*time.Second, 5*time.Millisecond, "canceled re-stand left its relay pooled")
 }
 
 // Cancelling while a re-stand is waiting must stand nothing further: the wait is

@@ -63,6 +63,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text(l10n.devicesShowQrAction));
+    await tester.pump();
     await tester.tap(find.text(l10n.devicesShowQrAction));
     await tester.pumpAndSettle();
     expect(find.text(l10n.deviceQrTitle), findsOneWidget);

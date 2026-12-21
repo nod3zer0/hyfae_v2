@@ -35,7 +35,7 @@ Extend `backend/cmd/ingester` and its SQLite database; do not add a second inges
 
 Keep the existing event shape and add only optional `build` and `tier` strings. Reuse `installId`; never use a Nostr pubkey as the study ID.
 
-Allowed fields: `v`, `ts`, `installId`, `kind`, `screen`, `module`, `op`, `result`, `latencyMs`, `rows`, `diagKind`, `message`, `detail`, `build`, `tier`, `graph`, `health`. Unknown fields are dropped server-side. Dynamic message/detail fields remain capped; no arbitrary payload object is accepted. Graph and health use separate closed nested schemas with salted aliases, sanitized relay hosts, and classified error codes.
+Allowed fields: `v`, `ts`, `installId`, `kind`, `screen`, `module`, `op`, `result`, `latencyMs`, `rows`, `diagKind`, `message`, `detail`, `build`, `tier`, `graph`, `health`, `cohort`. Unknown fields are dropped server-side. Dynamic message/detail fields remain capped; no arbitrary payload object is accepted. Graph and health use separate closed nested schemas with salted aliases, sanitized relay hosts, and classified error codes. The separate `cohort` schema is for the owner's named first cohort only: display name, pubkey, follows, the newest 100 post/comment texts and IDs per participant, tags, and relay provenance. Snapshots upload only on change. Searches, DM text, private keys, and the pseudonymous alias salt are excluded, and the invitation/Diagnostics must disclose this identifiable channel before launch.
 
 ### Dashboard metrics
 

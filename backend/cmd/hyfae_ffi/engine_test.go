@@ -18,6 +18,15 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 )
 
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
 // noopConn/noopDialer stand in for the real network.WSSDialer in every
 // test in this file: without this substitution, newNetworkPublisher's
 // Convergence would dial network.DefaultBootstrapRelays (real public
@@ -444,7 +453,7 @@ func TestRelayModuleFfiRoundTrip(t *testing.T) {
 	list := EngineRequest{RequestID: 2, Module: "relay", Operation: "list", Type: "query"}
 	listJSON, _ := json.Marshal(list)
 	EnqueueRequest(string(listJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	// Parse the payload and look for wss://pinned.example with isCustom=true.
 	var payload struct {
 		Items []struct {
@@ -533,7 +542,7 @@ func TestRelayPinsSurviveFfiRestart(t *testing.T) {
 	list := EngineRequest{RequestID: 2, Module: "relay", Operation: "list", Type: "query"}
 	listJSON, _ := json.Marshal(list)
 	EnqueueRequest(string(listJSON))
-	evt = waitForEvent(t, ch, 5*time.Second)
+	evt = waitForEventMatching(t, ch, 5*time.Second, isRequestAnswer)
 	var payload struct {
 		Items []struct {
 			URL       string `json:"url"`

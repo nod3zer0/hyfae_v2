@@ -131,11 +131,17 @@ class MockHyfaeEngine implements HyfaeEngine, HyfaeRequestCancellation {
     }
 
     Map<String, Object?>? response = _responses[key];
-    // The pin-then-act preflight (post_pin_service): the honest mock
-    // default is "not held here" — a canned found:true note shape would
-    // fabricate content no test seeded. Tests that need a found note
-    // can their own can this key.
-    if (key == 'post.fetchById') {
+    // Optional Home expansions and auxiliary verdict reads default to empty,
+    // not a transport failure. Tests exercising an outage still use failures,
+    // which take precedence above. The pin-then-act preflight's honest default
+    // is "not held here": a canned found:true note would fabricate content.
+    if (key == 'rendezvous.people.recommend') {
+      response ??= const <String, Object?>{'people': <Object>[]};
+    } else if (key == 'calendar.feed') {
+      response ??= const <String, Object?>{'events': <Object>[]};
+    } else if (key == 'post.blockedAuthors') {
+      response ??= const <String, Object?>{'pubkeys': <Object>[]};
+    } else if (key == 'post.fetchById') {
       response ??= const <String, Object?>{'found': false};
     } else if (key == 'retention.interest.set') {
       _activeInterests

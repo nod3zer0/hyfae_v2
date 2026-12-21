@@ -183,12 +183,25 @@ func (l *Leg) stand() {
 		l.mu.Unlock()
 		if sub != nil {
 			sub.Cancel()
+			// Stop may have landed while Subscribe was dialing. Its cancel
+			// releases the subscription, but the late dial has already pooled
+			// the connection; forget that ownerless relay just as a superseded
+			// app pump does, or a concurrently removed pin stays connected.
+			for _, id := range sub.Relays {
+				l.deps.Conn.ForgetIdle(id)
+			}
 		}
 		l.deps.Source.SetFetch(nil, nil)
 		return
 	}
 	if err != nil {
 		l.mu.Unlock()
+		var subscribeErr *network.RelaySubscribeError
+		if errors.As(err, &subscribeErr) {
+			for _, id := range subscribeErr.Attempted {
+				l.deps.Conn.ForgetIdle(id)
+			}
+		}
 		log.Printf("Media signaling leg not standing (%v) — this node runs no direct WebRTC media this session\n", err)
 		l.deps.Source.SetFetch(nil, nil)
 		return

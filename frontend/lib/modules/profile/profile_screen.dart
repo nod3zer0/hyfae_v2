@@ -259,6 +259,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         // specific to this app bar's height, not a tier.
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 4),
           tabs: <Tab>[
             Tab(text: l10n.profileTabPosts),
             Tab(text: l10n.profileTabMedia),

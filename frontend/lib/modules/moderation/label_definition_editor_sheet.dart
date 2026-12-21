@@ -145,7 +145,7 @@ class _LabelDefinitionEditorSheetState
               readOnly: widget.existing != null,
               decoration: InputDecoration(
                 labelText: l10n.labelValueLabel,
-                hintText: 'vatnik',
+                hintText: l10n.labelValueHint,
               ),
               onChanged: (_) => setState(() {}),
             ),

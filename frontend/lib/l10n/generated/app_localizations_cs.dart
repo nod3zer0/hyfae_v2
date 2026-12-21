@@ -2866,6 +2866,16 @@ class AppLocalizationsCs extends AppLocalizations {
   String get eventPrecise => 'Přesné místo';
 
   @override
+  String geohashLabel(String geohash) {
+    return 'Geohash: $geohash';
+  }
+
+  @override
+  String eventGeohashPrecision(String geohash, String precision) {
+    return 'Geohash: $geohash ($precision)';
+  }
+
+  @override
   String get eventConfirmLocation => 'Použít tuto polohu';
 
   @override
@@ -5772,7 +5782,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get diagnosticsShareOffNote =>
-      'Vypnuto - nic se neposílá a nic se neshromažďuje, dokud sdílení nezapneš.';
+      'Vypnuto - telemetrie se neodesílá ani neukládá k odeslání. Místní diagnostika níž zůstává jen v tomto zařízení.';
 
   @override
   String diagnosticsSharePending(int pending) {
@@ -5799,7 +5809,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get diagnosticsWhatWeCollect =>
-      'Otevřené obrazovky, výsledky a latence operací, velikosti stránek, omezené chybové řádky enginu, náhodné ID instalace, pseudonymizovanou strukturu grafu a stav relé: veřejné DNS názvy (IP adresy a Nostr identity se ukládají jen jako kategorie), stav připojení, latence, časy poslední odpovědi či publikace a klasifikované důvody chyb. Nikdy: zobrazovaná jména, veřejné klíče, ID poznámek, texty příspěvků, článků či zpráv, hledané výrazy nebo soukromé klíče.';
+      'Otevřené obrazovky, výsledky a latence operací, velikosti stránek, omezené chybové řádky enginu, náhodné ID instalace, pseudonymizovanou strukturu grafu a stav relé: veřejné DNS názvy (IP adresy a Nostr identity se ukládají jen jako kategorie), stav připojení, latence, časy poslední odpovědi či publikace a klasifikované důvody chyb. Pohled pojmenované první kohorty obsahuje také zobrazované jméno, veřejný klíč, sledované účty, text a ID příspěvků a komentářů, štítky a původ na relé. Nikdy: hledané výrazy, texty soukromých zpráv nebo soukromé klíče.';
 
   @override
   String get diagnosticsStudyTitle => 'Pomoz studii';
@@ -8692,6 +8702,9 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get labelValueLabel => 'Hodnota v protokolu';
+
+  @override
+  String get labelValueHint => 'vatnik';
 
   @override
   String get labelDisplayNameLabel => 'Zobrazený název';

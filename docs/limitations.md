@@ -91,11 +91,13 @@ Diagnostics; turning it off drops pending events.
 The schema is allowlisted, but diagnostic `message` and `detail` fields can
 contain dynamic engine errors, URLs, identifiers, paths, or user-influenced
 text. Enabled graph snapshots additionally record pseudonymous follow structure,
-relay hosts, trust tags/scores, and local activity counts. Names, pubkeys, note
-IDs, content bodies, and the per-install alias salt are excluded. Screen/
-operation names, timestamps, graph structure, relay hosts, trust tags, and a
-random install ID remain behavioral metadata. The original ADR 0047 title is
-therefore not a sufficient privacy guarantee; see its amendment.
+relay hosts, trust tags/scores, and local activity counts. The named first-
+cohort channel deliberately includes public display names, pubkeys, follows,
+post/comment text and IDs, tags, and relay provenance. Searches, DM text,
+private keys, and the per-install alias salt are excluded. Screen/operation
+names, timestamps, graph structure, relay hosts, trust tags, and a random
+install ID remain behavioral metadata. The original ADR 0047 title is therefore
+not a sufficient privacy guarantee; see its amendments.
 
 The collector binds loopback by default. If exposed through a proxy, it needs
 deployment controls not implemented in the collector itself: enrollment

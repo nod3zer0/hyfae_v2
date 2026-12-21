@@ -1485,7 +1485,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
               ),
               if (_placeGeohash != null)
                 InputChip(
-                  label: Text('Geohash: $_placeGeohash'),
+                  label: Text(l10n.geohashLabel(_placeGeohash!)),
                   onDeleted: () => setState(() => _placeGeohash = null),
                 ),
               if (_mentionedEvent != null)

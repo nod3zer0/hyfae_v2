@@ -4537,6 +4537,18 @@ abstract class AppLocalizations {
   /// **'Precise venue'**
   String get eventPrecise;
 
+  /// Compact location identifier shown after choosing a place.
+  ///
+  /// In en, this message translates to:
+  /// **'Geohash: {geohash}'**
+  String geohashLabel(String geohash);
+
+  /// Event location identifier followed by its selected precision.
+  ///
+  /// In en, this message translates to:
+  /// **'Geohash: {geohash} ({precision})'**
+  String eventGeohashPrecision(String geohash, String precision);
+
   /// Confirm the selected point on the event map.
   ///
   /// In en, this message translates to:
@@ -8947,10 +8959,10 @@ abstract class AppLocalizations {
   /// **'On - entries go out in batches about once a minute.'**
   String get diagnosticsShareOnNote;
 
-  /// Caption under the share switch while off. Nothing is buffered or sent until sharing is enabled again.
+  /// Caption under the share switch while off. The upload queue is empty; the separate on-device diagnostics buffer remains local.
   ///
   /// In en, this message translates to:
-  /// **'Off - nothing is sent, and nothing is collected until you turn sharing on.'**
+  /// **'Off - no telemetry is sent or queued. The local diagnostics below stay on this device.'**
   String get diagnosticsShareOffNote;
 
   /// Collector status while sharing is enabled but no batch has succeeded.
@@ -8983,10 +8995,10 @@ abstract class AppLocalizations {
   /// **'What sharing includes'**
   String get diagnosticsCollectTitle;
 
-  /// The what-we-collect list in one paragraph. Every clause names a field on the wire (screen, op result and latency, page rows, the capped engine diag text, the random install id) and the closing sentence names the ticket's deliberately-absent list in user words, including the npub rule.
+  /// The what-we-collect list in one paragraph. Every clause names a field on the wire, including the named-cohort exception. The closing sentence names the deliberately absent searches, DM text, and private keys.
   ///
   /// In en, this message translates to:
-  /// **'Which screens you opened, operation outcomes and latency, page sizes, capped engine error lines, a random per-install identifier, pseudonymous graph structure, and relay health: public relay hostnames (IP literals and Nostr-identity hostnames become categories), connection state, latency, last-response/publish times, and classified error reasons. Never: display names, pubkeys, note IDs, post/article/DM text, searches, or private keys.'**
+  /// **'Which screens you opened, operation outcomes and latency, page sizes, capped engine error lines, a random per-install identifier, pseudonymous graph structure, and relay health: public relay hostnames (IP literals and Nostr-identity hostnames become categories), connection state, latency, last-response/publish times, and classified error reasons. The named first-cohort view also includes your display name, pubkey, follows, post/comment text and IDs, tags, and relay provenance. Never: searches, DM text, or private keys.'**
   String get diagnosticsWhatWeCollect;
 
   /// Heading of the field-study survey section on the diagnostics screen. The study is a usability and comprehension evaluation (user-testing-dashboard spec); the heading is an invitation, not a report channel - the report button above stays the way to reach the developers.
@@ -13070,6 +13082,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Wire value'**
   String get labelValueLabel;
+
+  /// Example machine-readable value in the custom-label editor.
+  ///
+  /// In en, this message translates to:
+  /// **'vatnik'**
+  String get labelValueHint;
 
   /// Human-readable custom-label name.
   ///

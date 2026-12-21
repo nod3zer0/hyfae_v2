@@ -85,6 +85,33 @@ void main() {
     },
   );
 
+  test('a calendar outage does not erase followed posts', () async {
+    final engine = _HomeEngine(
+      followed: const <String>['friend'],
+      tagPosts: const <String>[],
+      authorPosts: const <String>['follow-only'],
+      failCalendar: true,
+    );
+    final container = ProviderContainer(
+      overrides: <Override>[engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+    const key = HomeFeedKey(<String>['calendar-outage-test'], <ObjectRef>[]);
+    addTearDown(() {
+      homeUnionPageCache.remove(key);
+      feedPageCache.remove('home:calendar-outage-test:');
+    });
+    final sub = container.listen(homeFeedProvider(key), (_, _) {});
+    addTearDown(sub.close);
+    container.read(homeFeedProvider(key));
+
+    final state = await _settled(container, key);
+
+    expect(state.loading, isFalse);
+    expect(state.posts.map((post) => post.id), ['follow-only']);
+    expect(state.events, isEmpty);
+  });
+
   test(
     "Home's tag branch sends the composition params (home is WoT-ordered)",
     () async {
@@ -404,6 +431,7 @@ class _HomeEngine implements HyfaeEngine {
     this.allPosts = const <String>[],
     this.friendEvents = const <String>[],
     this.failFeed = false,
+    this.failCalendar = false,
   });
 
   final List<String> followed;
@@ -418,6 +446,7 @@ class _HomeEngine implements HyfaeEngine {
   /// uses: a provider that fires the removed unscoped read at all
   /// surfaces as an error event instead of silent success.
   final bool failFeed;
+  final bool failCalendar;
 
   /// Every feed request's payload, in order — the regression pin reads
   /// this to assert the tag branch carries the composition params.
@@ -502,13 +531,15 @@ class _HomeEngine implements HyfaeEngine {
         request.operation == 'feed') {
       calendarPayloads.add(request.payload);
       event = EngineEvent(
-        type: 'result',
+        type: failCalendar ? 'error' : 'result',
         module: request.module,
         operation: request.operation,
         requestId: request.requestId,
-        payload: <String, Object?>{
-          'events': friendEvents.map(_event).toList(growable: false),
-        },
+        payload: failCalendar
+            ? const <String, Object?>{'message': 'calendar unavailable'}
+            : <String, Object?>{
+                'events': friendEvents.map(_event).toList(growable: false),
+              },
       );
     } else {
       event = EngineEvent(

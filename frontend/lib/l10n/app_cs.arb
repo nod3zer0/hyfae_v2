@@ -942,6 +942,8 @@
   "@eventApproximate": {"description": "Privacy-preserving geohash precision for an event location."},
   "eventPrecise": "Přesné místo",
   "@eventPrecise": {"description": "Higher geohash precision for an event location."},
+  "geohashLabel": "Geohash: {geohash}",
+  "eventGeohashPrecision": "Geohash: {geohash} ({precision})",
   "eventConfirmLocation": "Použít tuto polohu",
   "@eventConfirmLocation": {"description": "Confirm the selected point on the event map."},
   "eventLocationFailed": "Polohu se nepodařilo zjistit. Vyberte bod na mapě nebo zadejte oblast ručně.",
@@ -1930,16 +1932,16 @@
     "description": "Switch row on the diagnostics screen. Study builds start enabled; the participant can turn sharing off. The label names exactly who receives the data."
   },
   "diagnosticsShareOnNote": "Zapnuto - záznamy jdou vývojářům zhruba každou minutu.",
-  "diagnosticsShareOffNote": "Vypnuto - nic se neposílá a nic se neshromažďuje, dokud sdílení nezapneš.",
+  "diagnosticsShareOffNote": "Vypnuto - telemetrie se neodesílá ani neukládá k odeslání. Místní diagnostika níž zůstává jen v tomto zařízení.",
   "@diagnosticsShareOffNote": {
-    "description": "Caption under the share switch while off. Nothing is buffered or sent until sharing is enabled again."
+    "description": "Caption under the share switch while off. The upload queue is empty; the separate on-device diagnostics buffer remains local."
   },
   "diagnosticsSharePending": "Na zařízení je uloženo {pending} záznamů; zatím se nic nepodařilo nahrát.",
   "diagnosticsShareHealthy": "Poslední nahrání proběhlo {time}; na zařízení je {pending} záznamů.",
   "diagnosticsShareRetry": "Kolektor je nedostupný. Na zařízení zůstává {pending} záznamů; další pokus {time}.",
   "diagnosticsShareRejected": "V poslední přijaté dávce kolektor odmítl {count} řádků.",
   "diagnosticsCollectTitle": "Co sdílení obsahuje",
-  "diagnosticsWhatWeCollect": "Otevřené obrazovky, výsledky a latence operací, velikosti stránek, omezené chybové řádky enginu, náhodné ID instalace, pseudonymizovanou strukturu grafu a stav relé: veřejné DNS názvy (IP adresy a Nostr identity se ukládají jen jako kategorie), stav připojení, latence, časy poslední odpovědi či publikace a klasifikované důvody chyb. Nikdy: zobrazovaná jména, veřejné klíče, ID poznámek, texty příspěvků, článků či zpráv, hledané výrazy nebo soukromé klíče.",
+  "diagnosticsWhatWeCollect": "Otevřené obrazovky, výsledky a latence operací, velikosti stránek, omezené chybové řádky enginu, náhodné ID instalace, pseudonymizovanou strukturu grafu a stav relé: veřejné DNS názvy (IP adresy a Nostr identity se ukládají jen jako kategorie), stav připojení, latence, časy poslední odpovědi či publikace a klasifikované důvody chyb. Pohled pojmenované první kohorty obsahuje také zobrazované jméno, veřejný klíč, sledované účty, text a ID příspěvků a komentářů, štítky a původ na relé. Nikdy: hledané výrazy, texty soukromých zpráv nebo soukromé klíče.",
   "diagnosticsStudyTitle": "Pomoz studii",
   "@diagnosticsStudyTitle": {
     "description": "Heading of the field-study survey section on the diagnostics screen. The study is a usability and comprehension evaluation (user-testing-dashboard spec); the heading is an invitation, not a report channel - the report button above stays the way to reach the developers."
@@ -3899,6 +3901,7 @@
   "labelDefinitionTitle": "Definice vlastního označení",
   "labelDefinitionExplainer": "Popište chování a doporučte místní reakci. Hlášení nadále používají obvyklé podepsané označení a důkazy.",
   "labelValueLabel": "Hodnota v protokolu",
+  "labelValueHint": "vatnik",
   "labelDisplayNameLabel": "Zobrazený název",
   "labelDescriptionLabel": "Přesný význam",
   "labelDescriptionHint": "Popište pozorovatelné chování, ne národnost nebo nesouhlas",

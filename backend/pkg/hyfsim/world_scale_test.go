@@ -31,7 +31,7 @@ const (
 	scaleTags     = 100  // pinned tags
 	scaleRoots    = 100  // watched roots
 	scaleHubs     = 4    // static authors' hubs, round-robin
-	scaleBatch    = 60 * time.Second
+	scaleBatch    = 90 * time.Second
 	scaleDeadline = 180 * time.Second
 )
 

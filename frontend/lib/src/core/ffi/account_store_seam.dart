@@ -15,8 +15,11 @@
 // carry methods whose only honest body on two of three tiers is "not
 // applicable here". Two files that differ because their storage differs is the
 // same shape ADR 0037 gives the Go side (keyStore, installSealedKey).
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import 'account_slot.dart';
 import 'account_store_session.dart';
+import '../../../shared/telemetry/telemetry_service.dart';
 import 'account_store_none.dart'
     if (dart.library.js_interop) 'account_store_web.dart'
     as impl;
@@ -128,6 +131,15 @@ Future<List<AccountSlot>> listAccountSlots() => impl.listAccountSlots();
 /// account. The saved sign-in is revoked only after storage deletion succeeds.
 Future<void> _deleteAccountSlot(String pubkey) async {
   await impl.deleteAccountSlot(pubkey);
+  // Account deletion is also the telemetry pseudonym boundary: pending data
+  // from the deleted account is dropped and later activity gets a fresh ID.
+  // A telemetry-store failure cannot turn a completed account deletion into a
+  // reported failure, so keep the best-effort boundary separate from storage.
+  try {
+    await TelemetryService.instance.rotateInstallId();
+  } on Object catch (error) {
+    debugPrint('telemetry rotation after account deletion failed: $error');
+  }
   final String pubkey8 = pubkey.length >= 8 ? pubkey.substring(0, 8) : pubkey;
   await forgetResume(pubkey8);
 }

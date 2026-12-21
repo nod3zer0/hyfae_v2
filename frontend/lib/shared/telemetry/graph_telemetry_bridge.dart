@@ -16,10 +16,11 @@ import 'telemetry_service.dart';
 /// Root-mounted field-study reporter. It queries only while sharing is
 /// explicitly enabled, records changed snapshots immediately, and leaves the
 /// ordinary telemetry batcher to carry ongoing session events.
-final graphTelemetryBridgeProvider = Provider<void>((ref) {
+final graphTelemetryBridgeProvider = Provider<GraphTelemetryReporter>((ref) {
   final reporter = GraphTelemetryReporter(ref);
   reporter.start();
   ref.onDispose(reporter.dispose);
+  return reporter;
 });
 
 class GraphTelemetryReporter {
@@ -32,6 +33,7 @@ class GraphTelemetryReporter {
   int _captureCount = 0;
   Set<String> _ownRelayUrls = <String>{};
   String? _lastFingerprint;
+  String? _lastCohortFingerprint;
 
   TelemetryService get _telemetry => TelemetryService.instance;
 
@@ -49,6 +51,7 @@ class GraphTelemetryReporter {
     final enabled = _telemetry.shareEnabled;
     if (!enabled) {
       _lastFingerprint = null;
+      _lastCohortFingerprint = null;
       _wasEnabled = false;
       return;
     }
@@ -80,6 +83,7 @@ class GraphTelemetryReporter {
       }
 
       _captureCount++;
+      var cohortChanged = false;
       if (_captureCount % 4 == 1) {
         try {
           final healthPayload = await ref
@@ -112,7 +116,13 @@ class GraphTelemetryReporter {
                 module: BackendEndpoints.rendezvousModule,
                 operation: BackendEndpoints.rendezvousStudyCohort,
               );
-          _telemetry.recordCohort(CohortSnapshot.fromJson(cohortPayload));
+          final cohort = CohortSnapshot.fromJson(cohortPayload);
+          final cohortFingerprint = jsonEncode(cohort.toJson());
+          if (cohortFingerprint != _lastCohortFingerprint) {
+            _lastCohortFingerprint = cohortFingerprint;
+            _telemetry.recordCohort(cohort);
+            cohortChanged = true;
+          }
         } on Object catch (error) {
           debugPrint('network-health telemetry capture failed: $error');
         }
@@ -124,9 +134,12 @@ class GraphTelemetryReporter {
         ownRelayUrls: _ownRelayUrls,
       );
       final fingerprint = jsonEncode(snapshot.toJson());
-      if (fingerprint != _lastFingerprint) {
+      final graphChanged = fingerprint != _lastFingerprint;
+      if (graphChanged) {
         _lastFingerprint = fingerprint;
         _telemetry.recordGraph(snapshot);
+      }
+      if (graphChanged || cohortChanged) {
         unawaited(_telemetry.flushNow());
       }
     } on Object catch (error, stack) {

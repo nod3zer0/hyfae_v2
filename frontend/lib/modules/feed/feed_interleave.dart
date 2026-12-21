@@ -120,27 +120,32 @@ List<FeedEntry> interleaveFeedItems({
   int activityCursor = 0;
   bool promptPlaced = false;
   bool hiddenPlaced = false;
-  final List<FeedEntry> content =
-      <FeedEntry>[
-        for (final post in posts) FeedPostEntry(post),
-        for (final event in events) FeedEventEntry(event),
-      ]..sort((a, b) {
-        final aTime = switch (a) {
-          FeedPostEntry(:final post) => post.timestamp,
-          FeedEventEntry(:final event) => DateTime.fromMillisecondsSinceEpoch(
-            event.createdAt * 1000,
-          ),
-          _ => DateTime.fromMillisecondsSinceEpoch(0),
-        };
-        final bTime = switch (b) {
-          FeedPostEntry(:final post) => post.timestamp,
-          FeedEventEntry(:final event) => DateTime.fromMillisecondsSinceEpoch(
-            event.createdAt * 1000,
-          ),
-          _ => DateTime.fromMillisecondsSinceEpoch(0),
-        };
-        return bTime.compareTo(aTime);
-      });
+  final List<FeedEntry> content = <FeedEntry>[
+    for (final post in posts) FeedPostEntry(post),
+    for (final event in events) FeedEventEntry(event),
+  ];
+  // The backend already orders a posts-only page. Sort only the mixed
+  // post/event union; otherwise near-identical client timestamps can reverse
+  // a page whose cursor order is authoritative.
+  if (events.isNotEmpty) {
+    content.sort((a, b) {
+      final aTime = switch (a) {
+        FeedPostEntry(:final post) => post.timestamp,
+        FeedEventEntry(:final event) => DateTime.fromMillisecondsSinceEpoch(
+          event.createdAt * 1000,
+        ),
+        _ => DateTime.fromMillisecondsSinceEpoch(0),
+      };
+      final bTime = switch (b) {
+        FeedPostEntry(:final post) => post.timestamp,
+        FeedEventEntry(:final event) => DateTime.fromMillisecondsSinceEpoch(
+          event.createdAt * 1000,
+        ),
+        _ => DateTime.fromMillisecondsSinceEpoch(0),
+      };
+      return bTime.compareTo(aTime);
+    });
+  }
   for (int i = 0; i < content.length; i++) {
     out.add(content[i]);
     if (prompt != null && !promptPlaced && i == 2) {

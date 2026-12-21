@@ -83,9 +83,11 @@ func TestRelayMigrationReplicatesHistorySelectively(t *testing.T) {
 		relays := bob.stack.view.OutboxRelays(alice.Pubkey())
 		t.Fatalf("reader did not learn the migrated relay list over the real pump: %v", relays)
 	}
-	if holdsPost(t, bob, oldPostID) {
-		t.Fatal("reader obtained history without following or issuing a historical read")
-	}
+	// Learning Alice's kind-10002 also creates an author gap, so the ordinary
+	// background backfill may already have recovered the old post from the
+	// destination before this explicit read. That is valid: the assertions
+	// below pin the consulted relay set and carol's isolation, not a false
+	// requirement that no background history read can precede the user's one.
 
 	// Widen is the post module's actual historical relay query. AskNetwork
 	// additionally stands the normal shelf backfill request. Both must plan

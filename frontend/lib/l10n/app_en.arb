@@ -3388,6 +3388,16 @@
   "@eventApproximate": {"description": "Privacy-preserving geohash precision for an event location."},
   "eventPrecise": "Precise venue",
   "@eventPrecise": {"description": "Higher geohash precision for an event location."},
+  "geohashLabel": "Geohash: {geohash}",
+  "@geohashLabel": {
+    "description": "Compact location identifier shown after choosing a place.",
+    "placeholders": {"geohash": {"type": "String"}}
+  },
+  "eventGeohashPrecision": "Geohash: {geohash} ({precision})",
+  "@eventGeohashPrecision": {
+    "description": "Event location identifier followed by its selected precision.",
+    "placeholders": {"geohash": {"type": "String"}, "precision": {"type": "String"}}
+  },
   "eventConfirmLocation": "Use this location",
   "@eventConfirmLocation": {"description": "Confirm the selected point on the event map."},
   "eventLocationFailed": "Could not read your location. Choose a point on the map or enter the area manually.",
@@ -6943,9 +6953,9 @@
   "@diagnosticsShareOnNote": {
     "description": "Caption under the share switch while it is on. The cadence is stated because the switch promises immediate effect in the other direction, and a reader who just flipped it off needs the contrast to believe it."
   },
-  "diagnosticsShareOffNote": "Off - nothing is sent, and nothing is collected until you turn sharing on.",
+  "diagnosticsShareOffNote": "Off - no telemetry is sent or queued. The local diagnostics below stay on this device.",
   "@diagnosticsShareOffNote": {
-    "description": "Caption under the share switch while off. Nothing is buffered or sent until sharing is enabled again."
+    "description": "Caption under the share switch while off. The upload queue is empty; the separate on-device diagnostics buffer remains local."
   },
   "diagnosticsSharePending": "{pending} events are stored on this device; no successful upload yet.",
   "@diagnosticsSharePending": {
@@ -6971,9 +6981,9 @@
   "@diagnosticsCollectTitle": {
     "description": "Heading of the what-we-collect list under the share switch, per the ticket: the list belongs on the same screen as the switch, in the user's language."
   },
-  "diagnosticsWhatWeCollect": "Which screens you opened, operation outcomes and latency, page sizes, capped engine error lines, a random per-install identifier, pseudonymous graph structure, and relay health: public relay hostnames (IP literals and Nostr-identity hostnames become categories), connection state, latency, last-response/publish times, and classified error reasons. Never: display names, pubkeys, note IDs, post/article/DM text, searches, or private keys.",
+  "diagnosticsWhatWeCollect": "Which screens you opened, operation outcomes and latency, page sizes, capped engine error lines, a random per-install identifier, pseudonymous graph structure, and relay health: public relay hostnames (IP literals and Nostr-identity hostnames become categories), connection state, latency, last-response/publish times, and classified error reasons. The named first-cohort view also includes your display name, pubkey, follows, post/comment text and IDs, tags, and relay provenance. Never: searches, DM text, or private keys.",
   "@diagnosticsWhatWeCollect": {
-    "description": "The what-we-collect list in one paragraph. Every clause names a field on the wire (screen, op result and latency, page rows, the capped engine diag text, the random install id) and the closing sentence names the ticket's deliberately-absent list in user words, including the npub rule."
+    "description": "The what-we-collect list in one paragraph. Every clause names a field on the wire, including the named-cohort exception. The closing sentence names the deliberately absent searches, DM text, and private keys."
   },
   "diagnosticsStudyTitle": "Help the study",
   "@diagnosticsStudyTitle": {
@@ -10041,6 +10051,8 @@
   "@labelDefinitionExplainer": {"description": "Explains custom-label definitions without a new report type."},
   "labelValueLabel": "Wire value",
   "@labelValueLabel": {"description": "Open-vocabulary value stored on signed labels."},
+  "labelValueHint": "vatnik",
+  "@labelValueHint": {"description": "Example machine-readable value in the custom-label editor."},
   "labelDisplayNameLabel": "Display name",
   "@labelDisplayNameLabel": {"description": "Human-readable custom-label name."},
   "labelDescriptionLabel": "Precise meaning",

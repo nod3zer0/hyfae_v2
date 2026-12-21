@@ -1,5 +1,14 @@
 # Telemetry is closed, content-free, and on-by-default for the closed test
 
+**Amendment (2026-12-21):** the owner's named first-cohort view adds a separate
+`cohort` channel containing public display names, pubkeys, follows, the newest
+100 post/comment texts and IDs per participant, tags, and relay provenance.
+Snapshots upload only when changed. The invitation and Diagnostics must
+therefore no longer claim that names, keys, note IDs, or authored text are
+always excluded. Searches, DM text, private keys, and the pseudonymous alias
+salt remain excluded. Account deletion drops pending telemetry and rotates the
+install ID.
+
 **Amendment (2026-12-18):** the study owner requires sharing on by default
 again for builds with `TELEMETRY_URL`; endpointless builds remain off and the
 Diagnostics off switch persists. Graph snapshots additionally contain

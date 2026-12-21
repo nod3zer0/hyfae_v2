@@ -2783,6 +2783,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get eventPrecise => 'Precise venue';
 
   @override
+  String geohashLabel(String geohash) {
+    return 'Geohash: $geohash';
+  }
+
+  @override
+  String eventGeohashPrecision(String geohash, String precision) {
+    return 'Geohash: $geohash ($precision)';
+  }
+
+  @override
   String get eventConfirmLocation => 'Use this location';
 
   @override
@@ -5612,7 +5622,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get diagnosticsShareOffNote =>
-      'Off - nothing is sent, and nothing is collected until you turn sharing on.';
+      'Off - no telemetry is sent or queued. The local diagnostics below stay on this device.';
 
   @override
   String diagnosticsSharePending(int pending) {
@@ -5639,7 +5649,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get diagnosticsWhatWeCollect =>
-      'Which screens you opened, operation outcomes and latency, page sizes, capped engine error lines, a random per-install identifier, pseudonymous graph structure, and relay health: public relay hostnames (IP literals and Nostr-identity hostnames become categories), connection state, latency, last-response/publish times, and classified error reasons. Never: display names, pubkeys, note IDs, post/article/DM text, searches, or private keys.';
+      'Which screens you opened, operation outcomes and latency, page sizes, capped engine error lines, a random per-install identifier, pseudonymous graph structure, and relay health: public relay hostnames (IP literals and Nostr-identity hostnames become categories), connection state, latency, last-response/publish times, and classified error reasons. The named first-cohort view also includes your display name, pubkey, follows, post/comment text and IDs, tags, and relay provenance. Never: searches, DM text, or private keys.';
 
   @override
   String get diagnosticsStudyTitle => 'Help the study';
@@ -8429,6 +8439,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get labelValueLabel => 'Wire value';
+
+  @override
+  String get labelValueHint => 'vatnik';
 
   @override
   String get labelDisplayNameLabel => 'Display name';

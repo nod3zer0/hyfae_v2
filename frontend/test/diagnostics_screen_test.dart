@@ -49,6 +49,7 @@ void main() {
       const DiagnosticsScreen(),
       responses: <String, Map<String, Object?>>{
         'net.state': <String, Object?>{'reading': <String, Object?>{}},
+        'rendezvous.participation': <String, Object?>{'peers': <Object?>[]},
       },
     );
     await tester.pump();
@@ -57,6 +58,11 @@ void main() {
     // The intro was rewritten for ticket 08: it now says the buffer carries
     // no content AND that sharing is the user's call. Assert the first half.
     expect(find.textContaining('carries no post text'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Nothing has failed in this session yet.'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(
       find.text('Nothing has failed in this session yet.'),
       findsOneWidget,
@@ -201,41 +207,38 @@ void main() {
     // the two states shows depends on nothing this test is about.
   });
 
-  testWidgets(
-    'the share switch ships off and the screen names what sharing includes',
-    (WidgetTester tester) async {
-      await pumpLocalizedApp(tester, const DiagnosticsScreen());
-      await tester.pump();
+  testWidgets('sharing is off without a collector and names what it includes', (
+    WidgetTester tester,
+  ) async {
+    await pumpLocalizedApp(tester, const DiagnosticsScreen());
+    await tester.pump();
 
-      // The field-study spec's consent default: a fresh install reads as
-      // OFF, and the same screen that offers the switch spells out the
-      // list of what turning it on would share.
-      expect(
-        find.text('Share diagnostics with the developers'),
-        findsOneWidget,
-      );
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
-      expect(TelemetryService.instance.shareEnabled, isFalse);
-      expect(
-        find.text(
-          'Off - nothing is sent, and nothing is collected until you turn '
-          'sharing on.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('What sharing includes'), findsOneWidget);
-      // The random pseudonym and the explicit no-content/no-key boundary.
-      expect(
-        find.textContaining('random per-install identifier'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('Never: display names, pubkeys'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('post/article/DM text'), findsOneWidget);
-    },
-  );
+    // A build with no collector has nothing to send to, so it starts OFF.
+    // The same screen spells out what enabling sharing would include.
+    expect(find.text('Share diagnostics with the developers'), findsOneWidget);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(TelemetryService.instance.shareEnabled, isFalse);
+    expect(
+      find.text(
+        'Off - no telemetry is sent or queued. The local diagnostics below '
+        'stay on this device.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('What sharing includes'), findsOneWidget);
+    // The random pseudonym, the named-cohort boundary, and the fields that
+    // remain excluded (searches, DM text, and private keys).
+    expect(
+      find.textContaining('random per-install identifier'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('named first-cohort view'), findsOneWidget);
+    expect(find.textContaining('post/comment text and IDs'), findsOneWidget);
+    expect(
+      find.textContaining('Never: searches, DM text, or private keys'),
+      findsOneWidget,
+    );
+  });
 
   testWidgets(
     'opting in says the batching cadence in the same words the test checks',
