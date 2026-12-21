@@ -558,6 +558,9 @@ abstract final class BackendEndpoints {
   static const String sharingContentList = 'content.list';
   static const String sharingActivityList = 'activity.list';
   static const String sharingCreatorGet = 'creator.get';
+  static const String sharingDeviceProof = 'device.proof';
+  static const String sharingDeviceEnroll = 'device.enroll';
+  static const String sharingDeviceRevoke = 'device.revoke';
 
   // ── topic (relay-routing signals, ticket 20) ────────────────────────────
 
@@ -896,6 +899,9 @@ abstract final class BackendEndpoints {
       sharingStatusGet,
       sharingContentList,
       sharingActivityList,
+      sharingDeviceProof,
+      sharingDeviceEnroll,
+      sharingDeviceRevoke,
     ],
   };
 }

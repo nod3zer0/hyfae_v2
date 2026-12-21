@@ -193,6 +193,32 @@ Map<String, Object?> sharingSimulationJson() => <String, Object?>{
   },
 };
 
+Map<String, Object?> sharingDeviceProofJson() => <String, Object?>{
+  'kind': 21011,
+  'id': sharingEventId,
+  'pubkey': sharingDevicePubkey,
+  'created_at': 1766000000,
+  'content':
+      '{"v":1,"family":"$sharingPeer","device":"$sharingDevicePubkey","deviceId":"home-server","version":4}',
+  'tags': <Object?>[
+    <Object?>['family', sharingPeer],
+    <Object?>['family-version', '4'],
+  ],
+  'sig': 'device-proof-signature',
+};
+
+Map<String, Object?> sharingRosterJson() => <String, Object?>{
+  'kind': 11007,
+  'id': sharingEventId,
+  'pubkey': sharingPeer,
+  'created_at': 1766000001,
+  'content': '{"v":1,"family":"$sharingPeer","version":4,"devices":{}}',
+  'tags': <Object?>[
+    <Object?>['d', sharingPeer],
+  ],
+  'sig': 'social-roster-signature',
+};
+
 Map<String, Map<String, Object?>> sharingResponses() =>
     <String, Map<String, Object?>>{
       'sharing.status.get': sharingStatusJson(),
@@ -253,4 +279,6 @@ Map<String, Map<String, Object?>> sharingResponses() =>
       },
       'sharing.content.list': sharingContentJson(),
       'sharing.activity.list': sharingActivityJson(),
+      'sharing.device.enroll': <String, Object?>{'roster': sharingRosterJson()},
+      'sharing.device.revoke': <String, Object?>{'roster': sharingRosterJson()},
     };

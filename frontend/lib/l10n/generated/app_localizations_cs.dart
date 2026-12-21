@@ -9469,6 +9469,55 @@ class AppLocalizationsCs extends AppLocalizations {
       'Dostupnostní zařízení používají nezávislé klíče zapsané vaší sociální identitou. Přítomnost je důkaz, nikoli záruka služby.';
 
   @override
+  String get sharingAddDevice => 'Přidat dostupnostní zařízení';
+
+  @override
+  String get sharingDevicePairingIntro =>
+      'Spusťte na hyfaed příkaz pro důkaz a vložte sem jeho JSON. Aplikace podepíše seznam zařízení sociálním klíčem; hlavní obnovovací fráze není potřeba.';
+
+  @override
+  String get sharingDeviceId => 'Název zařízení';
+
+  @override
+  String get sharingDeviceProofCommand => '1. Spusťte na hyfaed';
+
+  @override
+  String get sharingDeviceProofPaste => '2. Vložte JSON důkazu zařízení';
+
+  @override
+  String get sharingEnrollDevice => 'Podepsat a zaregistrovat';
+
+  @override
+  String sharingDeviceActionFailed(String error) {
+    return 'Aktualizace zařízení se nezdařila: $error';
+  }
+
+  @override
+  String get sharingRevokeDevice => 'Odvolat zařízení';
+
+  @override
+  String sharingRevokeConfirmation(String device) {
+    return 'Odvolat zařízení $device? Přestane poskytovat služby pro tuto rodinu. Zkopírujte nový seznam na všechny zbývající uzly.';
+  }
+
+  @override
+  String get sharingRosterHandoff => 'Aktualizovat seznam na hyfaed';
+
+  @override
+  String get sharingRosterInstructions =>
+      'Podepsaný seznam je publikován. V konfiguraci každého hyfaed nahraďte availability.roster tímto kompletním JSON objektem a restartujte démona.';
+
+  @override
+  String get sharingRosterCopy => 'Kopírovat JSON seznamu';
+
+  @override
+  String get sharingRosterCopied => 'JSON seznamu zkopírován.';
+
+  @override
+  String get sharingRosterCopyFailed =>
+      'JSON seznamu se nepodařilo zkopírovat.';
+
+  @override
   String get sharingNoDevices => 'Žádná dostupnostní zařízení nejsou zapsaná.';
 
   @override

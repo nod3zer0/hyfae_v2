@@ -4923,5 +4923,16 @@ void main() {
     expect(find.text('Sharing bandwidth'), findsOneWidget);
     expect(find.text('Reset sharing defaults'), findsOneWidget);
     await _capture(tester, 'sharing_network');
+
+    await tester.tap(find.widgetWithText(Tab, 'Devices'));
+    await _settle(tester);
+    expect(find.text('Add availability device'), findsOneWidget);
+    await _capture(tester, 'sharing_devices');
+    await tester.tap(find.text('Add availability device'));
+    await _settle(tester);
+    expect(find.textContaining('-roster-version 4'), findsOneWidget);
+    await _capture(tester, 'sharing_device_add');
+    await tester.tap(find.text('Cancel'));
+    await _settle(tester);
   });
 }

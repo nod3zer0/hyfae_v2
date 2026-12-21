@@ -24,7 +24,7 @@ void main() {
     expect(find.widgetWithText(Tab, 'Rules'), findsNothing);
     expect(find.widgetWithText(Tab, 'Content'), findsNothing);
     expect(find.widgetWithText(Tab, 'Activity'), findsNothing);
-    expect(find.widgetWithText(Tab, 'Devices'), findsNothing);
+    expect(find.widgetWithText(Tab, 'Devices'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(Tab, 'Storage'));
     await tester.pumpAndSettle();

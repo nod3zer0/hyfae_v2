@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	v3sharing "nod3zer0/hyfae-v2/backend/pkg/v3/modules/sharing"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
 )
@@ -25,6 +26,10 @@ func runHyfaed(args []string) error {
 	configPath := fs.String("config", "", "engine JSON config including availability family and roster")
 	once := fs.Bool("once", false, "configure, optionally export, then shut down")
 	printDevice := fs.Bool("print-device-pubkey", false, "print the independent device pubkey and exit")
+	enrollmentProof := fs.Bool("enrollment-proof", false, "print device-signed enrollment proof JSON and exit")
+	proofFamily := fs.String("family", "", "social family pubkey for enrollment proof")
+	proofDeviceID := fs.String("device-id", "home-server", "operator-chosen device label")
+	proofVersion := fs.Uint64("roster-version", 1, "next family roster version")
 	exportDir := fs.String("export", "", "export signed events and verified media, then exit")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -40,8 +45,11 @@ func runHyfaed(args []string) error {
 		config.Availability.ExportDir = *exportDir
 		*once = true
 	}
-	if config.Availability == nil && !*printDevice {
-		return fmt.Errorf("hyfaed: availability family and roster are required (use -print-device-pubkey for initial enrollment)")
+	if *enrollmentProof && (*proofFamily == "" || *proofDeviceID == "" || *proofVersion == 0) {
+		return fmt.Errorf("hyfaed: enrollment proof requires -family, -device-id, and -roster-version")
+	}
+	if config.Availability == nil && !*printDevice && !*enrollmentProof {
+		return fmt.Errorf("hyfaed: availability family and roster are required (use -print-device-pubkey or -enrollment-proof for initial enrollment)")
 	}
 	if err := InitEngine(string(marshalStatic(config))); err != nil {
 		return err
@@ -49,6 +57,23 @@ func runHyfaed(args []string) error {
 	defer ShutdownEngine()
 	if *printDevice {
 		fmt.Println(selfPubkey)
+		return nil
+	}
+	if *enrollmentProof {
+		if netSharing == nil {
+			return fmt.Errorf("hyfaed: sharing module is disabled")
+		}
+		response, err := netSharing.DeviceProof(v3sharing.DeviceProofRequest{
+			Family: *proofFamily, DeviceID: *proofDeviceID, Version: *proofVersion,
+		})
+		if err != nil {
+			return err
+		}
+		raw, err := json.Marshal(response.Proof)
+		if err != nil {
+			return err
+		}
+		fmt.Println(string(raw))
 		return nil
 	}
 	if err := configureAvailability(config.Availability); err != nil {

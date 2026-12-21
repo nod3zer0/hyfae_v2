@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -68,6 +69,38 @@ class SharingService {
     return SharingPolicy.fromJson(
       _mapPayload(_mapPayload(event.payload)['policy']),
     );
+  }
+
+  Future<Map<String, Object?>> enrollDevice(String proofJson) async {
+    final decoded = jsonDecode(proofJson);
+    if (decoded is! Map) {
+      throw const FormatException('Device proof must be one JSON object');
+    }
+    final event = await _ref
+        .read(engineProvider)
+        .request(
+          module: BackendEndpoints.sharingModule,
+          operation: BackendEndpoints.sharingDeviceEnroll,
+          type: EngineOperationType.command,
+          payload: <String, Object?>{'proof': _mapPayload(decoded)},
+          timeout: const Duration(seconds: 12),
+        );
+    if (event.type == 'error') throw StateError(event.payload.toString());
+    return _mapPayload(_mapPayload(event.payload)['roster']);
+  }
+
+  Future<Map<String, Object?>> revokeDevice(String pubkey) async {
+    final event = await _ref
+        .read(engineProvider)
+        .request(
+          module: BackendEndpoints.sharingModule,
+          operation: BackendEndpoints.sharingDeviceRevoke,
+          type: EngineOperationType.command,
+          payload: <String, Object?>{'pubkey': pubkey},
+          timeout: const Duration(seconds: 12),
+        );
+    if (event.type == 'error') throw StateError(event.payload.toString());
+    return _mapPayload(_mapPayload(event.payload)['roster']);
   }
 
   // Applies the editor's optional acquisition/retention intent through their

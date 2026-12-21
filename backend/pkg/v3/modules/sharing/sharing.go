@@ -80,6 +80,9 @@ func (s *Sharing) Operations() []module.Operation {
 		module.Op("content.list", s.handleContentList),
 		module.Op("activity.list", s.handleActivityList),
 		module.Op("creator.get", s.handleCreatorGet),
+		module.Op("device.proof", s.handleDeviceProof),
+		module.Op("device.enroll", s.handleDeviceEnroll),
+		module.Op("device.revoke", s.handleDeviceRevoke),
 	}
 }
 

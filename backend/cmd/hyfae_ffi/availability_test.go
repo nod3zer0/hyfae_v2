@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -104,6 +105,49 @@ func TestAvailabilityRejectsRevokedOrWrongDeviceRoster(t *testing.T) {
 	stranger, _ := identity.Generate()
 	if err := InitEngine(availabilityConfig(t, stranger, spec)); err == nil {
 		t.Fatal("device outside the roster booted an availability node")
+	}
+}
+
+func TestHyfaedEnrollmentProofCommandProducesEnrollableJSON(t *testing.T) {
+	master, _ := identity.Generate()
+	device, _ := identity.Generate()
+	config := marshalStatic(map[string]any{
+		"dataDir": t.TempDir(), "password": testPassphrase, "restore": device.Mnemonic,
+		"blossomServer": "off",
+	})
+	path := filepath.Join(t.TempDir(), "hyfaed.json")
+	if err := os.WriteFile(path, config, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdout
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = writer
+	runErr := runHyfaed([]string{
+		"-enrollment-proof", "-config", path,
+		"-family", master.Signer.Pubkey(), "-device-id", "home-server", "-roster-version", "1",
+	})
+	_ = writer.Close()
+	os.Stdout = old
+	raw, readErr := io.ReadAll(reader)
+	_ = reader.Close()
+	if runErr != nil {
+		t.Fatalf("runHyfaed enrollment proof: %v", runErr)
+	}
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	var proof nostr.Event
+	if err := json.Unmarshal(raw, &proof); err != nil {
+		t.Fatalf("proof output is not one JSON event: %v\n%s", err, raw)
+	}
+	if proof.PubKey != device.Signer.Pubkey() {
+		t.Fatalf("proof signed by %s, want independent device", proof.PubKey)
+	}
+	if _, err := family.EnrollWithProof(master.Signer, proof, nil, time.Now()); err != nil {
+		t.Fatalf("social signer cannot enroll CLI proof: %v", err)
 	}
 }
 

@@ -6,6 +6,7 @@ import '../../shared/providers/data_saver_provider.dart';
 import '../../shared/providers/retention_provider.dart';
 import '../../shared/providers/sharing_provider.dart';
 import '../../shared/theme/app_theme.dart';
+import 'sharing_devices_screen.dart';
 import 'sharing_network_screen.dart';
 import 'sharing_overview_screen.dart';
 import 'sharing_storage_screen.dart';
@@ -17,7 +18,7 @@ class SharingScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: Text(l10n.sharingTitle),
@@ -42,6 +43,7 @@ class SharingScreen extends ConsumerWidget {
               Tab(text: l10n.sharingTabOverview),
               Tab(text: l10n.sharingTabStorage),
               Tab(text: l10n.sharingTabNetwork),
+              Tab(text: l10n.sharingTabDevices),
             ],
           ),
         ),
@@ -50,6 +52,7 @@ class SharingScreen extends ConsumerWidget {
             SharingOverviewScreen(),
             SharingStorageScreen(),
             SharingNetworkScreen(),
+            SharingDevicesScreen(),
           ],
         ),
       ),

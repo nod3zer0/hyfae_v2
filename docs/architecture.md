@@ -157,14 +157,18 @@ devices consume one family allowance. `sharing.policy.get`, `policy.set`, and
 `policy.simulate` expose the policy and its explanation without a UI-local
 fallback. `policy.reset` restores sharing rules and upload bandwidth without
 changing retention, storage, or device traffic policy. The Flutter console keeps
-only Overview, Storage, and Network visible: per-person/per-tag post-age defaults
-and overrides, a combined signed-event-content/evictable-media MiB cap, total
-daily traffic, sharing upload bandwidth, and metered/battery posture. The
-advanced rule editor is disabled in the UI for now. `status.get`, `content.list`, and `activity.list` expose the same
-availability snapshot, per-resource state, and bounded local observations to the
-Flutter console and to `hyfaed status [-watch] [-json]`. Status inspection does
-not trigger re-mirroring. Availability devices bind the existing kind-11006
-presence and kind-11004 capabilities documents to their current kind-11007
+Overview, Storage, Network, and a simple Devices tab: per-person/per-tag post-age
+defaults and overrides, a combined signed-event-content/evictable-media MiB cap,
+total daily traffic, sharing upload bandwidth, and metered/battery posture. The
+advanced rule editor is disabled in the UI for now. `sharing.device.proof` signs
+only with the running device key; `device.enroll` and `device.revoke` use the
+interactive social signer and publish the roster, so enrollment needs no master
+mnemonic or unauthenticated daemon API. `status.get`, `content.list`, and
+`activity.list` expose the same availability snapshot, per-resource state, and
+bounded local observations to the Flutter console and to
+`hyfaed status [-watch] [-json]`. Status inspection does not trigger re-mirroring.
+Availability devices bind the existing kind-11006 presence and kind-11004
+capabilities documents to their current kind-11007
 family roster and mirror that already-signed roster verbatim. `creator.get`
 verifies those documents at read time, tolerates roster-after-presence delivery,
 and reports fresh presence, advertised event/media support, and locally measured

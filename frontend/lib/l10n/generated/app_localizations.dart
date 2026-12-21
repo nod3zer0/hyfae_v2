@@ -14361,6 +14361,90 @@ abstract class AppLocalizations {
   /// **'Availability devices use independent keys enrolled by your social identity. Presence is evidence, not a service-level guarantee.'**
   String get sharingDevicesIntro;
 
+  /// Open guided family-device enrollment.
+  ///
+  /// In en, this message translates to:
+  /// **'Add availability device'**
+  String get sharingAddDevice;
+
+  /// Explains secure daemon-proof/app-roster enrollment split.
+  ///
+  /// In en, this message translates to:
+  /// **'Run the proof command on hyfaed, then paste its JSON here. The app signs the roster with your social key; no master recovery phrase is needed.'**
+  String get sharingDevicePairingIntro;
+
+  /// Operator-chosen label used in the hyfaed proof command.
+  ///
+  /// In en, this message translates to:
+  /// **'Device label'**
+  String get sharingDeviceId;
+
+  /// Heading above the enrollment-proof command.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Run on hyfaed'**
+  String get sharingDeviceProofCommand;
+
+  /// Input for the daemon-signed enrollment proof.
+  ///
+  /// In en, this message translates to:
+  /// **'2. Paste device proof JSON'**
+  String get sharingDeviceProofPaste;
+
+  /// Sign and publish a roster containing the pasted device proof.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign & enroll'**
+  String get sharingEnrollDevice;
+
+  /// Enrollment or revocation failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Device update failed: {error}'**
+  String sharingDeviceActionFailed(String error);
+
+  /// Revoke an active family availability device.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke device'**
+  String get sharingRevokeDevice;
+
+  /// Confirms family device revocation and roster handoff.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke {device}? It will stop serving for this family. Copy the new roster to every remaining node.'**
+  String sharingRevokeConfirmation(String device);
+
+  /// Title of signed roster copy handoff after enrollment or revocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Update hyfaed roster'**
+  String get sharingRosterHandoff;
+
+  /// Explains how to activate the new signed roster on family daemons.
+  ///
+  /// In en, this message translates to:
+  /// **'The signed roster is published. Replace availability.roster in each hyfaed config with this complete JSON object, then restart the daemon.'**
+  String get sharingRosterInstructions;
+
+  /// Copy the complete signed roster for the daemon config.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy roster JSON'**
+  String get sharingRosterCopy;
+
+  /// Successful roster clipboard copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Roster JSON copied.'**
+  String get sharingRosterCopied;
+
+  /// Failed roster clipboard copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not copy roster JSON.'**
+  String get sharingRosterCopyFailed;
+
   /// Empty availability device roster.
   ///
   /// In en, this message translates to:

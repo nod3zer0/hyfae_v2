@@ -190,7 +190,12 @@ Build the headless binary with `go build -tags sqlite_fts5 -o hyfaed
 port, or TLS certificate: event service uses outbound relay connections and
 media uses relay-signaled WebRTC with the existing STUN/TURN settings.
 
-Enrollment uses independent keys, never a copied social private key:
+Enrollment uses independent keys, never a copied social private key. The app's
+**Sharing & availability → Devices → Add availability device** flow is the
+primary UI: it shows a `hyfaed -enrollment-proof` command, accepts the proof
+JSON, signs and publishes the roster with the app's social signer, and returns
+the roster JSON for the daemon config. The social recovery phrase never enters
+this flow. The equivalent file/mnemonic CLI remains useful for offline setup:
 
 1. Set `HYFAE_DEVICE_MNEMONIC` to the device's own phrase and run
    `hyffamily proof -family <social-pubkey> -device-id pc -version 1 -out proof.json`.

@@ -9194,6 +9194,54 @@ class AppLocalizationsEn extends AppLocalizations {
       'Availability devices use independent keys enrolled by your social identity. Presence is evidence, not a service-level guarantee.';
 
   @override
+  String get sharingAddDevice => 'Add availability device';
+
+  @override
+  String get sharingDevicePairingIntro =>
+      'Run the proof command on hyfaed, then paste its JSON here. The app signs the roster with your social key; no master recovery phrase is needed.';
+
+  @override
+  String get sharingDeviceId => 'Device label';
+
+  @override
+  String get sharingDeviceProofCommand => '1. Run on hyfaed';
+
+  @override
+  String get sharingDeviceProofPaste => '2. Paste device proof JSON';
+
+  @override
+  String get sharingEnrollDevice => 'Sign & enroll';
+
+  @override
+  String sharingDeviceActionFailed(String error) {
+    return 'Device update failed: $error';
+  }
+
+  @override
+  String get sharingRevokeDevice => 'Revoke device';
+
+  @override
+  String sharingRevokeConfirmation(String device) {
+    return 'Revoke $device? It will stop serving for this family. Copy the new roster to every remaining node.';
+  }
+
+  @override
+  String get sharingRosterHandoff => 'Update hyfaed roster';
+
+  @override
+  String get sharingRosterInstructions =>
+      'The signed roster is published. Replace availability.roster in each hyfaed config with this complete JSON object, then restart the daemon.';
+
+  @override
+  String get sharingRosterCopy => 'Copy roster JSON';
+
+  @override
+  String get sharingRosterCopied => 'Roster JSON copied.';
+
+  @override
+  String get sharingRosterCopyFailed => 'Could not copy roster JSON.';
+
+  @override
   String get sharingNoDevices => 'No availability devices enrolled.';
 
   @override

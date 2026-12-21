@@ -3708,6 +3708,50 @@ _None._
 | `mediaSupported` | `bool` |
 | `devices` | `[]sharing.DeviceStatus` |
 
+### sharing.device.enroll
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `proof` | `nostr.Event` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `roster` | `nostr.Event` |
+
+### sharing.device.proof
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `family` | `string` |
+| `deviceId` | `string` |
+| `version` | `uint64` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `proof` | `nostr.Event` |
+
+### sharing.device.revoke
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `pubkey` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `roster` | `nostr.Event` |
+
 ### sharing.policy.get
 
 **Request**
