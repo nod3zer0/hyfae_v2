@@ -146,7 +146,7 @@ function renderHistory(){
 }
 function renderIssues(){
   const issues=state.data.issues||[];$('issues').innerHTML=issues.length?issues.map(i=>`<article class="issue"><strong>${esc(i.diagKind||i.result||i.kind)}</strong> <span class="muted">${esc(fmt(i.ts))}</span><div><code>${esc([i.module,i.op].filter(Boolean).join('.'))}</code></div><div>${esc(i.message||i.detail||'Operation failed')}</div></article>`).join(''):'<p class="empty">No failed operations or diagnostics for this participant.</p>';
-  const reports=state.data.reports||[];$('reports').innerHTML=reports.length?reports.map(r=>`<article class="issue"><strong>${esc(r.category)}</strong> <span class="muted">${esc(fmt(r.ts))} · ${esc(r.screen||'unknown screen')}</span><div>${esc(r.description)}</div></article>`).join(''):'<p class="empty">No user reports yet.</p>';
+  const reports=state.data.reports||[];$('reports').innerHTML=reports.length?reports.map(r=>`<article class="issue"><strong>${esc(r.category)}</strong> <span class="muted">${esc(fmt(r.ts))} · ${esc(r.screen||'unknown screen')}</span><div>${esc(r.description)}</div>${r.screenshot?`<a href="${esc(r.screenshot)}" target="_blank" rel="noopener"><img src="${esc(r.screenshot)}" alt="Participant report screenshot" loading="lazy" style="display:block;max-width:100%;margin-top:.4rem;border:1px solid #ccd4ce;border-radius:6px"></a>`:''}</article>`).join(''):'<p class="empty">No user reports yet.</p>';
 }
 function applyViewport(){$('viewport').setAttribute('transform',`translate(${state.panX} ${state.panY}) scale(${state.zoom})`)}
 $('participant').addEventListener('change',()=>{state.selected=$('participant').value;state.nodeKey=null;load(true)});$('refresh').addEventListener('click',()=>load(true));

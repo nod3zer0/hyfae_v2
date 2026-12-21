@@ -15,6 +15,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -194,6 +196,12 @@ func (s *server) surveyForm(w http.ResponseWriter, r *http.Request, sub *surveyS
 	if id == "" {
 		render(w, http.StatusBadRequest, "survey_invalid.html", nil)
 		return
+	}
+	// On a fresh GET, show the participant's prior answers so an update is an
+	// edit of what they said, not a blank questionnaire. Validation errors
+	// already carry their partially submitted answers and win.
+	if sub == nil {
+		sub = s.savedSurvey(id)
 	}
 	// The form shows a deterministic follow-up chosen from this ID's event
 	// history: error/failure events ask the error question, otherwise the
@@ -616,6 +624,54 @@ func (s *server) handleAdminEvents(w http.ResponseWriter, r *http.Request) {
 		"Events": events,
 		"Limit":  limit,
 	})
+}
+
+// handleAdminReportImage streams a report screenshot to the authenticated
+// dashboard. It resolves only a stored report's file and refuses paths that
+// escape the reports directory; it never serves arbitrary report context.
+func (s *server) handleAdminReportImage(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	var screenshot string
+	if err := s.db.QueryRow(
+		`SELECT screenshot FROM reports WHERE id = ?`, id,
+	).Scan(&screenshot); err != nil {
+		if err == sql.ErrNoRows || screenshot == "" {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "query", http.StatusInternalServerError)
+		return
+	}
+	// The stored value is owned by the collector, but report filenames are
+	// client-supplied. Contain both beneath the configured reports directory.
+	root, err := filepath.Abs(s.reports)
+	if err != nil {
+		http.Error(w, "report path", http.StatusInternalServerError)
+		return
+	}
+	target, err := filepath.Abs(screenshot)
+	if err != nil || (!strings.HasPrefix(target, root+string(filepath.Separator)) && target != root) || target == root {
+		http.Error(w, "report image unavailable", http.StatusNotFound)
+		return
+	}
+	file, err := os.Open(target)
+	if err != nil {
+		if os.IsNotExist(err) {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "open", http.StatusInternalServerError)
+		return
+	}
+	defer file.Close()
+	// The client only uploads PNGs; mime sniffing stays local and safe.
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeContent(w, r, filepath.Base(target), time.Time{}, file)
 }
 
 // handleAdminSurveys renders every stored survey answer.

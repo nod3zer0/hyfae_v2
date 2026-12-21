@@ -91,6 +91,9 @@ func TestAdminNetworkDataIncludesGrowthIssuesAndReports(t *testing.T) {
 	if len(data.Reports) != 1 || data.Reports[0].Screen != "network-map" {
 		t.Fatalf("reports = %+v", data.Reports)
 	}
+	if data.Reports[0].Screenshot != "" {
+		t.Fatalf("text-only report exposed a screenshot = %q", data.Reports[0].Screenshot)
+	}
 	var graph studyGraphSnapshot
 	if err := json.Unmarshal(data.Snapshot, &graph); err != nil || len(graph.People) != 2 {
 		t.Fatalf("latest snapshot = %+v err=%v", graph, err)

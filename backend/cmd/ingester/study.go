@@ -205,6 +205,23 @@ func sanitizeTier(s string) string {
 // Survey validation
 // ---------------------------------------------------------------------------
 
+// savedSurvey returns the participant's prior answers for the public update
+// form. A missing row answers nil so a first-time visit starts blank.
+func (s *server) savedSurvey(installID string) *surveySubmission {
+	var sub surveySubmission
+	err := s.db.QueryRow(
+		`SELECT ease, confidence, agreement, moderation, nostr_exp, hardest,
+		        comment, followup
+		 FROM study_surveys WHERE install_id = ?`, installID).
+		Scan(&sub.Ease, &sub.Confidence, &sub.Agreement, &sub.Moderation,
+			&sub.NostrExp, &sub.Hardest, &sub.Comment, &sub.Followup)
+	if err != nil {
+		return nil
+	}
+	sub.Consent = true
+	return &sub
+}
+
 // surveySubmission is one parsed survey form. The fixed fields are required;
 // the comment is optional; the follow-up is chosen deterministically from
 // the participant's event history, not from anything the form says.

@@ -232,6 +232,7 @@ func TestSurveyFormRendersAndFollowupIsDeterministic(t *testing.T) {
 
 func TestSurveyValidationAndStorage(t *testing.T) {
 	s, mux := newStudyServer(t)
+	var body string
 
 	// Missing fields: re-rendered form with the error, nothing stored.
 	form := validSurveyForm()
@@ -305,6 +306,35 @@ func TestSurveyValidationAndStorage(t *testing.T) {
 		Scan(&ease, &hardest)
 	if err != nil || ease != 2 || hardest != "moderation" {
 		t.Fatalf("update not applied: %d %s err=%v", ease, hardest, err)
+	}
+
+	// A revisit is an edit of saved answers, not a blank form. The old answer
+	// is selected and consent stays preserved.
+	rec = getSurvey(mux, "GET", "/survey?installId="+studyID, nil)
+	body = rec.Body.String()
+	for _, want := range []string{
+		`name="ease" value="2" checked`,
+		`name="confidence" value="3" checked`,
+		`name="agreement" value="yes" checked`,
+		`name="moderation" value="unsure" checked`,
+		`name="nostrExp" value="some" checked`,
+		`name="hardest" value="moderation" checked`,
+		`name="comment"`, "tags were confusing at first",
+		`name="consent" value="on" checked`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("saved survey missing %q", want)
+		}
+	}
+
+	// A participant with no survey starts blank and unchecked.
+	rec = getSurvey(mux, "GET", "/survey?installId="+otherID, nil)
+	body = rec.Body.String()
+	if strings.Contains(body, `name="consent" value="on" checked`) {
+		t.Errorf("new survey prefilled consent")
+	}
+	if strings.Contains(body, `name="ease" value="2" checked`) {
+		t.Errorf("new survey prefilled another participant's answer")
 	}
 }
 

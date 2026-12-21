@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sort"
 	"time"
@@ -45,6 +46,7 @@ type studyNetworkReport struct {
 	Category    string `json:"category"`
 	Description string `json:"description"`
 	Screen      string `json:"screen"`
+	Screenshot  string `json:"screenshot,omitempty"`
 }
 
 type studyNetworkData struct {
@@ -281,15 +283,15 @@ func (s *server) loadNetworkParticipant(r *http.Request, id string, data *studyN
 
 func (s *server) loadNetworkReports(r *http.Request, data *studyNetworkData) error {
 	rows, err := s.db.QueryContext(r.Context(),
-		`SELECT id, received_at, category, description, context
+		`SELECT id, received_at, category, description, context, screenshot
 		 FROM reports ORDER BY id DESC LIMIT 20`)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var report studyNetworkReport
-		var contextJSON string
-		if err := rows.Scan(&report.ID, &report.TS, &report.Category, &report.Description, &contextJSON); err != nil {
+		var contextJSON, screenshot string
+		if err := rows.Scan(&report.ID, &report.TS, &report.Category, &report.Description, &contextJSON, &screenshot); err != nil {
 			rows.Close()
 			return err
 		}
@@ -298,6 +300,9 @@ func (s *server) loadNetworkReports(r *http.Request, data *studyNetworkData) err
 		}
 		_ = json.Unmarshal([]byte(contextJSON), &context)
 		report.Screen = context.Screen
+		if screenshot != "" {
+			report.Screenshot = fmt.Sprintf("/admin/reports/%d", report.ID)
+		}
 		data.Reports = append(data.Reports, report)
 	}
 	return rows.Close()

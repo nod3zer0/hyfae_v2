@@ -151,6 +151,7 @@ func (s *server) routes(mux *http.ServeMux) {
 		mux.HandleFunc("GET /admin/surveys", s.requireAdmin(s.handleAdminSurveys))
 		mux.HandleFunc("GET /admin/participant/{id}", s.requireAdmin(s.handleAdminParticipant))
 		mux.HandleFunc("GET /admin/export/{id}", s.requireAdmin(s.handleAdminExport))
+		mux.HandleFunc("GET /admin/reports/{id}", s.requireAdmin(s.handleAdminReportImage))
 		mux.HandleFunc("POST /admin/delete/{id}", s.requireAdmin(s.handleAdminDelete))
 	}
 }
