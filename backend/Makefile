@@ -98,6 +98,7 @@ build/demo-seed/hyfae_v3.db: $(shell ls pkg/v3/demoseed/*.go pkg/v3/demoseed/**/
 wasm: demo-seed
 	GOOS=js GOARCH=wasm go build -tags nop2p -trimpath -ldflags "-s -w $(LDFLAGS_STAMP)" \
 		-o ../frontend/web/hyfae.wasm ./cmd/hyfae_ffi
+	printf '%s' '$(STAMP)' > ../frontend/web/hyfae-build.stamp
 	cp $$(go env GOROOT)/lib/wasm/wasm_exec.js ../frontend/web/wasm_exec.js
 	cp build/demo-seed/hyfae_v3.db.gz ../frontend/web/hyfae_demo_seed.db.gz
 	cp build/demo-seed/hyfae-demo-seed ../frontend/web/hyfae_demo_seed.version

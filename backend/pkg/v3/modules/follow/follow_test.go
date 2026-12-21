@@ -23,6 +23,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/follow"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
 	syncmod "nod3zer0/hyfae-v2/backend/pkg/v3/modules/sync"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/social"
@@ -170,6 +171,54 @@ func TestFollow_BootReplayWaitsForSyncProvision(t *testing.T) {
 	t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
 	net.Register(e)
 	require.Eventually(t, func() bool { return len(net.OfKind(nostr.KindGiftWrap)) == 1 }, 2*time.Second, 10*time.Millisecond)
+}
+
+func TestFollow_ProfileAndFollowConvergeBetweenAccountDevices(t *testing.T) {
+	id, err := identity.Generate()
+	require.NoError(t, err)
+	net := enginetest.NewRecordingNet()
+	net.ArmBootBuffer()
+	newDevice := func() (*engine.Engine, *sqlstore.SQLStore) {
+		t.Helper()
+		store, err := sqlstore.NewStore(":memory:")
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = store.Close() })
+		host := &graphHost{graph: social.NewFollowGraph()}
+		e, err := engine.New(map[string]module.ModuleInfo{
+			"relayhost": host.HyfaeModule(),
+			"follow":    (&follow.Follow{}).HyfaeModule(),
+			"profile":   (&profile.Profile{}).HyfaeModule(),
+			"sync":      (&syncmod.Sync{}).HyfaeModule(),
+		}, engine.WithSigner(id.Signer), engine.WithPublisher(net), engine.WithStore(store))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = e.Shutdown(context.Background()) })
+		net.Register(e)
+		return e, store
+	}
+	alice, _ := newDevice()
+	bob, bobStore := newDevice()
+	_, err = alice.Handle(context.Background(), "profile", "set", []byte(`{"name":"from-alice","about":"synced description"}`))
+	require.NoError(t, err)
+	target := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	_, err = alice.Handle(context.Background(), "follow", "add", []byte(`{"pubkey":"`+target+`"}`))
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return len(net.OfKind(3)) > 0 }, 2*time.Second, 5*time.Millisecond)
+	net.ReleaseBoot()
+
+	profilePayload, err := bob.Handle(context.Background(), "profile", "get", []byte(`{"pubkey":"`+id.Signer.Pubkey()+`"}`))
+	require.NoError(t, err)
+	var profileResponse profile.GetResponse
+	require.NoError(t, json.Unmarshal(profilePayload, &profileResponse))
+	require.Equal(t, "from-alice", profileResponse.Name)
+	require.Equal(t, "synced description", profileResponse.About)
+	storedList, listErr := bobStore.Follows().List(context.Background(), id.Signer.Pubkey())
+	storedVersion, versionErr := bobStore.Follows().Version(context.Background(), id.Signer.Pubkey())
+	t.Logf("receiver store list=%v err=%v version=%d err=%v kind3=%+v", storedList, listErr, storedVersion, versionErr, net.OfKind(3))
+	followPayload, err := bob.Handle(context.Background(), "follow", "list", []byte(`{}`))
+	require.NoError(t, err)
+	var followResponse follow.ListResponse
+	require.NoError(t, json.Unmarshal(followPayload, &followResponse))
+	require.Equal(t, []string{target}, followResponse.Pubkeys)
 }
 
 func TestFollow_SelfEditionFromOtherDeviceAppliesOnlyWhenNewer(t *testing.T) {

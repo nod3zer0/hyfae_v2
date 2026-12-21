@@ -501,8 +501,23 @@ importScripts(resolveUrl("wasm_exec.js", base));
 // uses js.Global() directly, which is already self.
 self.window = self;
 const go = new Go();
+  // The engine filename is stable, so an HTTP or service-worker cache can
+  // otherwise keep a previous build after deployment. The tiny stamp file is
+  // always revalidated; the stamped WASM URL is unique per engine build.
+  let wasmURL = resolveUrl("hyfae.wasm", base);
+  try {
+    const stampResp = await fetch(resolveUrl("hyfae-build.stamp", base), {
+      cache: "no-store",
+    });
+    if (stampResp.ok) {
+      const stamp = (await stampResp.text()).trim();
+      if (stamp) wasmURL += `?build=${encodeURIComponent(stamp)}`;
+    }
+  } catch (_) {
+    // Static test/development servers may not ship the stamp; use the plain URL.
+  }
   const result = await WebAssembly.instantiateStreaming(
-    fetch(resolveUrl("hyfae.wasm", base)),
+    fetch(wasmURL),
     go.importObject,
   );
   // go.run returns as soon as main() blocks (the wasm build's main is
