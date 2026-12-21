@@ -64,7 +64,7 @@ func availabilityOperationAllowed(req EngineRequest) bool {
 	switch req.Module {
 	case "sharing":
 		switch req.Operation {
-		case "policy.get", "policy.set", "policy.simulate", "status.get", "content.list", "activity.list", "creator.get":
+		case "policy.get", "policy.set", "policy.reset", "policy.simulate", "status.get", "content.list", "activity.list", "creator.get":
 			return true
 		}
 	case "mailbox":

@@ -262,3 +262,24 @@ func TestDynamicGroupCircleAndAcceptedTagAudiences(t *testing.T) {
 		t.Fatal("accepted alias group did not match its member tag")
 	}
 }
+
+func TestPolicyResetRestoresDefaults(t *testing.T) {
+	settings := memorySettings{}
+	s := &Sharing{policy: NewPolicy(settings, "self", nil)}
+	custom := DefaultPolicyConfig()
+	custom.UploadBytesPerSecond = 4096
+	custom.Rules = nil
+	if _, err := s.handlePolicySet(context.Background(), PolicySetRequest{Policy: custom}); err != nil {
+		t.Fatal(err)
+	}
+	response, err := s.handlePolicyReset(context.Background(), struct{}{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.Policy.UploadBytesPerSecond != 0 || len(response.Policy.Rules) != len(DefaultPolicyConfig().Rules) {
+		t.Fatalf("reset policy = %+v", response.Policy)
+	}
+	if settings[policySettingsKey] == "" {
+		t.Fatal("reset was not persisted")
+	}
+}

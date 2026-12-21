@@ -13443,10 +13443,10 @@ abstract class AppLocalizations {
   /// **'Sharing & availability'**
   String get sharingTitle;
 
-  /// Subtitle of the sharing settings destination.
+  /// Subtitle of the simplified sharing settings destination.
   ///
   /// In en, this message translates to:
-  /// **'Choose what to serve, to whom, and watch it work'**
+  /// **'Retention, storage, network budgets, and availability'**
   String get sharingSettingsSubtitle;
 
   /// Sharing overview tab.
@@ -13454,6 +13454,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Overview'**
   String get sharingTabOverview;
+
+  /// Simple retention and storage tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage'**
+  String get sharingTabStorage;
+
+  /// Simple traffic, bandwidth, and metered-data tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Network'**
+  String get sharingTabNetwork;
+
+  /// Heading for common retention controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Retention & storage'**
+  String get sharingStorageTitle;
+
+  /// Explains simple post-age and evictable-media controls without claiming a total app-size cap.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how long cached posts stay and how much evictable media this device keeps. Your own and protected content is excluded.'**
+  String get sharingStorageIntro;
+
+  /// Evictable media cache byte limit, deliberately not called total app storage.
+  ///
+  /// In en, this message translates to:
+  /// **'Media cache limit'**
+  String get sharingStorageMediaLimit;
+
+  /// Opens existing person/tag retention override management.
+  ///
+  /// In en, this message translates to:
+  /// **'Per-person and per-tag overrides'**
+  String get sharingStorageOverrides;
+
+  /// A retention or media limit is unset.
+  ///
+  /// In en, this message translates to:
+  /// **'No limit'**
+  String get sharingNoLimit;
+
+  /// Configured maximum post age in days.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} day} other{{count} days}}'**
+  String sharingRetentionDays(int count);
+
+  /// Help for the simple per-person or per-tag post-age dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep posts up to this age. For about four months, use 120 days. Blank applies no age limit; existing item limits still apply.'**
+  String get sharingStorageAgeHelp;
+
+  /// Help that states the exact scope of the evictable-media byte cap.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum evictable media cache in MiB. Blank means unlimited. Own and protected content is excluded; this is not a total app-size cap.'**
+  String get sharingStorageMediaHelp;
+
+  /// Heading for the simple upload-rate control.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing bandwidth'**
+  String get sharingBandwidthTitle;
+
+  /// Explains sharing upload bandwidth versus total traffic.
+  ///
+  /// In en, this message translates to:
+  /// **'Blank = unmanaged. Limits uploads to peers; the total daily traffic cap below still applies.'**
+  String get sharingUploadRateHint;
+
+  /// Sharing upload-rate field in kibibytes per second.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload limit (KiB/s)'**
+  String get sharingUploadRateKb;
+
+  /// Validation for the simple sharing upload-rate field.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a non-negative whole number, or leave blank.'**
+  String get sharingUploadRateInvalid;
+
+  /// Save only the sharing upload-rate change while preserving existing rules.
+  ///
+  /// In en, this message translates to:
+  /// **'Save bandwidth'**
+  String get sharingSaveBandwidth;
+
+  /// Reset sharing rules and upload bandwidth to defaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset sharing defaults'**
+  String get sharingResetDefaults;
+
+  /// Confirmation that precisely scopes the sharing reset.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace sharing rules and upload bandwidth with defaults? Retention, storage, daily traffic, and metered settings are unchanged.'**
+  String get sharingResetConfirmation;
+
+  /// Successful sharing defaults reset.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing defaults restored.'**
+  String get sharingResetDone;
 
   /// Sharing rules tab.
   ///

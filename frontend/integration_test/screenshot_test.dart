@@ -4903,10 +4903,16 @@ void main() {
     );
     await _capture(tester, 'sharing_overview');
 
-    await tester.tap(find.widgetWithText(Tab, 'Rules'));
+    await tester.tap(find.widgetWithText(Tab, 'Storage'));
     await _settle(tester);
-    expect(find.text('Personal archive + family devices'), findsOneWidget);
-    expect(find.text('default-welcome'), findsOneWidget);
-    await _capture(tester, 'sharing_rules');
+    expect(find.text('Retention & storage'), findsOneWidget);
+    expect(find.text('120 days'), findsOneWidget);
+    await _capture(tester, 'sharing_storage');
+
+    await tester.tap(find.widgetWithText(Tab, 'Network'));
+    await _settle(tester);
+    expect(find.text('Sharing bandwidth'), findsOneWidget);
+    expect(find.text('Reset sharing defaults'), findsOneWidget);
+    await _capture(tester, 'sharing_network');
   });
 }

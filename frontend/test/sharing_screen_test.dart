@@ -7,79 +7,81 @@ import 'localized_app_harness.dart';
 import 'sharing_test_fixtures.dart';
 
 void main() {
-  testWidgets(
-    'sharing console renders live tabs, saves policy, and simulates',
-    (tester) async {
-      final requests = <EngineRequest>[];
-      await pumpLocalizedApp(
-        tester,
-        const SharingScreen(),
-        responses: sharingResponses(),
-        onSend: requests.add,
-        appTheme: true,
-      );
-      await tester.pumpAndSettle();
+  testWidgets('simple sharing console edits storage, bandwidth, and resets', (
+    tester,
+  ) async {
+    final requests = <EngineRequest>[];
+    await pumpLocalizedApp(
+      tester,
+      const SharingScreen(),
+      responses: sharingResponses(),
+      onSend: requests.add,
+      appTheme: true,
+    );
+    await tester.pumpAndSettle();
 
-      expect(find.text('Serving'), findsOneWidget);
-      await tester.drag(find.byType(ListView).first, const Offset(0, -400));
-      await tester.pumpAndSettle();
-      expect(find.text('Archive coverage'), findsOneWidget);
-      expect(find.textContaining('12 verified events held'), findsOneWidget);
-      expect(
-        find.textContaining('5 / 7 referenced objects verified'),
-        findsOneWidget,
-      );
+    expect(find.text('Serving'), findsOneWidget);
+    expect(find.widgetWithText(Tab, 'Rules'), findsNothing);
+    expect(find.widgetWithText(Tab, 'Content'), findsNothing);
+    expect(find.widgetWithText(Tab, 'Activity'), findsNothing);
+    expect(find.widgetWithText(Tab, 'Devices'), findsNothing);
 
-      await tester.tap(find.widgetWithText(Tab, 'Rules'));
-      await tester.pumpAndSettle();
-      expect(find.text('Personal archive + family devices'), findsOneWidget);
-      await tester.drag(find.byType(ListView).first, const Offset(0, -350));
-      await tester.pumpAndSettle();
-      expect(find.text('default-welcome'), findsOneWidget);
+    await tester.tap(find.widgetWithText(Tab, 'Storage'));
+    await tester.pumpAndSettle();
+    expect(find.text('Retention & storage'), findsOneWidget);
+    expect(find.text('120 days'), findsOneWidget);
+    expect(find.text('60 days'), findsOneWidget);
+    expect(find.text('512 MiB'), findsOneWidget);
+    expect(find.text('Per-person and per-tag overrides'), findsOneWidget);
 
-      await tester.tap(find.text('Save policy'));
-      await tester.pumpAndSettle();
-      expect(find.text('Sharing policy saved.'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
-      expect(
-        requests.any(
-          (request) =>
-              request.module == 'sharing' && request.operation == 'policy.set',
-        ),
-        isTrue,
-      );
+    await tester.tap(find.text('Default person limits'));
+    await tester.pumpAndSettle();
+    expect(find.text('Maximum authored age (days)'), findsOneWidget);
+    expect(find.text('Maximum unique objects'), findsNothing);
+    expect(find.text('Evictable media cap (MiB)'), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Policy simulator'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Requester pubkey'),
-        sharingPeer,
-      );
-      await tester.tap(find.text('Simulate'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('resource event matched all'), findsOneWidget);
-      expect(find.textContaining('32 items'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Network'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sharing bandwidth'), findsOneWidget);
+    expect(find.text('On a metered network'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -350));
+    await tester.pumpAndSettle();
+    expect(find.text('Daily data cap'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Upload limit (KiB/s)'),
+      '256',
+    );
+    await tester.tap(find.text('Save bandwidth'));
+    await tester.pumpAndSettle();
+    final save = requests.lastWhere(
+      (request) =>
+          request.module == 'sharing' && request.operation == 'policy.set',
+    );
+    expect(save.payload['policy'], isA<Map>());
+    expect(
+      (save.payload['policy']! as Map)['uploadBytesPerSecond'],
+      256 * 1024,
+    );
+    expect((save.payload['policy']! as Map)['rules'], isA<List>());
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(Tab, 'Content'));
-      await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView).first, const Offset(0, -250));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('seeding'), findsWidgets);
-      expect(find.textContaining('served 2.0 KiB'), findsWidgets);
-
-      await tester.tap(find.widgetWithText(Tab, 'Activity'));
-      await tester.pumpAndSettle();
-      expect(find.text('rule: default-welcome'), findsOneWidget);
-      expect(find.textContaining('Serving others'), findsWidgets);
-
-      await tester.tap(find.widgetWithText(Tab, 'Devices'));
-      await tester.pumpAndSettle();
-      expect(find.text('home-server'), findsOneWidget);
-      expect(find.textContaining('Roster version: 3'), findsWidgets);
-      expect(find.textContaining('wantlist-v1, webrtc-media'), findsOneWidget);
-    },
-  );
+    await tester.tap(find.text('Reset sharing defaults'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Retention, storage, daily traffic'), findsOne);
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Reset sharing defaults'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sharing defaults restored.'), findsOneWidget);
+    expect(
+      requests.any(
+        (request) =>
+            request.module == 'sharing' && request.operation == 'policy.reset',
+      ),
+      isTrue,
+    );
+  });
 }

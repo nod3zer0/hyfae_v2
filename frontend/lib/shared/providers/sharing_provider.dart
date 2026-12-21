@@ -53,6 +53,23 @@ class SharingService {
     );
   }
 
+  Future<SharingPolicy> resetPolicy() async {
+    final event = await _ref
+        .read(engineProvider)
+        .request(
+          module: BackendEndpoints.sharingModule,
+          operation: BackendEndpoints.sharingPolicyReset,
+          type: EngineOperationType.command,
+          timeout: const Duration(seconds: 12),
+        );
+    if (event.type == 'error') {
+      throw StateError(event.payload.toString());
+    }
+    return SharingPolicy.fromJson(
+      _mapPayload(_mapPayload(event.payload)['policy']),
+    );
+  }
+
   // Applies the editor's optional acquisition/retention intent through their
   // existing modules. These are independent operations from serving permission.
   Future<void> applyCollectionIntent(
@@ -223,6 +240,13 @@ class SharingPolicyController extends Notifier<AsyncValue<SharingPolicy>> {
 
   Future<SharingPolicy> save(SharingPolicy policy) async {
     final saved = await ref.read(sharingServiceProvider).savePolicy(policy);
+    state = AsyncData(saved);
+    ref.invalidate(sharingStatusProvider);
+    return saved;
+  }
+
+  Future<SharingPolicy> reset() async {
+    final saved = await ref.read(sharingServiceProvider).resetPolicy();
     state = AsyncData(saved);
     ref.invalidate(sharingStatusProvider);
     return saved;

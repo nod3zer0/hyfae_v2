@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../../shared/providers/data_saver_provider.dart';
+import '../../shared/providers/retention_provider.dart';
 import '../../shared/providers/sharing_provider.dart';
 import '../../shared/theme/app_theme.dart';
-import 'sharing_activity_screen.dart';
-import 'sharing_content_screen.dart';
-import 'sharing_devices_screen.dart';
+import 'sharing_network_screen.dart';
 import 'sharing_overview_screen.dart';
-import 'sharing_rules_screen.dart';
+import 'sharing_storage_screen.dart';
 
 class SharingScreen extends ConsumerWidget {
   const SharingScreen({super.key});
@@ -17,7 +17,7 @@ class SharingScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     return DefaultTabController(
-      length: 5,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: Text(l10n.sharingTitle),
@@ -28,8 +28,8 @@ class SharingScreen extends ConsumerWidget {
               onPressed: () {
                 ref.invalidate(sharingStatusProvider);
                 ref.invalidate(sharingPolicyProvider);
-                ref.invalidate(sharingContentProvider);
-                ref.invalidate(sharingActivityProvider);
+                ref.invalidate(retentionProvider);
+                ref.invalidate(dataSaverProvider);
               },
             ),
           ],
@@ -40,20 +40,16 @@ class SharingScreen extends ConsumerWidget {
             indicatorColor: HyfaeTokens.accent,
             tabs: <Widget>[
               Tab(text: l10n.sharingTabOverview),
-              Tab(text: l10n.sharingTabRules),
-              Tab(text: l10n.sharingTabContent),
-              Tab(text: l10n.sharingTabActivity),
-              Tab(text: l10n.sharingTabDevices),
+              Tab(text: l10n.sharingTabStorage),
+              Tab(text: l10n.sharingTabNetwork),
             ],
           ),
         ),
         body: const TabBarView(
           children: <Widget>[
             SharingOverviewScreen(),
-            SharingRulesScreen(),
-            SharingContentScreen(),
-            SharingActivityScreen(),
-            SharingDevicesScreen(),
+            SharingStorageScreen(),
+            SharingNetworkScreen(),
           ],
         ),
       ),

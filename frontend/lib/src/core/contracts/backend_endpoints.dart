@@ -552,6 +552,7 @@ abstract final class BackendEndpoints {
   // Resource-aware sharing policy and the unified operator availability reads.
   static const String sharingPolicyGet = 'policy.get';
   static const String sharingPolicySet = 'policy.set';
+  static const String sharingPolicyReset = 'policy.reset';
   static const String sharingPolicySimulate = 'policy.simulate';
   static const String sharingStatusGet = 'status.get';
   static const String sharingContentList = 'content.list';
@@ -890,6 +891,7 @@ abstract final class BackendEndpoints {
     sharingModule: <String>[
       sharingPolicyGet,
       sharingPolicySet,
+      sharingPolicyReset,
       sharingPolicySimulate,
       sharingStatusGet,
       sharingContentList,

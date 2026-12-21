@@ -8939,10 +8939,80 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get sharingSettingsSubtitle =>
-      'Vyberte, co a komu poskytovat, a sledujte provoz';
+      'Retence, úložiště, síťové limity a dostupnost';
 
   @override
   String get sharingTabOverview => 'Přehled';
+
+  @override
+  String get sharingTabStorage => 'Úložiště';
+
+  @override
+  String get sharingTabNetwork => 'Síť';
+
+  @override
+  String get sharingStorageTitle => 'Retence a úložiště';
+
+  @override
+  String get sharingStorageIntro =>
+      'Nastavte, jak dlouho zůstanou příspěvky v mezipaměti a kolik odstranitelných médií zařízení uchová. Vlastní a chráněný obsah se neodstraňuje.';
+
+  @override
+  String get sharingStorageMediaLimit => 'Limit mezipaměti médií';
+
+  @override
+  String get sharingStorageOverrides => 'Výjimky pro osoby a značky';
+
+  @override
+  String get sharingNoLimit => 'Bez limitu';
+
+  @override
+  String sharingRetentionDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count dnů',
+      many: '$count dnů',
+      few: '$count dny',
+      one: '$count den',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get sharingStorageAgeHelp =>
+      'Uchovávat příspěvky pouze do tohoto stáří. Pro přibližně čtyři měsíce zadejte 120 dnů. Prázdné pole znamená bez věkového limitu; početní limity platí dál.';
+
+  @override
+  String get sharingStorageMediaHelp =>
+      'Maximum odstranitelných médií v mezipaměti v MiB. Prázdné znamená bez limitu. Vlastní a chráněný obsah se nepočítá; nejde o limit celkové velikosti aplikace.';
+
+  @override
+  String get sharingBandwidthTitle => 'Šířka pásma sdílení';
+
+  @override
+  String get sharingUploadRateHint =>
+      'Prázdné = automaticky. Omezuje odesílání partnerům; níže stále platí celkový denní limit provozu.';
+
+  @override
+  String get sharingUploadRateKb => 'Limit odesílání (KiB/s)';
+
+  @override
+  String get sharingUploadRateInvalid =>
+      'Zadejte nezáporné celé číslo nebo pole ponechte prázdné.';
+
+  @override
+  String get sharingSaveBandwidth => 'Uložit rychlost';
+
+  @override
+  String get sharingResetDefaults => 'Obnovit výchozí sdílení';
+
+  @override
+  String get sharingResetConfirmation =>
+      'Nahradit pravidla sdílení a rychlost odesílání výchozími hodnotami? Retence, úložiště, denní provoz a nastavení měřených sítí zůstanou beze změny.';
+
+  @override
+  String get sharingResetDone => 'Výchozí nastavení sdílení bylo obnoveno.';
 
   @override
   String get sharingTabRules => 'Pravidla';

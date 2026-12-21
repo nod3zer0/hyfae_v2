@@ -199,6 +199,15 @@ Enrollment uses independent keys, never a copied social private key:
 3. Put `roster.json` in the node config as `availability.roster`. Revoke with
    `hyffamily revoke -device <device-pubkey> -current-list roster.json -out roster-v2.json`.
 
+For another device, keep the existing roster and use its next version:
+`hyffamily verify -list roster.json` prints the current version. Generate a new
+independent device proof with `-version <current+1>`, then run `hyffamily enroll
+-proof <new-proof.json> -current-list roster.json -out roster-v<next>.json` with
+the master mnemonic only on the machine performing enrollment. Never reuse the
+first device's mnemonic or private key on the second device. Put the newest
+signed roster in every family node's config; stale rosters reject newly enrolled
+devices and revoked devices cannot serve.
+
 ```json
 {
   "dataDir": "/var/lib/hyfaed",
@@ -222,6 +231,12 @@ age/count/media ceiling; other content keeps normal limits. Social-authoring
 operations are refused. Export copies signed events and verified blobs, mirrors
 only family-authored blobs, and writes `manifest.json` plus `p/<nevent>/`
 shared-post shells when `webBundleDir` is supplied.
+
+Check the running configuration with `hyfaed --headless status -config
+hyfaed.json`; add `-watch` for one-second terminal refreshes or `-json` for a
+machine-readable snapshot. Status opens the same engine read-only and does not
+run the mirror pass. `HYFAED_PASSWORD` unlocks the independently sealed device
+slot without putting its passphrase in the config file.
 
 ## Build stamps
 

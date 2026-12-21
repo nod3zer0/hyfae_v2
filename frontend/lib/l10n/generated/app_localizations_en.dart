@@ -8668,10 +8668,78 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sharingSettingsSubtitle =>
-      'Choose what to serve, to whom, and watch it work';
+      'Retention, storage, network budgets, and availability';
 
   @override
   String get sharingTabOverview => 'Overview';
+
+  @override
+  String get sharingTabStorage => 'Storage';
+
+  @override
+  String get sharingTabNetwork => 'Network';
+
+  @override
+  String get sharingStorageTitle => 'Retention & storage';
+
+  @override
+  String get sharingStorageIntro =>
+      'Choose how long cached posts stay and how much evictable media this device keeps. Your own and protected content is excluded.';
+
+  @override
+  String get sharingStorageMediaLimit => 'Media cache limit';
+
+  @override
+  String get sharingStorageOverrides => 'Per-person and per-tag overrides';
+
+  @override
+  String get sharingNoLimit => 'No limit';
+
+  @override
+  String sharingRetentionDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days',
+      one: '$count day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get sharingStorageAgeHelp =>
+      'Keep posts up to this age. For about four months, use 120 days. Blank applies no age limit; existing item limits still apply.';
+
+  @override
+  String get sharingStorageMediaHelp =>
+      'Maximum evictable media cache in MiB. Blank means unlimited. Own and protected content is excluded; this is not a total app-size cap.';
+
+  @override
+  String get sharingBandwidthTitle => 'Sharing bandwidth';
+
+  @override
+  String get sharingUploadRateHint =>
+      'Blank = unmanaged. Limits uploads to peers; the total daily traffic cap below still applies.';
+
+  @override
+  String get sharingUploadRateKb => 'Upload limit (KiB/s)';
+
+  @override
+  String get sharingUploadRateInvalid =>
+      'Enter a non-negative whole number, or leave blank.';
+
+  @override
+  String get sharingSaveBandwidth => 'Save bandwidth';
+
+  @override
+  String get sharingResetDefaults => 'Reset sharing defaults';
+
+  @override
+  String get sharingResetConfirmation =>
+      'Replace sharing rules and upload bandwidth with defaults? Retention, storage, daily traffic, and metered settings are unchanged.';
+
+  @override
+  String get sharingResetDone => 'Sharing defaults restored.';
 
   @override
   String get sharingTabRules => 'Rules';

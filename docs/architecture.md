@@ -155,7 +155,12 @@ and WebRTC chunk gates evaluate the same resource-aware policy. Rule allowances
 are rolling item/byte budgets with optional shared outer pools; verified family
 devices consume one family allowance. `sharing.policy.get`, `policy.set`, and
 `policy.simulate` expose the policy and its explanation without a UI-local
-fallback. `status.get`, `content.list`, and `activity.list` expose the same
+fallback. `policy.reset` restores sharing rules and upload bandwidth without
+changing retention, storage, or device traffic policy. The Flutter console keeps
+only Overview, Storage, and Network visible: per-person/per-tag post-age defaults
+and overrides, the evictable-media MiB cap, total daily traffic, sharing upload
+bandwidth, and metered/battery posture. The advanced rule editor is disabled in
+the UI for now. `status.get`, `content.list`, and `activity.list` expose the same
 availability snapshot, per-resource state, and bounded local observations to the
 Flutter console and to `hyfaed status [-watch] [-json]`. Status inspection does
 not trigger re-mirroring. Availability devices bind the existing kind-11006

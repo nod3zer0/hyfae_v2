@@ -3720,6 +3720,18 @@ _None._
 |---|---|
 | `policy` | `sharing.PolicyConfig` |
 
+### sharing.policy.reset
+
+**Request**
+
+_None._
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `policy` | `sharing.PolicyConfig` |
+
 ### sharing.policy.set
 
 **Request**

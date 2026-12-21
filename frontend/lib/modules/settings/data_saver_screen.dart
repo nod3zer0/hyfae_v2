@@ -17,7 +17,11 @@ import '../../l10n/generated/app_localizations.dart';
 /// every write round-trips through net.dataSaver.set and the screen
 /// re-renders from the engine's answer.
 class DataSaverScreen extends ConsumerStatefulWidget {
-  const DataSaverScreen({super.key});
+  const DataSaverScreen({super.key, this.embedded = false});
+
+  /// Embedded omits only this screen's Scaffold/AppBar for the simple sharing
+  /// console. The engine-backed controls and their behavior stay identical.
+  final bool embedded;
 
   @override
   ConsumerState<DataSaverScreen> createState() => _DataSaverScreenState();
@@ -48,19 +52,21 @@ class _DataSaverScreenState extends ConsumerState<DataSaverScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final reading = ref.watch(dataSaverProvider);
+    final body = AsyncScreenView(
+      value: reading.toViewValue(),
+      onRetry: () => ref.invalidate(dataSaverProvider),
+      errorBuilder: (context, error) => l10n.dataSaverUnavailable,
+      data: (context, r) => _PolicyForm(
+        reading: r,
+        writing: _writing,
+        error: _error,
+        onApply: _apply,
+      ),
+    );
+    if (widget.embedded) return body;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.dataSaverTitle)),
-      body: AsyncScreenView(
-        value: reading.toViewValue(),
-        onRetry: () => ref.invalidate(dataSaverProvider),
-        errorBuilder: (context, error) => l10n.dataSaverUnavailable,
-        data: (context, r) => _PolicyForm(
-          reading: r,
-          writing: _writing,
-          error: _error,
-          onApply: _apply,
-        ),
-      ),
+      body: body,
     );
   }
 }
@@ -200,27 +206,26 @@ class _PostureSection extends StatelessWidget {
           Text(subtitle, style: HyfaeText.bodySmall),
           const SizedBox(height: HyfaeTokens.space2),
           SegmentedButton<int>(
+            style: ButtonStyle(
+              foregroundColor: WidgetStateProperty.resolveWith((states) {
+                return states.contains(WidgetState.selected)
+                    ? HyfaeColors.bg
+                    : HyfaeColors.textDim;
+              }),
+              textStyle: const WidgetStatePropertyAll(HyfaeText.caption),
+            ),
             segments: <ButtonSegment<int>>[
               ButtonSegment<int>(
                 value: postureFull,
-                label: Text(
-                  l10n.dataSaverPostureFull,
-                  style: HyfaeText.caption,
-                ),
+                label: Text(l10n.dataSaverPostureFull),
               ),
               ButtonSegment<int>(
                 value: postureMaintenanceOff,
-                label: Text(
-                  l10n.dataSaverPostureServeOnly,
-                  style: HyfaeText.caption,
-                ),
+                label: Text(l10n.dataSaverPostureServeOnly),
               ),
               ButtonSegment<int>(
                 value: postureQuiet,
-                label: Text(
-                  l10n.dataSaverPostureQuiet,
-                  style: HyfaeText.caption,
-                ),
+                label: Text(l10n.dataSaverPostureQuiet),
               ),
             ],
             selected: <int>{value},

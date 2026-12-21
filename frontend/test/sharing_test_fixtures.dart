@@ -198,7 +198,40 @@ Map<String, Map<String, Object?>> sharingResponses() =>
       'sharing.status.get': sharingStatusJson(),
       'sharing.policy.get': <String, Object?>{'policy': sharingPolicyJson()},
       'sharing.policy.set': <String, Object?>{'policy': sharingPolicyJson()},
+      'sharing.policy.reset': <String, Object?>{'policy': sharingPolicyJson()},
       'sharing.policy.simulate': sharingSimulationJson(),
+      'retention.get': <String, Object?>{
+        'perFriend': 100,
+        'perTag': 200,
+        'global': <String, Object?>{'maxEvictableMediaBytes': 536870912},
+        'personDefaults': <String, Object?>{
+          'maxAuthoredAgeSeconds': 10368000,
+          'maxUniqueItems': 100,
+        },
+        'tagDefaults': <String, Object?>{
+          'maxAuthoredAgeSeconds': 5184000,
+          'maxUniqueItems': 200,
+        },
+        'scopes': <String, Object?>{},
+      },
+      'net.dataSaver.get': <String, Object?>{
+        'Policy': <String, Object?>{
+          'MeteredPosture': 1,
+          'UnmeteredPosture': 0,
+          'BatteryPosture': 0,
+          'BatteryThresholdPct': 0,
+          'DailyCapBytes': 524288000,
+          'ServeParticipation': true,
+        },
+        'Condition': <String, Object?>{
+          'Metered': true,
+          'Charging': false,
+          'BatteryPct': 70,
+        },
+        'Posture': 1,
+        'UsedBytes': 1048576,
+        'DayStart': '2026-12-21T00:00:00Z',
+      },
       'sharing.content.list': sharingContentJson(),
       'sharing.activity.list': sharingActivityJson(),
     };

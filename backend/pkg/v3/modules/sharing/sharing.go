@@ -74,6 +74,7 @@ func (s *Sharing) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("policy.get", s.handlePolicyGet),
 		module.Op("policy.set", s.handlePolicySet),
+		module.Op("policy.reset", s.handlePolicyReset),
 		module.Op("policy.simulate", s.handlePolicySimulate),
 		module.Op("status.get", s.handleStatusGet),
 		module.Op("content.list", s.handleContentList),
@@ -88,6 +89,11 @@ func (s *Sharing) handlePolicyGet(context.Context, struct{}) (PolicyGetResponse,
 
 func (s *Sharing) handlePolicySet(ctx context.Context, req PolicySetRequest) (PolicySetResponse, error) {
 	config, err := s.policy.SetConfig(ctx, req.Policy)
+	return PolicySetResponse{Policy: config}, err
+}
+
+func (s *Sharing) handlePolicyReset(ctx context.Context, _ struct{}) (PolicySetResponse, error) {
+	config, err := s.policy.SetConfig(ctx, DefaultPolicyConfig())
 	return PolicySetResponse{Policy: config}, err
 }
 

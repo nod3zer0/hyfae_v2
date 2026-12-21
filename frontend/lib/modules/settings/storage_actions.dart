@@ -483,7 +483,10 @@ Future<RetentionPlan?> showRetentionLimitsDialog(
   RetentionLimits? current,
   required String title,
   VoidCallback? onManageSubscriptions,
+  bool ageOnly = false,
+  bool mediaOnly = false,
 }) {
+  assert(!ageOnly || !mediaOnly);
   return showDialog<RetentionPlan>(
     context: context,
     barrierDismissible: false,
@@ -493,6 +496,8 @@ Future<RetentionPlan?> showRetentionLimitsDialog(
       current: current,
       title: title,
       onManageSubscriptions: onManageSubscriptions,
+      ageOnly: ageOnly,
+      mediaOnly: mediaOnly,
     ),
   );
 }
@@ -504,12 +509,16 @@ class _RetentionLimitsDialog extends ConsumerStatefulWidget {
     this.current,
     required this.title,
     this.onManageSubscriptions,
+    this.ageOnly = false,
+    this.mediaOnly = false,
   });
   final String? scope;
   final RetentionDefaultKind? defaultKind;
   final RetentionLimits? current;
   final String title;
   final VoidCallback? onManageSubscriptions;
+  final bool ageOnly;
+  final bool mediaOnly;
   @override
   ConsumerState<_RetentionLimitsDialog> createState() =>
       _RetentionLimitsDialogState();
@@ -691,19 +700,29 @@ class _RetentionLimitsDialogState
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Text(l10n.storageLimitsHelp, style: HyfaeText.bodySmall),
+                    Text(
+                      widget.ageOnly
+                          ? l10n.sharingStorageAgeHelp
+                          : widget.mediaOnly
+                          ? l10n.sharingStorageMediaHelp
+                          : l10n.storageLimitsHelp,
+                      style: HyfaeText.bodySmall,
+                    ),
                     const SizedBox(height: HyfaeTokens.space3),
-                    _field(_days, l10n.storageAgeDays, l10n.storageAgeHint),
-                    _field(
-                      _items,
-                      l10n.storageUniqueItemLimit,
-                      l10n.storageCountHint,
-                    ),
-                    _field(
-                      _media,
-                      l10n.storageMediaLimitMiB,
-                      l10n.storageMediaLimitHint,
-                    ),
+                    if (!widget.mediaOnly)
+                      _field(_days, l10n.storageAgeDays, l10n.storageAgeHint),
+                    if (!widget.ageOnly && !widget.mediaOnly)
+                      _field(
+                        _items,
+                        l10n.storageUniqueItemLimit,
+                        l10n.storageCountHint,
+                      ),
+                    if (!widget.ageOnly)
+                      _field(
+                        _media,
+                        l10n.storageMediaLimitMiB,
+                        l10n.storageMediaLimitHint,
+                      ),
                     if (widget.scope != null)
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
