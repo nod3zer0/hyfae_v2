@@ -203,7 +203,10 @@ Map<String, Map<String, Object?>> sharingResponses() =>
       'retention.get': <String, Object?>{
         'perFriend': 100,
         'perTag': 200,
-        'global': <String, Object?>{'maxEvictableMediaBytes': 536870912},
+        'global': <String, Object?>{
+          'maxEvictableMediaBytes': 536870912,
+          'maxEvictableBytes': 805306368,
+        },
         'personDefaults': <String, Object?>{
           'maxAuthoredAgeSeconds': 10368000,
           'maxUniqueItems': 100,
@@ -213,6 +216,22 @@ Map<String, Map<String, Object?>> sharingResponses() =>
           'maxUniqueItems': 200,
         },
         'scopes': <String, Object?>{},
+      },
+      'retention.preview': <String, Object?>{
+        'planId': 'plan-total-cache',
+        'status': 'prepared-but-unapplied',
+        'proposedConfig': <String, Object?>{
+          'perFriend': 100,
+          'perTag': 200,
+          'global': <String, Object?>{'maxEvictableBytes': 1073741824},
+        },
+        'requiresConfirmation': false,
+        'selected': <Object?>[],
+        'removed': <Object?>[],
+        'scopes': <Object?>[],
+        'mediaSelected': <Object?>[],
+        'mediaState': 'available',
+        'execution': <String, Object?>{},
       },
       'net.dataSaver.get': <String, Object?>{
         'Policy': <String, Object?>{

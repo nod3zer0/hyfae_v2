@@ -338,7 +338,8 @@ func (r *Retention) proposedConfig(ctx context.Context, req SetRequest) Retentio
 }
 
 func hasRetentionLimits(limits RetentionLimits) bool {
-	return limits.MaxAuthoredAgeSeconds != nil || limits.MaxUniqueItems != nil || limits.MaxEvictableMediaBytes != nil
+	return limits.MaxAuthoredAgeSeconds != nil || limits.MaxUniqueItems != nil ||
+		limits.MaxEvictableMediaBytes != nil || limits.MaxEvictableBytes != nil
 }
 
 func normalizeScope(scope string) string {

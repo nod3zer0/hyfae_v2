@@ -8955,10 +8955,11 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get sharingStorageIntro =>
-      'Nastavte, jak dlouho zůstanou příspěvky v mezipaměti a kolik odstranitelných médií zařízení uchová. Vlastní a chráněný obsah se neodstraňuje.';
+      'Nastavte stáří příspěvků v mezipaměti a společnou velikost obsahu událostí a odstranitelných médií. Vlastní a chráněný obsah se neodstraňuje.';
 
   @override
-  String get sharingStorageMediaLimit => 'Limit mezipaměti médií';
+  String get sharingStorageTotalLimit =>
+      'Celkový limit odstranitelné mezipaměti';
 
   @override
   String get sharingStorageOverrides => 'Výjimky pro osoby a značky';
@@ -8984,8 +8985,12 @@ class AppLocalizationsCs extends AppLocalizations {
       'Uchovávat příspěvky pouze do tohoto stáří. Pro přibližně čtyři měsíce zadejte 120 dnů. Prázdné pole znamená bez věkového limitu; početní limity platí dál.';
 
   @override
-  String get sharingStorageMediaHelp =>
-      'Maximum odstranitelných médií v mezipaměti v MiB. Prázdné znamená bez limitu. Vlastní a chráněný obsah se nepočítá; nejde o limit celkové velikosti aplikace.';
+  String get sharingStorageTotalField =>
+      'Celková odstranitelná mezipaměť (MiB)';
+
+  @override
+  String get sharingStorageTotalHelp =>
+      'Společná velikost obsahu podepsaných událostí a odstranitelných médií v MiB. Prázdné znamená bez limitu. Vlastní a chráněný obsah, indexy a režie databáze se nepočítají; jde o logický rozpočet mezipaměti, nikoli pevný limit fyzického místa na disku.';
 
   @override
   String get sharingBandwidthTitle => 'Šířka pásma sdílení';

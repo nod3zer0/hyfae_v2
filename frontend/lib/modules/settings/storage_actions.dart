@@ -484,9 +484,9 @@ Future<RetentionPlan?> showRetentionLimitsDialog(
   required String title,
   VoidCallback? onManageSubscriptions,
   bool ageOnly = false,
-  bool mediaOnly = false,
+  bool totalOnly = false,
 }) {
-  assert(!ageOnly || !mediaOnly);
+  assert(!ageOnly || !totalOnly);
   return showDialog<RetentionPlan>(
     context: context,
     barrierDismissible: false,
@@ -497,7 +497,7 @@ Future<RetentionPlan?> showRetentionLimitsDialog(
       title: title,
       onManageSubscriptions: onManageSubscriptions,
       ageOnly: ageOnly,
-      mediaOnly: mediaOnly,
+      totalOnly: totalOnly,
     ),
   );
 }
@@ -510,7 +510,7 @@ class _RetentionLimitsDialog extends ConsumerStatefulWidget {
     required this.title,
     this.onManageSubscriptions,
     this.ageOnly = false,
-    this.mediaOnly = false,
+    this.totalOnly = false,
   });
   final String? scope;
   final RetentionDefaultKind? defaultKind;
@@ -518,7 +518,7 @@ class _RetentionLimitsDialog extends ConsumerStatefulWidget {
   final String title;
   final VoidCallback? onManageSubscriptions;
   final bool ageOnly;
-  final bool mediaOnly;
+  final bool totalOnly;
   @override
   ConsumerState<_RetentionLimitsDialog> createState() =>
       _RetentionLimitsDialogState();
@@ -539,6 +539,11 @@ class _RetentionLimitsDialogState
         ? ''
         : '${widget.current!.maxEvictableMediaBytes! ~/ (1024 * 1024)}',
   );
+  late final TextEditingController _total = TextEditingController(
+    text: widget.current?.maxEvictableBytes == null
+        ? ''
+        : '${widget.current!.maxEvictableBytes! ~/ (1024 * 1024)}',
+  );
   RetentionSetResult? _prepared;
   RetentionPlan? _result;
   Object? _error;
@@ -551,6 +556,7 @@ class _RetentionLimitsDialogState
     _days.dispose();
     _items.dispose();
     _media.dispose();
+    _total.dispose();
     super.dispose();
   }
 
@@ -567,6 +573,9 @@ class _RetentionLimitsDialogState
     };
   }
 
+  bool get _showTotal =>
+      widget.totalOnly || widget.defaultKind == RetentionDefaultKind.global;
+
   RetentionLimits get _limits => RetentionLimits(
     maxAuthoredAgeSeconds: _days.text.trim().isEmpty
         ? null
@@ -577,6 +586,11 @@ class _RetentionLimitsDialogState
     maxEvictableMediaBytes: _media.text.trim().isEmpty
         ? null
         : (int.tryParse(_media.text.trim()) ?? -1) * 1024 * 1024,
+    maxEvictableBytes: !_showTotal
+        ? widget.current?.maxEvictableBytes
+        : _total.text.trim().isEmpty
+        ? null
+        : (int.tryParse(_total.text.trim()) ?? -1) * 1024 * 1024,
   );
 
   Future<void> _prepare() async {
@@ -585,7 +599,8 @@ class _RetentionLimitsDialogState
     final invalid =
         (limits.maxAuthoredAgeSeconds ?? 0) < 0 ||
         (limits.maxUniqueItems ?? 0) < 0 ||
-        (limits.maxEvictableMediaBytes ?? 0) < 0;
+        (limits.maxEvictableMediaBytes ?? 0) < 0 ||
+        (limits.maxEvictableBytes ?? 0) < 0;
     if (invalid) {
       setState(() => _error = l10n.storageInvalidLimit);
       return;
@@ -703,25 +718,31 @@ class _RetentionLimitsDialogState
                     Text(
                       widget.ageOnly
                           ? l10n.sharingStorageAgeHelp
-                          : widget.mediaOnly
-                          ? l10n.sharingStorageMediaHelp
+                          : widget.totalOnly
+                          ? l10n.sharingStorageTotalHelp
                           : l10n.storageLimitsHelp,
                       style: HyfaeText.bodySmall,
                     ),
                     const SizedBox(height: HyfaeTokens.space3),
-                    if (!widget.mediaOnly)
+                    if (!widget.totalOnly)
                       _field(_days, l10n.storageAgeDays, l10n.storageAgeHint),
-                    if (!widget.ageOnly && !widget.mediaOnly)
+                    if (!widget.ageOnly && !widget.totalOnly)
                       _field(
                         _items,
                         l10n.storageUniqueItemLimit,
                         l10n.storageCountHint,
                       ),
-                    if (!widget.ageOnly)
+                    if (!widget.ageOnly && !widget.totalOnly)
                       _field(
                         _media,
                         l10n.storageMediaLimitMiB,
                         l10n.storageMediaLimitHint,
+                      ),
+                    if (_showTotal)
+                      _field(
+                        _total,
+                        l10n.sharingStorageTotalField,
+                        widget.totalOnly ? '' : l10n.sharingStorageTotalHelp,
                       ),
                     if (widget.scope != null)
                       CheckboxListTile(
@@ -735,10 +756,11 @@ class _RetentionLimitsDialogState
                                 () => _removeOverride = value ?? false,
                               ),
                       ),
-                    Text(
-                      l10n.storageLeastRestrictive,
-                      style: HyfaeText.bodySmall,
-                    ),
+                    if (!widget.totalOnly)
+                      Text(
+                        l10n.storageLeastRestrictive,
+                        style: HyfaeText.bodySmall,
+                      ),
                   ],
                 ),
         ),

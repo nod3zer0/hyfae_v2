@@ -8684,10 +8684,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sharingStorageIntro =>
-      'Choose how long cached posts stay and how much evictable media this device keeps. Your own and protected content is excluded.';
+      'Choose how long cached posts stay and the combined size of cached event content and evictable media. Your own and protected content is excluded.';
 
   @override
-  String get sharingStorageMediaLimit => 'Media cache limit';
+  String get sharingStorageTotalLimit => 'Total evictable cache limit';
 
   @override
   String get sharingStorageOverrides => 'Per-person and per-tag overrides';
@@ -8711,8 +8711,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Keep posts up to this age. For about four months, use 120 days. Blank applies no age limit; existing item limits still apply.';
 
   @override
-  String get sharingStorageMediaHelp =>
-      'Maximum evictable media cache in MiB. Blank means unlimited. Own and protected content is excluded; this is not a total app-size cap.';
+  String get sharingStorageTotalField => 'Total evictable cache (MiB)';
+
+  @override
+  String get sharingStorageTotalHelp =>
+      'Combined signed-event content and evictable media in MiB. Blank means unlimited. Own/protected content, indexes, and database overhead are excluded, so this is a logical cache budget rather than a hard physical disk-size cap.';
 
   @override
   String get sharingBandwidthTitle => 'Sharing bandwidth';

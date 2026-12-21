@@ -11,12 +11,14 @@ class RetentionLimits {
     this.maxAuthoredAgeSeconds,
     this.maxUniqueItems,
     this.maxEvictableMediaBytes,
+    this.maxEvictableBytes,
   });
 
   /// Null omits the pointer on the wire. An explicit zero remains meaningful.
   final int? maxAuthoredAgeSeconds;
   final int? maxUniqueItems;
   final int? maxEvictableMediaBytes;
+  final int? maxEvictableBytes;
 
   factory RetentionLimits.fromJson(
     Map<String, Object?>? json,
@@ -24,6 +26,7 @@ class RetentionLimits {
     maxAuthoredAgeSeconds: (json?['maxAuthoredAgeSeconds'] as num?)?.toInt(),
     maxUniqueItems: (json?['maxUniqueItems'] as num?)?.toInt(),
     maxEvictableMediaBytes: (json?['maxEvictableMediaBytes'] as num?)?.toInt(),
+    maxEvictableBytes: (json?['maxEvictableBytes'] as num?)?.toInt(),
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -32,6 +35,7 @@ class RetentionLimits {
     if (maxUniqueItems != null) 'maxUniqueItems': maxUniqueItems,
     if (maxEvictableMediaBytes != null)
       'maxEvictableMediaBytes': maxEvictableMediaBytes,
+    if (maxEvictableBytes != null) 'maxEvictableBytes': maxEvictableBytes,
   };
 }
 
@@ -310,27 +314,31 @@ class RetentionNotifier extends AsyncNotifier<RetentionConfig> {
   Future<RetentionConfig> build() => _fetch();
 
   Future<RetentionConfig> _fetch() async {
-    final payload = await ref.read(engineProvider).query(
-      module: BackendEndpoints.retentionModule,
-      operation: BackendEndpoints.retentionGet,
-      // Boot-window congestion: the read re-issues idempotently.
-      retries: 2,
-    );
+    final payload = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.retentionModule,
+          operation: BackendEndpoints.retentionGet,
+          // Boot-window congestion: the read re-issues idempotently.
+          retries: 2,
+        );
     return RetentionConfig.fromJson(payload);
   }
 
   Future<RetentionPlan> previewRetentionPolicy(RetentionUpdate change) async {
     final current = state.value ?? await future;
-    final response = await ref.read(engineProvider).query(
-      module: BackendEndpoints.retentionModule,
-      operation: BackendEndpoints.retentionPreview,
-      payload: _payloadFor(current, change),
-      timeout: const Duration(seconds: 30),
-      // The preview re-reads the plan it previews: idempotent, and its
-      // 30s window already admits a slow walk — a boot-burst timeout
-      // re-issues rather than surfacing.
-      retries: 2,
-    );
+    final response = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.retentionModule,
+          operation: BackendEndpoints.retentionPreview,
+          payload: _payloadFor(current, change),
+          timeout: const Duration(seconds: 30),
+          // The preview re-reads the plan it previews: idempotent, and its
+          // 30s window already admits a slow walk — a boot-burst timeout
+          // re-issues rather than surfacing.
+          retries: 2,
+        );
     return RetentionPlan.fromJson(response);
   }
 
@@ -370,35 +378,41 @@ class RetentionNotifier extends AsyncNotifier<RetentionConfig> {
     RetentionUpdate change,
   ) async {
     final current = state.value ?? await future;
-    final response = await ref.read(engineProvider).query(
-      module: BackendEndpoints.retentionModule,
-      operation: BackendEndpoints.retentionSet,
-      payload: _payloadFor(current, change),
-      timeout: const Duration(seconds: 30),
-    );
+    final response = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.retentionModule,
+          operation: BackendEndpoints.retentionSet,
+          payload: _payloadFor(current, change),
+          timeout: const Duration(seconds: 30),
+        );
     final result = RetentionSetResult.fromJson(response);
     if (result.status == 'applied') state = AsyncData(result.config);
     return result;
   }
 
   Future<RetentionPlan> apply(String planId) async {
-    final response = await ref.read(engineProvider).query(
-      module: BackendEndpoints.retentionModule,
-      operation: BackendEndpoints.retentionApply,
-      payload: <String, Object?>{'planId': planId, 'confirm': true},
-      timeout: const Duration(minutes: 3),
-    );
+    final response = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.retentionModule,
+          operation: BackendEndpoints.retentionApply,
+          payload: <String, Object?>{'planId': planId, 'confirm': true},
+          timeout: const Duration(minutes: 3),
+        );
     final plan = RetentionPlan.fromJson(response);
     state = AsyncData(plan.proposedConfig);
     return plan;
   }
 
   Future<RetentionConfig> cancel(String planId) async {
-    final response = await ref.read(engineProvider).query(
-      module: BackendEndpoints.retentionModule,
-      operation: BackendEndpoints.retentionCancel,
-      payload: <String, Object?>{'planId': planId},
-    );
+    final response = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.retentionModule,
+          operation: BackendEndpoints.retentionCancel,
+          payload: <String, Object?>{'planId': planId},
+        );
     final config = RetentionConfig.fromJson(response);
     state = AsyncData(config);
     return config;

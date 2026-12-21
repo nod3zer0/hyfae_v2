@@ -98,6 +98,9 @@ func mergeLimits(layers ...RetentionLimits) RetentionLimits {
 		if layer.MaxEvictableMediaBytes != nil {
 			out.MaxEvictableMediaBytes = layer.MaxEvictableMediaBytes
 		}
+		if layer.MaxEvictableBytes != nil {
+			out.MaxEvictableBytes = layer.MaxEvictableBytes
+		}
 	}
 	return out
 }
@@ -181,6 +184,72 @@ func higherEvictionPriority(a, b Candidate) bool {
 		return a.AuthoredAt < b.AuthoredAt
 	}
 	return a.ObjectID < b.ObjectID
+}
+
+// applyGlobalTotalCap spends the combined byte ceiling on media first, then
+// evicts retained signed content by the existing retention priority. Objects
+// already removed by age/count policy are not charged a second time.
+func applyGlobalTotalCap(plan *Plan, cfg RetentionConfig, states []objectState, admissions map[string][]string, media repository.MediaPolicyPlan) {
+	if cfg.Global.MaxEvictableBytes == nil {
+		return
+	}
+	limit := *cfg.Global.MaxEvictableBytes
+	if limit < 0 {
+		limit = 0
+	}
+	retainedMedia := media.CurrentUniqueBytes - media.ExcessUniqueBytes
+	contentBudget := limit - retainedMedia
+	if contentBudget < 0 {
+		contentBudget = 0
+	}
+	candidates := make([]Candidate, 0, len(states))
+	var remaining int64
+	for _, state := range states {
+		object := state.object
+		if object.Protected || len(admissions[object.ObjectID]) == 0 {
+			continue
+		}
+		bytes := object.ContentBytes
+		if bytes < 0 {
+			bytes = 0
+		}
+		remaining += bytes
+		candidates = append(candidates, Candidate{
+			ObjectID: object.ObjectID, Kind: object.Kind, Author: object.Author, Tags: object.Tags,
+			AuthoredAt: object.AuthoredAt, Tier: state.tier, LikelyRefetch: state.active,
+			Bytes: bytes, ControllingScopes: admissions[object.ObjectID],
+		})
+	}
+	if remaining <= contentBudget {
+		return
+	}
+	sort.SliceStable(candidates, func(i, j int) bool { return higherEvictionPriority(candidates[i], candidates[j]) })
+	selected := map[string]bool{}
+	for _, candidate := range candidates {
+		if remaining <= contentBudget {
+			break
+		}
+		selected[candidate.ObjectID] = true
+		remaining -= candidate.Bytes
+	}
+	reported := plan.Reported[:0]
+	for _, candidate := range plan.Reported {
+		if !selected[candidate.ObjectID] {
+			reported = append(reported, candidate)
+			continue
+		}
+		candidate.Status = "selected"
+		candidate.Reason = "global-combined-evictable-byte-cap"
+		candidate.ControllingScopes = nil
+		plan.Selected = append(plan.Selected, candidate)
+	}
+	plan.Reported = reported
+	for i := range plan.Scopes {
+		if plan.Scopes[i].Scope == "global" {
+			plan.Scopes[i].OutOfCap = true
+			plan.Scopes[i].Status = "over-limit"
+		}
+	}
 }
 
 func scopesFor(state objectState, cfg RetentionConfig, env environment) []struct {
@@ -432,6 +501,7 @@ func (r *Retention) evaluateEnvironment(cfg RetentionConfig, suppliedID string, 
 	media := r.mediaPolicyFromSnapshot(env.snapshot, cfg, env)
 	plan.CurrentEvictableMediaBytes, plan.TargetEvictableMediaBytes = media.CurrentUniqueBytes, media.TargetUniqueBytes
 	plan.ExcessEvictableMediaBytes, plan.MediaSelected = media.ExcessUniqueBytes, media.Selected
+	applyGlobalTotalCap(&plan, cfg, states, admissions, media)
 	for i := range plan.Scopes {
 		status := &plan.Scopes[i]
 		if strings.HasPrefix(status.Scope, "default:") {
@@ -639,7 +709,6 @@ func (r *Retention) AdmitNote(ctx context.Context, note network.Note, purpose re
 	}
 	return r.admitLogicalObject(ctx, object, exists, purpose)
 }
-
 
 func (r *Retention) admitLogicalObject(ctx context.Context, object repository.LogicalObject, exists bool, purpose repository.AdmissionPurpose) (repository.AdmissionDecision, error) {
 	r.admissionMu.Lock()

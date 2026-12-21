@@ -31,7 +31,7 @@ void main() {
     expect(find.text('Retention & storage'), findsOneWidget);
     expect(find.text('120 days'), findsOneWidget);
     expect(find.text('60 days'), findsOneWidget);
-    expect(find.text('512 MiB'), findsOneWidget);
+    expect(find.text('768 MiB'), findsOneWidget);
     expect(find.text('Per-person and per-tag overrides'), findsOneWidget);
 
     await tester.tap(find.text('Default person limits'));
@@ -39,6 +39,28 @@ void main() {
     expect(find.text('Maximum authored age (days)'), findsOneWidget);
     expect(find.text('Maximum unique objects'), findsNothing);
     expect(find.text('Evictable media cap (MiB)'), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Total evictable cache limit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Total evictable cache (MiB)'), findsOneWidget);
+    expect(find.text('Maximum authored age (days)'), findsNothing);
+    expect(find.text('Evictable media cap (MiB)'), findsNothing);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Total evictable cache (MiB)'),
+      '1024',
+    );
+    await tester.tap(find.text('Review changes'));
+    await tester.pumpAndSettle();
+    final preview = requests.lastWhere(
+      (request) =>
+          request.module == 'retention' && request.operation == 'preview',
+    );
+    final global = ((preview.payload['config']! as Map)['global']! as Map)
+        .cast<String, Object?>();
+    expect(global['maxEvictableBytes'], 1024 * 1024 * 1024);
+    expect(global['maxEvictableMediaBytes'], 512 * 1024 * 1024);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 

@@ -228,6 +228,14 @@ func (r *Retention) mediaPolicyFromSnapshot(snapshot repository.StorageSnapshot,
 			globalLimit = 0
 		}
 	}
+	// The combined event+media cap is an outer ceiling: media alone may not
+	// consume more than it, and the content planner receives what remains.
+	if cfg.Global.MaxEvictableBytes != nil && *cfg.Global.MaxEvictableBytes < globalLimit {
+		globalLimit = *cfg.Global.MaxEvictableBytes
+		if globalLimit < 0 {
+			globalLimit = 0
+		}
+	}
 	plan.TargetUniqueBytes = globalLimit
 	if current > globalLimit {
 		remaining := current

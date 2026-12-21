@@ -13473,17 +13473,17 @@ abstract class AppLocalizations {
   /// **'Retention & storage'**
   String get sharingStorageTitle;
 
-  /// Explains simple post-age and evictable-media controls without claiming a total app-size cap.
+  /// Explains post-age and combined logical-cache controls without claiming a physical app-size cap.
   ///
   /// In en, this message translates to:
-  /// **'Choose how long cached posts stay and how much evictable media this device keeps. Your own and protected content is excluded.'**
+  /// **'Choose how long cached posts stay and the combined size of cached event content and evictable media. Your own and protected content is excluded.'**
   String get sharingStorageIntro;
 
-  /// Evictable media cache byte limit, deliberately not called total app storage.
+  /// Combined signed-event-content and evictable-media byte limit, excluding protected content and database overhead.
   ///
   /// In en, this message translates to:
-  /// **'Media cache limit'**
-  String get sharingStorageMediaLimit;
+  /// **'Total evictable cache limit'**
+  String get sharingStorageTotalLimit;
 
   /// Opens existing person/tag retention override management.
   ///
@@ -13509,11 +13509,17 @@ abstract class AppLocalizations {
   /// **'Keep posts up to this age. For about four months, use 120 days. Blank applies no age limit; existing item limits still apply.'**
   String get sharingStorageAgeHelp;
 
-  /// Help that states the exact scope of the evictable-media byte cap.
+  /// Input label for the combined event-content and media cache cap.
   ///
   /// In en, this message translates to:
-  /// **'Maximum evictable media cache in MiB. Blank means unlimited. Own and protected content is excluded; this is not a total app-size cap.'**
-  String get sharingStorageMediaHelp;
+  /// **'Total evictable cache (MiB)'**
+  String get sharingStorageTotalField;
+
+  /// Help that precisely states the combined cache cap and its physical-accounting exclusions.
+  ///
+  /// In en, this message translates to:
+  /// **'Combined signed-event content and evictable media in MiB. Blank means unlimited. Own/protected content, indexes, and database overhead are excluded, so this is a logical cache budget rather than a hard physical disk-size cap.'**
+  String get sharingStorageTotalHelp;
 
   /// Heading for the simple upload-rate control.
   ///

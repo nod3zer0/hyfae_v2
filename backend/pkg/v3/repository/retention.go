@@ -43,6 +43,9 @@ type RetentionLimits struct {
 	MaxAuthoredAgeSeconds  *int64 `json:"maxAuthoredAgeSeconds,omitempty"`
 	MaxUniqueItems         *int   `json:"maxUniqueItems,omitempty"`
 	MaxEvictableMediaBytes *int64 `json:"maxEvictableMediaBytes,omitempty"`
+	// MaxEvictableBytes is the global combined signed-event-content and media
+	// ceiling. It is meaningful only on Global, not inherited scope limits.
+	MaxEvictableBytes *int64 `json:"maxEvictableBytes,omitempty"`
 }
 
 // GroupLineage records how exact-member settings relate to a regrouped
@@ -169,12 +172,12 @@ type RetentionDiagnostic struct {
 }
 
 type ActiveInterest struct {
-	Scope      string `json:"scope"`
-	Kind       string `json:"kind"`
-	Value      string `json:"value"`
-	Subscribed bool   `json:"subscribed"`
-	UpdatedAt    int64 `json:"updatedAt"`
-	LastActivity int64 `json:"lastActivity"`
+	Scope        string `json:"scope"`
+	Kind         string `json:"kind"`
+	Value        string `json:"value"`
+	Subscribed   bool   `json:"subscribed"`
+	UpdatedAt    int64  `json:"updatedAt"`
+	LastActivity int64  `json:"lastActivity"`
 }
 
 // NoticeSubscription is one notice/content subscription the backend records in

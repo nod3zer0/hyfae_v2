@@ -53,18 +53,18 @@ class SharingStorageScreen extends ConsumerWidget {
               ),
               _LimitTile(
                 icon: Icons.storage_outlined,
-                title: l10n.sharingStorageMediaLimit,
-                value: value.global.maxEvictableMediaBytes == null
+                title: l10n.sharingStorageTotalLimit,
+                value: value.global.maxEvictableBytes == null
                     ? l10n.sharingNoLimit
                     : formatStorageBytes(
-                        value.global.maxEvictableMediaBytes!,
+                        value.global.maxEvictableBytes!,
                         l10n.localeName,
                       ),
                 onTap: () => _edit(
                   context,
                   ref,
                   RetentionDefaultKind.global,
-                  mediaOnly: true,
+                  totalOnly: true,
                 ),
               ),
             ],
@@ -100,7 +100,7 @@ class SharingStorageScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     RetentionDefaultKind kind, {
-    bool mediaOnly = false,
+    bool totalOnly = false,
   }) async {
     final l10n = AppLocalizations.of(context);
     final config = ref.read(retentionProvider).value;
@@ -114,12 +114,12 @@ class SharingStorageScreen extends ConsumerWidget {
         RetentionDefaultKind.tag => config.tagDefaults,
       },
       title: switch (kind) {
-        RetentionDefaultKind.global => l10n.sharingStorageMediaLimit,
+        RetentionDefaultKind.global => l10n.sharingStorageTotalLimit,
         RetentionDefaultKind.person => l10n.storagePersonDefaultLimits,
         RetentionDefaultKind.tag => l10n.storageTagDefaultLimits,
       },
-      ageOnly: !mediaOnly,
-      mediaOnly: mediaOnly,
+      ageOnly: !totalOnly,
+      totalOnly: totalOnly,
     );
     invalidateStorage(ref);
   }

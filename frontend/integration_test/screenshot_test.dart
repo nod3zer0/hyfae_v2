@@ -4907,7 +4907,16 @@ void main() {
     await _settle(tester);
     expect(find.text('Retention & storage'), findsOneWidget);
     expect(find.text('120 days'), findsOneWidget);
+    expect(find.text('Total evictable cache limit'), findsOneWidget);
+    expect(find.text('768 MiB'), findsOneWidget);
     await _capture(tester, 'sharing_storage');
+
+    await tester.tap(find.text('Total evictable cache limit'));
+    await _settle(tester);
+    expect(find.text('Total evictable cache (MiB)'), findsOneWidget);
+    await _capture(tester, 'sharing_storage_total');
+    await tester.tap(find.text('Cancel'));
+    await _settle(tester);
 
     await tester.tap(find.widgetWithText(Tab, 'Network'));
     await _settle(tester);
