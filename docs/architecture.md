@@ -152,7 +152,8 @@ Nostr events is retired (ADR 0051).
 Interactive account devices hold the same social key and synchronize protected
 state through self-addressed encrypted records (ADR 0058). Profile kind-0 and
 follow kind-3 mutations also enter this outbox as exact signed events, in addition
-to ordinary relay publication, so account devices need not share a relay.
+to ordinary relay publication, so account sync can forward them when ordinary
+profile/follow relay ingest misses them.
 `sync.devices` lists the current installation and devices discovered from accepted
 records, with a one-time legacy backfill and live updates for new/conflicting
 revisions. Last seen means the newest accepted sync record, not online presence.
