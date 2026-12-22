@@ -42,9 +42,7 @@ class NetworkViewScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final AsyncValue<NetworkGraph> graphAsync = ref.watch(
-      networkGraphProvider,
-    );
+    final AsyncValue<NetworkGraph> graphAsync = ref.watch(networkGraphProvider);
     final AsyncValue<NetStateSnapshot> netStateAsync = ref.watch(
       netStateProvider,
     );
@@ -52,9 +50,7 @@ class NetworkViewScreen extends ConsumerWidget {
       noticeCoverageProvider,
     );
     final AsyncValue<CoverageData> coverageAsync = ref.watch(coverageProvider);
-    final AsyncValue<RelayMapModel> relayMapAsync = ref.watch(
-      relayMapProvider,
-    );
+    final AsyncValue<RelayMapModel> relayMapAsync = ref.watch(relayMapProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -159,20 +155,27 @@ AsyncValue<_MapInput> _combineMapInputs(
     netState,
     notice,
   ]) {
-    if (v.isLoading && !v.hasValue) return const AsyncValue<_MapInput>.loading();
+    if (v.isLoading && !v.hasValue)
+      return const AsyncValue<_MapInput>.loading();
   }
   // A successful input replaces its slot in the held set BEFORE the
   // error scan: a fresh poll answer outranks a held one even when its
   // neighbor just failed. A full set only exists once ALL three have
   // answered successfully at least once — a partial held set renders
   // nothing, because the painter needs every input.
-  final NetworkGraph? graphValue = graph.hasValue ? graph.requireValue : held?.graph;
-  final NetStateSnapshot? netStateValue =
-      netState.hasValue ? netState.requireValue : held?.netState;
-  final NoticeCoverage? noticeValue =
-      notice.hasValue ? notice.requireValue : held?.notice;
+  final NetworkGraph? graphValue = graph.hasValue
+      ? graph.requireValue
+      : held?.graph;
+  final NetStateSnapshot? netStateValue = netState.hasValue
+      ? netState.requireValue
+      : held?.netState;
+  final NoticeCoverage? noticeValue = notice.hasValue
+      ? notice.requireValue
+      : held?.notice;
   if (graphValue != null && netStateValue != null && noticeValue != null) {
-    return AsyncValue<_MapInput>.data(_MapInput(graphValue, netStateValue, noticeValue));
+    return AsyncValue<_MapInput>.data(
+      _MapInput(graphValue, netStateValue, noticeValue),
+    );
   }
   // Nothing ever painted: surface the first real error.
   for (final AsyncValue<Object?> v in <AsyncValue<Object?>>[
@@ -186,7 +189,6 @@ AsyncValue<_MapInput> _combineMapInputs(
   }
   return const AsyncValue<_MapInput>.loading();
 }
-
 
 class _MapCard extends ConsumerStatefulWidget {
   const _MapCard({
@@ -223,9 +225,7 @@ class _MapCardState extends ConsumerState<_MapCard> {
         children: <Widget>[
           Text(
             l10n.networkCoverageMapCaption,
-            style: HyfaeText.caption.copyWith(
-              color: HyfaeTokens.textSecondary,
-            ),
+            style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
           ),
           const SizedBox(height: HyfaeTokens.space2),
           _combineMapInputs(
@@ -283,7 +283,9 @@ class _MapCardState extends ConsumerState<_MapCard> {
                   return GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTapUp: (TapUpDetails details) {
-                      final int? index = painter.hitRelay(details.localPosition);
+                      final int? index = painter.hitRelay(
+                        details.localPosition,
+                      );
                       if (index == null) return;
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -330,7 +332,11 @@ CoverageMapModel buildCoverageMapModel({
   final List<CoverageMapRelay> relays = <CoverageMapRelay>[];
   final Map<String, int> relayIndex = <String, int>{};
 
-  void addRelay(String url, CoverageRelayState state) {
+  void addRelay(
+    String url,
+    CoverageRelayState state, [
+    String relayType = 'general',
+  ]) {
     if (url.isEmpty || relayIndex.containsKey(url)) {
       // First verdict wins: a hub already drawn keeps the state the
       // freshest read gave it.
@@ -346,6 +352,7 @@ CoverageMapModel buildCoverageMapModel({
         ).host,
         state: state,
         url: url,
+        relayType: relayType,
       ),
     );
   }
@@ -371,13 +378,13 @@ CoverageMapModel buildCoverageMapModel({
   }
 
   for (final NetStateRelay r in netState.relays) {
-    addRelay(r.id, stateOf(r.id));
+    addRelay(r.id, stateOf(r.id), r.relayType);
   }
   for (final NetworkGraphSelfRelay r in graph.selfRelays) {
-    addRelay(r.url, stateOf(r.url));
+    addRelay(r.url, stateOf(r.url), r.kind);
   }
   for (final NetworkGraphRelay r in graph.relays) {
-    addRelay(r.url, stateOf(r.url));
+    addRelay(r.url, stateOf(r.url), r.kind);
   }
 
   // People: followed authors first, then claimants the forwarding layer
@@ -465,7 +472,11 @@ extension NoticeClaimantPresenceLabel on NoticeClaimant {
 /// The section card idiom the diagnostics Network section set: one raised
 /// fill, one full hairline, heading first.
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.intro, required this.child});
+  const _Section({
+    required this.title,
+    required this.intro,
+    required this.child,
+  });
 
   final String title;
   final String intro;
@@ -487,9 +498,7 @@ class _Section extends StatelessWidget {
           const SizedBox(height: HyfaeTokens.space1),
           Text(
             intro,
-            style: HyfaeText.caption.copyWith(
-              color: HyfaeTokens.textSecondary,
-            ),
+            style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
           ),
           const SizedBox(height: HyfaeTokens.space2),
           child,
@@ -520,10 +529,7 @@ class _LoadErrorRow extends StatelessWidget {
             style: HyfaeText.caption.copyWith(color: HyfaeTokens.textPrimary),
           ),
         ),
-        TextButton(
-          onPressed: onRetry,
-          child: Text(l10n.nodeStatusRetry),
-        ),
+        TextButton(onPressed: onRetry, child: Text(l10n.nodeStatusRetry)),
       ],
     );
   }
@@ -548,7 +554,10 @@ class _SectionLoading extends StatelessWidget {
 }
 
 class _RelaysSection extends ConsumerWidget {
-  const _RelaysSection({required this.netStateAsync, required this.coverageAsync});
+  const _RelaysSection({
+    required this.netStateAsync,
+    required this.coverageAsync,
+  });
 
   final AsyncValue<NetStateSnapshot> netStateAsync;
   final AsyncValue<CoverageData> coverageAsync;
@@ -569,13 +578,13 @@ class _RelaysSection extends ConsumerWidget {
           // The node's own relay rows from the graph join here too: a
           // relay the user switched off is still one they hold, and its
           // verdict must stay visible to stay undoable.
-          final Map<String, NetworkGraphSelfRelay> ownRows = <String,
-              NetworkGraphSelfRelay>{
-            for (final NetworkGraphSelfRelay r
-                in ref.watch(networkGraphProvider).value?.selfRelays ??
-                    const <NetworkGraphSelfRelay>[])
-              r.url: r,
-          };
+          final Map<String, NetworkGraphSelfRelay> ownRows =
+              <String, NetworkGraphSelfRelay>{
+                for (final NetworkGraphSelfRelay r
+                    in ref.watch(networkGraphProvider).value?.selfRelays ??
+                        const <NetworkGraphSelfRelay>[])
+                  r.url: r,
+              };
           final List<NetStateRelay> held = <NetStateRelay>[...snap.relays];
           final List<NetworkGraphSelfRelay> ownOnly = <NetworkGraphSelfRelay>[
             for (final MapEntry<String, NetworkGraphSelfRelay> e
@@ -695,50 +704,50 @@ class _RelayRow extends StatelessWidget {
           ),
         ),
         child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Icon(
-            ok ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
-            size: 16,
-            // Red belongs to a relay that promised and failed. A relay the
-            // reader switched off themselves is quiet by definition - the
-            // status word says whose act it was, the icon must not shout.
-            color: ok
-                ? HyfaeTokens.accent
-                : !userDisabled && (lastError != null || wipedForMe)
-                ? HyfaeTokens.red
-                : HyfaeTokens.textSecondary,
-          ),
-          const SizedBox(width: HyfaeTokens.space2),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  id,
-                  style: HyfaeText.bodySmall.copyWith(
-                    color: HyfaeTokens.textPrimary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  parts.join(' · '),
-                  style: HyfaeText.caption.copyWith(
-                    color: HyfaeTokens.textSecondary,
-                  ),
-                ),
-                if (lastError != null)
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(
+              ok ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+              size: 16,
+              // Red belongs to a relay that promised and failed. A relay the
+              // reader switched off themselves is quiet by definition - the
+              // status word says whose act it was, the icon must not shout.
+              color: ok
+                  ? HyfaeTokens.accent
+                  : !userDisabled && (lastError != null || wipedForMe)
+                  ? HyfaeTokens.red
+                  : HyfaeTokens.textSecondary,
+            ),
+            const SizedBox(width: HyfaeTokens.space2),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
                   Text(
-                    l10n.diagnosticsNetworkRelayError(lastError!),
+                    id,
+                    style: HyfaeText.bodySmall.copyWith(
+                      color: HyfaeTokens.textPrimary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    parts.join(' · '),
                     style: HyfaeText.caption.copyWith(
                       color: HyfaeTokens.textSecondary,
                     ),
                   ),
-              ],
+                  if (lastError != null)
+                    Text(
+                      l10n.diagnosticsNetworkRelayError(lastError!),
+                      style: HyfaeText.caption.copyWith(
+                        color: HyfaeTokens.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
         ),
       ),
     );
@@ -814,7 +823,11 @@ class _AuthorRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Icon(Icons.person_outline, size: 16, color: HyfaeTokens.textSecondary),
+          const Icon(
+            Icons.person_outline,
+            size: 16,
+            color: HyfaeTokens.textSecondary,
+          ),
           const SizedBox(width: HyfaeTokens.space2),
           Expanded(
             child: Column(
@@ -1035,9 +1048,9 @@ class _TagRow extends StatelessWidget {
                   Text(
                     source.kind == 'adopted'
                         ? '${NoticeClaimant.shortForm(source.relay)} · '
-                            '${l10n.networkCoverageTagAdopted(NoticeClaimant.shortForm(source.adoptedVia))}'
+                              '${l10n.networkCoverageTagAdopted(NoticeClaimant.shortForm(source.adoptedVia))}'
                         : '${NoticeClaimant.shortForm(source.relay)} · '
-                            '${l10n.networkCoverageTagObserved}',
+                              '${l10n.networkCoverageTagObserved}',
                     style: HyfaeText.caption.copyWith(
                       color: HyfaeTokens.textSecondary,
                     ),
@@ -1073,9 +1086,7 @@ class _LegendRow extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: HyfaeText.caption.copyWith(
-                color: HyfaeTokens.textPrimary,
-              ),
+              style: HyfaeText.caption.copyWith(color: HyfaeTokens.textPrimary),
             ),
           ),
         ],
@@ -1203,15 +1214,12 @@ class _HubSwatchPainter extends CustomPainter {
     } else {
       canvas.drawRRect(rrect, border);
     }
-    CoverageMapGlyphs.drawRelayGlyph(
-      canvas,
-      state,
-      Offset(9, size.height / 2),
-    );
+    CoverageMapGlyphs.drawRelayGlyph(canvas, state, Offset(9, size.height / 2));
   }
 
   @override
-  bool shouldRepaint(_HubSwatchPainter oldDelegate) => oldDelegate.state != state;
+  bool shouldRepaint(_HubSwatchPainter oldDelegate) =>
+      oldDelegate.state != state;
 }
 
 class _DotSwatch extends StatelessWidget {
@@ -1219,10 +1227,7 @@ class _DotSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      size: const Size(44, 22),
-      painter: _DotSwatchPainter(),
-    );
+    return CustomPaint(size: const Size(44, 22), painter: _DotSwatchPainter());
   }
 }
 

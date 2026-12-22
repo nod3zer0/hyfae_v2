@@ -2173,6 +2173,7 @@ _None._
 | `tag` | `string` |
 | `_intent` | `string` |
 | `authors` | `[]string` |
+| `boostedBy` | `[]string` |
 | `limit` | `int` |
 | `tags` | `[]string` |
 | `exclude` | `[]string` |
@@ -2218,6 +2219,29 @@ _None._
 | `kept` | `bool` |
 | `transient` | `bool` |
 | `notKeptReason` | `string` |
+
+### post.geoFeed
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `posts` | `[]post.PostWithEngagement` |
+| `consultedRelays` | `[]string` |
+| `pending` | `bool` |
+| `queryId` | `string` |
+| `askIssued` | `bool` |
+| `hidden` | `post.FeedHidden` |
+| `hasMore` | `bool` |
+| `nextCursor` | `post.FeedCursor` |
+| `sparseLocality` | `[]string` |
+| `ask` | `repository.FeedAsk` |
 
 ### post.get
 

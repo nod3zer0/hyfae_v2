@@ -2201,11 +2201,6 @@ _None._
 | `sparseLocality` | `[]string` |
 | `ask` | `repository.FeedAsk` |
 
-`boostedBy` unions followed reposters' targets into the ordinary author/tag
-feed before moderation, ranking, and paging. Rows remain the original target;
-`PostWithEngagement.boostedBy` lists reposters and `boostedAt` is the newest
-observed boost time. Wrapper events are never emitted as separate feed rows.
-
 ### post.fetchById
 
 **Request**
@@ -2224,6 +2219,29 @@ observed boost time. Wrapper events are never emitted as separate feed rows.
 | `kept` | `bool` |
 | `transient` | `bool` |
 | `notKeptReason` | `string` |
+
+### post.geoFeed
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `limit` | `int` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `posts` | `[]post.PostWithEngagement` |
+| `consultedRelays` | `[]string` |
+| `pending` | `bool` |
+| `queryId` | `string` |
+| `askIssued` | `bool` |
+| `hidden` | `post.FeedHidden` |
+| `hasMore` | `bool` |
+| `nextCursor` | `post.FeedCursor` |
+| `sparseLocality` | `[]string` |
+| `ask` | `repository.FeedAsk` |
 
 ### post.get
 
@@ -3317,13 +3335,6 @@ _None._
 | `postCounts` | `map[string]int` |
 | `posts` | `[]rendezvous.StudyCohortPost` |
 
-`posts` is the bounded authored-content stream: kinds 1 (post), 1111
-(comment), 6/16 (post/calendar repost), and 31923 (calendar event). Each row
-carries text, topic tags, author, ID, creation time, and observed relay
-origins. Repost rows also carry `targetId`, `targetKind`, and `targetAuthor`.
-Calendar rows and calendar-repost targets carry `title`, `location`, `start`,
-and `end` when present. `postCounts` uses the same kind keys.
-
 ### rendezvous.studySnapshot
 
 **Request**
@@ -3674,13 +3685,6 @@ _None._
 | `people` | `[]search.PersonHit` |
 | `tags` | `[]search.TagHit` |
 | `posts` | `[]search.PostHit` |
-
-`posts` contains target-shaped kind-1 posts and kind-31923 calendar events.
-Each hit carries `kind`, text, tags, and author; calendar hits also carry
-`title`, `location`, `start`, and `end` when present. Reposts resolve to their
-embedded target and merge `boostedBy`/`boostedAt` attribution into that one
-hit rather than returning a separate wrapper result. `askNetwork` emits one
-content-search want per primary kind (1 and 31923).
 
 ### search.standingQueries
 

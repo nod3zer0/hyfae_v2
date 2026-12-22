@@ -98,6 +98,34 @@ func TestFTS_PostInsertUpdateDeleteAndRanking(t *testing.T) {
 	}
 }
 
+func TestFTS_PostGeohashIsSearchable(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlstore.NewStore(filepath.Join(t.TempDir(), "geohash.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	located := nostr.Event{
+		ID: "located", PubKey: "author", Kind: 1, CreatedAt: 100,
+		Content: "Repair cafe this weekend",
+		Tags:    nostr.Tags{{"t", "repair"}, {"g", "u2fkb"}},
+	}
+	if err := store.Notes().Save(ctx, network.NoteFromEvent(located)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Notes().Save(ctx, ftsNote("unlocated", 1, "Other plans")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Notes().SearchPosts(ctx, "u2fkb", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != "located" || got[0].Geohash != "u2fkb" {
+		t.Fatalf("geohash search = %+v, want only located with its structured geohash", got)
+	}
+}
+
 func TestFTS_CalendarTitlesAndRepostTargetsAreSearchable(t *testing.T) {
 	ctx := context.Background()
 	store, err := sqlstore.NewStore(filepath.Join(t.TempDir(), "content.db"))

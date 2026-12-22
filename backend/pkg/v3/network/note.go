@@ -104,6 +104,8 @@ type Note struct {
 	// EventCoordinate is the NIP-52 calendar address referenced by an `a`
 	// tag, used when an ordinary post mentions an event.
 	EventCoordinate string `json:"eventCoordinate,omitempty"`
+	// Geohash is the author's explicit approximate location (`g` tag).
+	Geohash string `json:"g,omitempty"`
 	// Lang is the note's self-reported language (NIP-32 label, the
 	// i18n spec's ticket 03): empty means unspecified — never
 	// "English". Populated from the event's l tags at ingest and
@@ -191,8 +193,18 @@ func NoteFromEvent(evt nostr.Event) Note {
 		n.DTag = d // the parameterized-replaceable address (watermark's ISO week, wiki articles)
 	}
 	for _, tag := range evt.Tags {
-		if len(tag) >= 2 && tag[0] == "a" && strings.HasPrefix(tag[1], "31923:") {
-			n.EventCoordinate = tag[1]
+		if len(tag) < 2 {
+			continue
+		}
+		switch tag[0] {
+		case "a":
+			if strings.HasPrefix(tag[1], "31923:") {
+				n.EventCoordinate = tag[1]
+			}
+		case "g":
+			if ValidGeohash(tag[1]) {
+				n.Geohash = tag[1]
+			}
 		}
 	}
 	n.Lang = LangFromEvent(&evt)

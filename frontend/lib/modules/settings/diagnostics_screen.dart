@@ -10,6 +10,7 @@ import '../../shared/diagnostics/diagnostics_store.dart';
 import '../../shared/providers/net_state_provider.dart';
 import '../../shared/telemetry/telemetry_service.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/widgets/relay_tier_badge.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../../shared/utils/wiki_link_opener.dart' show openExternalLink;
 import '../../shared/providers/participation_provider.dart';
@@ -916,6 +917,7 @@ class _NetworkRelayRow extends StatelessWidget {
       if (relay.connected) '${relay.latencyMs} ms',
       if (relay.wipedForMe) l10n.diagnosticsNetworkStatusWiped,
       if (relay.degraded) l10n.diagnosticsNetworkStatusDegraded,
+      if (relay.demoted) l10n.diagnosticsNetworkStatusDemoted,
       if (relay.temporary) l10n.diagnosticsNetworkStatusTemporary,
     ];
     return Padding(
@@ -936,6 +938,8 @@ class _NetworkRelayRow extends StatelessWidget {
                 ? HyfaeTokens.red
                 : HyfaeTokens.textSecondary,
           ),
+          const SizedBox(width: HyfaeTokens.space2),
+          RelayTierBadge(relayType: relay.relayType),
           const SizedBox(width: HyfaeTokens.space2),
           Expanded(
             child: Column(

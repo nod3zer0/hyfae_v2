@@ -4,6 +4,7 @@ import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
+import '../models/local_event.dart';
 import '../models/post.dart';
 import '../models/serializers/post_serializer.dart';
 
@@ -12,7 +13,9 @@ import '../models/serializers/post_serializer.dart';
 /// Saves are pins - the backend keeps them against author deletions
 /// through the deletion-ask flow - and this list is strictly local
 /// state, this node's store, this user's verdict.
-final savedPostsProvider = FutureProvider.autoDispose<List<Post>>((ref) async {
+final savedPostsProvider = FutureProvider.autoDispose<List<Object>>((
+  ref,
+) async {
   final engine = ref.watch(engineProvider);
   final payload = await engine.query(
     module: BackendEndpoints.postModule,
@@ -21,9 +24,12 @@ final savedPostsProvider = FutureProvider.autoDispose<List<Post>>((ref) async {
     retries: 2,
   );
   final notes = payload['notes'] as List? ?? const [];
-  return <Post>[
+  return <Object>[
     for (final note in notes)
-      if (note is Map) PostSerializer.fromNote(Map<String, Object?>.from(note)),
+      if (note is Map)
+        (note['Kind'] == 31923
+            ? LocalEvent.fromNote(Map<String, Object?>.from(note))
+            : PostSerializer.fromNote(Map<String, Object?>.from(note))),
   ];
 });
 

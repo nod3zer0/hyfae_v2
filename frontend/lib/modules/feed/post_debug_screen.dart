@@ -97,9 +97,10 @@ class _PostDebugScreenState extends ConsumerState<PostDebugScreen> {
           }
 
           final payload = snapshot.data!;
-          // post.get wraps the note as "post" (PostWithEngagement); the
-          // note itself is the inner object either way.
-          final note = (payload['post'] as Map?)?.cast<String, Object?>() ?? {};
+          // post.get wraps the note as post.note inside PostWithEngagement.
+          final outer =
+              (payload['post'] as Map?)?.cast<String, Object?>() ?? {};
+          final note = (outer['note'] as Map?)?.cast<String, Object?>() ?? {};
 
           // The note's Raw field is the signed wire form. Go marshals the
           // []byte as base64, so decode it back to JSON text first.

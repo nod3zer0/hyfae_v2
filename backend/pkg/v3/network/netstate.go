@@ -63,6 +63,7 @@ type ReadingPanel struct {
 // RelayReadout is one relay's liveness as the view holds it.
 type RelayReadout struct {
 	ID            string    `json:"relay"`
+	RelayType     string    `json:"relayType"`
 	Connected     bool      `json:"connected"`
 	Alive         bool      `json:"alive"`
 	Pinned        bool      `json:"pinned"`
@@ -80,6 +81,9 @@ type RelayReadout struct {
 	// ticket 08): the relay's dial failures filled the window. The
 	// diagnostics panel reads it as "unhealthy" beside the relay row.
 	Degraded bool `json:"degraded,omitempty"`
+	// Demoted marks an advertised relay replaced by automatic migration.
+	// It remains pinned as a recovery target but leaves the advertised set.
+	Demoted bool `json:"demoted,omitempty"`
 	// Temporary marks a failover fallback (relays-as-trackers ticket
 	// 08): the relay the node connected because its whole plan was
 	// unreachable. Rendered temporary — never as a pin.
@@ -627,8 +631,10 @@ func (s *NetState) relayReadouts() []RelayReadout {
 	out := make([]RelayReadout, 0, len(s.view.KnownRelayIDs()))
 	for _, id := range s.view.KnownRelayIDs() {
 		h := s.view.Health(id)
+		relay, _ := s.view.RelayByID(id)
 		out = append(out, RelayReadout{
 			ID:            id,
+			RelayType:     RelayTypeName(relay.Type),
 			Connected:     contains(connected, id),
 			Alive:         h.Alive,
 			Pinned:        contains(pinned, id),
@@ -643,6 +649,7 @@ func (s *NetState) relayReadouts() []RelayReadout {
 			LastPublish:   h.LastPublish,
 			LastError:     h.LastErr,
 			Degraded:      h.Degraded,
+			Demoted:       s.view.IsDemoted(id),
 			Temporary:     s.view.IsTemporary(id),
 			Usefulness:    credit[id],
 		})

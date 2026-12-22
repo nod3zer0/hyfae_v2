@@ -1848,7 +1848,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nodeStatusTitle => 'Node Status';
 
   @override
-  String get nodeStatusConnectedRelays => 'Connected Relays';
+  String get nodeStatusConnectedRelays => 'Relay reachability';
 
   @override
   String get nodeStatusRelayIntelligence => 'Relay Intelligence';
@@ -2823,6 +2823,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agendaEmpty => 'No own or joined events yet.';
+
+  @override
+  String get postsMapTitle => 'Post map';
+
+  @override
+  String get postsMapEmpty => 'No geolocated posts held here yet.';
 
   @override
   String get eventsMapEmpty => 'No mappable events held here yet.';
@@ -5949,10 +5955,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get diagnosticsNetworkStatusConnected => 'connected';
+  String get diagnosticsNetworkStatusConnected => 'responding';
 
   @override
-  String get diagnosticsNetworkStatusOffline => 'offline';
+  String get diagnosticsNetworkStatusOffline => 'not responding';
 
   @override
   String get diagnosticsNetworkStatusDisabled => 'disabled by you';
@@ -6700,6 +6706,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get diagnosticsNetworkStatusDegraded => 'unhealthy';
 
   @override
+  String get diagnosticsNetworkStatusDemoted =>
+      'replaced; retained for recovery';
+
+  @override
   String get diagnosticsNetworkStatusTemporary => 'temporary fallback';
 
   @override
@@ -6840,7 +6850,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get savedScreenEmpty =>
-      'Nothing saved yet - the bookmark on any post keeps it here.';
+      'Nothing saved yet - the bookmark on any post or event keeps it here.';
 
   @override
   String savedScreenLoadFailed(String error) {
@@ -7125,14 +7135,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get networkCoverageLegendTitle => 'How to read the coverage map';
 
   @override
-  String get networkCoverageLegendRelayServing => 'connected and serving';
+  String get networkCoverageLegendRelayServing => 'responding and serving';
 
   @override
   String get networkCoverageLegendRelayDegraded =>
       'unhealthy: repeated dial failures';
 
   @override
-  String get networkCoverageLegendRelayIdle => 'known, not connected';
+  String get networkCoverageLegendRelayIdle => 'known, not responding';
 
   @override
   String get networkCoverageLegendRelayOff => 'switched off by you';

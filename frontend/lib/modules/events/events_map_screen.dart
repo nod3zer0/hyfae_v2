@@ -12,9 +12,14 @@ import 'event_details_screen.dart';
 import 'location_provider.dart';
 
 class EventsMapScreen extends ConsumerStatefulWidget {
-  const EventsMapScreen({super.key, required this.placeTag});
+  const EventsMapScreen({
+    super.key,
+    required this.placeTag,
+    this.initialGeohash = '',
+  });
 
   final String placeTag;
+  final String initialGeohash;
 
   @override
   ConsumerState<EventsMapScreen> createState() => _EventsMapScreenState();
@@ -66,10 +71,14 @@ class _EventsMapScreenState extends ConsumerState<EventsMapScreen> {
           );
         }
         final first = mappable.first;
+        final initialGeohash =
+            mappable.any((event) => event.geohash == widget.initialGeohash)
+            ? widget.initialGeohash
+            : first.geohash;
         return FlutterMap(
           options: MapOptions(
-            initialCenter: decodeGeohash(first.geohash),
-            initialZoom: 11,
+            initialCenter: decodeGeohash(initialGeohash),
+            initialZoom: widget.initialGeohash.isEmpty ? 11 : 13,
             onTap: (_, point) => _openNearest(point, mappable),
           ),
           children: [

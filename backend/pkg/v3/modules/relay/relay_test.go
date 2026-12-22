@@ -151,7 +151,7 @@ func TestListShowsBootstrapSeedsWhenNothingConnected(t *testing.T) {
 			URL       string `json:"url"`
 			IsCustom  bool   `json:"isCustom"`
 			RelayType string `json:"relayType"`
-		}{URL: seed.ID, IsCustom: false, RelayType: "general"})
+		}{URL: seed.ID, IsCustom: false, RelayType: "temp"})
 	}
 }
 

@@ -47,19 +47,21 @@ func contentSearchTextSQL(alias string) string {
 			WHERE json_extract(j.value, '$[0]') = '%s' LIMIT 1), '')`, raw, name)
 	}
 	raw := alias + ".raw_event"
-	calendarText := fmt.Sprintf(`(%s.content || ' ' || %s || ' ' || %s)`,
-		alias, tagValue(raw, "title"), tagValue(raw, "location"))
+	calendarText := fmt.Sprintf(`(%s.content || ' ' || %s || ' ' || %s || ' ' || %s)`,
+		alias, tagValue(raw, "title"), tagValue(raw, "location"), tagValue(raw, "g"))
 	targetRaw := fmt.Sprintf(`json_extract(%s, '$.content')`, raw)
-	repostText := fmt.Sprintf(`(COALESCE(json_extract(%s, '$.content'), '') || ' ' || %s || ' ' || %s)`,
-		targetRaw, tagValue(targetRaw, "title"), tagValue(targetRaw, "location"))
+	repostText := fmt.Sprintf(`(COALESCE(json_extract(%s, '$.content'), '') || ' ' || %s || ' ' || %s || ' ' || %s)`,
+		targetRaw, tagValue(targetRaw, "title"), tagValue(targetRaw, "location"), tagValue(targetRaw, "g"))
+	postText := fmt.Sprintf(`CASE WHEN json_valid(%s) THEN (%s.content || ' ' || %s) ELSE %s.content END`,
+		raw, alias, tagValue(raw, "g"), alias)
 	return fmt.Sprintf(`CASE
 		WHEN %s.kind = %d THEN CASE WHEN json_valid(%s) THEN %s ELSE %s.content END
 		WHEN %s.kind IN (%d, %d) THEN CASE
 			WHEN json_valid(%s) AND json_valid(%s) THEN %s ELSE '' END
-		ELSE %s.content END`,
+		ELSE %s END`,
 		alias, network.KindCalendarEvent, raw, calendarText, alias,
 		alias, network.KindRepost, network.KindGenericRepost,
-		raw, targetRaw, repostText, alias)
+		raw, targetRaw, repostText, postText)
 }
 
 func buildNotesFTSSchema() string {

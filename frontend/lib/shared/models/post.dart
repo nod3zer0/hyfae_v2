@@ -108,6 +108,7 @@ class Post {
     this.editionRoot,
     this.locality,
     this.eventCoordinate,
+    this.geohash = '',
     this.collapsed = false,
   });
 
@@ -176,6 +177,7 @@ class Post {
   /// Null on recency, author-history, and explicit legacy-quota reads.
   final RecommendationLocality? locality;
   final String? eventCoordinate;
+  final String geohash;
 
   /// Viewer-local read-time moderation presentation (ADR 0060). The row
   /// remains visible behind an explicit reveal; it is not a deleted note.
@@ -209,6 +211,7 @@ class Post {
     String? editionRoot,
     RecommendationLocality? locality,
     String? eventCoordinate,
+    String? geohash,
     bool? collapsed,
   }) {
     return Post(
@@ -234,6 +237,7 @@ class Post {
       editionRoot: editionRoot ?? this.editionRoot,
       locality: locality ?? this.locality,
       eventCoordinate: eventCoordinate ?? this.eventCoordinate,
+      geohash: geohash ?? this.geohash,
       collapsed: collapsed ?? this.collapsed,
     );
   }

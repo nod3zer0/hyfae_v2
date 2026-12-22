@@ -3,8 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/providers/saved_posts_provider.dart';
+import '../../shared/models/local_event.dart';
+import '../../shared/models/post.dart';
 import '../../shared/widgets/async_screen_view.dart';
 import '../../shared/theme/app_theme.dart';
+import '../events/event_card.dart';
+import '../events/event_details_screen.dart';
 import 'widgets/post_card.dart';
 
 /// The saved-posts screen (pins-and-saves ticket 02): the drawer's
@@ -29,12 +33,25 @@ class SavedScreen extends ConsumerWidget {
         value: saved.toViewValue(),
         onRetry: () => ref.invalidate(savedPostsProvider),
         emptyMessage: l10n.savedScreenEmpty,
-        data: (context, posts) => RefreshIndicator(
+        data: (context, items) => RefreshIndicator(
           onRefresh: () async => ref.invalidate(savedPostsProvider),
           child: ListView.separated(
-            itemCount: posts.length,
+            itemCount: items.length,
             separatorBuilder: (_, _) => const SizedBox(height: 4),
-            itemBuilder: (context, index) => PostCard(post: posts[index]),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              if (item is LocalEvent) {
+                return EventCard(
+                  event: item,
+                  onOpen: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => EventDetailsScreen(eventId: item.id),
+                    ),
+                  ),
+                );
+              }
+              return PostCard(post: item as Post);
+            },
           ),
         ),
       ),

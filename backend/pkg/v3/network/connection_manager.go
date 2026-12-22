@@ -680,12 +680,17 @@ func (c *ConnectionManager) Mirror(note Note) error {
 // use on one relay, and preserving order keeps the "last:" error the serial
 // loop reported the same error, not one raced into place.
 func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string) error {
+	if len(endpoints) == 0 {
+		return fmt.Errorf("%s: no usable relay endpoints", op)
+	}
 	if err := c.prepareResponse(note, responseHandleForPublish(note), endpoints); err != nil {
 		log.Printf("network: response listener setup for %s: %v", op, err)
 	}
 	dials := c.dialAll(endpoints)
 	var lastErr error
 	sent := 0
+	accepted := []string{}
+	failed := []string{}
 
 	// No AIMD gate on the publish path, deliberately: the publishes are
 	// new content fan-out and the fulfillment replies to explicit
@@ -696,10 +701,12 @@ func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string
 	for i, ep := range endpoints {
 		conn, err := dials[i].conn, dials[i].err
 		if err != nil {
+			failed = append(failed, fmt.Sprintf("%s: %v", ep.Relay.ID, err))
 			lastErr = err
 			continue
 		}
 		if err := conn.Publish(note); err != nil {
+			failed = append(failed, fmt.Sprintf("%s: %v", ep.Relay.ID, err))
 			c.view.RecordDial(ep, err) // mark unhealthy so Rendezvous deprioritises it
 			// A wire rejection is pressure the AIMD state must SEE
 			// (the owner's relay-detail report: "no backoff, 64 rps"
@@ -717,6 +724,7 @@ func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string
 		}
 		c.view.RecordPublishSuccess(ep.Relay.ID)
 		c.relayRateSuccess(ep.Relay.ID)
+		accepted = append(accepted, ep.Relay.ID)
 		sent++
 		c.markResponseAccepted(note, ep.Relay.ID)
 		// The canary's probe input (main-functions ticket 06): this
@@ -735,6 +743,7 @@ func (c *ConnectionManager) publishTo(note Note, endpoints []Endpoint, op string
 		}
 	}
 
+	log.Printf("PUBLISH_TRACE op=%s kind=%d id=%s accepted=%v failed=%v", op, note.Kind, note.ID, accepted, failed)
 	if sent == 0 && lastErr != nil {
 		return fmt.Errorf("%s: all %d relay(s) failed, last: %w", op, len(endpoints), lastErr)
 	}

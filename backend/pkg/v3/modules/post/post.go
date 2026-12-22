@@ -1044,6 +1044,7 @@ func (p *Post) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("create", p.handleCreate),
 		module.Op("feed", p.handleFeed),
+		module.Op("geoFeed", p.handleGeoFeed),
 		module.Op("markRead", p.handleMarkRead),
 		module.Op("discoveryFeed", p.handleDiscoveryFeed),
 		module.Op("tagCounts", p.handleTagCounts),
@@ -5062,9 +5063,20 @@ func noteFromEvent(evt nostr.Event) network.Note {
 	// peer later (ticket 13).
 	raw, _ := json.Marshal(evt)
 	eventCoordinate := ""
+	geohash := ""
 	for _, tag := range evt.Tags {
-		if len(tag) >= 2 && tag[0] == "a" && strings.HasPrefix(tag[1], "31923:") {
-			eventCoordinate = tag[1]
+		if len(tag) < 2 {
+			continue
+		}
+		switch tag[0] {
+		case "a":
+			if strings.HasPrefix(tag[1], "31923:") {
+				eventCoordinate = tag[1]
+			}
+		case "g":
+			if network.ValidGeohash(tag[1]) {
+				geohash = tag[1]
+			}
 		}
 	}
 	return network.Note{
@@ -5080,6 +5092,7 @@ func noteFromEvent(evt nostr.Event) network.Note {
 		Lang:            network.LangFromEvent(&evt),
 		QuoteID:         network.QuoteIDFromEvent(&evt),
 		EventCoordinate: eventCoordinate,
+		Geohash:         geohash,
 		Mentions:        network.PersonMentionsFromEvent(&evt),
 	}
 }

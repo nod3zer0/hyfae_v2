@@ -314,9 +314,16 @@ func TestNetState_RelayRowsCarryMeasuredUsefulness(t *testing.T) {
 	view := NewNetworkView()
 	// Liveness records, which is what the panel lists: a relay this node has
 	// dialed at least once.
-	for _, id := range []string{"r-good", "r-idle"} {
-		view.RecordDial(Endpoint{Relay: relayA(id, RelayOutbox)}, nil)
+	for i, id := range []string{"r-good", "r-idle"} {
+		relayType := RelayOutbox
+		if i == 1 {
+			relayType = RelayTemp
+		}
+		relay := relayA(id, relayType)
+		view.PinRelay(relay)
+		view.RecordDial(Endpoint{Relay: relay}, nil)
 	}
+	view.SetDemoted("r-good", time.Now().Add(time.Hour))
 	state := NewNetState(view, nil)
 
 	rank := NewRelayRanker()
@@ -330,6 +337,10 @@ func TestNetState_RelayRowsCarryMeasuredUsefulness(t *testing.T) {
 	}
 	require.Len(t, rows, 2, "one row per relay the view knows, whatever the ranker thinks")
 	assert.Positive(t, rows["r-good"].Usefulness)
+	assert.Equal(t, "outbox", rows["r-good"].RelayType)
+	assert.True(t, rows["r-good"].Demoted)
+	assert.Equal(t, "temp", rows["r-idle"].RelayType)
+	assert.False(t, rows["r-idle"].Demoted)
 	assert.Zero(t, rows["r-idle"].Usefulness, "unevidenced is not the same as disfavoured, and the panel must not imply it is")
 
 	// Unwired: the column exists and reads zero, rather than the rows going

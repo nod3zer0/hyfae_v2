@@ -37,6 +37,7 @@ abstract final class BackendEndpoints {
   // ── post / feed (the v3 post module) ────────────────────────────────────
 
   static const String postFeedGet = 'feed';
+  static const String postGeoFeed = 'geoFeed';
 
   // ADR 0031 read state: FeedScreen reports cards that stay at least 90%
   // visible for 500ms, batched into one command. The feed then drops
@@ -654,6 +655,7 @@ abstract final class BackendEndpoints {
   static const Map<String, List<String>> moduleOps = {
     postModule: [
       postFeedGet,
+      postGeoFeed,
       postMarkRead,
       postDiscoveryFeed,
       postCreate,

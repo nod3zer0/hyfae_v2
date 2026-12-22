@@ -6,19 +6,28 @@ import '../../shared/engine_provider.dart';
 import '../../shared/models/local_event.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/profile.dart';
+import '../../shared/providers/author_profiles_provider.dart';
 import '../../shared/providers/events_provider.dart';
+import '../../shared/providers/saved_posts_provider.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shared/utils/npub.dart' as npub;
 import '../../shared/widgets/action_button.dart';
 import '../../shared/widgets/compass_education.dart';
 import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/content_rating_mixin.dart';
+import '../../shared/widgets/feed_card_header.dart';
+import '../../shared/widgets/live_author.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../feed/home_feed_provider.dart';
 import '../feed/media_viewer_screen.dart';
+import '../feed/widgets/community_tag_dialog.dart';
+import '../feed/widgets/moderation_sheet.dart';
 import '../feed/widgets/post_card.dart';
+import '../profile/profile_screen.dart';
 import 'event_create_screen.dart';
 import 'event_delete.dart';
 import 'event_time.dart';
+import 'events_map_screen.dart';
 
 String eventPersonalRoleLabel(
   AppLocalizations l10n,
@@ -129,6 +138,82 @@ class _EventCardState extends ConsumerState<EventCard>
     if (deleted) widget.onDeleted?.call();
   }
 
+  Future<void> _toggleSave() async {
+    final event = widget.event;
+    final saved =
+        ref.read(postPinStateProvider(event.id)).value?.saved ?? false;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await (saved
+          ? unsavePost(ref.read(engineProvider), noteId: event.id)
+          : savePost(ref.read(engineProvider), noteId: event.id));
+      ref.invalidate(savedPostsProvider);
+      ref.invalidate(postPinStateProvider(event.id));
+    } catch (_) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            saved
+                ? AppLocalizations.of(context).postUnsaveFailed
+                : AppLocalizations.of(context).postSaveFailed,
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _report() async {
+    final event = widget.event;
+    final author =
+        ref.read(authorProfileProvider(event.author)).name ??
+        npub.shortPubkey(event.author);
+    await ModerationSheet.show(
+      context,
+      postId: event.id,
+      authorNickname: author,
+      postTags: event.tags,
+      postAuthorPubkey: event.author,
+      media: event.media,
+    );
+  }
+
+  Future<void> _suggestCommunityTag() async {
+    final suggested = await CommunityTagDialog.show(
+      context,
+      postId: widget.event.id,
+    );
+    if (!mounted || !suggested) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppLocalizations.of(context).communityTagSubmitted),
+      ),
+    );
+  }
+
+  void _openAuthor() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ProfileScreen(authorPubkey: widget.event.author),
+      ),
+    );
+  }
+
+  void _openLocation() {
+    final event = widget.event;
+    if (event.geohash.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(AppLocalizations.of(context).eventsMap)),
+          body: EventsMapScreen(
+            placeTag: event.placeTag,
+            initialGeohash: event.geohash,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -137,6 +222,12 @@ class _EventCardState extends ConsumerState<EventCard>
     final own = self != null && event.author == self;
     final joined = event.ownStatus == 'accepted';
     final interested = event.ownStatus == 'tentative';
+    final saved =
+        ref.watch(postPinStateProvider(event.id)).value?.saved ?? false;
+    final author = Profile(
+      pubkey: event.author,
+      nickname: npub.shortPubkey(event.author),
+    );
     return InkWell(
       onTap: widget.onOpen,
       child: Container(
@@ -152,6 +243,15 @@ class _EventCardState extends ConsumerState<EventCard>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            FeedCardHeader(
+              avatar: LiveAuthorAvatar(author: author),
+              name: LiveAuthorName(author: author),
+              timestamp: DateTime.fromMillisecondsSinceEpoch(
+                event.createdAt * 1000,
+              ),
+              onAuthorTap: _openAuthor,
+            ),
+            const SizedBox(height: HyfaeTokens.space3),
             if (widget.roleLabel != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
@@ -165,21 +265,30 @@ class _EventCardState extends ConsumerState<EventCard>
             ),
             if (event.locations.isNotEmpty) ...[
               const SizedBox(height: HyfaeTokens.space2),
-              Row(
-                children: [
-                  const Icon(
-                    Icons.place_outlined,
-                    size: 16,
-                    color: HyfaeTokens.textSecondary,
-                  ),
-                  const SizedBox(width: HyfaeTokens.space1),
-                  Expanded(
-                    child: Text(
-                      event.locations.join(' · '),
-                      style: HyfaeText.bodySmall,
+              InkWell(
+                onTap: event.geohash.isEmpty ? null : _openLocation,
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.place_outlined,
+                      size: 16,
+                      color: HyfaeTokens.textSecondary,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: HyfaeTokens.space1),
+                    Expanded(
+                      child: Text(
+                        event.locations.join(' · '),
+                        style: HyfaeText.bodySmall,
+                      ),
+                    ),
+                    if (event.geohash.isNotEmpty)
+                      const Icon(
+                        Icons.map_outlined,
+                        size: 16,
+                        color: HyfaeTokens.accent,
+                      ),
+                  ],
+                ),
               ),
             ],
             if (event.distanceMeters > 0) ...[
@@ -307,6 +416,23 @@ class _EventCardState extends ConsumerState<EventCard>
                     icon: Icons.repeat,
                     label: '${event.repostCount}',
                     onPressed: showQuoteDialog,
+                  ),
+                  ActionButton(
+                    icon: saved ? Icons.bookmark : Icons.bookmark_border,
+                    label: saved
+                        ? l10n.postOptionsUnsave
+                        : l10n.postOptionsSave,
+                    onPressed: _toggleSave,
+                  ),
+                  ActionButton(
+                    icon: Icons.flag_outlined,
+                    label: l10n.postOptionsReport,
+                    onPressed: _report,
+                  ),
+                  ActionButton(
+                    icon: Icons.label_outlined,
+                    label: l10n.communityTagSubmit,
+                    onPressed: _suggestCommunityTag,
                   ),
                   if (own) ...[
                     OutlinedButton.icon(

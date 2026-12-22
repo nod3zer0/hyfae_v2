@@ -34,13 +34,15 @@ void main() {
       responses: <String, Map<String, Object?>>{
         'post.get': <String, Object?>{
           'post': <String, Object?>{
-            'Raw': raw,
-            'Kind': 1,
-            'Author': <String, Object?>{
-              'Node': <String, Object?>{'Pubkey': 'author-id'},
+            'note': <String, Object?>{
+              'Raw': raw,
+              'Kind': 1,
+              'Author': <String, Object?>{
+                'Node': <String, Object?>{'Pubkey': 'author-id'},
+              },
+              'Tags': <Object?>[],
+              'Media': <Object?>[],
             },
-            'Tags': <Object?>[],
-            'Media': <Object?>[],
           },
         },
       },
@@ -62,6 +64,7 @@ void main() {
 
     expect(find.textContaining('signed quote body'), findsOneWidget);
     expect(find.textContaining('original-id'), findsOneWidget);
+    expect(find.text('author-id'), findsOneWidget);
     expect(requests, hasLength(2));
     for (final request in requests) {
       expect(request.payload['_priority'], 'interactive');

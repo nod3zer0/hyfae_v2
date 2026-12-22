@@ -28,6 +28,20 @@ const (
 	RelayTemp              // opportunistic / discovery only
 )
 
+// RelayTypeName is the wire/UI vocabulary for a relay's routing tier.
+func RelayTypeName(t RelayType) string {
+	switch t {
+	case RelayInbox:
+		return "inbox"
+	case RelayOutbox:
+		return "outbox"
+	case RelayTemp:
+		return "temp"
+	default:
+		return "general"
+	}
+}
+
 // Relay is a relay identity, not a URL: the same relay may be reachable over
 // several transports (Addresses), and Rendezvous chooses which one to use.
 type Relay struct {

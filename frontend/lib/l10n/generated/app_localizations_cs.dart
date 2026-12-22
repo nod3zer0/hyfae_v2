@@ -1898,7 +1898,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get nodeStatusTitle => 'Stav uzlu';
 
   @override
-  String get nodeStatusConnectedRelays => 'Připojené relaye';
+  String get nodeStatusConnectedRelays => 'Dostupnost relayů';
 
   @override
   String get nodeStatusRelayIntelligence => 'Přehled o relayích';
@@ -2906,6 +2906,13 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get agendaEmpty => 'Zatím nemáte vlastní ani zúčastněné události.';
+
+  @override
+  String get postsMapTitle => 'Mapa příspěvků';
+
+  @override
+  String get postsMapEmpty =>
+      'Zatím zde nejsou žádné příspěvky s polohou na mapě.';
 
   @override
   String get eventsMapEmpty =>
@@ -6126,10 +6133,10 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
-  String get diagnosticsNetworkStatusConnected => 'připojeno';
+  String get diagnosticsNetworkStatusConnected => 'odpovídá';
 
   @override
-  String get diagnosticsNetworkStatusOffline => 'offline';
+  String get diagnosticsNetworkStatusOffline => 'neodpovídá';
 
   @override
   String get diagnosticsNetworkStatusDisabled => 'vypnuto vámi';
@@ -6929,6 +6936,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String get diagnosticsNetworkStatusDegraded => 'nefunkční';
 
   @override
+  String get diagnosticsNetworkStatusDemoted =>
+      'nahrazeno; ponecháno pro obnovu';
+
+  @override
   String get diagnosticsNetworkStatusTemporary => 'dočasný fallback';
 
   @override
@@ -7068,7 +7079,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get savedScreenEmpty =>
-      'Zatím nic uloženo - záložka u příspěvku ho zde udrží.';
+      'Zatím nic uloženo - záložka u příspěvku nebo události ho zde udrží.';
 
   @override
   String savedScreenLoadFailed(String error) {
@@ -7356,14 +7367,14 @@ class AppLocalizationsCs extends AppLocalizations {
   String get networkCoverageLegendTitle => 'Jak číst mapu pokrytí';
 
   @override
-  String get networkCoverageLegendRelayServing => 'připojen a obsluhuje';
+  String get networkCoverageLegendRelayServing => 'odpovídá a obsluhuje';
 
   @override
   String get networkCoverageLegendRelayDegraded =>
       'nefunkční: opakované neúspěšné pokusy o připojení';
 
   @override
-  String get networkCoverageLegendRelayIdle => 'známý, nepřipojen';
+  String get networkCoverageLegendRelayIdle => 'známý, neodpovídá';
 
   @override
   String get networkCoverageLegendRelayOff => 'vypnuto vámi';

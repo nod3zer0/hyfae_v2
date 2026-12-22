@@ -16,6 +16,7 @@ import '../engine_provider.dart';
 class NetStateRelay {
   const NetStateRelay({
     required this.id,
+    this.relayType = 'general',
     required this.connected,
     required this.alive,
     required this.userDisabled,
@@ -24,11 +25,13 @@ class NetStateRelay {
     required this.latencyMs,
     required this.usefulness,
     required this.degraded,
+    this.demoted = false,
     required this.temporary,
     this.lastError,
   });
 
   final String id;
+  final String relayType;
   final bool connected;
   final bool alive;
   final bool userDisabled;
@@ -37,9 +40,14 @@ class NetStateRelay {
   final int latencyMs;
   final double usefulness;
   final String? lastError;
+
   /// The failover trigger's verdict (relays-as-trackers ticket 08): the
   /// relay's dial failures filled the window. Rendered "unhealthy".
   final bool degraded;
+
+  /// Automatic migration removed this advertised relay while retaining its pin.
+  final bool demoted;
+
   /// A failover fallback (relays-as-trackers ticket 08): a learned route
   /// the node connected because its whole plan was unreachable. Rendered
   /// temporary — never as a pin.
@@ -155,6 +163,7 @@ class NetStateSnapshot {
       relays.add(
         NetStateRelay(
           id: id,
+          relayType: row['relayType'] as String? ?? 'general',
           connected: row['connected'] == true,
           alive: row['alive'] == true,
           userDisabled: row['userDisabled'] == true,
@@ -163,6 +172,7 @@ class NetStateSnapshot {
           latencyMs: _intOf(row['latencyMs']),
           usefulness: _doubleOf(row['usefulness']),
           degraded: row['degraded'] == true,
+          demoted: row['demoted'] == true,
           temporary: row['temporary'] == true,
           lastError: switch (row['lastError']) {
             (String s) when s.isNotEmpty => s,
@@ -251,14 +261,16 @@ final netStateProvider = FutureProvider<NetStateSnapshot>((ref) async {
   final timer = Timer(netStateRefresh, ref.invalidateSelf);
   ref.onDispose(timer.cancel);
 
-  final payload = await ref.watch(engineProvider).query(
-    module: BackendEndpoints.netModule,
-    operation: BackendEndpoints.netState,
-    // Boot-burst contention (wasm-reload ticket): the poll fires on
-    // screen mount, which the restore replay window overlaps; an
-    // idempotent read re-issues rather than caching a timeout for 45s.
-    retries: 2,
-  );
+  final payload = await ref
+      .watch(engineProvider)
+      .query(
+        module: BackendEndpoints.netModule,
+        operation: BackendEndpoints.netState,
+        // Boot-burst contention (wasm-reload ticket): the poll fires on
+        // screen mount, which the restore replay window overlaps; an
+        // idempotent read re-issues rather than caching a timeout for 45s.
+        retries: 2,
+      );
   return NetStateSnapshot.parseForTest(payload);
 }, retry: (_, _) => null);
 

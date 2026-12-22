@@ -2873,6 +2873,10 @@ func noteFromRow(row db.Note) network.Note {
 		n.Anchor, n.Lang = parsed.Anchor, parsed.Lang
 		n.QuoteID = parsed.QuoteID
 		n.EventCoordinate = parsed.EventCoordinate
+		n.Geohash = parsed.Geohash
+		if n.Kind == network.KindCalendarEvent {
+			n.DTag, n.ExtraTags = parsed.DTag, parsed.ExtraTags
+		}
 	}
 	if row.RootID.Valid {
 		n.ReplyTo = &network.NoteRef{

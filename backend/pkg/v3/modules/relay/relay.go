@@ -250,14 +250,7 @@ const (
 )
 
 func typeString(t network.RelayType) string {
-	switch t {
-	case network.RelayInbox:
-		return typeInbox
-	case network.RelayOutbox:
-		return typeOutbox
-	default:
-		return typeGeneral
-	}
+	return network.RelayTypeName(t)
 }
 
 func parseType(s string) (network.RelayType, error) {
@@ -683,12 +676,18 @@ func (r *Relay) handleAdd(ctx context.Context, req AddRequest) (AddResponse, err
 	}
 
 	r.view.PinRelay(rel)
+	// Re-adding is an explicit opt-in, not a no-op over a previous disable
+	// verdict. Clear both copies before the publish planner evaluates it.
+	r.view.SetUserDisabled(url, false)
 	// Persist before connecting: a failed dial must still leave a durable
 	// record convergence will keep retrying — same reasoning as the in-memory
 	// pin above surviving the connect error.
 	if r.relays != nil {
 		if err := r.relays.Upsert(ctx, repository.RelayConfig{URL: url, RelayType: rt}); err != nil {
 			return AddResponse{}, fmt.Errorf("relay: persist %s: %w", url, err)
+		}
+		if err := r.relays.SetDisabled(ctx, url, false); err != nil {
+			return AddResponse{}, fmt.Errorf("relay: enable %s: %w", url, err)
 		}
 	}
 	if err := r.conn.Connect(rel); err != nil {

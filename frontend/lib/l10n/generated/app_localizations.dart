@@ -2962,7 +2962,7 @@ abstract class AppLocalizations {
   /// Section header over the list of relays this node is connected to.
   ///
   /// In en, this message translates to:
-  /// **'Connected Relays'**
+  /// **'Relay reachability'**
   String get nodeStatusConnectedRelays;
 
   /// Section header over the follow-coverage summary (which relays cover which followed authors).
@@ -4602,6 +4602,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No own or joined events yet.'**
   String get agendaEmpty;
+
+  /// Title of the map of geolocated posts.
+  ///
+  /// In en, this message translates to:
+  /// **'Post map'**
+  String get postsMapTitle;
+
+  /// Empty state when no held posts carry a geohash.
+  ///
+  /// In en, this message translates to:
+  /// **'No geolocated posts held here yet.'**
+  String get postsMapEmpty;
 
   /// Empty event map state when held events have no geohash.
   ///
@@ -9351,13 +9363,13 @@ abstract class AppLocalizations {
   /// Status word on a relay row: the relay is connected and the pump reports it alive. Praise stays quiet - no checkmark-word like 'good', the ticket's rule is state words, not grades.
   ///
   /// In en, this message translates to:
-  /// **'connected'**
+  /// **'responding'**
   String get diagnosticsNetworkStatusConnected;
 
   /// Status word on a relay row: the connection is down or the pump has not confirmed it. The broken icon beside it carries the severity; the word carries the state.
   ///
   /// In en, this message translates to:
-  /// **'offline'**
+  /// **'not responding'**
   String get diagnosticsNetworkStatusOffline;
 
   /// Status word on a relay row the user switched off in settings. It names who did it because a relay the reader forgot switching off reads as a fault otherwise.
@@ -10362,6 +10374,12 @@ abstract class AppLocalizations {
   /// **'unhealthy'**
   String get diagnosticsNetworkStatusDegraded;
 
+  /// Status word on an advertised relay replaced by automatic migration. Its pin remains as a recovery target, but it is outside the advertised set while demoted.
+  ///
+  /// In en, this message translates to:
+  /// **'replaced; retained for recovery'**
+  String get diagnosticsNetworkStatusDemoted;
+
   /// Status word on a relay row the failover connected because the whole plan was unreachable (relays-as-trackers ticket 08). Rendered temporary, never as a pin: only the user's pin is one, and the label is what keeps a fallback from reading as adopted.
   ///
   /// In en, this message translates to:
@@ -10584,7 +10602,7 @@ abstract class AppLocalizations {
   /// The saved screen's empty state.
   ///
   /// In en, this message translates to:
-  /// **'Nothing saved yet - the bookmark on any post keeps it here.'**
+  /// **'Nothing saved yet - the bookmark on any post or event keeps it here.'**
   String get savedScreenEmpty;
 
   /// Error line when the saved read fails; {error} is the message.
@@ -11034,7 +11052,7 @@ abstract class AppLocalizations {
   /// Legend row for the relay hub state the node is connected to and whose pump reports it alive.
   ///
   /// In en, this message translates to:
-  /// **'connected and serving'**
+  /// **'responding and serving'**
   String get networkCoverageLegendRelayServing;
 
   /// Legend row for the relay hub whose dial failures filled the failover window.
@@ -11046,7 +11064,7 @@ abstract class AppLocalizations {
   /// Legend row for a relay hub the node knows the address of but holds no connection to.
   ///
   /// In en, this message translates to:
-  /// **'known, not connected'**
+  /// **'known, not responding'**
   String get networkCoverageLegendRelayIdle;
 
   /// Legend row for the hub state naming whose act the off verdict was, so a relay the reader forgot switching off does not read as a fault.

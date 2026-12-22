@@ -309,7 +309,7 @@ func TestPublish_FallbackSkipsUserDisabledRelays(t *testing.T) {
 	mgr.RegisterDialer(&fakeDialer{transport: TransportWSS, conn: conn})
 
 	err := mgr.Publish(makeNote())
-	assert.NoError(t, err, "nothing left to send to is not an error")
+	assert.EqualError(t, err, "publish: no usable relay endpoints", "an empty plan must not report a successful publish")
 	assert.Empty(t, conn.publishedSnapshot(), "a fully disabled fallback set sends nothing")
 }
 

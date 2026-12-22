@@ -36,6 +36,7 @@ import '../../../shared/widgets/feed_card_surface.dart';
 import '../../../shared/widgets/compass_education.dart';
 import '../../../shared/widgets/compass_grid.dart';
 import '../../../shared/widgets/content_rating_mixin.dart';
+import '../../../shared/widgets/live_author.dart';
 import '../../../shared/widgets/feed_video_player.dart';
 import '../../../shared/widgets/tag_chip.dart';
 import '../../../shared/widgets/object_chip.dart';
@@ -491,11 +492,8 @@ class _PostCardState extends ConsumerState<PostCard>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             FeedCardHeader(
-              avatar: _LiveAuthorAvatar(
-                post: widget.post,
-                onTapAuthor: widget.onTapAuthor,
-              ),
-              name: _LiveAuthorName(post: widget.post),
+              avatar: LiveAuthorAvatar(author: widget.post.author),
+              name: LiveAuthorName(author: widget.post.author),
               timestamp: display.timestamp,
               language: effectivePostLanguage(display),
               languageDetected: isLangUnspecified(display),
@@ -2488,82 +2486,6 @@ class _LocalityReason extends StatelessWidget {
         Icon(icon, size: 14, color: HyfaeTokens.textSecondary),
         const SizedBox(width: 5),
         Text(label, style: HyfaeText.caption),
-      ],
-    );
-  }
-}
-
-/// The card's avatar, patched live from the shared author-profile
-/// cache (identity-presentation ticket 02): when a kind-0 lands after
-/// the page rendered, the avatar updates in place — no reopen, no
-/// refetch. The cache's value wins when fetched; the post's embedded
-/// profile (the serializer's nodes-table copy) is the warm fallback.
-class _LiveAuthorAvatar extends ConsumerWidget {
-  const _LiveAuthorAvatar({required this.post, this.onTapAuthor});
-
-  final Post post;
-  final void Function(Profile author)? onTapAuthor;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AuthorProfile profile = ref.watch(
-      avatarAwareAuthorProvider(post.author.pubkey),
-    );
-    return AvatarWidget(
-      url: profile.avatarUrl ?? post.author.avatarUrl,
-      avatarCid: profile.avatarCid,
-      avatarSha256: profile.avatarSha256,
-      radius: 14,
-      // No name held → the person glyph. The row used to draw the
-      // first two CHARACTERS of the nickname ("Marta Vosahlova" →
-      // "MA": a truncation, not initials) and `?? 'AN'` for an
-      // author with no kind-0 — placeholder letters with no word
-      // behind them, in the app's most repeated element.
-      name: profile.name ?? post.author.nickname,
-    );
-  }
-}
-
-/// The card's author name, the same live-patch rule as the avatar: the
-/// cache's fetched name wins, the embedded copy is the fallback, and a
-/// profile.updated event re-renders this row alone.
-class _LiveAuthorName extends ConsumerWidget {
-  const _LiveAuthorName({required this.post});
-
-  final Post post;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AuthorProfile profile = ref.watch(
-      authorProfileProvider(post.author.pubkey),
-    );
-    // The network-issue stamp (identity-presentation ticket 02, the
-    // owner's amended rule): when the identity fetch ERRORED and no
-    // name exists, the npub stays but says why - the row never
-    // pretends everything is fine, and it patches away the moment a
-    // retry lands.
-    final Widget? issueMark = (profile.failed && (profile.name ?? '').isEmpty)
-        ? Padding(
-            padding: const EdgeInsets.only(left: 6),
-            child: Text(
-              AppLocalizations.of(context).networkIssueLabel,
-              style: HyfaeText.caption.copyWith(
-                color: HyfaeTokens.textSecondary,
-              ),
-            ),
-          )
-        : null;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Flexible(
-          child: Text(
-            profile.name ?? post.author.nickname ?? 'anon',
-            style: HyfaeText.heading.copyWith(height: 1.2),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        if (issueMark != null) issueMark,
       ],
     );
   }

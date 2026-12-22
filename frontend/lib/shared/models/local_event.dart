@@ -67,6 +67,62 @@ class LocalEvent {
     );
   }
 
+  /// Decodes the bare `network.Note` shape returned by post.savedList.
+  /// ExtraTags preserves the signed NIP-52 fields without another query.
+  factory LocalEvent.fromNote(Map<String, Object?> note) {
+    final wireTags = (note['ExtraTags'] as List? ?? const [])
+        .whereType<List>()
+        .toList(growable: false);
+    String first(String name) {
+      for (final tag in wireTags) {
+        if (tag.length >= 2 && tag[0] == name) return tag[1].toString();
+      }
+      return '';
+    }
+
+    final authorNode =
+        ((note['Author'] as Map?)?['Node'] as Map?)?.cast<String, Object?>() ??
+        const <String, Object?>{};
+    final author = authorNode['Pubkey']?.toString() ?? '';
+    final d = note['DTag']?.toString().isNotEmpty == true
+        ? note['DTag'].toString()
+        : first('d');
+    final end = int.tryParse(first('end'));
+    return LocalEvent(
+      id: note['ID']?.toString() ?? '',
+      author: author,
+      d: d,
+      coordinate: '31923:$author:$d',
+      title: first('title'),
+      summary: first('summary'),
+      description: note['Content']?.toString() ?? '',
+      locations: [
+        for (final tag in wireTags)
+          if (tag.length >= 2 && tag[0] == 'location') tag[1].toString(),
+      ],
+      geohash: first('g'),
+      start: int.tryParse(first('start')) ?? 0,
+      end: end == 0 ? null : end,
+      tags: (note['Tags'] as List? ?? const []).whereType<String>().toList(
+        growable: false,
+      ),
+      placeTag: (note['Tags'] as List? ?? const [])
+          .whereType<String>()
+          .firstWhere((_) => true, orElse: () => ''),
+      createdAt:
+          (DateTime.tryParse(note['Timestamp']?.toString() ?? '') ??
+                  DateTime.fromMillisecondsSinceEpoch(0))
+              .millisecondsSinceEpoch ~/
+          1000,
+      attending: 0,
+      tentative: 0,
+      media: (note['Media'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => MediaAttachment.fromJson(row.cast<String, Object?>()))
+          .toList(growable: false),
+    );
+  }
+
   final String id;
   final String author;
   final String d;

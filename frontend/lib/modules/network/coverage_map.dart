@@ -4,6 +4,7 @@ import 'dart:ui' show PathMetric;
 import 'package:flutter/material.dart';
 
 import '../../shared/theme/app_theme.dart';
+import '../../shared/widgets/relay_tier_badge.dart';
 
 /// The coverage map's data model and painter (network-view ticket 11).
 ///
@@ -37,6 +38,7 @@ class CoverageMapRelay {
     required this.label,
     required this.state,
     required this.url,
+    this.relayType = 'general',
   });
 
   /// The host spelling every other relay row uses (scheme and trailing
@@ -49,6 +51,9 @@ class CoverageMapRelay {
   /// RelayDetailScreen key on. The map's hub tap routes here too
   /// (the clickability report); label alone cannot resolve it.
   final String url;
+
+  /// Routing tier shared with relay settings and diagnostics.
+  final String relayType;
 }
 
 enum CoverageRelayState { serving, degraded, idle, off }
@@ -195,14 +200,16 @@ class CoverageMapPainter extends CustomPainter {
     // first-class width, not an afterthought).
     const double personChrome = _dotRadius * 2 + _labelDotGap;
     const double subjectChrome = _nodeHPad * 2;
-    final double fixed =
-        _pad * 2 + _edgeChannel + personChrome + subjectChrome;
-    final double labelCap =
-        ((width - fixed) / 2).clamp(48.0, 104.0).toDouble();
+    final double fixed = _pad * 2 + _edgeChannel + personChrome + subjectChrome;
+    final double labelCap = ((width - fixed) / 2).clamp(48.0, 104.0).toDouble();
 
     _hubLabels = <TextPainter>[
       for (final CoverageMapRelay r in model.relays)
-        _label(r.label, labelCap + 24, CoverageMapPaint.nodeTitle),
+        _label(
+          '${r.label} · ${relayTierCode(r.relayType)}',
+          labelCap + 56,
+          CoverageMapPaint.nodeTitle,
+        ),
     ];
     _personLabels = <TextPainter>[
       for (final CoverageMapPerson p in model.people)
@@ -241,8 +248,9 @@ class CoverageMapPainter extends CustomPainter {
         ? 1
         : math.max(1, ((width - 2 * _pad) / (hubW + _hubGap)).floor());
     final int hubRows = nR == 0 ? 0 : (nR / perRow).ceil();
-    final double bandH =
-        hubRows == 0 ? 0 : hubRows * (hubH + _hubGap) - _hubGap;
+    final double bandH = hubRows == 0
+        ? 0
+        : hubRows * (hubH + _hubGap) - _hubGap;
 
     // Lower region: people and subjects each occupy one slot per row,
     // spread evenly over whatever the taller column needs. The slot is
@@ -293,7 +301,8 @@ class CoverageMapPainter extends CustomPainter {
       for (int j = 0; j < nS; j++)
         () {
           final double w = _subjectLabels[j].width + 2 * _nodeHPad;
-          final double h = _subjectLabels[j].height +
+          final double h =
+              _subjectLabels[j].height +
               _titleCaptionGap +
               _subjectCaptions[j].height +
               2 * _nodeHPad;
@@ -385,10 +394,7 @@ class CoverageMapPainter extends CustomPainter {
       CoverageMapGlyphs.drawRelayGlyph(canvas, relay.state, glyphCenter);
       label.paint(
         canvas,
-        Offset(
-          rect.left + _nodeHPad + 10,
-          rect.center.dy - label.height / 2,
-        ),
+        Offset(rect.left + _nodeHPad + 10, rect.center.dy - label.height / 2),
       );
     }
   }
@@ -466,7 +472,13 @@ abstract final class CoverageMapGlyphs {
       case CoverageRelayState.idle:
         // Filled dot = connected and serving; hollow = known but not
         // connected. Shape carries the difference, color repeats it.
-        drawDot(canvas, center, 3, color, filled: state == CoverageRelayState.serving);
+        drawDot(
+          canvas,
+          center,
+          3,
+          color,
+          filled: state == CoverageRelayState.serving,
+        );
       case CoverageRelayState.degraded:
         drawExclamation(canvas, center, color);
       case CoverageRelayState.off:
@@ -492,13 +504,7 @@ abstract final class CoverageMapGlyphs {
   /// the AGE caption, never by a hue — there is no "online" color on this
   /// map.
   static void drawPersonDot(Canvas canvas, Offset center) {
-    drawDot(
-      canvas,
-      center,
-      4,
-      HyfaeTokens.textSecondary,
-      filled: true,
-    );
+    drawDot(canvas, center, 4, HyfaeTokens.textSecondary, filled: true);
   }
 
   static void drawExclamation(Canvas canvas, Offset center, Color color) {

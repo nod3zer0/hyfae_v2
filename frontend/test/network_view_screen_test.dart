@@ -66,6 +66,7 @@ Map<String, Object?> _netStateFixture() => <String, Object?>{
     'relays': <Object?>[
       <String, Object?>{
         'relay': 'wss://shared-relay.example',
+        'relayType': 'outbox',
         'connected': true,
         'alive': true,
         'userDisabled': false,
@@ -77,6 +78,7 @@ Map<String, Object?> _netStateFixture() => <String, Object?>{
       },
       <String, Object?>{
         'relay': 'wss://sick-relay.example',
+        'relayType': 'temp',
         'connected': true,
         'alive': false,
         'userDisabled': false,
@@ -156,8 +158,8 @@ Map<String, Object?> _relayMapFixture() => <String, Object?>{
 };
 
 Map<String, Map<String, Object?>> _responses({
-  Map<String, Map<String, Object?>> overrides = const <String,
-      Map<String, Object?>>{},
+  Map<String, Map<String, Object?>> overrides =
+      const <String, Map<String, Object?>>{},
 }) => <String, Map<String, Object?>>{
   'rendezvous.graph': _graphFixture(),
   'net.state': _netStateFixture(),
@@ -168,10 +170,10 @@ Map<String, Map<String, Object?>> _responses({
 
 Future<AppLocalizations> _pump(
   WidgetTester tester, {
-  Map<String, Map<String, Object?>> overrides = const <String,
-      Map<String, Object?>>{},
-  Map<String, Map<String, Object?>> failures = const <String,
-      Map<String, Object?>>{},
+  Map<String, Map<String, Object?>> overrides =
+      const <String, Map<String, Object?>>{},
+  Map<String, Map<String, Object?>> failures =
+      const <String, Map<String, Object?>>{},
   List<String>? sentOps,
 }) async {
   final AppLocalizations l10n = await AppLocalizations.delegate.load(
@@ -223,8 +225,10 @@ void main() {
     // The user's own disabled relay stays visible so the verdict stays
     // undoable - and it is named whose act the off state was.
     expect(find.text('wss://seed.hyfae.example'), findsOneWidget);
-    expect(find.textContaining(l10n.diagnosticsNetworkStatusDisabled),
-        findsOneWidget);
+    expect(
+      find.textContaining(l10n.diagnosticsNetworkStatusDisabled),
+      findsOneWidget,
+    );
 
     // Authors: the honest verb. Marta advertises two relays; the row says
     // advertise, never "publishes" (delivery is the relays section's
@@ -242,8 +246,10 @@ void main() {
     // The claimant row is one line: name, relay targets, then the age
     // widget beside it - so the name is matched within its line.
     expect(find.textContaining('Bo the Forwarder'), findsWidgets);
-    expect(find.textContaining('notices via shared-relay.example'),
-        findsWidgets);
+    expect(
+      find.textContaining('notices via shared-relay.example'),
+      findsWidgets,
+    );
     expect(find.textContaining('2 minutes ago'), findsWidgets);
     expect(find.text('1 forwarder'), findsWidgets);
 
@@ -253,10 +259,14 @@ void main() {
 
     // Tag evidence with its provenance distinction, verbatim from the
     // atlas: observed vs adopted-via.
-    expect(find.textContaining('shared-relay.example · observed'),
-        findsOneWidget);
-    expect(find.textContaining('quiet-relay.example · adopted via f0e1d2c3'),
-        findsOneWidget);
+    expect(
+      find.textContaining('shared-relay.example · observed'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('quiet-relay.example · adopted via f0e1d2c3'),
+      findsOneWidget,
+    );
 
     // The painted map is on screen and laid out.
     expect(find.byKey(const Key('network-coverage-map')), findsOneWidget);
@@ -274,10 +284,16 @@ void main() {
       ),
       width: 390,
     );
-    expect(painter.hitRelay(painter.hubCenter(0)), 0,
-        reason: 'a hub tap must resolve to its relay');
-    expect(painter.hitRelay(const Offset(2, 2)), isNull,
-        reason: 'a tap off every hub must not route');
+    expect(
+      painter.hitRelay(painter.hubCenter(0)),
+      0,
+      reason: 'a hub tap must resolve to its relay',
+    );
+    expect(
+      painter.hitRelay(const Offset(2, 2)),
+      isNull,
+      reason: 'a tap off every hub must not route',
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -309,9 +325,7 @@ void main() {
           'coverageRatio': 0.0,
           'perRelay': <Object?>[],
         },
-        'rendezvous.noticeCoverage': <String, Object?>{
-          'entries': <Object?>[],
-        },
+        'rendezvous.noticeCoverage': <String, Object?>{'entries': <Object?>[]},
         'relay.map': <String, Object?>{
           'self': <String, Object?>{'pubkey': _self},
           'relays': <Object?>[],
@@ -332,8 +346,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a failed forwarding-layer read keeps words on the text tier',
-      (tester) async {
+  testWidgets('a failed forwarding-layer read keeps words on the text tier', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(390, 1200));
     addTearDown(() {
       tester.binding.setSurfaceSize(null);
@@ -392,8 +407,11 @@ void main() {
     // refetch and the rebuild.
     await tester.pump(noticeCoverageRefresh);
     await tester.pump();
-    expect(find.byKey(mapKey), findsOneWidget,
-        reason: 'a poll tick that failed must not blank a painted map');
+    expect(
+      find.byKey(mapKey),
+      findsOneWidget,
+      reason: 'a poll tick that failed must not blank a painted map',
+    );
     expect(
       find.text(l10n.networkCoverageLoadFailed('Exception: no network view')),
       findsOneWidget,
@@ -405,52 +423,63 @@ void main() {
   });
 
   group('the joined map model', () {
-    test('joins outbox advertisement edges and claimant forwarding edges',
-        () async {
-      final AppLocalizations l10n = await AppLocalizations.delegate.load(
-        const Locale('en'),
-      );
-      final CoverageMapModel model = buildCoverageMapModel(
-        graph: NetworkGraphController.parseForTest(_graphFixture()),
-        netState: NetStateSnapshot.parseForTest(_netStateFixture()),
-        notice: NoticeCoverage.parse(_noticeFixture()),
-        l10n: l10n,
-        languageCode: 'en',
-      );
-      // Relay hubs: the held connected one, the degraded one, the node's
-      // own disabled relay, and the advertised inbox relay - deduped, so
-      // shared-relay.example appears once.
-      expect(model.relays.map((CoverageMapRelay r) => r.label).toList(),
+    test(
+      'joins outbox advertisement edges and claimant forwarding edges',
+      () async {
+        final AppLocalizations l10n = await AppLocalizations.delegate.load(
+          const Locale('en'),
+        );
+        final CoverageMapModel model = buildCoverageMapModel(
+          graph: NetworkGraphController.parseForTest(_graphFixture()),
+          netState: NetStateSnapshot.parseForTest(_netStateFixture()),
+          notice: NoticeCoverage.parse(_noticeFixture()),
+          l10n: l10n,
+          languageCode: 'en',
+        );
+        // Relay hubs: the held connected one, the degraded one, the node's
+        // own disabled relay, and the advertised inbox relay - deduped, so
+        // shared-relay.example appears once.
+        expect(
+          model.relays.map((CoverageMapRelay r) => r.label).toList(),
           <String>[
-        'shared-relay.example',
-        'sick-relay.example',
-        'seed.hyfae.example',
-        'inbox-relay.example',
-      ]);
-      expect(model.relays[0].state, CoverageRelayState.serving);
-      expect(model.relays[1].state, CoverageRelayState.degraded);
-      expect(model.relays[2].state, CoverageRelayState.off);
-      // The inbox-only relay is known, not connected: no invented health.
-      expect(model.relays[3].state, CoverageRelayState.idle);
-      // One followed author first; Bo (a claimant, not followed) is added
-      // by the forwarding join below.
-      expect(model.people.first.label, 'Marta Vosahlova');
-      expect(model.people.first.presenceLabel, isNull,
+            'shared-relay.example',
+            'sick-relay.example',
+            'seed.hyfae.example',
+            'inbox-relay.example',
+          ],
+        );
+        expect(model.relays[0].state, CoverageRelayState.serving);
+        expect(model.relays[1].state, CoverageRelayState.degraded);
+        expect(model.relays[2].state, CoverageRelayState.off);
+        expect(
+          model.relays.map((CoverageMapRelay r) => r.relayType).toList(),
+          <String>['outbox', 'temp', 'general', 'inbox'],
+        );
+        // The inbox-only relay is known, not connected: no invented health.
+        expect(model.relays[3].state, CoverageRelayState.idle);
+        // One followed author first; Bo (a claimant, not followed) is added
+        // by the forwarding join below.
+        expect(model.people.first.label, 'Marta Vosahlova');
+        expect(
+          model.people.first.presenceLabel,
+          isNull,
           reason:
               'a followed author with no presence edition gets no liveness '
-              'claim - the age display never fabricates one');
-      // Two covered subjects, each forwarded by Bo; Bo is not followed,
-      // so the model adds him as a person node with his presence age.
-      expect(model.subjects, hasLength(2));
-      expect(model.forwardEdges, hasLength(2));
-      expect(model.people, hasLength(2));
-      expect(model.people.last.label, 'Bo the Forwarder');
-      expect(model.people.last.presenceLabel, isNotNull);
-      // Forwarding edges point at the right subject rows.
-      expect(
-        model.forwardEdges.map(((int, int) e) => e.$2).toSet(),
-        <int>{0, 1},
-      );
-    });
+              'claim - the age display never fabricates one',
+        );
+        // Two covered subjects, each forwarded by Bo; Bo is not followed,
+        // so the model adds him as a person node with his presence age.
+        expect(model.subjects, hasLength(2));
+        expect(model.forwardEdges, hasLength(2));
+        expect(model.people, hasLength(2));
+        expect(model.people.last.label, 'Bo the Forwarder');
+        expect(model.people.last.presenceLabel, isNotNull);
+        // Forwarding edges point at the right subject rows.
+        expect(model.forwardEdges.map(((int, int) e) => e.$2).toSet(), <int>{
+          0,
+          1,
+        });
+      },
+    );
   });
 }

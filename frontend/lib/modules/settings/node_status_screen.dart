@@ -6,6 +6,7 @@ import '../../shared/providers/relay_list_provider.dart';
 import '../../shared/providers/coverage_provider.dart';
 import '../../shared/utils/url_check.dart';
 import '../../shared/widgets/copyable_error_text.dart';
+import '../../shared/widgets/relay_tier_badge.dart';
 
 class NodeStatusScreen extends ConsumerWidget {
   const NodeStatusScreen({super.key});
@@ -86,7 +87,11 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
       _relayInvalid = null;
     });
     final PingResult r = await UrlCheck.ping(url);
-    if (mounted) setState(() { _relayPing = r; _checkingRelay = false; });
+    if (mounted)
+      setState(() {
+        _relayPing = r;
+        _checkingRelay = false;
+      });
   }
 
   @override
@@ -198,7 +203,7 @@ class _ActiveRelayListState extends ConsumerState<_ActiveRelayList> {
                             ),
                           ),
                         ),
-                        _RelayTypeBadge(relayType: r.relayType),
+                        RelayTierBadge(relayType: r.relayType),
                         const SizedBox(width: 4),
                         _ProvenanceBadge(source: r.source),
                       ],
@@ -526,38 +531,6 @@ class _ProvenanceBadge extends StatelessWidget {
       'pinned' => ('PIN', HyfaeColors.accent),
       'fallback' => ('SEED', HyfaeColors.amber),
       _ => ('DSC', Colors.blueGrey),
-    };
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: color.withValues(alpha: 0.4), width: 0.5),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 10,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
-}
-
-class _RelayTypeBadge extends StatelessWidget {
-  const _RelayTypeBadge({required this.relayType});
-  final String relayType;
-
-  @override
-  Widget build(BuildContext context) {
-    final (label, color) = switch (relayType) {
-      'inbox' => ('IN', Colors.green),
-      'outbox' => ('OUT', Colors.orange),
-      'topic' => ('TOPIC', Colors.blue),
-      _ => ('GEN', HyfaeColors.textMuted),
     };
 
     return Container(
