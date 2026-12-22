@@ -33,8 +33,8 @@ void main() {
 
     expect(
       find.text(
-        'This is your judgment for your feed. It is public on the network '
-        'and feeds the trust your friends see.',
+        'This judgment is public on the network. Quality contributes '
+        'topic-scoped trust evidence; Agreement remains your stated position.',
       ),
       findsOneWidget,
     );
@@ -97,6 +97,12 @@ void main() {
     await pumpLocalizedApp(tester, const Scaffold(body: CompassEducation()));
     await tester.pumpAndSettle();
     expect(find.text('Got it'), findsOneWidget);
+    expect(
+      find.text(
+        'A careful argument can be high Quality even when you disagree with it.',
+      ),
+      findsOneWidget,
+    );
 
     // Unmount without pressing Got it: the first open itself has already
     // persisted the flag, so dismissal is not the only way to stop repeats.

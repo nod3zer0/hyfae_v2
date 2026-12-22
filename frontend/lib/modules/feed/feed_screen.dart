@@ -16,11 +16,13 @@ import '../../shared/providers/blocked_tags_provider.dart';
 import '../../shared/providers/notice_subscriptions_provider.dart';
 import '../../shared/providers/object_subscriptions_provider.dart';
 import '../../shared/providers/pinned_tags_provider.dart';
+import '../../shared/providers/first_run_tour_provider.dart';
 import '../../shared/providers/tag_counts_provider.dart';
 import '../../shared/providers/topic_candidates_provider.dart';
 import '../../shared/providers/relay_list_provider.dart';
 import '../../shared/providers/people_recommend_provider.dart';
 import '../../src/core/identity/identity_provider.dart';
+import '../../src/app/first_run_tour.dart';
 import '../profile/network_provider.dart';
 import '../circles/circle_providers.dart';
 import '../circles/circles_home_view.dart';
@@ -704,6 +706,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         .read(tagAggregatesProvider.notifier)
         .subscribedUnion(pinnedTags);
     final bool showingAll = _slice is _HomeSlice;
+    // Null means preferences have not answered yet: show no card for that
+    // frame, but never hold the feed hostage to the read. The card appears on
+    // populated Homes too, including the seeded demo account.
+    final bool showFirstRunGuide =
+        showingAll && ref.watch(firstRunTourProvider) == false;
     final groupFilterId = ref.watch(feedGroupFilterProvider);
     if (_slice is _TagSlice && groupFilterId != null) {
       ref.watch(effectiveGroupMembersProvider(groupFilterId));
@@ -999,6 +1006,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               onAddTag: _showTagBrowser,
             ),
           ),
+          if (showFirstRunGuide)
+            SliverToBoxAdapter(
+              child: FirstRunGuideCard(
+                onPickTopics: () => unawaited(_pickFirstRunTopics()),
+                onOpenGuide: _openHyfaeGuide,
+                onDismiss: _dismissFirstRunGuide,
+              ),
+            ),
           // The subscribed-tags strip (the owner's UI rework ask): the
           // tags the reader subscribes to, busiest first with each
           // chip's held count beside it, capped — the glance surface at
@@ -1154,6 +1169,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     // standing door.
                     if (_slice is _HomeSlice &&
                         subscribed.isEmpty &&
+                        !showFirstRunGuide &&
                         !ref.watch(interestPickerDoneProvider))
                       Padding(
                         padding: const EdgeInsets.fromLTRB(
@@ -1665,12 +1681,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         .markVisited(summary.id, summary.totalCount);
   }
 
-  /// Opens the first-run interest picker (feed tailoring): the
-  /// cold-start questionnaire over trending + census tags. Reachable
-  /// from the Home empty state before first answer and from the tag
-  /// browser's standing row after it.
-  void _showInterestPicker() {
-    showModalBottomSheet<void>(
+  /// Opens the standing interest picker. The first-run guide and the cold-start
+  /// empty state share this one path, so every selection reaches the same pins.
+  Future<void> _showInterestPicker() {
+    return showModalBottomSheet<void>(
       context: context,
       backgroundColor: _sheetFill,
       isScrollControlled: true,
@@ -1680,6 +1694,27 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         ),
       ),
       builder: (context) => const InterestPickerSheet(),
+    );
+  }
+
+  Future<void> _pickFirstRunTopics() async {
+    final FirstRunTourController seen = ref.read(firstRunTourProvider.notifier);
+    await _showInterestPicker();
+    // Save, Skip and scrim dismissal all answer the first-run prompt; the tag
+    // browser remains the standing route back to topic selection.
+    unawaited(seen.markSeen());
+  }
+
+  void _dismissFirstRunGuide() {
+    unawaited(ref.read(firstRunTourProvider.notifier).markSeen());
+  }
+
+  void _openHyfaeGuide() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'hyfae-guide'),
+        builder: (_) => const FirstRunTour(),
+      ),
     );
   }
 

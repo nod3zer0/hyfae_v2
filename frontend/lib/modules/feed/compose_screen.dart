@@ -958,10 +958,19 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     // The browser tier's model-download phase (idle on native).
     final downloadPhase = ref.watch(modelDownloadProvider);
     final self = ref.watch(identityProvider).value?['pubkey'] as String? ?? '';
-    final writableCircles =
-        (ref.watch(circlesProvider).value ?? const <CircleInfo>[])
-            .where((circle) => circle.canWriteFor(self))
-            .toList(growable: false);
+    final List<CircleInfo> availableCircles =
+        ref.watch(circlesProvider).value ?? const <CircleInfo>[];
+    final writableCircles = availableCircles
+        .where((circle) => circle.canWriteFor(self))
+        .toList(growable: false);
+    final CircleInfo? selectedCircle = availableCircles
+        .where((circle) => circle.circleId == _circleId)
+        .firstOrNull;
+    final String audienceHint = !_isCircleAudience
+        ? l10n.circlesAudiencePublicHint
+        : selectedCircle?.isPublic == true
+        ? l10n.circlesPublicReadHint
+        : l10n.circlesAudiencePrivateHint;
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.composeTitle)),
@@ -989,6 +998,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                   initialValue: _circleId ?? '',
                   decoration: InputDecoration(
                     labelText: l10n.circlesAudience,
+                    helperText: audienceHint,
+                    helperMaxLines: 3,
                     border: const OutlineInputBorder(),
                   ),
                   items: [
@@ -1031,6 +1042,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                   l10n.circlesComposeAudienceShared(_circleName ?? ''),
                   style: HyfaeText.body,
                 ),
+                const SizedBox(height: HyfaeTokens.space1),
+                Text(audienceHint, style: HyfaeText.bodySmall),
                 const SizedBox(height: 12),
               ],
               Container(

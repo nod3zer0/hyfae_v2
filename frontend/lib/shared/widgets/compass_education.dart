@@ -61,6 +61,8 @@ class _CompassEducationState extends State<CompassEducation> {
           Text(l10n.compassEducationAgreement, style: HyfaeText.body),
           const SizedBox(height: HyfaeTokens.space1),
           Text(l10n.compassEducationQuality, style: HyfaeText.body),
+          const SizedBox(height: HyfaeTokens.space1),
+          Text(l10n.compassEducationExample, style: HyfaeText.body),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(

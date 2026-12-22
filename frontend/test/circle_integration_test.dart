@@ -83,6 +83,33 @@ void main() {
     expect(find.text(l10n.circlesUnreadCount(2)), findsNothing);
   });
 
+  testWidgets('composer explains the public audience', (tester) async {
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+    await pumpLocalizedApp(
+      tester,
+      const ComposeScreen(),
+      responses: baseResponses(),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.circlesAudiencePublicHint), findsOneWidget);
+  });
+
+  testWidgets('composer explains a members-only circle audience', (
+    tester,
+  ) async {
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+    await pumpLocalizedApp(
+      tester,
+      const ComposeScreen(
+        initialCircleId: 'circle-1',
+        initialCircleName: 'Board friends',
+      ),
+      responses: baseResponses(),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.circlesAudiencePrivateHint), findsOneWidget);
+  });
+
   testWidgets(
     'unified composer publishes encrypted circle original and translation',
     (tester) async {

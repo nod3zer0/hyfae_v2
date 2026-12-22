@@ -974,10 +974,10 @@ abstract class AppLocalizations {
   /// **'Rate this content'**
   String get rateThisContent;
 
-  /// Plain public-rating explanation in the rating sheet; makes no anonymity claim.
+  /// Public-rating explanation that distinguishes Quality's trust evidence from the reader's personal Agreement.
   ///
   /// In en, this message translates to:
-  /// **'This is your judgment for your feed. It is public on the network and feeds the trust your friends see.'**
+  /// **'This judgment is public on the network. Quality contributes topic-scoped trust evidence; Agreement remains your stated position.'**
   String get ratingHonesty;
 
   /// First-open education for the rating compass's horizontal agreement axis.
@@ -991,6 +991,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Quality: was it well made?'**
   String get compassEducationQuality;
+
+  /// Concrete first-open example showing why Quality and Agreement are independent.
+  ///
+  /// In en, this message translates to:
+  /// **'A careful argument can be high Quality even when you disagree with it.'**
+  String get compassEducationExample;
 
   /// Dismisses the first-open rating compass education.
   ///
@@ -8893,76 +8899,196 @@ abstract class AppLocalizations {
   /// **'The key in {store} is older than sealed accounts and is still plain text there. This version will not sign with it, and it will not delete it: once you have your recovery phrase saved, removing that entry is yours to do.'**
   String accountLegacyRowBody(String store);
 
-  /// Ends the first-run tour here rather than walking the rest of its pages. Its own key (not interestPickerSkip) because it lives in a different flow and the two may need to diverge; the wording is deliberately the same word.
+  /// Heading of the dismissible first-run card inside Home; leads with the reader's interests rather than network architecture.
   ///
   /// In en, this message translates to:
-  /// **'Skip'**
-  String get firstRunTourSkip;
+  /// **'Start with something you care about'**
+  String get firstRunGuideTitle;
 
-  /// Moves to the next page of the first-run tour. Not "Got it": the reader is advancing, not acknowledging.
+  /// Concrete first-run examples of reading, posting, discussion and events, plus the one posting rule a new author needs.
   ///
   /// In en, this message translates to:
-  /// **'Continue'**
-  String get firstRunTourNext;
+  /// **'Follow #movies, #science, #football or #cooking; share notes and photos; discuss posts; or organize a local event. Every post needs at least one tag so other people can find it.'**
+  String get firstRunGuideBody;
 
-  /// Screen-reader label for the tour's dot row, and the accessible form of a purely visual position marker. {current} is the page on screen, {total} is always three under the core-flow-onboarding Q543 contract.
+  /// Short first-run boundary between viewer-local effects, public activity and encrypted circle content.
   ///
   /// In en, this message translates to:
-  /// **'Page {current} of {total}'**
-  String firstRunTourPageIndicator(int current, int total);
+  /// **'Ratings and moderation shape your view, not network-wide verdicts. Public posts, follows, ratings and many flags are visible to others. Members-only circles encrypt group posts.'**
+  String get firstRunGuideVisibility;
 
-  /// Core-flow-onboarding topic one: relays carry the network, identity belongs to the reader's key, and no central company decides the feed.
+  /// Opens the standing interest picker from the first-run card or practical guide.
   ///
   /// In en, this message translates to:
-  /// **'A network, not a company'**
-  String get firstRunTourNetworkTitle;
+  /// **'Choose topics'**
+  String get firstRunGuidePickTopics;
 
-  /// Two short sentences matching the owner's scope: where content travels and what an account is. Key-custody detail stays on account creation, not this main-flow explanation.
+  /// Opens the practical guide's public, limited-audience, local and resource-sharing explanation.
   ///
   /// In en, this message translates to:
-  /// **'No company runs your feed. Independently run relays carry your posts and follows, and your key is your identity.'**
-  String get firstRunTourNetworkBody;
+  /// **'What is shared?'**
+  String get firstRunGuideSharingAction;
 
-  /// The posts page (the owner's how-posts-work topic, Q543): the two axes and what those choices shape - feed rank and trust.
+  /// Dismisses the inline first-run card without blocking access to the app or opening another screen.
   ///
   /// In en, this message translates to:
-  /// **'Posts: you set the direction'**
-  String get firstRunTourCompassTitle;
+  /// **'Not now'**
+  String get firstRunGuideDismiss;
 
-  /// The two axes and what the choice shapes, stated in the new reader's own control vocabulary rather than borrowed platform comparisons.
+  /// Title of the practical guide opened from Home or Settings.
   ///
   /// In en, this message translates to:
-  /// **'Rate posts by agreement and quality. Those ratings set what rises in your feed and shape trust throughout your network.'**
-  String get firstRunTourCompassBody;
+  /// **'Using Hyfae'**
+  String get guideTitle;
 
-  /// Last tour page, and the one that ends on an act rather than a dismissal (ticket 06). "Two" is a floor, not a cap - the picker accepts one or many.
+  /// One-paragraph product definition before the task-oriented guide sections.
   ///
   /// In en, this message translates to:
-  /// **'Pick two tags to start'**
-  String get firstRunTourTagsTitle;
+  /// **'Hyfae is a Nostr client for topic-based discussion, local events and small-group conversations. Relays carry signed events; your device applies your trust, feed and moderation settings.'**
+  String get guideIntro;
 
-  /// Says what the choice does (pins, which is what the picker actually does through pinnedTagsProvider) and where to change it later, so the page is not the only door to the setting it touches.
+  /// Guide section heading for feeds, tags and people.
   ///
   /// In en, this message translates to:
-  /// **'Tags are ownerless topics, not groups to join. Subscribe to put new posts on those topics in your home feed. Pick two to start; change them any time in the tag browser.'**
-  String get firstRunTourTagsBody;
+  /// **'Read and discover'**
+  String get guideReadTitle;
 
-  /// Opens the standing interest picker (the same sheet the empty feed and the tag browser offer - there is no second picker). A verb, because it opens something.
+  /// Explains the main feed surfaces and the difference between tag subscriptions and follows.
   ///
   /// In en, this message translates to:
-  /// **'Pick tags'**
-  String get firstRunTourTagsAction;
+  /// **'Choose tags to fill Home, browse Discover for people outside your follows, and follow people for the Friends feed. Tags collect posts by subject; a subscription concerns content, while a follow concerns a person.'**
+  String get guideReadBody;
 
-  /// Settings row (About section) that shows the first-run tour again, per user-testing ticket 06: a tester who skipped it, or who handed the phone to a colleague mid-tour, needs the explanation a second time.
+  /// Guide section heading for composing and audience selection.
   ///
   /// In en, this message translates to:
-  /// **'Replay the intro'**
+  /// **'Post to an audience'**
+  String get guidePostTitle;
+
+  /// Explains the composer, required topic tags and the audience selector without claiming every circle is private.
+  ///
+  /// In en, this message translates to:
+  /// **'Use + to write or add photos. Every public post needs at least one tag. Choose Public for everyone, or a writable circle when you want its membership and visibility rules.'**
+  String get guidePostBody;
+
+  /// Guide section heading for comments and the two rating axes.
+  ///
+  /// In en, this message translates to:
+  /// **'Discuss and rate'**
+  String get guideDiscussTitle;
+
+  /// Separates Quality from Agreement and states their different effects precisely.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a post to comment or quote it. Quality means well-made; Agreement means whether you share the position. A careful argument can be high Quality even when you disagree. Quality contributes topic-scoped trust evidence; Agreement is not turned into a group opinion.'**
+  String get guideDiscussBody;
+
+  /// Guide section heading for calendar events and RSVPs.
+  ///
+  /// In en, this message translates to:
+  /// **'Meet and keep an agenda'**
+  String get guideEventsTitle;
+
+  /// Names the current event workflows and the location-privacy default.
+  ///
+  /// In en, this message translates to:
+  /// **'Create an event, RSVP, check your Agenda, or save a proximity alert. Approximate-area location is the default; precise venue location is your explicit choice.'**
+  String get guideEventsBody;
+
+  /// Guide section heading for local groups, shared circles and direct messages.
+  ///
+  /// In en, this message translates to:
+  /// **'Circles and chat'**
+  String get guideGroupsTitle;
+
+  /// Distinguishes private local lenses, shared-circle audiences and the current DM boundary.
+  ///
+  /// In en, this message translates to:
+  /// **'Local groups filter public posts without publishing a roster. Shared circles have membership; members-only circles encrypt posts and media. Chat encrypts message bodies, but metadata remains visible and direct messages are still experimental.'**
+  String get guideGroupsBody;
+
+  /// Guide section heading for moderation and local effects.
+  ///
+  /// In en, this message translates to:
+  /// **'Control your own view'**
+  String get guideControlTitle;
+
+  /// Explains viewer-local moderation without promising global takedowns.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute or block locally, inspect hidden content, and choose how flags affect your view. Flags and votes are moderation evidence, not network-wide deletion.'**
+  String get guideControlBody;
+
+  /// Heading for the guide's audience and resource-sharing boundaries.
+  ///
+  /// In en, this message translates to:
+  /// **'What is shared?'**
+  String get guideSharingTitle;
+
+  /// Sharing row for ordinary public signed events.
+  ///
+  /// In en, this message translates to:
+  /// **'Public activity'**
+  String get guideSharingPublicTitle;
+
+  /// Lists the principal kinds of public evidence without calling every signal public.
+  ///
+  /// In en, this message translates to:
+  /// **'Ordinary posts and comments, your public profile and follows, public ratings and trust shares, many flags and votes, and public events and RSVPs are signed public activity.'**
+  String get guideSharingPublicBody;
+
+  /// Sharing row for members-only circles and direct messages.
+  ///
+  /// In en, this message translates to:
+  /// **'Limited audiences'**
+  String get guideSharingLimitedTitle;
+
+  /// States circle history and revocation limits plus the DM metadata boundary.
+  ///
+  /// In en, this message translates to:
+  /// **'Members-only circle content is encrypted for members. Current members can retrieve circle history; content already downloaded cannot be revoked. Direct-message bodies are encrypted for the recipient, but their routing and timing metadata are not hidden.'**
+  String get guideSharingLimitedBody;
+
+  /// Sharing row for controls and records that are not public posts.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal and local state'**
+  String get guideSharingLocalTitle;
+
+  /// Gives concrete examples of local controls and own-device synchronization.
+  ///
+  /// In en, this message translates to:
+  /// **'Mutes, blocks, hidden-content history, local search, feed and sharing settings, and transfer observations are not public posts. Local group definitions sync only across your own devices.'**
+  String get guideSharingLocalBody;
+
+  /// Sharing row distinguishing resource serving from publication.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage and bandwidth'**
+  String get guideSharingResourcesTitle;
+
+  /// Explains resource sharing without implying that it changes content visibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Your device may retain and serve cached event or media bytes allowed by Sharing & availability rules. Those rules control storage and bandwidth; they do not change a post\'\'s audience or publish your private settings.'**
+  String get guideSharingResourcesBody;
+
+  /// Final transport-metadata and local-storage warning in the practical guide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hyfae is not anonymous: relays, peers, TURN and media hosts can observe network metadata. The content database is not application-layer encrypted; use your device\'\'s protection for cached private history.'**
+  String get guidePrivacyNote;
+
+  /// Settings row opening the standing practical guide rather than replaying a blocking tour.
+  ///
+  /// In en, this message translates to:
+  /// **'Guide to Hyfae'**
   String get settingsFirstRunTitle;
 
-  /// Names what a replay will cost the reader to sit through, in the same three ideas the tour itself is built from - so the row is not an abstract "show tutorial" affordance.
+  /// Names the practical tasks and privacy boundaries covered by the guide.
   ///
   /// In en, this message translates to:
-  /// **'How the network works, how ratings shape your feed, and how to follow topics.'**
+  /// **'Post, follow topics, rate, join events, and understand what is shared.'**
   String get settingsFirstRunSubtitle;
 
   /// Settings row (About section) opening the diagnostics screen, per user-testing ticket 07: "nothing fails invisibly" - the ring of failures this install recorded, ready to copy into a report.
@@ -12441,6 +12567,18 @@ abstract class AppLocalizations {
   /// **'Public'**
   String get circlesAudiencePublic;
 
+  /// Persistent consequence text under the composer's Public audience choice.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone can read this post.'**
+  String get circlesAudiencePublicHint;
+
+  /// Persistent consequence text for a members-only circle audience.
+  ///
+  /// In en, this message translates to:
+  /// **'Only members of this circle can read its content.'**
+  String get circlesAudiencePrivateHint;
+
   /// Share a post to another circle.
   ///
   /// In en, this message translates to:
@@ -13928,6 +14066,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Retention, storage, network budgets, and availability'**
   String get sharingSettingsSubtitle;
+
+  /// Plain-language distinction between resource serving and social publication at the top of Sharing & availability.
+  ///
+  /// In en, this message translates to:
+  /// **'Serve cached events and media to others under your storage and bandwidth rules. This does not change who can read your posts or publish your private settings.'**
+  String get sharingOverviewIntro;
 
   /// Sharing overview tab.
   ///

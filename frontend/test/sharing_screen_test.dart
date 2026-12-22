@@ -21,6 +21,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Serving'), findsOneWidget);
+    expect(
+      find.textContaining('does not change who can read your posts'),
+      findsOneWidget,
+    );
     expect(find.widgetWithText(Tab, 'Rules'), findsNothing);
     expect(find.widgetWithText(Tab, 'Content'), findsNothing);
     expect(find.widgetWithText(Tab, 'Activity'), findsNothing);

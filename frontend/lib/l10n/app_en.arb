@@ -555,9 +555,9 @@
   "@rateThisContent": {
     "description": "Header of the two-axis compass rating sheet."
   },
-  "ratingHonesty": "This is your judgment for your feed. It is public on the network and feeds the trust your friends see.",
+  "ratingHonesty": "This judgment is public on the network. Quality contributes topic-scoped trust evidence; Agreement remains your stated position.",
   "@ratingHonesty": {
-    "description": "Plain public-rating explanation in the rating sheet; makes no anonymity claim."
+    "description": "Public-rating explanation that distinguishes Quality's trust evidence from the reader's personal Agreement."
   },
   "compassEducationAgreement": "Agreement: did they convince you?",
   "@compassEducationAgreement": {
@@ -566,6 +566,10 @@
   "compassEducationQuality": "Quality: was it well made?",
   "@compassEducationQuality": {
     "description": "First-open education for the rating compass's vertical quality axis."
+  },
+  "compassEducationExample": "A careful argument can be high Quality even when you disagree with it.",
+  "@compassEducationExample": {
+    "description": "Concrete first-open example showing why Quality and Agreement are independent."
   },
   "compassEducationDismiss": "Got it",
   "@compassEducationDismiss": {
@@ -6813,61 +6817,89 @@
       }
     }
   },
-  "firstRunTourSkip": "Skip",
-  "@firstRunTourSkip": {
-    "description": "Ends the first-run tour here rather than walking the rest of its pages. Its own key (not interestPickerSkip) because it lives in a different flow and the two may need to diverge; the wording is deliberately the same word."
+  "firstRunGuideTitle": "Start with something you care about",
+  "@firstRunGuideTitle": {
+    "description": "Heading of the dismissible first-run card inside Home; leads with the reader's interests rather than network architecture."
   },
-  "firstRunTourNext": "Continue",
-  "@firstRunTourNext": {
-    "description": "Moves to the next page of the first-run tour. Not \"Got it\": the reader is advancing, not acknowledging."
+  "firstRunGuideBody": "Follow #movies, #science, #football or #cooking; share notes and photos; discuss posts; or organize a local event. Every post needs at least one tag so other people can find it.",
+  "@firstRunGuideBody": {
+    "description": "Concrete first-run examples of reading, posting, discussion and events, plus the one posting rule a new author needs."
   },
-  "firstRunTourPageIndicator": "Page {current} of {total}",
-  "@firstRunTourPageIndicator": {
-    "description": "Screen-reader label for the tour's dot row, and the accessible form of a purely visual position marker. {current} is the page on screen, {total} is always three under the core-flow-onboarding Q543 contract.",
-    "placeholders": {
-      "current": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
+  "firstRunGuideVisibility": "Ratings and moderation shape your view, not network-wide verdicts. Public posts, follows, ratings and many flags are visible to others. Members-only circles encrypt group posts.",
+  "@firstRunGuideVisibility": {
+    "description": "Short first-run boundary between viewer-local effects, public activity and encrypted circle content."
   },
-  "firstRunTourNetworkTitle": "A network, not a company",
-  "@firstRunTourNetworkTitle": {
-    "description": "Core-flow-onboarding topic one: relays carry the network, identity belongs to the reader's key, and no central company decides the feed."
+  "firstRunGuidePickTopics": "Choose topics",
+  "@firstRunGuidePickTopics": {
+    "description": "Opens the standing interest picker from the first-run card or practical guide."
   },
-  "firstRunTourNetworkBody": "No company runs your feed. Independently run relays carry your posts and follows, and your key is your identity.",
-  "@firstRunTourNetworkBody": {
-    "description": "Two short sentences matching the owner's scope: where content travels and what an account is. Key-custody detail stays on account creation, not this main-flow explanation."
+  "firstRunGuideSharingAction": "What is shared?",
+  "@firstRunGuideSharingAction": {
+    "description": "Opens the practical guide's public, limited-audience, local and resource-sharing explanation."
   },
-  "firstRunTourCompassTitle": "Posts: you set the direction",
-  "@firstRunTourCompassTitle": {
-    "description": "The posts page (the owner's how-posts-work topic, Q543): the two axes and what those choices shape - feed rank and trust."
+  "firstRunGuideDismiss": "Not now",
+  "@firstRunGuideDismiss": {
+    "description": "Dismisses the inline first-run card without blocking access to the app or opening another screen."
   },
-  "firstRunTourCompassBody": "Rate posts by agreement and quality. Those ratings set what rises in your feed and shape trust throughout your network.",
-  "@firstRunTourCompassBody": {
-    "description": "The two axes and what the choice shapes, stated in the new reader's own control vocabulary rather than borrowed platform comparisons."
+  "guideTitle": "Using Hyfae",
+  "@guideTitle": {
+    "description": "Title of the practical guide opened from Home or Settings."
   },
-  "firstRunTourTagsTitle": "Pick two tags to start",
-  "@firstRunTourTagsTitle": {
-    "description": "Last tour page, and the one that ends on an act rather than a dismissal (ticket 06). \"Two\" is a floor, not a cap - the picker accepts one or many."
+  "guideIntro": "Hyfae is a Nostr client for topic-based discussion, local events and small-group conversations. Relays carry signed events; your device applies your trust, feed and moderation settings.",
+  "@guideIntro": {
+    "description": "One-paragraph product definition before the task-oriented guide sections."
   },
-  "firstRunTourTagsBody": "Tags are ownerless topics, not groups to join. Subscribe to put new posts on those topics in your home feed. Pick two to start; change them any time in the tag browser.",
-  "@firstRunTourTagsBody": {
-    "description": "Says what the choice does (pins, which is what the picker actually does through pinnedTagsProvider) and where to change it later, so the page is not the only door to the setting it touches."
-  },
-  "firstRunTourTagsAction": "Pick tags",
-  "@firstRunTourTagsAction": {
-    "description": "Opens the standing interest picker (the same sheet the empty feed and the tag browser offer - there is no second picker). A verb, because it opens something."
-  },
-  "settingsFirstRunTitle": "Replay the intro",
+  "guideReadTitle": "Read and discover",
+  "@guideReadTitle": {"description": "Guide section heading for feeds, tags and people."},
+  "guideReadBody": "Choose tags to fill Home, browse Discover for people outside your follows, and follow people for the Friends feed. Tags collect posts by subject; a subscription concerns content, while a follow concerns a person.",
+  "@guideReadBody": {"description": "Explains the main feed surfaces and the difference between tag subscriptions and follows."},
+  "guidePostTitle": "Post to an audience",
+  "@guidePostTitle": {"description": "Guide section heading for composing and audience selection."},
+  "guidePostBody": "Use + to write or add photos. Every public post needs at least one tag. Choose Public for everyone, or a writable circle when you want its membership and visibility rules.",
+  "@guidePostBody": {"description": "Explains the composer, required topic tags and the audience selector without claiming every circle is private."},
+  "guideDiscussTitle": "Discuss and rate",
+  "@guideDiscussTitle": {"description": "Guide section heading for comments and the two rating axes."},
+  "guideDiscussBody": "Open a post to comment or quote it. Quality means well-made; Agreement means whether you share the position. A careful argument can be high Quality even when you disagree. Quality contributes topic-scoped trust evidence; Agreement is not turned into a group opinion.",
+  "@guideDiscussBody": {"description": "Separates Quality from Agreement and states their different effects precisely."},
+  "guideEventsTitle": "Meet and keep an agenda",
+  "@guideEventsTitle": {"description": "Guide section heading for calendar events and RSVPs."},
+  "guideEventsBody": "Create an event, RSVP, check your Agenda, or save a proximity alert. Approximate-area location is the default; precise venue location is your explicit choice.",
+  "@guideEventsBody": {"description": "Names the current event workflows and the location-privacy default."},
+  "guideGroupsTitle": "Circles and chat",
+  "@guideGroupsTitle": {"description": "Guide section heading for local groups, shared circles and direct messages."},
+  "guideGroupsBody": "Local groups filter public posts without publishing a roster. Shared circles have membership; members-only circles encrypt posts and media. Chat encrypts message bodies, but metadata remains visible and direct messages are still experimental.",
+  "@guideGroupsBody": {"description": "Distinguishes private local lenses, shared-circle audiences and the current DM boundary."},
+  "guideControlTitle": "Control your own view",
+  "@guideControlTitle": {"description": "Guide section heading for moderation and local effects."},
+  "guideControlBody": "Mute or block locally, inspect hidden content, and choose how flags affect your view. Flags and votes are moderation evidence, not network-wide deletion.",
+  "@guideControlBody": {"description": "Explains viewer-local moderation without promising global takedowns."},
+  "guideSharingTitle": "What is shared?",
+  "@guideSharingTitle": {"description": "Heading for the guide's audience and resource-sharing boundaries."},
+  "guideSharingPublicTitle": "Public activity",
+  "@guideSharingPublicTitle": {"description": "Sharing row for ordinary public signed events."},
+  "guideSharingPublicBody": "Ordinary posts and comments, your public profile and follows, public ratings and trust shares, many flags and votes, and public events and RSVPs are signed public activity.",
+  "@guideSharingPublicBody": {"description": "Lists the principal kinds of public evidence without calling every signal public."},
+  "guideSharingLimitedTitle": "Limited audiences",
+  "@guideSharingLimitedTitle": {"description": "Sharing row for members-only circles and direct messages."},
+  "guideSharingLimitedBody": "Members-only circle content is encrypted for members. Current members can retrieve circle history; content already downloaded cannot be revoked. Direct-message bodies are encrypted for the recipient, but their routing and timing metadata are not hidden.",
+  "@guideSharingLimitedBody": {"description": "States circle history and revocation limits plus the DM metadata boundary."},
+  "guideSharingLocalTitle": "Personal and local state",
+  "@guideSharingLocalTitle": {"description": "Sharing row for controls and records that are not public posts."},
+  "guideSharingLocalBody": "Mutes, blocks, hidden-content history, local search, feed and sharing settings, and transfer observations are not public posts. Local group definitions sync only across your own devices.",
+  "@guideSharingLocalBody": {"description": "Gives concrete examples of local controls and own-device synchronization."},
+  "guideSharingResourcesTitle": "Storage and bandwidth",
+  "@guideSharingResourcesTitle": {"description": "Sharing row distinguishing resource serving from publication."},
+  "guideSharingResourcesBody": "Your device may retain and serve cached event or media bytes allowed by Sharing & availability rules. Those rules control storage and bandwidth; they do not change a post''s audience or publish your private settings.",
+  "@guideSharingResourcesBody": {"description": "Explains resource sharing without implying that it changes content visibility."},
+  "guidePrivacyNote": "Hyfae is not anonymous: relays, peers, TURN and media hosts can observe network metadata. The content database is not application-layer encrypted; use your device''s protection for cached private history.",
+  "@guidePrivacyNote": {"description": "Final transport-metadata and local-storage warning in the practical guide."},
+  "settingsFirstRunTitle": "Guide to Hyfae",
   "@settingsFirstRunTitle": {
-    "description": "Settings row (About section) that shows the first-run tour again, per user-testing ticket 06: a tester who skipped it, or who handed the phone to a colleague mid-tour, needs the explanation a second time."
+    "description": "Settings row opening the standing practical guide rather than replaying a blocking tour."
   },
-  "settingsFirstRunSubtitle": "How the network works, how ratings shape your feed, and how to follow topics.",
+  "settingsFirstRunSubtitle": "Post, follow topics, rate, join events, and understand what is shared.",
   "@settingsFirstRunSubtitle": {
-    "description": "Names what a replay will cost the reader to sit through, in the same three ideas the tour itself is built from - so the row is not an abstract \"show tutorial\" affordance."
+    "description": "Names the practical tasks and privacy boundaries covered by the guide."
   },
   "settingsDiagnosticsTitle": "Diagnostics",
   "@settingsDiagnosticsTitle": {
@@ -9800,6 +9832,10 @@
   "@circlesAudience": {"description": "Audience selector on the unified composer."},
   "circlesAudiencePublic": "Public",
   "@circlesAudiencePublic": {"description": "Public audience choice on the unified composer."},
+  "circlesAudiencePublicHint": "Anyone can read this post.",
+  "@circlesAudiencePublicHint": {"description": "Persistent consequence text under the composer's Public audience choice."},
+  "circlesAudiencePrivateHint": "Only members of this circle can read its content.",
+  "@circlesAudiencePrivateHint": {"description": "Persistent consequence text for a members-only circle audience."},
   "circlesShareToCircle": "Share to circle",
   "@circlesShareToCircle": {"description": "Share a post to another circle."},
   "circlesShareToPublic": "Share publicly",
@@ -10348,6 +10384,8 @@
   "@sharingTitle": {"description": "Title of the resource sharing and availability console."},
   "sharingSettingsSubtitle": "Retention, storage, network budgets, and availability",
   "@sharingSettingsSubtitle": {"description": "Subtitle of the simplified sharing settings destination."},
+  "sharingOverviewIntro": "Serve cached events and media to others under your storage and bandwidth rules. This does not change who can read your posts or publish your private settings.",
+  "@sharingOverviewIntro": {"description": "Plain-language distinction between resource serving and social publication at the top of Sharing & availability."},
   "sharingTabOverview": "Overview",
   "@sharingTabOverview": {"description": "Sharing overview tab."},
   "sharingTabStorage": "Storage",

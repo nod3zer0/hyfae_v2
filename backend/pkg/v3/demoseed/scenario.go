@@ -428,10 +428,10 @@ func socialAndCollaborativeActs() []Act {
 		{Who: "noa", Module: "profile", Op: "set", Request: map[string]any{"name": "Noa Brooks"}},
 		{Who: "ren", Module: "profile", Op: "set", Request: map[string]any{"name": "Ren Ellis"}},
 
-		// Forty-one ordinary posts. Meals, pets, music, weather, bikes,
-		// travel, Linux, peer-to-peer sharing, team sports, and making things
-		// are the main timeline rather than a frame around the moderation
-		// fixtures.
+		// Forty-seven ordinary posts. Meals, pets, music, weather, bikes,
+		// books, film, science, local news, parenting, health, travel, Linux,
+		// peer-to-peer sharing, team sports, and making things are the main
+		// timeline rather than a frame around the moderation fixtures.
 		{Who: "hal", Module: "post", Op: "create", Request: map[string]any{
 			"content": "Rain started halfway through my ride, so the long way home became the underpass way home. At least the new brake pads are finally quiet.",
 			"tags":    []any{"cycling", "weather"},
@@ -506,7 +506,7 @@ func socialAndCollaborativeActs() []Act {
 		}},
 		{Who: "ren", Module: "post", Op: "create", Request: map[string]any{
 			"content": "A quiet production deploy, a useful code review, and out of the office before dark. Some good workdays are pleasantly uneventful.",
-			"tags":    []any{"work", "programming"},
+			"tags":    []any{"work", "programming", "technology"},
 		}},
 		{Who: "ren", Module: "post", Op: "create", Request: map[string]any{
 			"content": "Bouldering after work: finally stopped muscling the green route and used my feet like everyone kept telling me. Felt easier almost immediately.",
@@ -718,6 +718,35 @@ func socialAndCollaborativeActs() []Act {
 		// trailing anything - so it matches the census key.
 		{Who: demoName, Module: "retention", Op: "interest.set", Request: map[string]any{
 			"objects": []any{map[string]any{"kind": "url", "value": "https://www.kingarthurbaking.com/learn/ingredient-weight-chart"}},
+		}},
+
+		// Broad everyday interests sit beside the original hobby fixtures. They
+		// are appended after every ordinal reference, so the trust story and its
+		// post IDs keep their meaning while Home gains books, film, science,
+		// parenting, health and local news on its first boot.
+		{Who: "liv", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Library book club picked a short-story collection this month. We planned to discuss one story and ended up reading our favorite paragraphs aloud until closing time.",
+			"tags":    []any{"books", "reading", "education"},
+		}},
+		{Who: "elm", Module: "post", Op: "create", Request: map[string]any{
+			"content": "The Saturday matinee was an old stop-motion adventure with a squeaky projector and a packed front row. The practical monsters got more applause than the heroes.",
+			"tags":    []any{"movies", "film"},
+		}},
+		{Who: "ren", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Public observatory night: Saturn's rings were sharp enough to see the gap, and a volunteer let us compare the eyepiece with a phone-camera adapter.",
+			"tags":    []any{"science", "space"},
+		}},
+		{Who: "noa", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Spent the morning turning two cardboard boxes into a puppet theatre with my niece. The tickets were buttons, the interval lasted three seconds, and the sequel is already booked.",
+			"tags":    []any{"parenting", "family", "crafts"},
+		}},
+		{Who: "dee", Module: "post", Op: "create", Request: map[string]any{
+			"content": "Ten minutes of stretching after the morning walk actually happened every day this week. No transformation montage, just a less grumpy back and a habit worth keeping.",
+			"tags":    []any{"health", "fitness"},
+		}},
+		{Who: "cay", Module: "post", Op: "create", Request: map[string]any{
+			"content": "The corner library starts opening on Sunday afternoons next month, with the first weekend devoted to board games and a used-book swap.",
+			"tags":    []any{"news", "local", "books"},
 		}},
 	}
 	return acts

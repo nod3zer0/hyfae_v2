@@ -1,65 +1,56 @@
-# Core-flow onboarding — how the network works
+# Core-flow onboarding — practical first-run guide
 
-Status: shipped (2026-11-15).
+Status: revised and verified (2026-12-22).
 
-Owner direction, verbatim:
+Owner direction:
 
-> We need do some kind onboarding explaining network works,
-> how posts work, tags are — only important features
-> main flow.
+> Explain what the network is for, how to use its functions, and what is shared,
+> without a flat or intrusive introduction. Broaden the default topics and demo
+> beyond a narrow mycology/gardening focus.
 
-## Settled (2026-11-14)
+## Current contract
 
-The existing first-run page flow is rewritten to three owner topics
-(network → posts/ratings → tags), one idea per page, skippable, shown
-once. The sequence ends in the standing interest picker, whose action
-the tag page just justified. The mandatory display-name step stays in
-signup (identity-presentation). Czech-first, with English through the
-existing l10n path.
-
-## What shipped
-
-`frontend/lib/src/app/first_run_tour.dart` now always builds exactly
-three pages:
-
-1. **A network, not a company** — independent relays carry posts and
-   follows; the reader's key is their identity.
-2. **You set the direction** — agreement and quality ratings decide
-   feed rank and shape network trust.
-3. **Ownerless topics** — tags are topics rather than groups; selecting
-   two subscriptions starts a populated home feed, with later changes
-   in the tag browser.
-
-Both locales state these mechanics without borrowing platform labels.
-The tags page explains that subscribing to a topic changes the home
-feed rather than joining a group. The name step still precedes the
-tour during account creation (`app.dart`); the tour's created/replayed
-paths share the same three topics rather than repeating a custody
-browser page.
-
-The last page continues to call `InterestPickerSheet`, followed by
-`FirstRunTourController.markSeen`, preserving a key existing
-invariant: the first cold feed need not be empty and dismissing the
-picker never nags later. Skip and replay behavior is unchanged.
-
-Removed obsolete phrase-page forwarding from the widget tree and
-updated the screenshot fixture's page names and count.
+- App startup always opens the real navigation shell after identity is ready.
+  No carousel or preference read blocks the feed.
+- A dismissible card appears inside Home on a device whose first-run flag is
+  unanswered. It appears on empty and populated feeds, including the demo.
+- The card gives concrete activities and topic examples, states the public /
+  local / members-only boundary briefly, and offers three complete answers:
+  **Choose topics**, **What is shared?**, or **Not now**.
+- Choosing topics opens the existing `InterestPickerSheet`; dismissing the
+  picker or saving its selection marks the first-run card answered. The card's
+  close action uses the same persisted device-local flag. Existing seen flags
+  are retained.
+- The card and Settings open the same scrollable practical guide. It covers
+  reading, posting, comments and two-axis ratings, events, circles and chat,
+  viewer-local moderation, and four sharing boundaries: public activity,
+  limited audiences, personal/local state, and cached resource serving.
+- English and Czech use the existing ARB/generated-localization path. The
+  rating sheet includes a concrete Quality/Agreement example and no longer
+  implies that Agreement becomes trust evidence. The composer always states
+  the selected audience's consequence. Sharing & availability explains that
+  serving cached bytes does not change post visibility.
+- The starter vocabulary has 33 broad topics, including news, science,
+  technology, books, movies, sports, health, parenting, education and local
+  interests alongside the existing hobbies. Topic chips scroll while the
+  picker's question and Skip/Follow actions remain on screen.
+- Demo seed version 4 contains 65 Home rows: 12 original narrative cards, 47
+  ordinary social posts, and 6 object posts. New ordinary posts cover books,
+  movies, science, parenting, health and local news. Discovery contains six
+  stranger posts spanning photography, repair, books, movies, science and
+  sports. Discovery-only posts remain excluded from Home. Native and browser
+  artifacts are regenerated together.
 
 ## Verification
 
-- `flutter test test/first_run_tour_test.dart
-  test/interest_picker_sheet_test.dart` — 10 tests passing: the
-  network/rating/tags sequence, one-topic-per-page semantics, three-page
-  counter, existing picker pin/skip path, persistence across relaunch,
-  settings replay, and Czech copy.
-- `flutter test integration_test/screenshot_test.dart -d linux
-  --plain-name 'first-run tour: the three topics, and the picker on the
-  last'` — passed; `tour_network.png`, `tour_compass.png`,
-  `tour_tags.png` and `tour_tags_picker.png` inspected.
-- `flutter test integration_test/screenshot_test.dart -d linux
-  --plain-name 'first-run tour in Czech, and the worst-case pair'` —
-  passed; the Czech tag page at 280dp is readable and fully on-screen
-  (`tour_tags_cs_280.png`).
-- `flutter test --concurrency=4 test/` — 840 tests passing.
-- `theme_contrast_test.dart` and `design_doctrine_guard_test.dart`
-  passed; targeted Dart analysis reports no issues.
+- `flutter test` over the guide, picker, rating, circles, sharing, feed and
+  design-doctrine files: 74 tests passed.
+- `flutter test` over the remaining affected app-entry and Home caller files:
+  60 tests passed.
+- `flutter analyze --no-pub`: no issues.
+- `go test -tags sqlite_fts5 ./pkg/v3/demoseed/...`: demo and shipped-artifact
+  packages passed.
+- Filtered Linux renderer runs passed for the practical guide in English and
+  Czech (including 280dp), first-run Home, expanded picker, rating education,
+  circle/public composers, and Sharing & availability. The generated PNGs were
+  inspected for hierarchy, clipping, audience copy and topic breadth.

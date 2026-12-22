@@ -54,10 +54,14 @@ void main() {
   ) async {
     final ProviderContainer container = await pumpSheet(tester);
 
+    await tester.ensureVisible(find.text('#mycology'));
     await tester.tap(find.text('#mycology'));
+    await tester.ensureVisible(find.text('#fermentation'));
     await tester.tap(find.text('#fermentation'));
     await tester.pump();
 
+    final Rect save = tester.getRect(find.text('Follow 2 tags'));
+    expect(save.bottom, lessThanOrEqualTo(600));
     await tester.tap(find.text('Follow 2 tags'));
     await tester.pumpAndSettle();
 
@@ -66,6 +70,25 @@ void main() {
       containsAll(<String>['mycology', 'fermentation']),
     );
     expect(container.read(interestPickerDoneProvider), isTrue);
+  });
+
+  testWidgets('cold-start choices cover mainstream interests', (
+    WidgetTester tester,
+  ) async {
+    await pumpSheet(tester);
+
+    for (final String tag in <String>[
+      '#news',
+      '#science',
+      '#movies',
+      '#books',
+      '#sports',
+      '#health',
+      '#parenting',
+      '#local',
+    ]) {
+      expect(find.text(tag), findsOneWidget, reason: '$tag is a starter topic');
+    }
   });
 
   testWidgets('Skip marks the picker done without pinning anything', (

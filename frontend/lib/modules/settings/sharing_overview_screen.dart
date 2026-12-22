@@ -12,6 +12,7 @@ class SharingOverviewScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final status = ref.watch(sharingStatusProvider);
     return status.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -27,6 +28,8 @@ class SharingOverviewScreen extends ConsumerWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(HyfaeTokens.space4),
           children: <Widget>[
+            Text(l10n.sharingOverviewIntro, style: HyfaeText.bodySmall),
+            const SizedBox(height: HyfaeTokens.space4),
             _SummaryCard(snapshot: snapshot),
             const SizedBox(height: HyfaeTokens.space4),
             _PlaneCard(snapshot: snapshot),

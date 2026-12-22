@@ -339,6 +339,26 @@ func seedDiscoveryRing(ctx context.Context, demo *persona, cast map[string]*pers
 			content: "Repair café today: one radio, two lamps, and a kettle saved from the tip. The owner stayed to learn how the kettle switch works.",
 			tags:    []string{"repair", "diy"},
 		},
+		{
+			who:     "noa",
+			content: "Book club swapped novels on the station platform tonight. I arrived with one battered mystery and left with a poetry collection and three recommendations.",
+			tags:    []string{"books", "reading"},
+		},
+		{
+			who:     "jo",
+			content: "Finally watched the animated film everyone at rehearsal kept quoting. The background paintings alone deserved the big screen.",
+			tags:    []string{"movies", "film"},
+		},
+		{
+			who:     "ren",
+			content: "The science museum's simple pendulum room kept us busy for an hour: change one length, watch a completely different pattern appear.",
+			tags:    []string{"science", "education"},
+		},
+		{
+			who:     "elm",
+			content: "Pickup football in the park welcomed three complete beginners today. Nobody kept score, everyone learned a name, and the rematch is next Saturday.",
+			tags:    []string{"sports", "football"},
+		},
 	}
 	for i, sample := range samples {
 		author := cast[sample.who]

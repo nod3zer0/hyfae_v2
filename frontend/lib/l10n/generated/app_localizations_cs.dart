@@ -544,13 +544,17 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get ratingHonesty =>
-      'Jde o tvůj úsudek pro tvůj feed. Hodnocení je veřejné v síti a ovlivňuje důvěru, kterou vidí tvoji přátelé.';
+      'Toto hodnocení je veřejné v síti. Kvalita přidává důkazy důvěry v daném tématu; Souhlas zůstává tvým vlastním stanoviskem.';
 
   @override
   String get compassEducationAgreement => 'Souhlas: přesvědčili vás?';
 
   @override
   String get compassEducationQuality => 'Kvalita: byl dobře zpracovaný?';
+
+  @override
+  String get compassEducationExample =>
+      'Pečlivý argument může mít vysokou Kvalitu, i když s ním nesouhlasíš.';
 
   @override
   String get compassEducationDismiss => 'Rozumím';
@@ -5722,46 +5726,115 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
-  String get firstRunTourSkip => 'Přeskočit';
+  String get firstRunGuideTitle => 'Začni tím, co tě zajímá';
 
   @override
-  String get firstRunTourNext => 'Pokračovat';
+  String get firstRunGuideBody =>
+      'Sleduj #movies, #science, #football nebo #cooking, sdílej poznámky a fotky, diskutuj u postů nebo zorganizuj místní akci. Každý post potřebuje aspoň jeden štítek, aby ho ostatní našli.';
 
   @override
-  String firstRunTourPageIndicator(int current, int total) {
-    return 'Strana $current ze $total';
-  }
+  String get firstRunGuideVisibility =>
+      'Hodnocení a moderace mění tvoje zobrazení, ne verdikt pro celou síť. Veřejné posty, sledování, hodnocení a mnohá označení vidí ostatní. Kroužky jen pro členy šifrují skupinové posty.';
 
   @override
-  String get firstRunTourNetworkTitle => 'Síť, ne firma';
+  String get firstRunGuidePickTopics => 'Vybrat témata';
 
   @override
-  String get firstRunTourNetworkBody =>
-      'Tvůj feed neřídí žádná firma. Tvoje posty a sledování přenášejí nezávislé relaye a tvůj klíč je tvoje identita.';
+  String get firstRunGuideSharingAction => 'Co se sdílí?';
 
   @override
-  String get firstRunTourCompassTitle => 'Posty: směr určuješ ty';
+  String get firstRunGuideDismiss => 'Teď ne';
 
   @override
-  String get firstRunTourCompassBody =>
-      'Posty hodnotíš podle souhlasu a kvality. Hodnocení určuje, co vystoupá ve tvém feedu, a buduje důvěru v celé tvojí síti.';
+  String get guideTitle => 'Jak používat Hyfae';
 
   @override
-  String get firstRunTourTagsTitle => 'Vyber si dva štítky na začátek';
+  String get guideIntro =>
+      'Hyfae je Nostr klient pro diskuse podle témat, místní akce a konverzace v malých skupinách. Relaye přenášejí podepsané události; tvoje zařízení použije tvoje nastavení důvěry, feedu a moderace.';
 
   @override
-  String get firstRunTourTagsBody =>
-      'Štítky jsou otevřená témata, ne skupiny, do kterých se vstupuje. Odebíráním dostaneš nové posty k těmto tématům do domácího feedu. Vyber dva na začátek; v prohlížeči štítků je změníš kdykoli.';
+  String get guideReadTitle => 'Čti a objevuj';
 
   @override
-  String get firstRunTourTagsAction => 'Vybrat štítky';
+  String get guideReadBody =>
+      'Výběrem štítků naplníš Domov, v Objevování najdeš lidi mimo svá sledování a sledováním lidí naplníš feed Přátelé. Štítky sdružují posty podle tématu; odběr se týká obsahu a sledování konkrétní osoby.';
 
   @override
-  String get settingsFirstRunTitle => 'Spustit úvod znovu';
+  String get guidePostTitle => 'Publikuj pro vybrané publikum';
+
+  @override
+  String get guidePostBody =>
+      'Přes + napíšeš post nebo přidáš fotky. Každý veřejný post potřebuje aspoň jeden štítek. Zvol Veřejně pro všechny, nebo kroužek, ve kterém můžeš psát, pro jeho pravidla členství a viditelnosti.';
+
+  @override
+  String get guideDiscussTitle => 'Diskutuj a hodnoť';
+
+  @override
+  String get guideDiscussBody =>
+      'Otevřením postu můžeš komentovat nebo citovat. Kvalita říká, jak dobře je příspěvek zpracovaný; Souhlas, zda sdílíš jeho stanovisko. Pečlivý argument může mít vysokou Kvalitu, i když nesouhlasíš. Kvalita přidává důkazy důvěry v daném tématu; Souhlas se nemění v názor skupiny.';
+
+  @override
+  String get guideEventsTitle => 'Potkávejte se a plánuj';
+
+  @override
+  String get guideEventsBody =>
+      'Vytvoř akci, potvrď účast, otevři svoji Agendu nebo si nastav upozornění na akce v okolí. Ve výchozím stavu sdílíš jen přibližnou oblast; přesné místo je tvoje výslovná volba.';
+
+  @override
+  String get guideGroupsTitle => 'Kroužky a chat';
+
+  @override
+  String get guideGroupsBody =>
+      'Místní skupiny filtrují veřejné posty bez zveřejnění seznamu členů. Sdílené kroužky mají členství; kroužky jen pro členy šifrují posty a média. Chat šifruje text zpráv, ale metadata zůstávají viditelná a soukromé zprávy jsou pořád experimentální.';
+
+  @override
+  String get guideControlTitle => 'Nastav si vlastní zobrazení';
+
+  @override
+  String get guideControlBody =>
+      'Ztlum nebo zablokuj obsah jen u sebe, prohlédni si skrytý obsah a zvol, jak se označení projeví ve tvém zobrazení. Označení a hlasy jsou důkazy pro moderaci, ne smazání obsahu v celé síti.';
+
+  @override
+  String get guideSharingTitle => 'Co se sdílí?';
+
+  @override
+  String get guideSharingPublicTitle => 'Veřejná aktivita';
+
+  @override
+  String get guideSharingPublicBody =>
+      'Běžné posty a komentáře, veřejný profil a sledování, veřejná hodnocení a sdílení důvěry, mnohá označení a hlasy a také veřejné akce a odpovědi na ně jsou podepsaná veřejná aktivita.';
+
+  @override
+  String get guideSharingLimitedTitle => 'Omezené publikum';
+
+  @override
+  String get guideSharingLimitedBody =>
+      'Obsah kroužků jen pro členy je šifrovaný pro jejich členy. Aktuální členové si mohou vyžádat historii kroužku; už stažený obsah nejde odvolat. Texty soukromých zpráv jsou šifrované pro příjemce, ale informace o směrování a čase odeslání skryté nejsou.';
+
+  @override
+  String get guideSharingLocalTitle => 'Osobní a místní stav';
+
+  @override
+  String get guideSharingLocalBody =>
+      'Ztlumení, blokace, historie skrytého obsahu, místní hledání, nastavení feedu a sdílení a záznamy přenosů nejsou veřejné posty. Definice místních skupin se synchronizují jen mezi tvými zařízeními.';
+
+  @override
+  String get guideSharingResourcesTitle => 'Úložiště a přenos dat';
+
+  @override
+  String get guideSharingResourcesBody =>
+      'Toto zařízení může podle pravidel Sdílení a dostupnost uchovávat a poskytovat bajty událostí nebo médií z mezipaměti. Tato pravidla řídí úložiště a přenos dat; nemění publikum postu ani nezveřejňují tvoje soukromé nastavení.';
+
+  @override
+  String get guidePrivacyNote =>
+      'Hyfae není anonymní: relaye, partneři, služby TURN a hostitelé médií mohou pozorovat metadata sítě. Databáze obsahu není šifrovaná na úrovni aplikace; uloženou soukromou historii chraň zabezpečením zařízení.';
+
+  @override
+  String get settingsFirstRunTitle => 'Průvodce Hyfae';
 
   @override
   String get settingsFirstRunSubtitle =>
-      'Jak funguje síť, jak hodnocení řadí tvůj feed a jak sledovat témata.';
+      'Posty, sledování témat, hodnocení, akce a přehled toho, co se sdílí.';
 
   @override
   String get settingsDiagnosticsTitle => 'Diagnostika';
@@ -8273,6 +8346,13 @@ class AppLocalizationsCs extends AppLocalizations {
   String get circlesAudiencePublic => 'Veřejně';
 
   @override
+  String get circlesAudiencePublicHint => 'Tento post může číst kdokoli.';
+
+  @override
+  String get circlesAudiencePrivateHint =>
+      'Obsah tohoto kroužku mohou číst jen jeho členové.';
+
+  @override
   String get circlesShareToCircle => 'Sdílet do kroužku';
 
   @override
@@ -9225,6 +9305,10 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get sharingSettingsSubtitle =>
       'Retence, úložiště, síťové limity a dostupnost';
+
+  @override
+  String get sharingOverviewIntro =>
+      'Poskytujte ostatním události a média z mezipaměti podle svých pravidel pro úložiště a přenos dat. Tím se nemění, kdo může číst vaše posty, ani se nezveřejňuje vaše soukromé nastavení.';
 
   @override
   String get sharingTabOverview => 'Přehled';

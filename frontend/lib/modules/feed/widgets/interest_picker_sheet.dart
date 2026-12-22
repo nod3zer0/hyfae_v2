@@ -50,16 +50,37 @@ class _InterestPickerSheetState extends ConsumerState<InterestPickerSheet> {
     const List<String> starterTags = <String>[
       'nostr',
       'introductions',
-      'photography',
-      'cooking',
+      'news',
+      'science',
+      'technology',
       'programming',
-      'music',
+      'photography',
       'art',
-      'gaming',
+      'music',
       'books',
-      'gardening',
-      'cycling',
+      'movies',
+      'gaming',
+      'history',
+      'cooking',
+      'food',
+      'baking',
       'coffee',
+      'gardening',
+      'nature',
+      'travel',
+      'sports',
+      'football',
+      'cycling',
+      'running',
+      'outdoors',
+      'diy',
+      'repair',
+      'crafts',
+      'parenting',
+      'pets',
+      'health',
+      'education',
+      'local',
     ];
 
     // Trending first (the now-signal), census as the fallback when the
@@ -100,10 +121,12 @@ class _InterestPickerSheetState extends ConsumerState<InterestPickerSheet> {
 
     return Padding(
       padding: const EdgeInsets.all(HyfaeTokens.space4),
-      // Scrollable, not clipped: eighteen chips plus actions can exceed
-      // a short sheet, and a cold-start questionnaire whose Save button
-      // is off-screen answers nothing.
-      child: SingleChildScrollView(
+      // The topic list scrolls; the question and actions do not. A broad starter
+      // vocabulary must not push Save below a short phone's viewport.
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -112,27 +135,31 @@ class _InterestPickerSheetState extends ConsumerState<InterestPickerSheet> {
             const SizedBox(height: HyfaeTokens.space2),
             Text(l10n.interestPickerBody, style: HyfaeText.bodySmall),
             const SizedBox(height: HyfaeTokens.space3),
-            Wrap(
-              spacing: HyfaeTokens.space2,
-              runSpacing: HyfaeTokens.space2,
-              children: <Widget>[
-                for (final String tag in <String>[
-                  ...starters,
-                  ...trending,
-                  ...census,
-                ])
-                  FilterChip(
-                    label: Text('#$tag'),
-                    selected: _selected.contains(tag),
-                    onSelected: (bool on) => setState(() {
-                      if (on) {
-                        _selected.add(tag);
-                      } else {
-                        _selected.remove(tag);
-                      }
-                    }),
-                  ),
-              ],
+            Flexible(
+              child: SingleChildScrollView(
+                child: Wrap(
+                  spacing: HyfaeTokens.space2,
+                  runSpacing: HyfaeTokens.space2,
+                  children: <Widget>[
+                    for (final String tag in <String>[
+                      ...starters,
+                      ...trending,
+                      ...census,
+                    ])
+                      FilterChip(
+                        label: Text('#$tag'),
+                        selected: _selected.contains(tag),
+                        onSelected: (bool on) => setState(() {
+                          if (on) {
+                            _selected.add(tag);
+                          } else {
+                            _selected.remove(tag);
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: HyfaeTokens.space4),
             Row(

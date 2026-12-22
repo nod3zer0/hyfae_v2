@@ -6,14 +6,14 @@ import (
 )
 
 // The timeline is a social account, not a rack of moderation fixtures. These
-// forty-one authored moments are the consumer-visible contract: every named
+// forty-seven authored moments are the consumer-visible contract: every named
 // author and excerpt must survive seeding through post.feed, and each one
 // must carry one of its authored topic tags.
 func TestSeededTimelineContainsAuthoredEverydayPosts(t *testing.T) {
 	demo, _ := seedAndBoot(t)
 	rows := feedOf(t, demo)
-	if len(rows) != 59 {
-		t.Fatalf("feed rows = %d, want 12 narrative cards plus 41 everyday posts plus the objects chapter's 6", len(rows))
+	if len(rows) != 65 {
+		t.Fatalf("feed rows = %d, want 12 narrative cards plus 47 everyday posts plus the objects chapter's 6", len(rows))
 	}
 
 	fixtures := []struct {
@@ -62,6 +62,12 @@ func TestSeededTimelineContainsAuthoredEverydayPosts(t *testing.T) {
 		{"kit", "Thunder rattled the windows", "weather"},
 		{"liv", "late dahlias at the Saturday market", "flowers"},
 		{"noa", "Built a narrow hallway shelf", "woodworking"},
+		{"liv", "Library book club picked a short-story collection", "books"},
+		{"elm", "Saturday matinee was an old stop-motion adventure", "movies"},
+		{"ren", "Public observatory night", "science"},
+		{"noa", "turning two cardboard boxes into a puppet theatre", "parenting"},
+		{"dee", "Ten minutes of stretching after the morning walk", "health"},
+		{"cay", "corner library starts opening on Sunday afternoons", "news"},
 	}
 
 	ordinaryIDs := map[string]bool{}
@@ -83,8 +89,8 @@ func TestSeededTimelineContainsAuthoredEverydayPosts(t *testing.T) {
 			t.Errorf("ordinary post %q does not carry its authored %q tag: %v", fixture.excerpt, fixture.tag, row.Tags)
 		}
 	}
-	if len(ordinaryIDs) != 41 {
-		t.Fatalf("ordinary signed posts = %d, want exactly 41", len(ordinaryIDs))
+	if len(ordinaryIDs) != 47 {
+		t.Fatalf("ordinary signed posts = %d, want exactly 47", len(ordinaryIDs))
 	}
 	if len(ordinaryAuthors) != 14 {
 		t.Fatalf("ordinary-post authors = %d, want 14 (everyone except dedicated spam fixture gus)", len(ordinaryAuthors))

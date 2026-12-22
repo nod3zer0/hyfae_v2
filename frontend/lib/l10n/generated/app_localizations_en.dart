@@ -531,13 +531,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ratingHonesty =>
-      'This is your judgment for your feed. It is public on the network and feeds the trust your friends see.';
+      'This judgment is public on the network. Quality contributes topic-scoped trust evidence; Agreement remains your stated position.';
 
   @override
   String get compassEducationAgreement => 'Agreement: did they convince you?';
 
   @override
   String get compassEducationQuality => 'Quality: was it well made?';
+
+  @override
+  String get compassEducationExample =>
+      'A careful argument can be high Quality even when you disagree with it.';
 
   @override
   String get compassEducationDismiss => 'Got it';
@@ -5564,46 +5568,115 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get firstRunTourSkip => 'Skip';
+  String get firstRunGuideTitle => 'Start with something you care about';
 
   @override
-  String get firstRunTourNext => 'Continue';
+  String get firstRunGuideBody =>
+      'Follow #movies, #science, #football or #cooking; share notes and photos; discuss posts; or organize a local event. Every post needs at least one tag so other people can find it.';
 
   @override
-  String firstRunTourPageIndicator(int current, int total) {
-    return 'Page $current of $total';
-  }
+  String get firstRunGuideVisibility =>
+      'Ratings and moderation shape your view, not network-wide verdicts. Public posts, follows, ratings and many flags are visible to others. Members-only circles encrypt group posts.';
 
   @override
-  String get firstRunTourNetworkTitle => 'A network, not a company';
+  String get firstRunGuidePickTopics => 'Choose topics';
 
   @override
-  String get firstRunTourNetworkBody =>
-      'No company runs your feed. Independently run relays carry your posts and follows, and your key is your identity.';
+  String get firstRunGuideSharingAction => 'What is shared?';
 
   @override
-  String get firstRunTourCompassTitle => 'Posts: you set the direction';
+  String get firstRunGuideDismiss => 'Not now';
 
   @override
-  String get firstRunTourCompassBody =>
-      'Rate posts by agreement and quality. Those ratings set what rises in your feed and shape trust throughout your network.';
+  String get guideTitle => 'Using Hyfae';
 
   @override
-  String get firstRunTourTagsTitle => 'Pick two tags to start';
+  String get guideIntro =>
+      'Hyfae is a Nostr client for topic-based discussion, local events and small-group conversations. Relays carry signed events; your device applies your trust, feed and moderation settings.';
 
   @override
-  String get firstRunTourTagsBody =>
-      'Tags are ownerless topics, not groups to join. Subscribe to put new posts on those topics in your home feed. Pick two to start; change them any time in the tag browser.';
+  String get guideReadTitle => 'Read and discover';
 
   @override
-  String get firstRunTourTagsAction => 'Pick tags';
+  String get guideReadBody =>
+      'Choose tags to fill Home, browse Discover for people outside your follows, and follow people for the Friends feed. Tags collect posts by subject; a subscription concerns content, while a follow concerns a person.';
 
   @override
-  String get settingsFirstRunTitle => 'Replay the intro';
+  String get guidePostTitle => 'Post to an audience';
+
+  @override
+  String get guidePostBody =>
+      'Use + to write or add photos. Every public post needs at least one tag. Choose Public for everyone, or a writable circle when you want its membership and visibility rules.';
+
+  @override
+  String get guideDiscussTitle => 'Discuss and rate';
+
+  @override
+  String get guideDiscussBody =>
+      'Open a post to comment or quote it. Quality means well-made; Agreement means whether you share the position. A careful argument can be high Quality even when you disagree. Quality contributes topic-scoped trust evidence; Agreement is not turned into a group opinion.';
+
+  @override
+  String get guideEventsTitle => 'Meet and keep an agenda';
+
+  @override
+  String get guideEventsBody =>
+      'Create an event, RSVP, check your Agenda, or save a proximity alert. Approximate-area location is the default; precise venue location is your explicit choice.';
+
+  @override
+  String get guideGroupsTitle => 'Circles and chat';
+
+  @override
+  String get guideGroupsBody =>
+      'Local groups filter public posts without publishing a roster. Shared circles have membership; members-only circles encrypt posts and media. Chat encrypts message bodies, but metadata remains visible and direct messages are still experimental.';
+
+  @override
+  String get guideControlTitle => 'Control your own view';
+
+  @override
+  String get guideControlBody =>
+      'Mute or block locally, inspect hidden content, and choose how flags affect your view. Flags and votes are moderation evidence, not network-wide deletion.';
+
+  @override
+  String get guideSharingTitle => 'What is shared?';
+
+  @override
+  String get guideSharingPublicTitle => 'Public activity';
+
+  @override
+  String get guideSharingPublicBody =>
+      'Ordinary posts and comments, your public profile and follows, public ratings and trust shares, many flags and votes, and public events and RSVPs are signed public activity.';
+
+  @override
+  String get guideSharingLimitedTitle => 'Limited audiences';
+
+  @override
+  String get guideSharingLimitedBody =>
+      'Members-only circle content is encrypted for members. Current members can retrieve circle history; content already downloaded cannot be revoked. Direct-message bodies are encrypted for the recipient, but their routing and timing metadata are not hidden.';
+
+  @override
+  String get guideSharingLocalTitle => 'Personal and local state';
+
+  @override
+  String get guideSharingLocalBody =>
+      'Mutes, blocks, hidden-content history, local search, feed and sharing settings, and transfer observations are not public posts. Local group definitions sync only across your own devices.';
+
+  @override
+  String get guideSharingResourcesTitle => 'Storage and bandwidth';
+
+  @override
+  String get guideSharingResourcesBody =>
+      'Your device may retain and serve cached event or media bytes allowed by Sharing & availability rules. Those rules control storage and bandwidth; they do not change a post\'s audience or publish your private settings.';
+
+  @override
+  String get guidePrivacyNote =>
+      'Hyfae is not anonymous: relays, peers, TURN and media hosts can observe network metadata. The content database is not application-layer encrypted; use your device\'s protection for cached private history.';
+
+  @override
+  String get settingsFirstRunTitle => 'Guide to Hyfae';
 
   @override
   String get settingsFirstRunSubtitle =>
-      'How the network works, how ratings shape your feed, and how to follow topics.';
+      'Post, follow topics, rate, join events, and understand what is shared.';
 
   @override
   String get settingsDiagnosticsTitle => 'Diagnostics';
@@ -8027,6 +8100,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get circlesAudiencePublic => 'Public';
 
   @override
+  String get circlesAudiencePublicHint => 'Anyone can read this post.';
+
+  @override
+  String get circlesAudiencePrivateHint =>
+      'Only members of this circle can read its content.';
+
+  @override
   String get circlesShareToCircle => 'Share to circle';
 
   @override
@@ -8949,6 +9029,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get sharingSettingsSubtitle =>
       'Retention, storage, network budgets, and availability';
+
+  @override
+  String get sharingOverviewIntro =>
+      'Serve cached events and media to others under your storage and bandwidth rules. This does not change who can read your posts or publish your private settings.';
 
   @override
   String get sharingTabOverview => 'Overview';

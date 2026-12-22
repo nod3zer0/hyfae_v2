@@ -8,73 +8,85 @@ import '../../modules/feed/widgets/interest_picker_sheet.dart';
 import '../../shared/providers/first_run_tour_provider.dart';
 import '../../shared/theme/app_theme.dart';
 
-/// The first-run tour (core-flow-onboarding Q543): network, then ratings,
-/// then topic subscriptions. Three owner topics, one idea per page,
-/// ending on the standing interest picker rather than a dismissal.
-///
-/// Account creation's recovery-phrase screen owns key custody. Replaying
-/// from Settings shows the same three main-flow topics, not a second
-/// custody lesson.
-///
-/// The tour mounts either as `home` on a first run or as a pushed
-/// Settings route. `_finish` handles both: the seen flag replaces the
-/// former; popping ends the latter.
-class FirstRunTour extends ConsumerStatefulWidget {
-  const FirstRunTour({super.key});
+/// The compact first-run explanation embedded in Home. It never blocks the
+/// feed: picking topics, opening the guide, and dismissing are all complete
+/// answers, and the parent owns those navigation/state transitions.
+class FirstRunGuideCard extends StatelessWidget {
+  const FirstRunGuideCard({
+    super.key,
+    required this.onPickTopics,
+    required this.onOpenGuide,
+    required this.onDismiss,
+  });
+
+  final VoidCallback onPickTopics;
+  final VoidCallback onOpenGuide;
+  final VoidCallback onDismiss;
 
   @override
-  ConsumerState<FirstRunTour> createState() => _FirstRunTourState();
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        HyfaeTokens.space4,
+        HyfaeTokens.space3,
+        HyfaeTokens.space4,
+        0,
+      ),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(HyfaeTokens.space4),
+        decoration: BoxDecoration(
+          color: HyfaeColors.card,
+          borderRadius: BorderRadius.circular(HyfaeTokens.radiusLg),
+          border: Border.all(color: HyfaeColors.border, width: 0.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(l10n.firstRunGuideTitle, style: HyfaeText.heading),
+            const SizedBox(height: HyfaeTokens.space2),
+            Text(l10n.firstRunGuideBody, style: HyfaeText.bodySmall),
+            const SizedBox(height: HyfaeTokens.space2),
+            Text(l10n.firstRunGuideVisibility, style: HyfaeText.bodySmall),
+            const SizedBox(height: HyfaeTokens.space3),
+            Wrap(
+              spacing: HyfaeTokens.space2,
+              runSpacing: HyfaeTokens.space1,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                FilledButton(
+                  onPressed: onPickTopics,
+                  child: Text(l10n.firstRunGuidePickTopics),
+                ),
+                TextButton(
+                  onPressed: onOpenGuide,
+                  child: Text(l10n.firstRunGuideSharingAction),
+                ),
+                TextButton(
+                  onPressed: onDismiss,
+                  child: Text(l10n.firstRunGuideDismiss),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-class _FirstRunTourState extends ConsumerState<FirstRunTour> {
-  int _page = 0;
+/// The practical guide opened from the first-run card or Settings. The class
+/// name is historical: this is no longer a paged tour and never gates startup.
+class FirstRunTour extends ConsumerWidget {
+  const FirstRunTour({super.key});
 
-  /// The pages, in order, for this visit. Built per call because the copy comes
-  /// from the active locale, and a locale change mid-tour should re-write the
-  /// page the reader is standing on rather than keep English under Czech.
-  List<_TourPage> _pages(AppLocalizations l10n) => <_TourPage>[
-    _TourPage(
-      icon: Icons.public,
-      title: l10n.firstRunTourNetworkTitle,
-      body: l10n.firstRunTourNetworkBody,
-    ),
-    _TourPage(
-      icon: Icons.compass_calibration_outlined,
-      title: l10n.firstRunTourCompassTitle,
-      body: l10n.firstRunTourCompassBody,
-    ),
-    _TourPage(
-      icon: Icons.label_outline,
-      title: l10n.firstRunTourTagsTitle,
-      body: l10n.firstRunTourTagsBody,
-    ),
-  ];
-
-  void _finish() {
-    // Not awaited: the flag write is a SharedPreferences round trip, and the
-    // reader has already decided. The controller flips its state synchronously
-    // before it writes, so the tour is gone from `home` on this frame either
-    // way.
-    unawaited(ref.read(firstRunTourProvider.notifier).markSeen());
-    if (!mounted) return;
-    // The pushed visit (the Settings row) has to be popped as a route; the
-    // first-run visit IS the home route, where `canPop` is false and the flag
-    // above is what swaps the shell in.
-    final NavigatorState navigator = Navigator.of(context);
-    if (navigator.canPop()) navigator.pop();
-  }
-
-  /// The last page's act: the standing interest picker, the same sheet the empty
-  /// feed and the tag browser offer. There is deliberately no second picker
-  /// here - pinning through this row reaches `pinnedTagsProvider` the way every
-  /// other pin does, and it is the sheet that marks itself answered.
-  Future<void> _openPicker() async {
+  Future<void> _pickTopics(BuildContext context, WidgetRef ref) async {
+    // Capture the controller before the sheet can replace this route. Pinning
+    // still goes through the one standing picker and its one subscription list.
+    final FirstRunTourController seen = ref.read(firstRunTourProvider.notifier);
     await showModalBottomSheet<void>(
       context: context,
-      // The surface tier, not surfaceHigh: the ladder this app draws is page <
-      // sheet < card/field, and a sheet wearing the card tier flattens the two
-      // and puts its own caption copy a tier too low (the tag browser's defect,
-      // recorded in the design doctrine).
       backgroundColor: HyfaeTokens.surface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
@@ -84,117 +96,93 @@ class _FirstRunTourState extends ConsumerState<FirstRunTour> {
       ),
       builder: (_) => const InterestPickerSheet(),
     );
-    // Either way the sheet went away - Save, Skip, or the scrim - the tour is
-    // over: its last page has been acted on, and holding a reader on a page
-    // they have already answered is the nag this ticket says not to build.
-    if (!mounted) return;
-    _finish();
+    unawaited(seen.markSeen());
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final List<_TourPage> pages = _pages(l10n);
-    // A locale change cannot change the page count mid-visit, but a future page
-    // list could; clamping is one line and the alternative is a range error on
-    // the screen whose job is to be the friendliest in the app.
-    final int page = _page.clamp(0, pages.length - 1);
-    final _TourPage current = pages[page];
-    final bool last = page == pages.length - 1;
-
     return Scaffold(
-      backgroundColor: HyfaeTokens.bg,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(
-              horizontal: HyfaeTokens.space5,
-              vertical: HyfaeTokens.space5,
-            ),
+      appBar: AppBar(title: Text(l10n.guideTitle)),
+      body: ListView(
+        padding: const EdgeInsets.all(HyfaeTokens.space4),
+        children: <Widget>[
+          Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
+              constraints: const BoxConstraints(maxWidth: 720),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  // One idea per page, one focal point per page: the icon is the
-                  // idea's mark and the display-size title is the sentence the
-                  // reader is meant to leave with (non-negotiable 4). The accent
-                  // glyph is 32px, well over the 3:1 a meaningful graphic owes on
-                  // this fill.
-                  Icon(current.icon, size: 32, color: HyfaeTokens.accent),
-                  const SizedBox(height: HyfaeTokens.space4),
-                  Text(current.title, style: HyfaeText.display),
+                  Text(l10n.guideIntro, style: HyfaeText.body),
                   const SizedBox(height: HyfaeTokens.space3),
-                  // The body tier is the reading tier on this fill; the page's
-                  // one sentence is the least expendable line on it, so it never
-                  // wears the caption tier (the notification preview's defect).
-                  Text(current.body, style: HyfaeText.body),
-                  const SizedBox(height: HyfaeTokens.space5),
-                  _dots(pages.length, page, l10n),
-                  const SizedBox(height: HyfaeTokens.space5),
-                  Row(
-                    children: <Widget>[
-                      // Skip is on every page including the last: "I have heard
-                      // enough" is a complete answer at any point in a tour, and
-                      // it ends the same flag the last page's act does.
-                      TextButton(
-                        onPressed: _finish,
-                        child: Text(l10n.firstRunTourSkip),
-                      ),
-                      const Spacer(),
-                      FilledButton(
-                        onPressed: last ? _openPicker : _next,
-                        child: Text(
-                          last
-                              ? l10n.firstRunTourTagsAction
-                              : l10n.firstRunTourNext,
-                        ),
-                      ),
-                    ],
+                  FilledButton(
+                    onPressed: () => _pickTopics(context, ref),
+                    child: Text(l10n.firstRunGuidePickTopics),
                   ),
+                  const SizedBox(height: HyfaeTokens.space4),
+                  _GuideSection(
+                    icon: Icons.tag,
+                    title: l10n.guideReadTitle,
+                    body: l10n.guideReadBody,
+                  ),
+                  _GuideSection(
+                    icon: Icons.edit_outlined,
+                    title: l10n.guidePostTitle,
+                    body: l10n.guidePostBody,
+                  ),
+                  _GuideSection(
+                    icon: Icons.compass_calibration_outlined,
+                    title: l10n.guideDiscussTitle,
+                    body: l10n.guideDiscussBody,
+                  ),
+                  _GuideSection(
+                    icon: Icons.festival_outlined,
+                    title: l10n.guideEventsTitle,
+                    body: l10n.guideEventsBody,
+                  ),
+                  _GuideSection(
+                    icon: Icons.group_outlined,
+                    title: l10n.guideGroupsTitle,
+                    body: l10n.guideGroupsBody,
+                  ),
+                  _GuideSection(
+                    icon: Icons.tune_outlined,
+                    title: l10n.guideControlTitle,
+                    body: l10n.guideControlBody,
+                  ),
+                  const SizedBox(height: HyfaeTokens.space2),
+                  Text(l10n.guideSharingTitle, style: HyfaeText.title),
+                  const SizedBox(height: HyfaeTokens.space3),
+                  _SharingRow(
+                    title: l10n.guideSharingPublicTitle,
+                    body: l10n.guideSharingPublicBody,
+                  ),
+                  _SharingRow(
+                    title: l10n.guideSharingLimitedTitle,
+                    body: l10n.guideSharingLimitedBody,
+                  ),
+                  _SharingRow(
+                    title: l10n.guideSharingLocalTitle,
+                    body: l10n.guideSharingLocalBody,
+                  ),
+                  _SharingRow(
+                    title: l10n.guideSharingResourcesTitle,
+                    body: l10n.guideSharingResourcesBody,
+                  ),
+                  const SizedBox(height: HyfaeTokens.space2),
+                  Text(l10n.guidePrivacyNote, style: HyfaeText.bodySmall),
                 ],
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
-
-  void _next() {
-    setState(() => _page++);
-  }
-
-  /// Position, said twice: the dots carry it for the eye (the current one is
-  /// bigger as well as brighter, so it is not colour alone) and the label carries
-  /// it for a screen reader, which would otherwise hear identical boxes.
-  Widget _dots(int total, int page, AppLocalizations l10n) => Semantics(
-    label: l10n.firstRunTourPageIndicator(page + 1, total),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        for (int i = 0; i < total; i++) ...<Widget>[
-          Container(
-            width: i == page ? 10 : 6,
-            height: i == page ? 10 : 6,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: i == page ? HyfaeTokens.accent : HyfaeTokens.textTertiary,
-            ),
-          ),
-          if (i != total - 1) const SizedBox(width: HyfaeTokens.space2),
-        ],
-      ],
-    ),
-  );
 }
 
-/// One page of the tour: a mark, a title, one sentence. Deliberately no action
-/// of its own - the actions belong to the widget that owns the sequence, so the
-/// last page cannot grow a button that forgets to end the tour.
-class _TourPage {
-  const _TourPage({
+class _GuideSection extends StatelessWidget {
+  const _GuideSection({
     required this.icon,
     required this.title,
     required this.body,
@@ -203,4 +191,47 @@ class _TourPage {
   final IconData icon;
   final String title;
   final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: HyfaeTokens.space4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(icon, size: 20, color: HyfaeTokens.accent),
+              const SizedBox(width: HyfaeTokens.space2),
+              Expanded(child: Text(title, style: HyfaeText.heading)),
+            ],
+          ),
+          const SizedBox(height: HyfaeTokens.space2),
+          Text(body, style: HyfaeText.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+
+class _SharingRow extends StatelessWidget {
+  const _SharingRow({required this.title, required this.body});
+
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: HyfaeTokens.space3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(title, style: HyfaeText.label),
+          const SizedBox(height: HyfaeTokens.space1),
+          Text(body, style: HyfaeText.bodySmall),
+        ],
+      ),
+    );
+  }
 }

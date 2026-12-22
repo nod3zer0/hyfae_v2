@@ -17,7 +17,6 @@ import 'shared/telemetry/graph_telemetry_bridge.dart';
 import 'shared/telemetry/telemetry_service.dart';
 import 'shared/engine_provider.dart';
 import 'shared/l10n/locale_provider.dart';
-import 'shared/providers/first_run_tour_provider.dart';
 import 'shared/providers/device_condition_bridge.dart';
 import 'shared/theme/app_theme.dart';
 import 'src/app/account_gate.dart';
@@ -27,7 +26,6 @@ import 'src/app/app_control.dart';
 import 'src/app/boot_waiting_screen.dart';
 import 'src/app/bootstrap.dart';
 import 'src/app/engine_init_failed_screen.dart';
-import 'src/app/first_run_tour.dart';
 import 'src/app/recovery_phrase_screen.dart';
 import 'src/core/contracts/account_reasons.dart';
 import 'src/core/contracts/backend_contracts.dart';
@@ -352,7 +350,7 @@ class _HyfaeAppState extends ConsumerState<HyfaeApp> {
         onRetry: () => _boot(),
         onBoot: (BootRequest account) => _boot(account: account),
         // The acknowledgement ends the phrase screen and hands the reader to
-        // the name step, whose own ending starts the first-run tour - which
+        // the name step, whose own ending opens Home with its inline guide - which
         // does not repeat the phrase page it follows (ticket 06).
         onRecoveryAcknowledged: () => setState(() {
           _createdAccount = false;
@@ -458,25 +456,12 @@ class _HyfaeMaterialApp extends ConsumerWidget {
     );
   }
 
-  /// What a running node shows: the first-run tour the first time this device
-  /// uses it (user-testing ticket 06), the shell every time after.
-  ///
-  /// The order is not interchangeable, and this line is the whole reason the tour
-  /// is not mounted above the identity read: its last page asks the reader to pin
-  /// two tags, and the picker's options come from a live node. A reader met by
-  /// the tour while the node was still booting would be handed an empty
-  /// questionnaire.
-  ///
-  /// The `null` case is why [firstRunTourProvider] carries three answers rather
-  /// than two: the stored flag lands a frame or two after this builds, and reading
-  /// "the store has not answered" as "never shown" would flash the tour in front
-  /// of every returning reader on the way in.
+  /// A running node always opens the real shell. First-run help lives inside
+  /// Home, where it can be dismissed without standing between the reader and
+  /// the app; its asynchronous preference read never gates this transition.
   Widget _afterIdentity(WidgetRef ref) {
     TelemetryService.instance.markAccountReady();
-    final bool? tourSeen = ref.watch(firstRunTourProvider);
-    if (tourSeen == null) return const BootWaitingScreen();
-    if (tourSeen) return const _NavigationShell();
-    return const FirstRunTour();
+    return const _NavigationShell();
   }
 
   @override
@@ -597,7 +582,7 @@ class _HyfaeMaterialApp extends ConsumerWidget {
           : createdAccount
           ? RecoveryPhraseScreen(onDone: onRecoveryAcknowledged)
           // The one-time name step (live report 2026-10-29), between the phrase
-          // and the tour: the account has no public name yet and the restoring
+          // and the inline guide: the account has no public name yet and the restoring
           // of one is a deliberate act here, not something a back gesture can
           // stand in for. Same one-time rule as the phrase, one exception -
           // skipping is a real answer, because a name is changeable where the
