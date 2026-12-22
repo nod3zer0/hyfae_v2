@@ -31,6 +31,7 @@ class _LocalGroupDetailScreenState
       effectiveGroupMembersProvider(widget.groupId),
     );
     return groups.when(
+      skipError: groups.hasValue,
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (Object error, _) => Scaffold(

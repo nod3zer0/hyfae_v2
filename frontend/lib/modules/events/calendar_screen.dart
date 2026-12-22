@@ -55,6 +55,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   Widget build(BuildContext context) {
     final events = ref.watch(agendaProvider);
     return events.when(
+      skipError: events.hasValue,
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => Center(child: CopyableErrorText(error.toString())),
       data: (items) => _buildCalendar(context, items),
@@ -71,10 +72,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final selectedEvents = _eventsOn(items, _selectedDay);
 
     return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(agendaProvider);
-        await ref.read(agendaProvider.future);
-      },
+      onRefresh: () => ref.read(agendaProvider.notifier).refresh(),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [

@@ -6,6 +6,7 @@ import '../../src/core/ffi/hyfae_engine.dart';
 import '../../shared/engine_provider.dart';
 
 import '../../shared/engine/engine_helper.dart';
+import '../../shared/providers/session_data_cache.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import 'feed_controller_base.dart';
@@ -58,11 +59,6 @@ class TagFeedController extends FeedControllerBase {
   /// once the provider is disposing, and the drop leg runs exactly then.
   HyfaeEngine? _surfaceEngine;
 
-  /// The last widen this tag's controller issued (the widen throttle's
-  /// window anchor): one network re-consult per five minutes per tag,
-  /// not one per slice re-entry.
-  DateTime? _lastWidenAt;
-
   /// Debounce for dial-move re-requests: the sliders fire onChanged on
   /// every drag frame, and each post.feed on a cold tag opens WSS REQs
   /// to the relays — one gesture used to open dozens of concurrent
@@ -76,16 +72,21 @@ class TagFeedController extends FeedControllerBase {
       ? 'tag:$tag'
       : 'tag:$tag:authors:${Object.hashAll(query.authors!)}';
 
-  // Network-pooling ticket 11 (bug 02): the slice keeps its loaded
-  // state across navigation — re-entering a tab re-renders instantly
-  // from the held page instead of a blank re-fetch.
-  @override
-  bool get keepAlive => true;
-
   /// The build-time (re)open's widen decision, captured by [onBuild]
   /// before the base fires the initial request: the throttle stamps its
   /// anchor first, so the flag (not the anchor) carries the decision.
   bool _widenPending = false;
+
+  /// Explicit pull/button refresh: bypass the navigation throttle while the
+  /// held page remains visible, and anchor the next navigation window.
+  Future<void> refreshFromNetwork() {
+    _widenPending = true;
+    ref.read(sessionDataCacheProvider).write((
+      'tag-widen',
+      tag,
+    ), DateTime.now());
+    return refresh(isInitial: true);
+  }
 
   @override
   Map<String, Object?> buildPayload({
@@ -158,16 +159,17 @@ class TagFeedController extends FeedControllerBase {
     // catch-up — the offline-window comments the reader came back for —
     // got declined. The pull-to-refresh keeps its explicit,
     // one-at-a-time widen.
-    // build() has not set state yet — the held feed reads through the
-    // previous instance's state, which an autoDispose rebuild does not
-    // carry — so the gate is the throttle alone: first build widens
-    // (fresh controller, stale anchor), a re-entry inside the window
-    // does not.
+    // The session cache carries the held page and this anchor across
+    // autoDispose rebuilds: the first build in a window widens, a re-entry
+    // inside the window does not. Explicit gestures use refreshFromNetwork.
+    final SessionDataCache cache = ref.read(sessionDataCacheProvider);
+    final Object widenKey = ('tag-widen', tag);
     final DateTime now = DateTime.now();
+    final DateTime? lastWiden = cache.read<DateTime>(widenKey);
     _widenPending =
-        _lastWidenAt == null ||
-        now.difference(_lastWidenAt!) > const Duration(minutes: 5);
-    _lastWidenAt = now;
+        lastWiden == null ||
+        now.difference(lastWiden) > const Duration(minutes: 5);
+    if (_widenPending) cache.write(widenKey, now);
   }
 
   /// The surface leg (the surface-following rendezvous): this slice's

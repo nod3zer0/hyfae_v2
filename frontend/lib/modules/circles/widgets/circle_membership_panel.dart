@@ -69,6 +69,7 @@ class _CircleMembershipPanelState extends ConsumerState<CircleMembershipPanel> {
     final circles = ref.watch(circlesProvider).value ?? const <CircleInfo>[];
     final state = ref.watch(membershipStateProvider);
     return state.when(
+      skipError: state.hasValue,
       loading: () => const Padding(
         padding: EdgeInsets.all(HyfaeTokens.space3),
         child: Center(child: CircularProgressIndicator()),

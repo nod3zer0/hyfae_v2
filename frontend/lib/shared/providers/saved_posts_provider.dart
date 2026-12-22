@@ -7,31 +7,41 @@ import '../engine_provider.dart';
 import '../models/local_event.dart';
 import '../models/post.dart';
 import '../models/serializers/post_serializer.dart';
+import 'session_data_cache.dart';
 
 /// The saved-posts surface (pins-and-saves ticket 02): the local
 /// custodianship the save affordance writes and the Saved screen reads.
 /// Saves are pins - the backend keeps them against author deletions
 /// through the deletion-ask flow - and this list is strictly local
 /// state, this node's store, this user's verdict.
-final savedPostsProvider = FutureProvider.autoDispose<List<Object>>((
-  ref,
-) async {
-  final engine = ref.watch(engineProvider);
-  final payload = await engine.query(
-    module: BackendEndpoints.postModule,
-    operation: BackendEndpoints.postSavedList,
-    // Boot-window congestion: the read re-issues idempotently.
-    retries: 2,
-  );
-  final notes = payload['notes'] as List? ?? const [];
-  return <Object>[
-    for (final note in notes)
-      if (note is Map)
-        (note['Kind'] == 31923
-            ? LocalEvent.fromNote(Map<String, Object?>.from(note))
-            : PostSerializer.fromNote(Map<String, Object?>.from(note))),
-  ];
-});
+final savedPostsProvider =
+    NotifierProvider.autoDispose<
+      SavedPostsController,
+      AsyncValue<List<Object>>
+    >(SavedPostsController.new);
+
+class SavedPostsController extends SessionQueryController<List<Object>> {
+  @override
+  Object get cacheKey => 'saved-posts';
+
+  @override
+  Future<List<Object>> fetch() async {
+    final engine = ref.read(engineProvider);
+    final payload = await engine.query(
+      module: BackendEndpoints.postModule,
+      operation: BackendEndpoints.postSavedList,
+      retries: 2,
+    );
+    final notes = payload['notes'] as List? ?? const [];
+    return <Object>[
+      for (final note in notes)
+        if (note is Map)
+          (note['Kind'] == 31923
+              ? LocalEvent.fromNote(Map<String, Object?>.from(note))
+              : PostSerializer.fromNote(Map<String, Object?>.from(note))),
+    ];
+  }
+}
 
 /// One author's held posts and comments - the evidence picker's list
 /// (pins-and-saves ticket 03): the rows this node actually holds, each

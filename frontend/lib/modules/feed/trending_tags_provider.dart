@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
-import 'home_feed_provider.dart';
+import 'post_ingested_signal_provider.dart';
 
 /// One row of the trending read (post.trendingTags, feed tailoring): a
 /// flat tag and how many held posts carried it inside the recent

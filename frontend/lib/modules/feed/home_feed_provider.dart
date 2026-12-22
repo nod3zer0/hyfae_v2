@@ -6,14 +6,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../shared/engine/engine_helper.dart';
+import '../../shared/providers/session_data_cache.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/local_event.dart';
 import '../../shared/models/serializers/post_serializer.dart';
-import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 import 'feed_page_size.dart';
+import 'post_ingested_signal_provider.dart';
 import 'hidden_feed_summary.dart';
 import 'trending_objects_provider.dart';
 import 'feed_provider.dart';
@@ -65,66 +66,24 @@ final homeFeedProvider = NotifierProvider.autoDispose
       (HomeFeedKey key) => HomeFeedController(key.tags, key.objects),
     );
 
-/// The union pages the home controllers have held, typed (the Join-
-/// clears-the-page carry): when a subscribe widens the union, the new
-/// key mints a new controller whose [feedPageCache] slot is empty, and
-/// the page cleared to a spinner. Subscriptions only add, so every
-/// post a narrower union held survives into the wider one — this map
-/// lets the new controller find the superseded page and seed from it.
-/// Keys are structurally compared [HomeFeedKey]s, never parsed strings.
-final Map<HomeFeedKey, FeedState> homeUnionPageCache =
-    <HomeFeedKey, FeedState>{};
-
 /// Removes every held revision of a deleted calendar event before invalidated
-/// controllers reseed from the session caches. Without this, a rebuilt feed
-/// repaints the deleted card from [feedPageCache] or [homeUnionPageCache].
-void removeDeletedEventFromFeedCaches(LocalEvent deleted) {
-  FeedState purge(FeedState state) => state.copyWith(
-    events: state.events
-        .where(
-          (event) =>
-              event.id != deleted.id && event.coordinate != deleted.coordinate,
-        )
-        .toList(growable: false),
+/// controllers reseed from the session cache. Without this, a rebuilt feed
+/// repaints the deleted card from a cached [FeedState].
+void removeDeletedEventFromFeedCaches(
+  SessionDataCache cache,
+  LocalEvent deleted,
+) {
+  cache.updateValues<FeedState>(
+    (state) => state.copyWith(
+      events: state.events
+          .where(
+            (event) =>
+                event.id != deleted.id &&
+                event.coordinate != deleted.coordinate,
+          )
+          .toList(growable: false),
+    ),
   );
-
-  feedPageCache.updateAll((_, state) => purge(state));
-  homeUnionPageCache.updateAll((_, state) => purge(state));
-}
-
-/// The live-ingest counter (the "optimistic feed" ask): bumps every
-/// time the engine's posts handler reports new bytes landed
-/// (post.ingested, throttled backend-side to one signal per window).
-/// The home feed listens and re-reads the store — the read IS the
-/// optimistic render; the signal only says when there is new material.
-/// A counter, not a bool: two signals inside one listener's scheduler
-/// microtask must both count, and listeners compare nothing.
-final postIngestedSignalProvider = NotifierProvider<PostIngestedSignal, int>(
-  PostIngestedSignal.new,
-);
-
-class PostIngestedSignal extends Notifier<int> {
-  @override
-  int build() {
-    final StreamSubscription<EngineEvent> sub = ref
-        .read(engineProvider)
-        .events
-        .listen(_onEvent);
-    ref.onDispose(sub.cancel);
-    return 0;
-  }
-
-  void _onEvent(EngineEvent event) {
-    if (event.type != 'notification') return;
-    final isPost =
-        event.module == BackendEndpoints.postModule &&
-        event.operation == 'post.ingested';
-    final isCalendar =
-        event.module == BackendEndpoints.calendarModule &&
-        event.operation == 'event.ingested';
-    if (!isPost && !isCalendar) return;
-    state = state + 1;
-  }
 }
 
 Set<String> _mergeSparseLocality(
@@ -176,10 +135,6 @@ class HomeFeedController extends Notifier<FeedState> {
     // continuous source, widen is the cold-start fallback
     // (network-pooling ticket 11, bug 01).
     unawaited(_requestFeed(widen: true));
-    // Network-pooling ticket 11 (bug 02): the slice keeps its loaded
-    // state across navigation — re-entering a tab re-renders instantly
-    // from the held page instead of a blank re-fetch.
-    ref.keepAlive();
     // The optimistic-backfill signal (the live-ingest ask): reads
     // answer from the local store, so when the engine reports new
     // bytes LANDED (a throttled post.ingested notification from the
@@ -198,11 +153,14 @@ class HomeFeedController extends Notifier<FeedState> {
     // members of the wider union (subscriptions only add), so the
     // nearest narrower page seeds this one and the incoming refresh
     // re-reads the top against the real wider scope.
-    final FeedState carried = _carryFromWiderUnion();
-    final FeedState seeded = feedPageCache[_cacheKey] ?? carried;
-    return (homeUnionPageCache[HomeFeedKey(tags, objects)] = seeded).copyWith(
-      loading: seeded.posts.isEmpty,
-    );
+    final SessionDataCache cache = ref.read(sessionDataCacheProvider);
+    final HomeFeedKey unionKey = HomeFeedKey(tags, objects);
+    final FeedState? seeded =
+        cache.read<FeedState>(_cacheKey) ??
+        cache.read<FeedState>(unionKey) ??
+        _carryFromWiderUnion();
+    if (seeded != null) cache.write(unionKey, seeded);
+    return seeded?.copyWith(loading: false) ?? const FeedState(loading: true);
   }
 
   /// The nearest earlier page whose union this key's union CONTAINS:
@@ -211,22 +169,23 @@ class HomeFeedController extends Notifier<FeedState> {
   /// held posts all survive into the wider scope. An empty state when
   /// nothing qualifies (the cold start, where there is legitimately
   /// nothing to carry).
-  FeedState _carryFromWiderUnion() {
+  FeedState? _carryFromWiderUnion() {
     final HomeFeedKey self = HomeFeedKey(tags, objects);
     FeedState? best;
-    for (final MapEntry<HomeFeedKey, FeedState> entry
-        in homeUnionPageCache.entries) {
-      final HomeFeedKey earlier = entry.key;
+    for (final MapEntry<Object, Object> entry
+        in ref.read(sessionDataCacheProvider).entries) {
+      if (entry.key is! HomeFeedKey || entry.value is! FeedState) continue;
+      final HomeFeedKey earlier = entry.key as HomeFeedKey;
       if (earlier == self) continue;
       if (!earlier.objects.every(self.objects.contains)) continue;
       if (!earlier.tags.every(self.tags.contains)) continue;
-      final FeedState candidate = entry.value;
+      final FeedState candidate = entry.value as FeedState;
       if (candidate.posts.isEmpty) continue;
       if (best == null || candidate.posts.length > best.posts.length) {
         best = candidate;
       }
     }
-    return best ?? const FeedState();
+    return best;
   }
 
   void setPageSize(int size) {
@@ -558,8 +517,9 @@ class HomeFeedController extends Notifier<FeedState> {
         pageHasMore:
             _authorsHasMore || _tagsHasMore || _objectsHasMore || _allHasMore,
       );
-      feedPageCache[_cacheKey] = state;
-      homeUnionPageCache[HomeFeedKey(tags, objects)] = state;
+      final SessionDataCache cache = ref.read(sessionDataCacheProvider);
+      cache.write(_cacheKey, state);
+      cache.write(HomeFeedKey(tags, objects), state);
     } catch (error) {
       // The held page stays: a failed read never blanks the feed (the
       // live report's directive). _appending clears with the spinner —

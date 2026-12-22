@@ -8,10 +8,12 @@ import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/local_event.dart';
 import '../../shared/models/serializers/post_serializer.dart';
+import '../../shared/providers/session_data_cache.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 import 'feed_page_size.dart';
+import 'post_ingested_signal_provider.dart';
 import 'feed_profile_backfill.dart';
 import 'feed_provider.dart';
 import 'hidden_feed_summary.dart';
@@ -32,6 +34,7 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
   int _pageSize = defaultFeedPageSize;
   bool _appending = false;
   int _calendarGeneration = 0;
+  final FeedIngestRefresh _ingestRefresh = FeedIngestRefresh();
 
   /// The page-cache slot this controller reads and writes.
   String get cacheKey;
@@ -50,10 +53,6 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
   /// tag-shaped controllers override this instead of implementing another
   /// fetch/merge/cache lifecycle.
   Map<String, Object?>? buildCalendarPayload({required int limit}) => null;
-
-  /// Whether the controller keeps its state alive across navigation.
-  /// Default false; the tag slices and home override to true.
-  bool get keepAlive => false;
 
   /// Post-write bookkeeping after the state update. The default runs
   /// the kind-0 profile backfill; controllers with extra needs call
@@ -87,7 +86,6 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
   FeedState build() {
     final HyfaeEngine engine = ref.read(engineProvider);
     _subscription = engine.events.listen(_onEvent);
-    if (keepAlive) ref.keepAlive();
     ref.onDispose(() {
       final int? requestId = _latestRequestId;
       if (requestId != null) {
@@ -102,9 +100,16 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
       onControllerDispose();
     });
     onBuild();
-    final FeedState held = (feedPageCache[cacheKey] ??= const FeedState());
+    ref.listen(postIngestedSignalProvider, (_, _) {
+      if (ref.mounted) {
+        unawaited(_ingestRefresh.run(() => ref.mounted, () => _requestFeed()));
+      }
+    });
+    final FeedState? held = ref
+        .read(sessionDataCacheProvider)
+        .read<FeedState>(cacheKey);
     unawaited(_requestFeed(isInitial: true));
-    return held.copyWith(loading: held.posts.isEmpty);
+    return held?.copyWith(loading: false) ?? const FeedState(loading: true);
   }
 
   /// Records the viewport-computed page size and refreshes when it grew.
@@ -118,9 +123,9 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
   }
 
   /// Re-runs the feed query.
-  Future<void> refresh() {
+  Future<void> refresh({bool isInitial = false}) {
     state = state.copyWith(loading: true);
-    return _requestFeed();
+    return _requestFeed(isInitial: isInitial);
   }
 
   /// The scroll-to-bottom read: asks for the next page past the wire's
@@ -248,7 +253,7 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
               .whereType<String>()
               .toList(growable: false),
     );
-    feedPageCache[cacheKey] = state;
+    ref.read(sessionDataCacheProvider).write(cacheKey, state);
     afterResult(parsed);
     unawaited(_refreshEvents(append: appending));
   }
@@ -261,7 +266,7 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
     if (payload == null) {
       if (state.events.isNotEmpty) {
         state = state.copyWith(events: const <LocalEvent>[]);
-        feedPageCache[cacheKey] = state;
+        ref.read(sessionDataCacheProvider).write(cacheKey, state);
       }
       return;
     }
@@ -289,7 +294,7 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
             ]
           : parsed;
       state = state.copyWith(events: merged);
-      feedPageCache[cacheKey] = state;
+      ref.read(sessionDataCacheProvider).write(cacheKey, state);
     } on Object catch (error) {
       // Calendar expansion is optional: a module/read failure never erases
       // the post page or previously held events.

@@ -10,25 +10,41 @@ import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/copyable_error_text.dart';
+import '../../shared/widgets/data_refresh_button.dart';
+import '../../shared/providers/session_data_cache.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../events/location_provider.dart';
 import 'post_screen.dart';
 
-final geoPostsProvider = FutureProvider.autoDispose<List<Post>>((ref) async {
-  final payload = await ref
-      .read(engineProvider)
-      .query(
-        module: BackendEndpoints.postModule,
-        operation: BackendEndpoints.postGeoFeed,
-        payload: const <String, Object?>{'limit': 100},
-        retries: 2,
-      );
-  return (payload['posts'] as List? ?? const [])
-      .whereType<Map>()
-      .map((row) => PostSerializer.fromJson(row.cast<String, Object?>()))
-      .where((post) => post.geohash.isNotEmpty)
-      .toList(growable: false);
-});
+final geoPostsProvider =
+    NotifierProvider.autoDispose<GeoPostsController, AsyncValue<List<Post>>>(
+      GeoPostsController.new,
+    );
+
+class GeoPostsController extends SessionQueryController<List<Post>> {
+  @override
+  Object get cacheKey => 'geo-posts';
+
+  @override
+  Future<List<Post>> fetch() async {
+    final payload = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.postModule,
+          operation: BackendEndpoints.postGeoFeed,
+          payload: const <String, Object?>{
+            'limit': 100,
+            '_priority': 'interactive',
+          },
+          retries: 2,
+        );
+    return (payload['posts'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => PostSerializer.fromJson(row.cast<String, Object?>()))
+        .where((post) => post.geohash.isNotEmpty)
+        .toList(growable: false);
+  }
+}
 
 /// Local map of posts whose authors explicitly published a geohash.
 class PostsMapScreen extends ConsumerStatefulWidget {
@@ -77,8 +93,16 @@ class _PostsMapScreenState extends ConsumerState<PostsMapScreen> {
     final l10n = AppLocalizations.of(context);
     final posts = ref.watch(geoPostsProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.postsMapTitle)),
+      appBar: AppBar(
+        title: Text(l10n.postsMapTitle),
+        actions: [
+          DataRefreshButton(
+            onRefresh: () => ref.read(geoPostsProvider.notifier).refresh(),
+          ),
+        ],
+      ),
       body: posts.when(
+        skipError: posts.hasValue,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(child: CopyableErrorText(error.toString())),
         data: (items) {

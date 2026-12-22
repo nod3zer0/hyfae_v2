@@ -6,6 +6,7 @@ import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../../shared/widgets/avatar_widget.dart';
 import '../../shared/widgets/copyable_error_text.dart';
+import '../../shared/widgets/data_refresh_button.dart';
 import '../../shared/widgets/person_mentions_bar.dart';
 import '../../shared/widgets/tag_selection_field.dart';
 import '../../src/core/identity/identity_provider.dart';
@@ -141,11 +142,20 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
     });
   }
 
+  Future<void> _refresh() {
+    return Future.wait<void>(<Future<void>>[
+      ref.read(circlesProvider.notifier).refresh(),
+      ref.read(membershipStateProvider.notifier).refresh(),
+      ref.read(circleFeedProvider(widget.circleId).notifier).refresh(),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final circles = ref.watch(circlesProvider);
     return circles.when(
+      skipError: circles.hasValue,
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (error, _) => Scaffold(
@@ -176,7 +186,10 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
             ) ??
             false;
         return Scaffold(
-          appBar: AppBar(title: Text(circle.name)),
+          appBar: AppBar(
+            title: Text(circle.name),
+            actions: [DataRefreshButton(onRefresh: _refresh)],
+          ),
           floatingActionButton: canWrite
               ? FloatingActionButton.extended(
                   onPressed: () async {
@@ -198,140 +211,242 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
                   label: Text(l10n.circlesPostToCircle),
                 )
               : null,
-          body: ListView(
-            padding: const EdgeInsets.only(bottom: HyfaeTokens.space6),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  HyfaeTokens.space4,
-                  HyfaeTokens.space3,
-                  HyfaeTokens.space4,
-                  0,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      circle.isPublic
-                          ? l10n.circlesVisibilityPublic
-                          : l10n.circlesVisibilityPrivate,
-                      style: HyfaeText.label,
-                    ),
-                    const SizedBox(height: HyfaeTokens.space1),
-                    Text(
-                      l10n.circlesEpochsLabel(
-                        circle.keyEpoch,
-                        circle.membershipEpoch,
-                      ),
-                      style: HyfaeText.caption,
-                    ),
-                    if (circle.isPublic) ...[
-                      const SizedBox(height: HyfaeTokens.space2),
+          body: RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: HyfaeTokens.space6),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    HyfaeTokens.space4,
+                    HyfaeTokens.space3,
+                    HyfaeTokens.space4,
+                    0,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        l10n.circlesPublicReadHint,
-                        style: HyfaeText.caption,
-                      ),
-                    ] else ...[
-                      const SizedBox(height: HyfaeTokens.space1),
-                      Text(
-                        circle.publicMailbox
-                            ? l10n.circlesPublicMailboxOn
-                            : l10n.circlesPublicMailboxOff,
-                        style: HyfaeText.caption,
+                        circle.isPublic
+                            ? l10n.circlesVisibilityPublic
+                            : l10n.circlesVisibilityPrivate,
+                        style: HyfaeText.label,
                       ),
                       const SizedBox(height: HyfaeTokens.space1),
                       Text(
-                        l10n.circlesPublicMailboxHint,
+                        l10n.circlesEpochsLabel(
+                          circle.keyEpoch,
+                          circle.membershipEpoch,
+                        ),
                         style: HyfaeText.caption,
                       ),
-                      const SizedBox(height: HyfaeTokens.space2),
-                      if (manager)
-                        DropdownButtonFormField<String>(
-                          initialValue: circle.outboundSharing,
-                          decoration: InputDecoration(
-                            labelText: l10n.circlesOutboundTitle,
-                          ),
-                          items: [
-                            DropdownMenuItem(
-                              value: 'disabled',
-                              child: Text(l10n.circlesOutboundDisabled),
-                            ),
-                            DropdownMenuItem(
-                              value: 'circles',
-                              child: Text(l10n.circlesOutboundCircles),
-                            ),
-                            DropdownMenuItem(
-                              value: 'public',
-                              child: Text(l10n.circlesOutboundPublic),
-                            ),
-                          ],
-                          onChanged: _mutating
-                              ? null
-                              : (mode) {
-                                  if (mode != null) {
-                                    _setOutboundSharing(circle, mode);
-                                  }
-                                },
-                        )
-                      else
+                      if (circle.isPublic) ...[
+                        const SizedBox(height: HyfaeTokens.space2),
                         Text(
-                          '${l10n.circlesOutboundTitle}: ${circle.outboundSharing}',
+                          l10n.circlesPublicReadHint,
                           style: HyfaeText.caption,
                         ),
-                    ],
-                    if (circle.isPublic && !isMember && !hasPendingRequest)
-                      Padding(
-                        padding: const EdgeInsets.only(top: HyfaeTokens.space3),
-                        child: FilledButton.icon(
-                          onPressed: _mutating
-                              ? null
-                              : () => _requestMembership(circle),
-                          icon: const Icon(Icons.person_add_alt_outlined),
-                          label: Text(l10n.circlesRequestMembership),
+                      ] else ...[
+                        const SizedBox(height: HyfaeTokens.space1),
+                        Text(
+                          circle.publicMailbox
+                              ? l10n.circlesPublicMailboxOn
+                              : l10n.circlesPublicMailboxOff,
+                          style: HyfaeText.caption,
                         ),
-                      ),
-                  ],
-                ),
-              ),
-              CircleMembershipPanel(circleId: circle.circleId),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  HyfaeTokens.space4,
-                  HyfaeTokens.space3,
-                  HyfaeTokens.space4,
-                  HyfaeTokens.space1,
-                ),
-                child: Text(l10n.circlesMembersTitle, style: HyfaeText.heading),
-              ),
-              for (final member in circle.members)
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: HyfaeTokens.space4,
+                        const SizedBox(height: HyfaeTokens.space1),
+                        Text(
+                          l10n.circlesPublicMailboxHint,
+                          style: HyfaeText.caption,
+                        ),
+                        const SizedBox(height: HyfaeTokens.space2),
+                        if (manager)
+                          DropdownButtonFormField<String>(
+                            initialValue: circle.outboundSharing,
+                            decoration: InputDecoration(
+                              labelText: l10n.circlesOutboundTitle,
+                            ),
+                            items: [
+                              DropdownMenuItem(
+                                value: 'disabled',
+                                child: Text(l10n.circlesOutboundDisabled),
+                              ),
+                              DropdownMenuItem(
+                                value: 'circles',
+                                child: Text(l10n.circlesOutboundCircles),
+                              ),
+                              DropdownMenuItem(
+                                value: 'public',
+                                child: Text(l10n.circlesOutboundPublic),
+                              ),
+                            ],
+                            onChanged: _mutating
+                                ? null
+                                : (mode) {
+                                    if (mode != null) {
+                                      _setOutboundSharing(circle, mode);
+                                    }
+                                  },
+                          )
+                        else
+                          Text(
+                            '${l10n.circlesOutboundTitle}: ${circle.outboundSharing}',
+                            style: HyfaeText.caption,
+                          ),
+                      ],
+                      if (circle.isPublic && !isMember && !hasPendingRequest)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            top: HyfaeTokens.space3,
+                          ),
+                          child: FilledButton.icon(
+                            onPressed: _mutating
+                                ? null
+                                : () => _requestMembership(circle),
+                            icon: const Icon(Icons.person_add_alt_outlined),
+                            label: Text(l10n.circlesRequestMembership),
+                          ),
+                        ),
+                    ],
                   ),
-                  leading: const AvatarWidget(radius: 14),
-                  title: Text(
-                    npub.shortPubkey(member.pubkey),
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 13,
+                ),
+                CircleMembershipPanel(circleId: circle.circleId),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    HyfaeTokens.space4,
+                    HyfaeTokens.space3,
+                    HyfaeTokens.space4,
+                    HyfaeTokens.space1,
+                  ),
+                  child: Text(
+                    l10n.circlesMembersTitle,
+                    style: HyfaeText.heading,
+                  ),
+                ),
+                for (final member in circle.members)
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: HyfaeTokens.space4,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    leading: const AvatarWidget(radius: 14),
+                    title: Text(
+                      npub.shortPubkey(member.pubkey),
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 13,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      _roleLabel(l10n, member.role),
+                      style: HyfaeText.caption,
+                    ),
+                    trailing: manager && member.pubkey != circle.founder
+                        ? Wrap(
+                            spacing: HyfaeTokens.space1,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              SizedBox(
+                                width: 112,
+                                child: DropdownButton<String>(
+                                  isExpanded: true,
+                                  value: member.role,
+                                  items: [
+                                    DropdownMenuItem(
+                                      value: 'reader',
+                                      child: Text(l10n.circlesRoleReader),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'writer',
+                                      child: Text(l10n.circlesRoleWriter),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'manager',
+                                      child: Text(l10n.circlesRoleManager),
+                                    ),
+                                  ],
+                                  onChanged: _mutating
+                                      ? null
+                                      : (role) {
+                                          if (role != null) {
+                                            _setRole(circle, member, role);
+                                          }
+                                        },
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: l10n.circlesRemoveMember,
+                                onPressed: _mutating
+                                    ? null
+                                    : () => _removeMember(circle, member),
+                                icon: const Icon(Icons.person_remove_outlined),
+                              ),
+                            ],
+                          )
+                        : null,
                   ),
-                  subtitle: Text(
-                    _roleLabel(l10n, member.role),
-                    style: HyfaeText.caption,
-                  ),
-                  trailing: manager && member.pubkey != circle.founder
-                      ? Wrap(
-                          spacing: HyfaeTokens.space1,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            SizedBox(
-                              width: 112,
-                              child: DropdownButton<String>(
-                                isExpanded: true,
-                                value: member.role,
+                if (manager)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      HyfaeTokens.space4,
+                      HyfaeTokens.space2,
+                      HyfaeTokens.space4,
+                      0,
+                    ),
+                    child: _addingMember
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              MemberPickerField(
+                                controller: _newMembers,
+                                maxMembers: 1,
+                                onChanged: () => setState(() {}),
+                              ),
+                              const SizedBox(height: HyfaeTokens.space2),
+                              TagSelectionField(
+                                selectedTags: _trustTags,
+                                onChanged: (tags) => setState(() {
+                                  _trustTags
+                                    ..clear()
+                                    ..addAll(tags);
+                                }),
+                                addButtonLabel: l10n.composeAddTagsButton,
+                                searchHint: l10n.composeTagSearchHint,
+                              ),
+                              if (_trustTags.isNotEmpty) ...[
+                                Text(
+                                  l10n.circlesTrustThreshold(
+                                    (_minimumTrust * 100).round(),
+                                  ),
+                                  style: HyfaeText.bodySmall,
+                                ),
+                                Slider(
+                                  value: _minimumTrust,
+                                  min: 0.05,
+                                  max: 1,
+                                  divisions: 19,
+                                  onChanged: (value) =>
+                                      setState(() => _minimumTrust = value),
+                                ),
+                                TrustedPeopleSuggestions(
+                                  tags: _trustTags,
+                                  minimumTrust: _minimumTrust,
+                                  selectedPubkeys: _newMembers.pubkeys.toSet(),
+                                  onSelected: (person) {
+                                    if (_newMembers.pubkeys.isEmpty) {
+                                      setState(() => _newMembers.add(person));
+                                    }
+                                  },
+                                ),
+                              ],
+                              const SizedBox(height: HyfaeTokens.space2),
+                              DropdownButtonFormField<String>(
+                                initialValue: _inviteRole,
+                                decoration: InputDecoration(
+                                  labelText: l10n.circlesInviteRole,
+                                ),
                                 items: [
                                   DropdownMenuItem(
                                     value: 'reader',
@@ -346,142 +461,50 @@ class _CircleDetailScreenState extends ConsumerState<CircleDetailScreen> {
                                     child: Text(l10n.circlesRoleManager),
                                   ),
                                 ],
-                                onChanged: _mutating
-                                    ? null
-                                    : (role) {
-                                        if (role != null) {
-                                          _setRole(circle, member, role);
-                                        }
-                                      },
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: l10n.circlesRemoveMember,
-                              onPressed: _mutating
-                                  ? null
-                                  : () => _removeMember(circle, member),
-                              icon: const Icon(Icons.person_remove_outlined),
-                            ),
-                          ],
-                        )
-                      : null,
-                ),
-              if (manager)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    HyfaeTokens.space4,
-                    HyfaeTokens.space2,
-                    HyfaeTokens.space4,
-                    0,
-                  ),
-                  child: _addingMember
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            MemberPickerField(
-                              controller: _newMembers,
-                              maxMembers: 1,
-                              onChanged: () => setState(() {}),
-                            ),
-                            const SizedBox(height: HyfaeTokens.space2),
-                            TagSelectionField(
-                              selectedTags: _trustTags,
-                              onChanged: (tags) => setState(() {
-                                _trustTags
-                                  ..clear()
-                                  ..addAll(tags);
-                              }),
-                              addButtonLabel: l10n.composeAddTagsButton,
-                              searchHint: l10n.composeTagSearchHint,
-                            ),
-                            if (_trustTags.isNotEmpty) ...[
-                              Text(
-                                l10n.circlesTrustThreshold(
-                                  (_minimumTrust * 100).round(),
-                                ),
-                                style: HyfaeText.bodySmall,
-                              ),
-                              Slider(
-                                value: _minimumTrust,
-                                min: 0.05,
-                                max: 1,
-                                divisions: 19,
-                                onChanged: (value) =>
-                                    setState(() => _minimumTrust = value),
-                              ),
-                              TrustedPeopleSuggestions(
-                                tags: _trustTags,
-                                minimumTrust: _minimumTrust,
-                                selectedPubkeys: _newMembers.pubkeys.toSet(),
-                                onSelected: (person) {
-                                  if (_newMembers.pubkeys.isEmpty) {
-                                    setState(() => _newMembers.add(person));
+                                onChanged: (role) {
+                                  if (role != null) {
+                                    setState(() => _inviteRole = role);
                                   }
                                 },
                               ),
-                            ],
-                            const SizedBox(height: HyfaeTokens.space2),
-                            DropdownButtonFormField<String>(
-                              initialValue: _inviteRole,
-                              decoration: InputDecoration(
-                                labelText: l10n.circlesInviteRole,
+                              const SizedBox(height: HyfaeTokens.space2),
+                              FilledButton.icon(
+                                onPressed:
+                                    _mutating || _newMembers.pubkeys.isEmpty
+                                    ? null
+                                    : () => _invite(circle),
+                                icon: const Icon(Icons.send_outlined),
+                                label: Text(l10n.circlesInviteAction),
                               ),
-                              items: [
-                                DropdownMenuItem(
-                                  value: 'reader',
-                                  child: Text(l10n.circlesRoleReader),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'writer',
-                                  child: Text(l10n.circlesRoleWriter),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'manager',
-                                  child: Text(l10n.circlesRoleManager),
-                                ),
-                              ],
-                              onChanged: (role) {
-                                if (role != null) {
-                                  setState(() => _inviteRole = role);
-                                }
-                              },
-                            ),
-                            const SizedBox(height: HyfaeTokens.space2),
-                            FilledButton.icon(
-                              onPressed:
-                                  _mutating || _newMembers.pubkeys.isEmpty
-                                  ? null
-                                  : () => _invite(circle),
-                              icon: const Icon(Icons.send_outlined),
-                              label: Text(l10n.circlesInviteAction),
-                            ),
-                          ],
-                        )
-                      : OutlinedButton.icon(
-                          onPressed: () => setState(() => _addingMember = true),
-                          icon: const Icon(Icons.person_add_alt_outlined),
-                          label: Text(l10n.circlesInviteAction),
-                        ),
-                ),
-              if (_actionError != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    HyfaeTokens.space4,
-                    HyfaeTokens.space2,
-                    HyfaeTokens.space4,
-                    0,
+                            ],
+                          )
+                        : OutlinedButton.icon(
+                            onPressed: () =>
+                                setState(() => _addingMember = true),
+                            icon: const Icon(Icons.person_add_alt_outlined),
+                            label: Text(l10n.circlesInviteAction),
+                          ),
                   ),
-                  child: CopyableErrorText(_actionError!),
-                ),
-              const SizedBox(height: HyfaeTokens.space4),
-              if (circle.isPublic || isMember)
-                SharedCircleFeedView(circle: circle)
-              else
-                Padding(
-                  padding: const EdgeInsets.all(HyfaeTokens.space4),
-                  child: Text(l10n.circlesNotMember, style: HyfaeText.body),
-                ),
-            ],
+                if (_actionError != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      HyfaeTokens.space4,
+                      HyfaeTokens.space2,
+                      HyfaeTokens.space4,
+                      0,
+                    ),
+                    child: CopyableErrorText(_actionError!),
+                  ),
+                const SizedBox(height: HyfaeTokens.space4),
+                if (circle.isPublic || isMember)
+                  SharedCircleFeedView(circle: circle)
+                else
+                  Padding(
+                    padding: const EdgeInsets.all(HyfaeTokens.space4),
+                    child: Text(l10n.circlesNotMember, style: HyfaeText.body),
+                  ),
+              ],
+            ),
           ),
         );
       },

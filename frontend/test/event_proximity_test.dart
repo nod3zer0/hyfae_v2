@@ -52,15 +52,14 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final events = await container.read(
-      eventsProvider(
-        const EventFeedQuery(
-          placeTag: 'prague',
-          nearGeohash: 'u2fkb',
-          radiusMeters: 5000,
-        ),
-      ).future,
+    const query = EventFeedQuery(
+      placeTag: 'prague',
+      nearGeohash: 'u2fkb',
+      radiusMeters: 5000,
     );
+    final sub = container.listen(eventsProvider(query), (_, __) {});
+    addTearDown(sub.close);
+    final events = await container.read(eventsProvider(query).notifier).load();
     expect(events.single.distanceMeters, 1200);
     final feed = requests.firstWhere(
       (r) => r.module == 'calendar' && r.operation == 'feed',

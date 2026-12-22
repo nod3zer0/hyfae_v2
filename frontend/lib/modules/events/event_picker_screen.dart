@@ -18,6 +18,7 @@ class EventPickerScreen extends ConsumerWidget {
         title: Text(AppLocalizations.of(context).composeMentionEvent),
       ),
       body: events.when(
+        skipError: events.hasValue,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(child: CopyableErrorText(error.toString())),
         data: (items) => items.isEmpty

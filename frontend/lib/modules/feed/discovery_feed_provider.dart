@@ -7,8 +7,10 @@ import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
+import '../../shared/providers/session_data_cache.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import 'feed_page_size.dart';
+import 'post_ingested_signal_provider.dart';
 import 'hidden_feed_summary.dart';
 import 'feed_provider.dart';
 
@@ -49,15 +51,23 @@ class DiscoveryFeedController extends Notifier<FeedState> {
   /// response from a superseded read (a refresh that started mid-scroll,
   /// a page-size grow) must not overwrite the newer page.
   int _generation = 0;
+  final FeedIngestRefresh _ingestRefresh = FeedIngestRefresh();
 
   @override
   FeedState build() {
-    // Network-pooling ticket 11 (bug 02): the slice keeps its loaded state
-    // across navigation — re-entering a tab re-renders instantly from the
-    // held page instead of a blank re-fetch.
-    ref.keepAlive();
+    ref.listen(postIngestedSignalProvider, (_, _) {
+      if (ref.mounted) {
+        unawaited(
+          _ingestRefresh.run(() => ref.mounted, () => _requestDiscoveryFeed()),
+        );
+      }
+    });
+    final FeedState? cached = ref
+        .read(sessionDataCacheProvider)
+        .read<FeedState>('discovery-feed');
     unawaited(_requestDiscoveryFeed());
-    return const FeedState(posts: <Post>[], loading: true);
+    return cached?.copyWith(loading: false) ??
+        const FeedState(posts: <Post>[], loading: true);
   }
 
   /// Records the viewport-computed page size and refreshes when it
@@ -134,6 +144,7 @@ class DiscoveryFeedController extends Notifier<FeedState> {
           loading: false,
           hidden: HiddenFeedSummary.fromJson(payload['hidden']),
         );
+        ref.read(sessionDataCacheProvider).write('discovery-feed', state);
         _offset = page.length;
         _exhausted = page.length < _pageSize;
         return;
@@ -151,6 +162,7 @@ class DiscoveryFeedController extends Notifier<FeedState> {
         loading: false,
         hidden: HiddenFeedSummary.fromJson(payload['hidden']),
       );
+      ref.read(sessionDataCacheProvider).write('discovery-feed', state);
       if (page.length < _pageSize) {
         _exhausted = true;
       } else {

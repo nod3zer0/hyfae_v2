@@ -34,6 +34,7 @@ import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/providers/aliases_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/backfill_status_bar.dart';
+import '../../shared/widgets/data_refresh_button.dart';
 import '../../shared/widgets/empty_state_placeholder.dart';
 import '../../shared/widgets/menu_sheet.dart';
 import '../notifications/notification_bell.dart';
@@ -817,47 +818,41 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             blocked: const <String>{},
           );
 
+    Future<void> refreshSlice() async {
+      switch (_slice) {
+        case _TagSlice(:final tag):
+          await ref
+              .read(tagFeedProvider(_tagQuery(tag)).notifier)
+              .refreshFromNetwork();
+          return;
+        case _ObjectSlice(:final target):
+          ref.invalidate(objectFeedProvider(target));
+        case _HomeSlice():
+          ref.invalidate(
+            homeFeedProvider(HomeFeedKey(subscribed, _homeObjects(ref))),
+          );
+        case _AggregateSlice(:final tags):
+          ref.invalidate(multiTagFeedProvider(MultiTagFeedKey(tags)));
+        case _CirclesSlice():
+          ref.invalidate(circleActivityBaseProvider);
+        case _FriendsSlice():
+          await ref.read(friendsFeedProvider.notifier).refresh();
+          return;
+        case _DiscoverySlice():
+          await ref.read(discoveryFeedProvider.notifier).refresh();
+          return;
+      }
+      // Hold the refresh indicator briefly for invalidation-backed reads;
+      // direct controller refreshes finish under their own authoritative read.
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+    }
+
     return Scaffold(
       body: CustomScrollView(
         controller: _scrollController,
         slivers: <Widget>[
-          // Pull-to-refresh (the user's Facebook-refresh gesture): the
-          // tag slice's reopen path forces the backend's network widen
-          // past its staleness gate, so pulling down asks the relays
-          // for whatever is newest. The other slices refresh from
-          // local state as their providers do.
-          CupertinoSliverRefreshControl(
-            onRefresh: () async {
-              switch (_slice) {
-                case _TagSlice(:final tag):
-                  // Rebuild the tag controller: build() re-requests with
-                  // the widen flag (autoDispose family — invalidating is
-                  // the reopen).
-                  ref.invalidate(tagFeedProvider(_tagQuery(tag)));
-                case _ObjectSlice(:final target):
-                  // The object slice is honestly local: invalidating
-                  // re-reads the store, never a network ask.
-                  ref.invalidate(objectFeedProvider(target));
-                case _HomeSlice():
-                  ref.invalidate(
-                    homeFeedProvider(
-                      HomeFeedKey(subscribed, _homeObjects(ref)),
-                    ),
-                  );
-                case _AggregateSlice(:final tags):
-                  ref.invalidate(multiTagFeedProvider(MultiTagFeedKey(tags)));
-                case _CirclesSlice():
-                  ref.invalidate(circleActivityBaseProvider);
-                case _FriendsSlice():
-                  ref.invalidate(friendsFeedProvider);
-                case _DiscoverySlice():
-                  ref.read(discoveryFeedProvider.notifier).refresh();
-              }
-              // Hold the spinner until the slice's first result lands,
-              // bounded: a stuck spinner is worse than an early release.
-              await Future<void>.delayed(const Duration(milliseconds: 700));
-            },
-          ),
+          // Pull-to-refresh and the app-bar action share one operation.
+          CupertinoSliverRefreshControl(onRefresh: refreshSlice),
           // Search row + tag-chip rail (the sketch's top chrome)
           SliverAppBar(
             pinned: true,
@@ -937,6 +932,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     onPressed: () => MenuSheet.show(context),
                   ),
             actions: <Widget>[
+              DataRefreshButton(onRefresh: refreshSlice),
               IconButton(
                 tooltip: l10n.postsMapTitle,
                 icon: const Icon(Icons.map_outlined, size: 20),

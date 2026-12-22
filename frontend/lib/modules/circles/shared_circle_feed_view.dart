@@ -102,6 +102,7 @@ class SharedCircleFeedView extends ConsumerWidget {
     final canWrite = circle.canWriteFor(self);
     final feed = ref.watch(circleFeedProvider(circle.circleId));
     return feed.when(
+      skipError: feed.hasValue,
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (Object error, _) =>
           Center(child: CopyableErrorText(error.toString())),

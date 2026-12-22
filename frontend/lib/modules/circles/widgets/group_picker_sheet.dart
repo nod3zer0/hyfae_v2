@@ -34,6 +34,7 @@ class GroupPickerSheet extends ConsumerWidget {
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.6,
         child: groups.when(
+          skipError: groups.hasValue,
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) => Center(child: Text(error.toString())),
           data: (rows) => ListView(
