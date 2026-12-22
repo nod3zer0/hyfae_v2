@@ -3,8 +3,10 @@ package sync_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nbd-wtf/go-nostr"
 
@@ -12,6 +14,7 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/profile"
 	syncmod "nod3zer0/hyfae-v2/backend/pkg/v3/modules/sync"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
@@ -53,8 +56,9 @@ func newSyncUser(t *testing.T, id *identity.Identity, net *enginetest.RecordingN
 	syncInfo := syncModule.HyfaeModule()
 	syncInfo.New = func() module.Module { return syncModule }
 	e, err := engine.New(map[string]module.ModuleInfo{
-		"sync":  syncInfo,
-		"probe": probe.HyfaeModule(),
+		"sync":    syncInfo,
+		"probe":   probe.HyfaeModule(),
+		"profile": (&profile.Profile{}).HyfaeModule(),
 	}, engine.WithSigner(id.Signer), engine.WithPublisher(net), engine.WithStore(store))
 	if err != nil {
 		t.Fatal(err)
@@ -262,6 +266,58 @@ func TestSync_ProfileAndFollowOutboxConvergesExactEvents(t *testing.T) {
 		if stored.ID != event.ID || len(stored.Raw) == 0 {
 			t.Fatalf("kind %d lost exact signed event: %+v", event.Kind, stored)
 		}
+	}
+}
+
+func TestSync_ProfileNameUpdatesApplyWithoutRelayEcho(t *testing.T) {
+	id, err := identity.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	net := enginetest.NewRecordingNet()
+	alice := newSyncUser(t, id, net)
+	bob := newSyncUser(t, id, net)
+	net.ArmBootBuffer()
+	net.PublishHook = func(evt nostr.Event) error {
+		if evt.Kind == nostr.KindProfileMetadata {
+			return errors.New("relay echo withheld")
+		}
+		return nil
+	}
+	recordProfile := func(name string, createdAt int64) string {
+		t.Helper()
+		content, _ := json.Marshal(map[string]string{"name": name})
+		evt := nostr.Event{PubKey: id.Signer.Pubkey(), Kind: nostr.KindProfileMetadata, Content: string(content), CreatedAt: nostr.Timestamp(createdAt)}
+		if err := id.Signer.Sign(&evt); err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := json.Marshal(evt)
+		if err := alice.sync.RecordOutbox(context.Background(), string(raw)); err != nil {
+			t.Fatalf("record profile %q: %v", name, err)
+		}
+		return string(raw)
+	}
+
+	recordProfile("First name", 100)
+	net.ReleaseBoot()
+	node, err := bob.store.Nodes().Get(context.Background(), id.Signer.Pubkey())
+	if err != nil || node.Name != "First name" {
+		t.Fatalf("initial synced profile = %+v, %v", node, err)
+	}
+
+	time.Sleep(time.Millisecond)
+	secondRaw := recordProfile("Updated name", 200)
+	node, err = bob.store.Nodes().Get(context.Background(), id.Signer.Pubkey())
+	if err != nil || node.Name != "Updated name" {
+		t.Fatalf("updated synced profile = %+v, %v", node, err)
+	}
+	var signed nostr.Event
+	if err := json.Unmarshal([]byte(secondRaw), &signed); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := bob.store.Notes().Get(context.Background(), signed.ID)
+	if err != nil || string(stored.Raw) != secondRaw {
+		t.Fatalf("sync changed the exact signed profile bytes: %v", err)
 	}
 }
 

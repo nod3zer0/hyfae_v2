@@ -156,17 +156,19 @@ class AuthorProfiles {
         // documented null shape for "nothing ingested", not a failed query;
         // sendQuery's no-data guard would turn that absence into a thrown
         // exception before profile.fetch ever ran.
-        final heldEvent = await _ref.read(engineProvider).request(
-          module: BackendEndpoints.profileModule,
-          operation: BackendEndpoints.profileGet,
-          type: EngineOperationType.query,
-          payload: <String, Object?>{'pubkey': pubkey},
-          timeout: const Duration(seconds: 10),
-          // Boot-burst contention: idempotent read, re-issued. The 16:29
-          // storm log shows this 10s wait burning without a ladder while
-          // every sendQuery site retried around it.
-          retries: 2,
-        );
+        final heldEvent = await _ref
+            .read(engineProvider)
+            .request(
+              module: BackendEndpoints.profileModule,
+              operation: BackendEndpoints.profileGet,
+              type: EngineOperationType.query,
+              payload: <String, Object?>{'pubkey': pubkey},
+              timeout: const Duration(seconds: 10),
+              // Boot-burst contention: idempotent read, re-issued. The 16:29
+              // storm log shows this 10s wait burning without a ladder while
+              // every sendQuery site retried around it.
+              retries: 2,
+            );
         if (heldEvent.type == 'error') {
           throw Exception(heldEvent.payload['message'] ?? 'profile.get failed');
         }
@@ -205,15 +207,17 @@ class AuthorProfiles {
         // has already landed: a profile that was fetched on this very
         // command must not be parked as fetched-and-nameless until some
         // later event happens to arrive.
-        final afterFetch = await _ref.read(engineProvider).request(
-          module: BackendEndpoints.profileModule,
-          operation: BackendEndpoints.profileGet,
-          type: EngineOperationType.query,
-          payload: <String, Object?>{'pubkey': pubkey},
-          timeout: const Duration(seconds: 10),
-          // Same boot-burst contention as the fetch's first read.
-          retries: 2,
-        );
+        final afterFetch = await _ref
+            .read(engineProvider)
+            .request(
+              module: BackendEndpoints.profileModule,
+              operation: BackendEndpoints.profileGet,
+              type: EngineOperationType.query,
+              payload: <String, Object?>{'pubkey': pubkey},
+              timeout: const Duration(seconds: 10),
+              // Same boot-burst contention as the fetch's first read.
+              retries: 2,
+            );
         final Map<String, Object?> fetchedHeld = afterFetch.type == 'error'
             ? const <String, Object?>{}
             : afterFetch.payload;
@@ -294,12 +298,12 @@ class AuthorProfiles {
     final batch = Map<String, List<Completer<void>>>.of(_batchQueue);
     _batchQueue.clear();
     if (batch.isEmpty) return;
-    final waiters = <Completer<void>>[
-      for (final list in batch.values) ...list,
-    ];
+    final waiters = <Completer<void>>[for (final list in batch.values) ...list];
     unawaited(() async {
       try {
-        await _ref.read(engineProvider).command(
+        await _ref
+            .read(engineProvider)
+            .command(
               module: BackendEndpoints.profileModule,
               operation: BackendEndpoints.profileFetch,
               payload: <String, Object?>{
@@ -457,7 +461,9 @@ final authorProfilesProvider = Provider<AuthorProfiles>((ref) {
   // 'notification' from the profile module. Applying it patches every
   // surface reading the cache — no reopen, no rebuild, no refetch.
   final sub = ref.read(engineProvider).events.listen((EngineEvent event) {
-    if (event.type != 'notification') {
+    if (event.type != 'notification' ||
+        event.module != 'profile' ||
+        event.operation != 'profile.updated') {
       return;
     }
     final Object raw = event.payload;
@@ -465,9 +471,6 @@ final authorProfilesProvider = Provider<AuthorProfiles>((ref) {
       return;
     }
     final Map<String, Object?> payload = raw.cast<String, Object?>();
-    if (payload['type']?.toString() != 'profile.updated') {
-      return;
-    }
     final Map<String, Object?> inner =
         (payload['payload'] as Map<Object?, Object?>?)
             ?.cast<String, Object?>() ??

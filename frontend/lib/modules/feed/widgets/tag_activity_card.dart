@@ -24,6 +24,7 @@ class TagActivityCard extends StatelessWidget {
     required this.followed,
     required this.onOpenTag,
     required this.onFollow,
+    required this.onUnfollow,
   });
 
   final String tag;
@@ -39,6 +40,7 @@ class TagActivityCard extends StatelessWidget {
 
   final ValueChanged<String> onOpenTag;
   final ValueChanged<String> onFollow;
+  final ValueChanged<String> onUnfollow;
 
   @override
   Widget build(BuildContext context) {
@@ -112,26 +114,35 @@ class TagActivityCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       l10n.feedActivityCardCount(count),
-                      // See the overline: the scope of the number ("in
-                      // your network") is the honest half of this card, and
-                      // it is carried by the same caption that the spore
-                      // fill dims to 3.39.
                       style: HyfaeText.caption.copyWith(
                         color: HyfaeTokens.textPrimary,
                       ),
                     ),
                   ),
-                  TextButton(
-                    // The follow action is the card's own verb, not the
-                    // card tap (which opens the slice) — two intents,
-                    // two affordances.
-                    onPressed: () => onFollow(tag),
-                    child: Text(
-                      followed ? l10n.tagBrowserLeave : l10n.tagBrowserJoin,
+                  if (!followed)
+                    TextButton(
+                      onPressed: () => onFollow(tag),
+                      child: Text(l10n.tagBrowserJoin),
                     ),
-                  ),
                 ],
               ),
+              if (followed)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Wrap(
+                    spacing: HyfaeTokens.space2,
+                    children: <Widget>[
+                      TextButton(
+                        onPressed: () => onOpenTag(tag),
+                        child: Text(l10n.tagBrowserGoTo),
+                      ),
+                      TextButton(
+                        onPressed: () => onUnfollow(tag),
+                        child: Text(l10n.tagsUnsubscribeTooltip),
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),

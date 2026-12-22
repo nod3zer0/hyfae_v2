@@ -3551,6 +3551,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tagBrowserJoin => 'Join';
 
   @override
+  String get tagBrowserGoTo => 'Go to';
+
+  @override
   String get tagBrowserLeave => 'Leave';
 
   @override

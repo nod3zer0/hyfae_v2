@@ -4,6 +4,7 @@ import 'package:frontend/modules/events/event_details_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/modules/search/search_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
+import 'package:frontend/src/core/ffi/mock_hyfae_engine.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'localized_app_harness.dart';
@@ -25,9 +26,10 @@ void main() {
   Future<List<EngineRequest>> pumpSearch(
     WidgetTester tester, {
     required Map<String, Map<String, Object?>> responses,
+    void Function(MockHyfaeEngine engine)? onEngine,
   }) async {
     final List<EngineRequest> sent = <EngineRequest>[];
-    await pumpLocalizedApp(
+    final engine = await pumpLocalizedApp(
       tester,
       const SearchScreen(),
       responses: <String, Map<String, Object?>>{
@@ -40,6 +42,7 @@ void main() {
       },
       onSend: sent.add,
     );
+    onEngine?.call(engine);
     return sent;
   }
 
@@ -171,6 +174,7 @@ void main() {
   testWidgets(
     'an empty local result offers the network ask (name-search broadcast)',
     (WidgetTester tester) async {
+      late MockHyfaeEngine liveEngine;
       final List<EngineRequest> sent = await pumpSearch(
         tester,
         responses: <String, Map<String, Object?>>{
@@ -194,6 +198,7 @@ void main() {
             'handle': 'h1',
           },
         },
+        onEngine: (engine) => liveEngine = engine,
       );
 
       await tester.enterText(find.byType(TextField), 'stranger');
@@ -247,6 +252,31 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 1));
       expect(find.text('Send this public request?'), findsNothing);
       expect(sent.where((r) => r.module == 'rendezvous').length, 2);
+
+      final queriesBeforePatch = sent
+          .where((r) => r.module == 'search' && r.operation == 'query')
+          .length;
+      liveEngine.emit(
+        const EngineEvent(
+          type: 'notification',
+          module: 'profile',
+          operation: 'profile.updated',
+          payload: <String, Object?>{
+            'for': alicePubkey,
+            'payload': <String, Object?>{
+              'pubkey': alicePubkey,
+              'name': 'Alice Updated',
+            },
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        sent
+            .where((r) => r.module == 'search' && r.operation == 'query')
+            .length,
+        queriesBeforePatch + 1,
+      );
     },
   );
 

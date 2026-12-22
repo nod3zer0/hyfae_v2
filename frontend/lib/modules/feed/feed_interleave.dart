@@ -62,8 +62,8 @@ class FeedHiddenEntry extends FeedEntry {
 /// rule the tests must pin lives here —
 ///
 /// * eligibility: an active tag is >= 2 recent held posts (one post is
-///   a post, not a signal), NOT already subscribed (an activity card
-///   for a tag you follow is noise), NOT blocked;
+///   a post, not a signal), NOT blocked. Subscribed tags stay eligible so
+///   their card can offer Go to and Unsubscribe instead of vanishing;
 /// * cadence: after every 6 posts the next eligible row, at most one
 ///   prompt per page placed early (position 3) so the question is
 ///   skimmable rather than buried, and a short page still gets its one
@@ -77,7 +77,6 @@ List<FeedEntry> interleaveFeedItems({
   required List<Post> posts,
   List<LocalEvent> events = const <LocalEvent>[],
   required List<TrendingTagView> trending,
-  required Set<String> subscribed,
   required Set<String> blocked,
   FeedTuningPrompt? prompt,
   // The objects feature's half: eligible link/media census rows ride
@@ -96,12 +95,7 @@ List<FeedEntry> interleaveFeedItems({
   int hiddenCount = 0,
 }) {
   final List<TrendingTagView> eligible = trending
-      .where(
-        (TrendingTagView t) =>
-            t.count >= 2 &&
-            !subscribed.contains(t.tag) &&
-            !blocked.contains(t.tag),
-      )
+      .where((TrendingTagView t) => t.count >= 2 && !blocked.contains(t.tag))
       .toList(growable: false);
   final List<FeedEntry> objectRows = objects
       .where(

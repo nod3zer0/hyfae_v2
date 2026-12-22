@@ -814,7 +814,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             posts: rankedPosts,
             events: feedState.events,
             trending: const <TrendingTagView>[],
-            subscribed: const <String>{},
             blocked: const <String>{},
           );
 
@@ -1378,8 +1377,22 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         );
                       }
                     },
+                    onUnfollow: (tag) async {
+                      final AppLocalizations l10n = AppLocalizations.of(
+                        context,
+                      );
+                      final ScaffoldMessengerState messenger =
+                          ScaffoldMessenger.of(context);
+                      final bool ok = await ref
+                          .read(pinnedTagsProvider.notifier)
+                          .unpinTag(tag);
+                      if (!ok && context.mounted) {
+                        messenger.showSnackBar(
+                          SnackBar(content: Text(l10n.tagsUnsubscribeFailed)),
+                        );
+                      }
+                    },
                   ),
-                  // The object trend card (the objects feature): the same
                   // doorway shape, pointed at a link or media object's
                   // slice; its own button subscribes, the card tap opens.
                   FeedObjectEntry(:final active) => ObjectActivityCard(
@@ -1644,7 +1657,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       posts: posts,
       events: feedState.events,
       trending: trending,
-      subscribed: subscribed,
       blocked: blocked,
       prompt: _currentTuningPrompt,
       objects: objectTrends,

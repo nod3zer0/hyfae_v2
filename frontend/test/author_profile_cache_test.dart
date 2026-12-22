@@ -146,4 +146,41 @@ void main() {
     expect(patched.avatarUrl, 'https://example.test/a.png');
     expect(patched.fetched, isTrue);
   });
+
+  test('profile.updated replaces a cached name without refetching', () async {
+    final requests = <EngineRequest>[];
+    final engine = MockHyfaeEngine(
+      responses: <String, Map<String, Object?>>{
+        'profile.get': <String, Object?>{'name': 'Old Name'},
+      },
+      onSend: requests.add,
+    );
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+    final cache = container.read(authorProfilesProvider);
+    expect((await cache.fetch(_pubkey))?.name, 'Old Name');
+    requests.clear();
+
+    engine.emit(
+      const EngineEvent(
+        type: 'notification',
+        module: 'profile',
+        operation: 'profile.updated',
+        payload: <String, Object?>{
+          'for': _pubkey,
+          'payload': <String, Object?>{
+            'pubkey': _pubkey,
+            'name': 'New Name',
+            'avatarUrl': '',
+          },
+        },
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(cache.of(_pubkey).name, 'New Name');
+    expect(requests, isEmpty, reason: 'the live patch must not re-query');
+  });
 }

@@ -250,9 +250,11 @@ class SearchController extends Notifier<SearchResults> {
   /// results" exists. Content search stays explicitly refreshed for now;
   /// its arrival path has no equivalent per-query event yet.
   void _onProfileEvent(EngineEvent event) {
-    if (event.type != 'notification' || event.module != 'profile') return;
-    final Object? raw = event.payload['payload'];
-    if (raw is! Map || raw['type']?.toString() != 'profile.updated') return;
+    if (event.type != 'notification' ||
+        event.module != 'profile' ||
+        event.operation != 'profile.updated') {
+      return;
+    }
     if (_lastQuery.isEmpty || _lastNetworkQuery != _lastQuery) return;
     final SearchResults current = state;
     if (!current.networkAsked || !current.scopes.contains(SearchScope.people)) {

@@ -132,9 +132,9 @@ void main() {
       const EngineEvent(
         type: 'notification',
         module: 'profile',
-        operation: 'updated',
+        operation: 'profile.updated',
         payload: <String, Object?>{
-          'type': 'profile.updated',
+          'for': _namedAuthor,
           'payload': <String, Object?>{
             'pubkey': _namedAuthor,
             'name': 'Named Person',

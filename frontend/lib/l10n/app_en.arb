@@ -4268,6 +4268,8 @@
     "description": "Subscriptions sheet (pinned-tags overhaul ticket 11)."
   },
   "tagBrowserJoin": "Join",
+  "tagBrowserGoTo": "Go to",
+  "@tagBrowserGoTo": {"description": "Open a joined tag feed from its activity card."},
   "@tagBrowserJoin": {
     "description": "Action on an unpinned tag row in the tag browser: pin/follow the tag."
   },

@@ -19,28 +19,26 @@ Post _post(String id) {
   );
 }
 
-TrendingObjectView _object(String kind, String value, int count,
-        {bool blocked = false}) =>
-    TrendingObjectView(
-      ref: ObjectRef(kind: kind, value: value),
-      count: count,
-      blocked: blocked,
-    );
+TrendingObjectView _object(
+  String kind,
+  String value,
+  int count, {
+  bool blocked = false,
+}) => TrendingObjectView(
+  ref: ObjectRef(kind: kind, value: value),
+  count: count,
+  blocked: blocked,
+);
 
 void main() {
   group('interleaveFeedItems objects', () {
-    test('object cards land in the same cadence slots, after tag cards',
-        () {
-      final List<Post> posts = List<Post>.generate(
-        12,
-        (int i) => _post('p$i'),
-      );
+    test('object cards land in the same cadence slots, after tag cards', () {
+      final List<Post> posts = List<Post>.generate(12, (int i) => _post('p$i'));
       final List<FeedEntry> items = interleaveFeedItems(
         posts: posts,
         trending: <TrendingTagView>[
           const TrendingTagView(tag: 'alpha', count: 5),
         ],
-        subscribed: const <String>{},
         blocked: const <String>{},
         prompt: const FeedTuningPrompt(
           kind: FeedTuningKind.subscribe,
@@ -61,21 +59,17 @@ void main() {
       expect(items[7], isA<FeedActivityEntry>());
       expect(items[14], isA<FeedObjectEntry>());
       final FeedObjectEntry objectEntry = items[14] as FeedObjectEntry;
-      expect(objectEntry.active.ref, const ObjectRef(
-        kind: 'url',
-        value: 'https://example.com/a',
-      ));
+      expect(
+        objectEntry.active.ref,
+        const ObjectRef(kind: 'url', value: 'https://example.com/a'),
+      );
     });
 
     test('a subscribed or blocked object never gets a card', () {
-      final List<Post> posts = List<Post>.generate(
-        12,
-        (int i) => _post('p$i'),
-      );
+      final List<Post> posts = List<Post>.generate(12, (int i) => _post('p$i'));
       final List<FeedEntry> items = interleaveFeedItems(
         posts: posts,
         trending: const <TrendingTagView>[],
-        subscribed: const <String>{},
         blocked: const <String>{},
         objects: <TrendingObjectView>[
           _object('url', 'https://subscribed.example/a', 4),
@@ -84,10 +78,7 @@ void main() {
           _object('url', 'https://eligible.example/d', 3),
         ],
         subscribedObjects: <ObjectRef>{
-          const ObjectRef(
-            kind: 'url',
-            value: 'https://subscribed.example/a',
-          ),
+          const ObjectRef(kind: 'url', value: 'https://subscribed.example/a'),
         },
       );
       final List<FeedObjectEntry> cards = items

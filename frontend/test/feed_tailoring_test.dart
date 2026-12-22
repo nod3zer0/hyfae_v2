@@ -45,7 +45,6 @@ void main() {
       final List<FeedEntry> items = interleaveFeedItems(
         posts: posts,
         trending: <TrendingTagView>[_tag('alpha', 5), _tag('beta', 3)],
-        subscribed: const <String>{},
         blocked: const <String>{},
         prompt: const FeedTuningPrompt(
           kind: FeedTuningKind.subscribe,
@@ -73,35 +72,35 @@ void main() {
       expect(ids, List<String>.generate(12, (int i) => 'p$i'));
     });
 
-    test('subscribed, blocked, and single-post tags never interleave', () {
-      final List<FeedEntry> items = interleaveFeedItems(
-        posts: List<Post>.generate(12, (int i) => _post('p$i')),
-        trending: <TrendingTagView>[
-          _tag('pinned', 9),
-          _tag('blocked', 9),
-          _tag('quiet', 1),
-          _tag('eligible', 2),
-        ],
-        subscribed: const <String>{'pinned'},
-        blocked: const <String>{'blocked'},
-        prompt: null,
-      );
+    test(
+      'blocked and single-post tags never interleave; joined cards stay',
+      () {
+        final List<FeedEntry> items = interleaveFeedItems(
+          posts: List<Post>.generate(12, (int i) => _post('p$i')),
+          trending: <TrendingTagView>[
+            _tag('pinned', 9),
+            _tag('blocked', 9),
+            _tag('quiet', 1),
+            _tag('eligible', 2),
+          ],
+          blocked: const <String>{'blocked'},
+          prompt: null,
+        );
 
-      // Only "eligible" survives: a followed tag's card is noise, a
-      // blocked one is unwanted by verdict, and one recent post is a
-      // post, not a signal.
-      final List<String> injected = items
-          .whereType<FeedActivityEntry>()
-          .map((FeedActivityEntry e) => e.active.tag)
-          .toList();
-      expect(injected, <String>['eligible']);
-    });
+        // Blocked and one-post rows are excluded. A joined tag stays so its
+        // card can offer Go to and Unsubscribe rather than vanishing.
+        final List<String> injected = items
+            .whereType<FeedActivityEntry>()
+            .map((FeedActivityEntry e) => e.active.tag)
+            .toList();
+        expect(injected, <String>['pinned', 'eligible']);
+      },
+    );
 
     test('empty trending and no prompt render plain posts only', () {
       final List<FeedEntry> items = interleaveFeedItems(
         posts: <Post>[_post('a'), _post('b')],
         trending: const <TrendingTagView>[],
-        subscribed: const <String>{},
         blocked: const <String>{},
       );
       expect(items.length, 2);
@@ -109,15 +108,12 @@ void main() {
     });
 
     test('the hidden banner rides the cadence slot once per page', () {
-      final List<Post> posts = <Post>[
-        for (int i = 0; i < 8; i++) _post('p$i'),
-      ];
+      final List<Post> posts = <Post>[for (int i = 0; i < 8; i++) _post('p$i')];
       // No trending, no prompt — the ONLY extra row available is the
       // hidden banner.
       final List<FeedEntry> page = interleaveFeedItems(
         posts: posts,
         trending: const <TrendingTagView>[],
-        subscribed: const <String>{},
         blocked: const <String>{},
         hiddenCount: 3,
       );
@@ -125,8 +121,9 @@ void main() {
       for (int i = 0; i < page.length; i++) {
         if (page[i] is FeedHiddenEntry) bannerSlots.add(i);
       }
-      expect(bannerSlots, <int>[6],
-          reason: 'the banner lands after the 6th post, once');
+      expect(bannerSlots, <int>[
+        6,
+      ], reason: 'the banner lands after the 6th post, once');
       expect(
         (bannerSlots.single >= 1 ? page[bannerSlots.first] : null)
             is FeedHiddenEntry,
@@ -135,13 +132,10 @@ void main() {
     });
 
     test('zero hidden renders no banner (silence is the rule)', () {
-      final List<Post> posts = <Post>[
-        for (int i = 0; i < 8; i++) _post('p$i'),
-      ];
+      final List<Post> posts = <Post>[for (int i = 0; i < 8; i++) _post('p$i')];
       final List<FeedEntry> page = interleaveFeedItems(
         posts: posts,
         trending: const <TrendingTagView>[],
-        subscribed: const <String>{},
         blocked: const <String>{},
       );
       expect(
@@ -152,15 +146,12 @@ void main() {
     });
 
     test('a tag card wins the cadence slot over the hidden banner', () {
-      final List<Post> posts = <Post>[
-        for (int i = 0; i < 8; i++) _post('p$i'),
-      ];
+      final List<Post> posts = <Post>[for (int i = 0; i < 8; i++) _post('p$i')];
       final List<FeedEntry> page = interleaveFeedItems(
         posts: posts,
         trending: <TrendingTagView>[
           const TrendingTagView(tag: 'mycology', count: 5),
         ],
-        subscribed: const <String>{},
         blocked: const <String>{},
         hiddenCount: 3,
       );
@@ -174,7 +165,6 @@ void main() {
       final List<FeedEntry> items = interleaveFeedItems(
         posts: <Post>[_post('a')],
         trending: const <TrendingTagView>[],
-        subscribed: const <String>{},
         blocked: const <String>{},
         prompt: const FeedTuningPrompt(kind: FeedTuningKind.less, tag: 'x'),
       );

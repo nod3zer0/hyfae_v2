@@ -3651,6 +3651,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get tagBrowserJoin => 'Připojit se';
 
   @override
+  String get tagBrowserGoTo => 'Přejít na';
+
+  @override
   String get tagBrowserLeave => 'Opustit';
 
   @override

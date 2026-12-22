@@ -1322,6 +1322,7 @@
   "tagBrowserPinTag": "Připnout #{tag}",
   "tagBrowserPostCount": "{count, plural, one{{count} příspěvek} few{{count} příspěvky} many{{count} příspěvku} other{{count} příspěvků}}",
   "tagBrowserJoin": "Připojit se",
+  "tagBrowserGoTo": "Přejít na",
   "tagBrowserLeave": "Opustit",
   "tagBrowserBlockedHeader": "Zablokované",
   "tagBrowserBlockedSubtitle": "Zablokováno — nic s tímto štítkem se neukládá",

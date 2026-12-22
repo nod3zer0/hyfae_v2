@@ -444,8 +444,23 @@ func (s *Sync) publishRaw(ctx context.Context, record Record) error {
 	} else if !errors.Is(err, repository.ErrNotFound) {
 		return err
 	}
-	if err := s.notes.Save(ctx, network.NoteFromEvent(evt)); err != nil {
-		return fmt.Errorf("sync: save raw outbox: %w", err)
+	ingestedProfile := false
+	if evt.Kind == nostr.KindProfileMetadata {
+		if sibling, err := s.operation.Module("profile"); err == nil {
+			if ingester, ok := sibling.(interface {
+				IngestRawEvent(module.Context, string) error
+			}); ok {
+				if err := ingester.IngestRawEvent(s.operation, record.RawEvent); err != nil {
+					return fmt.Errorf("sync: ingest profile outbox: %w", err)
+				}
+				ingestedProfile = true
+			}
+		}
+	}
+	if !ingestedProfile {
+		if err := s.notes.Save(ctx, network.NoteFromEvent(evt)); err != nil {
+			return fmt.Errorf("sync: save raw outbox: %w", err)
+		}
 	}
 	if s.publish != nil {
 		if err := s.publish.Publish(ctx, evt); err != nil {

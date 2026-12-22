@@ -585,18 +585,28 @@ func (p *Profile) Subscriptions() []module.Subscription {
 // nodes.Save applies the updated_at guard, so stale echoes cannot roll back a
 // newer local commit.
 func (p *Profile) ingestEvent(ctx module.Context, evt *nostr.Event) error {
-	// A re-marshal, not the exact wire bytes: a nostr event's
-	// signature is over its structured fields, so this is still
-	// verifiable wire bytes for serving the event to a peer later --
-	// the same rule the post module's noteFromEvent applies.
 	raw, _ := json.Marshal(evt)
+	return p.IngestRawEvent(ctx, string(raw))
+}
+
+// IngestRawEvent applies one signed kind-0 while preserving its exact bytes.
+// Sync uses the same path as relay ingestion, so a sibling update writes the
+// nodes row and fires profile.updated without waiting for a relay echo.
+func (p *Profile) IngestRawEvent(ctx module.Context, rawEvent string) error {
+	var evt nostr.Event
+	if err := json.Unmarshal([]byte(rawEvent), &evt); err != nil {
+		return fmt.Errorf("profile: decode kind-0: %w", err)
+	}
+	if evt.Kind != KindMetadata {
+		return fmt.Errorf("profile: event %s has kind %d, want %d", evt.ID, evt.Kind, KindMetadata)
+	}
 	return p.ingestNote(ctx, network.Note{
 		ID:        evt.ID,
 		Content:   evt.Content,
 		Timestamp: evt.CreatedAt.Time(),
 		Author:    social.Contact{Node: social.NewNode(evt.PubKey, "")},
 		Kind:      evt.Kind,
-		Raw:       raw,
+		Raw:       []byte(rawEvent),
 	})
 }
 

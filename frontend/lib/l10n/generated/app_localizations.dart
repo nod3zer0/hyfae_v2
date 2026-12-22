@@ -5809,6 +5809,12 @@ abstract class AppLocalizations {
   /// **'Join'**
   String get tagBrowserJoin;
 
+  /// Open a joined tag feed from its activity card.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to'**
+  String get tagBrowserGoTo;
+
   /// Action on a pinned tag row in the tag browser: unpin the tag.
   ///
   /// In en, this message translates to:
