@@ -280,6 +280,25 @@ type MuteDetailRepository interface {
 	ListMutedDetails(ctx context.Context) ([]MutedAuthor, error)
 }
 
+// BoostedNoteRepository resolves followed reposters back to target-shaped
+// kind-1 notes in one deduplicated read. Repost wrapper rows are never returned.
+type BoostedNoteRepository interface {
+	ListBoosted(ctx context.Context, reposters []string, limit int) ([]network.Note, error)
+}
+
+// KindContentSearchRepository applies a primary content kind before the
+// relevance limit, so mixed local corpora cannot starve a peer's answer.
+type KindContentSearchRepository interface {
+	SearchPostsKind(ctx context.Context, query string, kind, limit int) ([]network.Note, error)
+}
+
+// ArrivalContentSearchRepository is the optional kind-scoped form of
+// SearchPostsSince used by standing content wants. A kind of zero searches all
+// supported content kinds.
+type ArrivalContentSearchRepository interface {
+	SearchPostsSinceKind(ctx context.Context, query string, since time.Time, kind, limit int) ([]network.Note, error)
+}
+
 // NoteRepository persists network notes (posts/events).
 type NoteRepository interface {
 	// Save inserts or updates a note (upsert by ID), replacing its tag set
@@ -362,10 +381,11 @@ type NoteRepository interface {
 	// first (shelf-mentions): the storage behind post.shelf's tagged
 	// path. Alias expansion is deliberately not this layer's job.
 	ListByAuthorAndTag(ctx context.Context, author, tag string, kind int) ([]network.Note, error)
-	// SearchPosts returns kind:1 posts whose full text contains every
-	// whitespace-separated term in query, ordered by SQLite bm25 relevance.
-	// Comments and other note kinds are never indexed. Empty queries return
-	// an empty slice; limit caps the result count.
+	// SearchPosts returns kind:1 posts, kind:31923 calendar events, and
+	// kind:6/16 repost wrappers whose target text contains every
+	// whitespace-separated term, ordered by SQLite bm25 relevance. Comments
+	// and unrelated note kinds are never indexed. Empty queries return an
+	// empty slice; limit caps the result count.
 	SearchPosts(ctx context.Context, query string, limit int) ([]network.Note, error)
 	// SearchPostsSince is SearchPosts bounded by the node's own arrival
 	// clock (the notes.ingested_at column, stamped in saveUngated) rather
@@ -1876,6 +1896,12 @@ type Repost struct {
 	RepostEventID string `json:"repostEventId"`
 	// CreatedAt is unix seconds.
 	CreatedAt int64 `json:"createdAt"`
+}
+
+// RepostAttributionRepository loads visible reposter rows for a page of
+// targets, newest boost first. Implementations may cap each target's list.
+type RepostAttributionRepository interface {
+	RepostersForPosts(ctx context.Context, postIDs []string) (map[string][]Repost, error)
 }
 
 // RepostRepository persists repost state. Counts and presence are what

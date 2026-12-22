@@ -83,6 +83,44 @@ func TestEndorsement_RepostFromFollowedAuthorDerivesTrust(t *testing.T) {
 	}
 }
 
+func TestEndorsement_GenericCalendarRepostUsesEmbeddedTarget(t *testing.T) {
+	net := &enginetest.FakeNetwork{}
+	alice := newUser(t, net)
+	bob := newUser(t, net)
+	carol := newUser(t, net)
+	follow(t, bob, carol)
+
+	target := &nostr.Event{
+		PubKey: alice.pubkey(), Kind: network.KindCalendarEvent,
+		Content: "calendar target", CreatedAt: nostr.Now(),
+		Tags: nostr.Tags{{"d", "garden"}, {"title", "Garden meetup"}, {"t", "golang"}},
+	}
+	if err := alice.id.Signer.Sign(target); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := target.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapper := &nostr.Event{
+		Kind: network.KindGenericRepost, Content: string(raw), CreatedAt: target.CreatedAt + 1,
+		Tags: nostr.Tags{{"e", target.ID}, {"p", target.PubKey}, {"k", "31923"}},
+	}
+	signedEndorsement(t, carol, wrapper)
+	deliver(t, bob, wrapper)
+
+	derived, err := bob.store.Ratings().Get(context.Background(), target.ID, carol.pubkey())
+	if err != nil {
+		t.Fatalf("calendar repost derived no rating: %v", err)
+	}
+	if derived.PostID != target.ID || derived.Source != "repost" || derived.AuthorPubkey != alice.pubkey() {
+		t.Fatalf("derived rating = %+v", derived)
+	}
+	if _, err := bob.store.Notes().Get(context.Background(), target.ID); err != nil {
+		t.Fatalf("embedded calendar target was not materialized: %v", err)
+	}
+}
+
 func TestEndorsement_NeutralPredictionOrTruthCreatesNoAlignmentEvidence(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net)

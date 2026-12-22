@@ -20,6 +20,7 @@ import (
 
 type sqlNoteRepo struct {
 	pool *sql.DB // kept for withTx when called outside WithTx; nil inside one
+	raw  aliasQueryDB
 	q    *db.Queries
 	// localPubkey is this device's own identity, the blocked-tag gate's
 	// own-content exception (wayfinder ticket 03). Empty in stores built

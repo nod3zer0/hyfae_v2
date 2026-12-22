@@ -755,7 +755,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get postMediaP2pAddressable => 'P2P addressable';
 
   @override
-  String get postRankedByNetwork => '↑ ranked by your network';
+  String postBoostedBy(String name) {
+    return '↻ $name boosted';
+  }
+
+  @override
+  String postBoostedByOthers(String name, int count) {
+    return '↻ $name and $count others boosted';
+  }
 
   @override
   String get postActionRate => 'Rate';
@@ -2547,7 +2554,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchScopePeople => 'People';
 
   @override
-  String get searchScopePosts => 'Posts';
+  String get searchScopePosts => 'Content';
 
   @override
   String get searchScopeTags => 'Tags';

@@ -778,13 +778,8 @@ class _PostCardState extends ConsumerState<PostCard>
               if (!(display.quoteId ?? '').startsWith('31923:'))
                 EventMentionCard(coordinate: coordinate),
 
-            if (display.isBoostedByNetwork) ...<Widget>[
-              const SizedBox(height: 6),
-              Text(
-                l10n.postRankedByNetwork,
-                style: const TextStyle(color: HyfaeColors.accent, fontSize: 10),
-              ),
-            ],
+            if (display.boostedBy.isNotEmpty)
+              _BoostAttribution(pubkeys: display.boostedBy),
 
             if (display.tags.isNotEmpty) ...<Widget>[
               const SizedBox(height: 6),
@@ -2570,6 +2565,34 @@ class _LiveAuthorName extends ConsumerWidget {
         ),
         if (issueMark != null) issueMark,
       ],
+    );
+  }
+}
+
+class _BoostAttribution extends ConsumerWidget {
+  const _BoostAttribution({required this.pubkeys});
+
+  final List<String> pubkeys;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (pubkeys.isEmpty) return const SizedBox.shrink();
+    final AuthorProfile profile = ref.watch(
+      authorProfileProvider(pubkeys.first),
+    );
+    final String name = profile.hasName
+        ? profile.name!
+        : npub.shortPubkey(pubkeys.first);
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final String caption = pubkeys.length == 1
+        ? l10n.postBoostedBy(name)
+        : l10n.postBoostedByOthers(name, pubkeys.length - 1);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(
+        caption,
+        style: const TextStyle(color: HyfaeColors.accent, fontSize: 10),
+      ),
     );
   }
 }

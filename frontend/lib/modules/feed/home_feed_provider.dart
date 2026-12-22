@@ -426,6 +426,7 @@ class HomeFeedController extends Notifier<FeedState> {
           operation: BackendEndpoints.postFeedGet,
           payload: <String, Object?>{
             'authors': authors,
+            'boostedBy': authors,
             'limit': _pageSize,
             // Boot-burst contention: idempotent read re-issued.
             // Same composed request for the follows slice.
@@ -476,6 +477,7 @@ class HomeFeedController extends Notifier<FeedState> {
           operation: BackendEndpoints.postFeedGet,
           payload: <String, Object?>{
             'tags': tags,
+            if (authors.isNotEmpty) 'boostedBy': authors,
             'matchAll': false,
             'limit': _pageSize,
             // WoT composition on Home's tag branch too (the owner's

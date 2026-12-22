@@ -62,7 +62,7 @@ type Search struct {
 	// wotCache is the shared trust engine (ticket 16) behind the hits
 	// trust-context read: one rehydrate per (trust-write epoch, UTC day).
 	wotCache *wot.CachedEngine
-	vouches repository.VouchListRepository
+	vouches  repository.VouchListRepository
 }
 
 // followsSearchHost is the same optional relay-host widening the post
@@ -200,18 +200,68 @@ type TagHit struct {
 	DisplayTag string   `json:"displayTag,omitempty"`
 }
 
-
 // PostHit is one posts-section row. It carries enough local content to render
 // a result directly; opening the post still goes through its ordinary id.
 type PostHit struct {
 	ID           string   `json:"id"`
+	Kind         int      `json:"kind"`
 	AuthorPubkey string   `json:"authorPubkey"`
 	Content      string   `json:"content"`
+	Title        string   `json:"title,omitempty"`
+	Location     string   `json:"location,omitempty"`
+	Start        int64    `json:"start,omitempty"`
+	End          int64    `json:"end,omitempty"`
 	Tags         []string `json:"tags"`
 	// URLs are the post's link objects (the objects feature): the chip
 	// that opens the object's feed slice rides the hit like tags do.
 	URLs      []string `json:"urls,omitempty"`
 	CreatedAt int64    `json:"createdAt"`
+	// BoostedBy names reposters whose wrappers resolved to this same target.
+	// The target appears once; boost attribution never creates a second hit.
+	BoostedBy []string `json:"boostedBy,omitempty"`
+	BoostedAt int64    `json:"boostedAt,omitempty"`
+}
+
+// appendPostHit normalizes one stored row to its target and merges attribution
+// for other wrappers of that target. Relevance order comes from the first hit.
+func appendPostHit(hits []PostHit, note network.Note) []PostHit {
+	view := network.ContentFromNote(note)
+	if !view.Resolved {
+		return hits
+	}
+	for i := range hits {
+		if hits[i].ID != view.Note.ID {
+			continue
+		}
+		if view.RepostID != "" {
+			found := false
+			for _, pubkey := range hits[i].BoostedBy {
+				if pubkey == view.BoostedBy {
+					found = true
+					break
+				}
+			}
+			if !found {
+				hits[i].BoostedBy = append(hits[i].BoostedBy, view.BoostedBy)
+			}
+			if view.BoostedAt.Unix() > hits[i].BoostedAt {
+				hits[i].BoostedAt = view.BoostedAt.Unix()
+			}
+		}
+		return hits
+	}
+	hit := PostHit{
+		ID: view.Note.ID, Kind: view.Note.Kind,
+		AuthorPubkey: view.Note.Author.Node.Pubkey,
+		Content:      view.Note.Content, Title: view.Details.Title,
+		Location: view.Details.Location, Start: view.Details.Start, End: view.Details.End,
+		Tags: view.Note.Tags, URLs: view.Note.URLs, CreatedAt: view.Note.Timestamp.Unix(),
+	}
+	if view.RepostID != "" {
+		hit.BoostedBy = []string{view.BoostedBy}
+		hit.BoostedAt = view.BoostedAt.Unix()
+	}
+	return append(hits, hit)
 }
 
 // searchVouchLookupCap is the same bounded per-read voucher-lookup cap
@@ -301,9 +351,9 @@ func (s *Search) enrichPeople(ctx context.Context, hits []PersonHit) {
 // the engine cannot answer (wiki absent) is present but empty --
 // search is a discovery convenience, never a lookup that can miss.
 type QueryResponse struct {
-	People   []PersonHit  `json:"people"`
-	Tags     []TagHit     `json:"tags"`
-	Posts    []PostHit    `json:"posts"`
+	People []PersonHit `json:"people"`
+	Tags   []TagHit    `json:"tags"`
+	Posts  []PostHit   `json:"posts"`
 }
 
 func (s *Search) Operations() []module.Operation {
@@ -400,37 +450,19 @@ func (s *Search) handleQuery(ctx context.Context, req QueryRequest) (QueryRespon
 		if err != nil {
 			return QueryResponse{}, err
 		}
-		seenPosts := make(map[string]struct{}, len(posts))
 		for _, post := range posts {
-			seenPosts[post.ID] = struct{}{}
-			out.Posts = append(out.Posts, PostHit{
-				ID:           post.ID,
-				AuthorPubkey: post.Author.Node.Pubkey,
-				Content:      post.Content,
-				Tags:         post.Tags,
-				URLs:         post.URLs,
-				CreatedAt:    post.Timestamp.Unix(),
-			})
+			out.Posts = appendPostHit(out.Posts, post)
 		}
 		for _, post := range byURL {
-			if _, dup := seenPosts[post.ID]; dup {
-				continue
-			}
-			seenPosts[post.ID] = struct{}{}
-			out.Posts = append(out.Posts, PostHit{
-				ID:           post.ID,
-				AuthorPubkey: post.Author.Node.Pubkey,
-				Content:      post.Content,
-				Tags:         post.Tags,
-				URLs:         post.URLs,
-				CreatedAt:    post.Timestamp.Unix(),
-			})
+			out.Posts = appendPostHit(out.Posts, post)
 		}
 	}
 
 	if req.AskNetwork && s.backfill != nil {
 		if want("posts") {
-			s.backfill.RequestContentSearch(q, network.KindTextNote, limit)
+			for _, kind := range network.PrimaryContentKinds() {
+				s.backfill.RequestContentSearch(q, kind, limit)
+			}
 		}
 	}
 
@@ -485,7 +517,7 @@ const standingQueriesSampleCap = 5
 // wants count posts.
 func isNameShapedWant(kinds []int) bool {
 	for _, k := range kinds {
-		if k == network.KindTextNote {
+		if network.IsPrimaryContentKind(k) {
 			return false
 		}
 	}
@@ -537,21 +569,27 @@ func (s *Search) handleStandingQueries(ctx context.Context, _ StandingQueriesReq
 			// and a backfilled old post fetched today is exactly the
 			// hit the wire timestamp would exclude (SearchPostsSince's
 			// doc comment carries the reasoning).
-			posts, err := s.notes.SearchPostsSince(ctx, w.Query, w.PublishedAt, standingQueriesSampleCap)
+			kind := 0
+			if len(w.Kinds) == 1 {
+				kind = w.Kinds[0]
+			}
+			var posts []network.Note
+			var err error
+			if reader, ok := s.notes.(repository.ArrivalContentSearchRepository); ok {
+				posts, err = reader.SearchPostsSinceKind(ctx, w.Query, w.PublishedAt, kind, standingQueriesSampleCap)
+			} else {
+				posts, err = s.notes.SearchPostsSince(ctx, w.Query, w.PublishedAt, standingQueriesSampleCap)
+			}
 			if err != nil {
 				return StandingQueriesResponse{}, err
 			}
 			for _, post := range posts {
+				if len(w.Kinds) == 1 && post.Kind != w.Kinds[0] {
+					continue
+				}
 				row.GatheredCount++
 				if len(row.Samples) < standingQueriesSampleCap {
-					row.Samples = append(row.Samples, PostHit{
-						ID:           post.ID,
-						AuthorPubkey: post.Author.Node.Pubkey,
-						Content:      post.Content,
-						Tags:         post.Tags,
-						URLs:         post.URLs,
-						CreatedAt:    post.Timestamp.Unix(),
-					})
+					row.Samples = appendPostHit(row.Samples, post)
 				}
 			}
 		}

@@ -5,11 +5,13 @@ package sql_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/nbd-wtf/go-nostr"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
@@ -93,6 +95,61 @@ func TestFTS_PostInsertUpdateDeleteAndRanking(t *testing.T) {
 	}
 	if got, err = store.Notes().SearchPosts(ctx, `" OR`, 10); err != nil || len(got) != 0 {
 		t.Fatalf("literal FTS metacharacters = %+v, %v; want no rows and no syntax error", got, err)
+	}
+}
+
+func TestFTS_CalendarTitlesAndRepostTargetsAreSearchable(t *testing.T) {
+	ctx := context.Background()
+	store, err := sqlstore.NewStore(filepath.Join(t.TempDir(), "content.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	calendar := nostr.Event{
+		ID: "calendar-target", PubKey: "organizer", Kind: network.KindCalendarEvent,
+		Content: "Discuss relay gardening", CreatedAt: 100,
+		Tags: nostr.Tags{{"d", "garden"}, {"title", "Relay Meetup"}, {"location", "Prague"}},
+	}
+	calendarRaw, _ := json.Marshal(calendar)
+	if err := store.Notes().Save(ctx, network.NoteFromEvent(calendar)); err != nil {
+		t.Fatal(err)
+	}
+	boost := nostr.Event{
+		ID: "calendar-boost", PubKey: "reposter", Kind: network.KindGenericRepost,
+		Content: string(calendarRaw), CreatedAt: 200,
+	}
+	if err := store.Notes().Save(ctx, network.NoteFromEvent(boost)); err != nil {
+		t.Fatal(err)
+	}
+	post := nostr.Event{ID: "post-target", PubKey: "author", Kind: 1, Content: "target-only-phrase", CreatedAt: 100}
+	postRaw, _ := json.Marshal(post)
+	postBoost := nostr.Event{ID: "post-boost", PubKey: "reposter", Kind: network.KindRepost, Content: string(postRaw), CreatedAt: 200}
+	if err := store.Notes().Save(ctx, network.NoteFromEvent(postBoost)); err != nil {
+		t.Fatal(err)
+	}
+	bad := ftsNote("bad-wrapper", network.KindRepost, "not-json")
+	bad.Raw = []byte("not-json")
+	if err := store.Notes().Save(ctx, bad); err != nil {
+		t.Fatalf("malformed wrapper must not fail the note save: %v", err)
+	}
+
+	for _, query := range []string{"Relay Meetup", "Prague", "gardening"} {
+		got, err := store.Notes().SearchPosts(ctx, query, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kinds := map[int]bool{}
+		for _, note := range got {
+			kinds[note.Kind] = true
+		}
+		if len(got) != 2 || !kinds[network.KindCalendarEvent] || !kinds[network.KindGenericRepost] {
+			t.Fatalf("%q results = %+v, want calendar and its boost", query, got)
+		}
+	}
+	got, err := store.Notes().SearchPosts(ctx, "target-only-phrase", 10)
+	if err != nil || len(got) != 1 || got[0].ID != "post-boost" {
+		t.Fatalf("embedded kind-6 target = %+v, %v", got, err)
 	}
 }
 

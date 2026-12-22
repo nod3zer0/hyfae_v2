@@ -1711,7 +1711,7 @@ func (b *Backfill) RequestNameSearch(query string, limit int) string {
 
 func (b *Backfill) RequestContentSearch(query string, kind int, limit int) {
 	query = strings.TrimSpace(query)
-	if b.queue == nil || query == "" || kind != KindTextNote {
+	if b.queue == nil || query == "" || !IsPrimaryContentKind(kind) {
 		return
 	}
 	if limit < 0 {

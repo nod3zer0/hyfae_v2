@@ -114,6 +114,14 @@ class TagFeedController extends FeedControllerBase {
   }
 
   @override
+  Map<String, Object?> buildCalendarPayload({required int limit}) =>
+      <String, Object?>{
+        'tags': <String>[tag],
+        if (query.authors != null) 'authors': query.authors,
+        'limit': limit,
+      };
+
+  @override
   void onBuild() {
     // The surface leg stands with the slice: the screen-scoped REQ's
     // lifetime is the screen's (the surface-following rendezvous).
@@ -182,7 +190,7 @@ class TagFeedController extends FeedControllerBase {
               type: EngineOperationType.command,
               payload: {
                 'id': 'tag:$tag',
-                'kinds': [1],
+                'kinds': [1, 31923],
                 'tags': [tag],
               },
             ),

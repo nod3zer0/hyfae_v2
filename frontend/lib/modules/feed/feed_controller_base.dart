@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
+import '../../shared/models/local_event.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_contracts.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
@@ -30,6 +31,7 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
   int? _latestRequestId;
   int _pageSize = defaultFeedPageSize;
   bool _appending = false;
+  int _calendarGeneration = 0;
 
   /// The page-cache slot this controller reads and writes.
   String get cacheKey;
@@ -43,6 +45,11 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
     required int limit,
     bool isInitial = false,
   });
+
+  /// The same scope expressed for calendar.feed. Null disables event reads;
+  /// tag-shaped controllers override this instead of implementing another
+  /// fetch/merge/cache lifecycle.
+  Map<String, Object?>? buildCalendarPayload({required int limit}) => null;
 
   /// Whether the controller keeps its state alive across navigation.
   /// Default false; the tag slices and home override to true.
@@ -91,6 +98,7 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
         );
       }
       _subscription?.cancel();
+      _calendarGeneration++;
       onControllerDispose();
     });
     onBuild();
@@ -173,6 +181,13 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
   }
 
   void _onEvent(EngineEvent event) {
+    if (event.module == BackendEndpoints.calendarModule) {
+      if (event.operation == 'event.ingested' &&
+          buildCalendarPayload(limit: _pageSize) != null) {
+        unawaited(_refreshEvents(append: false));
+      }
+      return;
+    }
     if (event.module != BackendEndpoints.postModule) return;
     if (event.operation != BackendEndpoints.postFeedGet) {
       // Other post-module events (the All feed's own-post
@@ -235,6 +250,51 @@ abstract class FeedControllerBase extends Notifier<FeedState> {
     );
     feedPageCache[cacheKey] = state;
     afterResult(parsed);
+    unawaited(_refreshEvents(append: appending));
+  }
+
+  Future<void> _refreshEvents({required bool append}) async {
+    final Map<String, Object?>? payload = buildCalendarPayload(
+      limit: _pageSize,
+    );
+    final int generation = ++_calendarGeneration;
+    if (payload == null) {
+      if (state.events.isNotEmpty) {
+        state = state.copyWith(events: const <LocalEvent>[]);
+        feedPageCache[cacheKey] = state;
+      }
+      return;
+    }
+    try {
+      final Map<String, Object?> response = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.calendarModule,
+            operation: BackendEndpoints.calendarFeed,
+            payload: payload,
+            retries: 2,
+          );
+      if (!ref.mounted || generation != _calendarGeneration) return;
+      final List<LocalEvent> parsed =
+          (response['events'] as List? ?? const <Object?>[])
+              .whereType<Map>()
+              .map((row) => LocalEvent.fromJson(row.cast<String, Object?>()))
+              .toList(growable: false);
+      final List<LocalEvent> merged = append
+          ? <LocalEvent>[
+              ...state.events,
+              ...parsed.where(
+                (event) => !state.events.any((held) => held.id == event.id),
+              ),
+            ]
+          : parsed;
+      state = state.copyWith(events: merged);
+      feedPageCache[cacheKey] = state;
+    } on Object catch (error) {
+      // Calendar expansion is optional: a module/read failure never erases
+      // the post page or previously held events.
+      debugPrint('$runtimeType calendar fetch failed: $error');
+    }
   }
 
   /// Other post-module events (the All feed's own-post create/repost

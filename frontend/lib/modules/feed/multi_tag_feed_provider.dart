@@ -114,6 +114,10 @@ class MultiTagFeedController extends FeedControllerBase {
   }
 
   @override
+  Map<String, Object?> buildCalendarPayload({required int limit}) =>
+      <String, Object?>{'tags': tags, 'limit': limit};
+
+  @override
   void onBuild() {
     ref.listen(feedFilterProvider, (FeedFilterState? _, FeedFilterState next) {
       _filterDebounce?.cancel();

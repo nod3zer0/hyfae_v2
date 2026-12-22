@@ -2,12 +2,9 @@ package rendezvous
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sort"
-	"strconv"
 
-	"github.com/nbd-wtf/go-nostr"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
@@ -61,28 +58,11 @@ func studyCohortNoteContent(note network.Note) StudyCohortPost {
 		Tags: append([]string{}, note.Tags...), Text: note.Content,
 		CreatedAt: note.Timestamp.Unix(),
 	}
-	if note.Kind != 31923 || len(note.Raw) == 0 {
-		return item
-	}
-	var evt nostr.Event
-	if json.Unmarshal(note.Raw, &evt) != nil {
-		return item
-	}
-	for _, tag := range evt.Tags {
-		if len(tag) < 2 {
-			continue
-		}
-		switch tag[0] {
-		case "title":
-			item.Title = tag[1]
-		case "location":
-			item.Location = tag[1]
-		case "start":
-			item.Start, _ = strconv.ParseInt(tag[1], 10, 64)
-		case "end":
-			item.End, _ = strconv.ParseInt(tag[1], 10, 64)
-		}
-	}
+	details := network.ContentDetailsFromNote(note)
+	item.Title = details.Title
+	item.Location = details.Location
+	item.Start = details.Start
+	item.End = details.End
 	return item
 }
 

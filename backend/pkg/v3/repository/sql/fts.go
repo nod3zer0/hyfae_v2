@@ -18,31 +18,77 @@ import (
 // external-content indexes, so note and revision text remains only in the
 // content tables and SQL triggers keep each index synchronized.
 
-const notesFTSSchema = `
-CREATE VIRTUAL TABLE notes_fts USING fts5(
-    content,
-    content='notes',
-    content_rowid='rowid'
-);
+func searchableKindPredicate(alias string) string {
+	kinds := network.SearchableContentKinds()
+	parts := make([]string, len(kinds))
+	for i, kind := range kinds {
+		parts[i] = fmt.Sprintf("%s.kind = %d", alias, kind)
+	}
+	return strings.Join(parts, " OR ")
+}
+
+func primaryContentKindPredicate(alias string) string {
+	kinds := network.PrimaryContentKinds()
+	parts := make([]string, len(kinds))
+	for i, kind := range kinds {
+		parts[i] = fmt.Sprintf("%s.kind = %d", alias, kind)
+	}
+	return strings.Join(parts, " OR ")
+}
+
+// contentSearchTextSQL extracts target text from signed JSON inside SQLite,
+// keeping every write path on the same index without a second Go save hook.
+// JSON validity guards make malformed wrappers unsearchable rather than
+// failing the note upsert.
+func contentSearchTextSQL(alias string) string {
+	tagValue := func(raw, name string) string {
+		return fmt.Sprintf(`COALESCE((SELECT json_extract(j.value, '$[1]')
+			FROM json_each(%s, '$.tags') AS j
+			WHERE json_extract(j.value, '$[0]') = '%s' LIMIT 1), '')`, raw, name)
+	}
+	raw := alias + ".raw_event"
+	calendarText := fmt.Sprintf(`(%s.content || ' ' || %s || ' ' || %s)`,
+		alias, tagValue(raw, "title"), tagValue(raw, "location"))
+	targetRaw := fmt.Sprintf(`json_extract(%s, '$.content')`, raw)
+	repostText := fmt.Sprintf(`(COALESCE(json_extract(%s, '$.content'), '') || ' ' || %s || ' ' || %s)`,
+		targetRaw, tagValue(targetRaw, "title"), tagValue(targetRaw, "location"))
+	return fmt.Sprintf(`CASE
+		WHEN %s.kind = %d THEN CASE WHEN json_valid(%s) THEN %s ELSE %s.content END
+		WHEN %s.kind IN (%d, %d) THEN CASE
+			WHEN json_valid(%s) AND json_valid(%s) THEN %s ELSE '' END
+		ELSE %s.content END`,
+		alias, network.KindCalendarEvent, raw, calendarText, alias,
+		alias, network.KindRepost, network.KindGenericRepost,
+		raw, targetRaw, repostText, alias)
+}
+
+func buildNotesFTSSchema() string {
+	predicate := searchableKindPredicate("new")
+	oldPredicate := searchableKindPredicate("old")
+	return fmt.Sprintf(`
+CREATE VIRTUAL TABLE notes_fts USING fts5(content);
 DROP TRIGGER IF EXISTS notes_fts_ai;
 DROP TRIGGER IF EXISTS notes_fts_ad;
 DROP TRIGGER IF EXISTS notes_fts_au;
-CREATE TRIGGER notes_fts_ai AFTER INSERT ON notes WHEN new.kind = 1 BEGIN
-    INSERT INTO notes_fts(rowid, content) VALUES (new.rowid, new.content);
+CREATE TRIGGER notes_fts_ai AFTER INSERT ON notes WHEN %s BEGIN
+    INSERT INTO notes_fts(rowid, content) SELECT new.rowid, %s;
 END;
-CREATE TRIGGER notes_fts_ad AFTER DELETE ON notes WHEN old.kind = 1 BEGIN
-    INSERT INTO notes_fts(notes_fts, rowid, content)
-    VALUES ('delete', old.rowid, old.content);
+CREATE TRIGGER notes_fts_ad AFTER DELETE ON notes WHEN %s BEGIN
+    DELETE FROM notes_fts WHERE rowid = old.rowid;
 END;
-CREATE TRIGGER notes_fts_au AFTER UPDATE OF content, kind ON notes BEGIN
-    INSERT INTO notes_fts(notes_fts, rowid, content)
-    SELECT 'delete', old.rowid, old.content WHERE old.kind = 1;
+CREATE TRIGGER notes_fts_au AFTER UPDATE OF content, kind, raw_event ON notes BEGIN
+    DELETE FROM notes_fts WHERE rowid = old.rowid;
     INSERT INTO notes_fts(rowid, content)
-    SELECT new.rowid, new.content WHERE new.kind = 1;
+    SELECT new.rowid, %s WHERE %s;
 END;
 INSERT INTO notes_fts(rowid, content)
-SELECT rowid, content FROM notes WHERE kind = 1;
-`
+SELECT rowid, %s FROM notes WHERE %s;
+`, predicate, contentSearchTextSQL("new"), oldPredicate,
+		contentSearchTextSQL("new"), predicate,
+		contentSearchTextSQL("notes"), searchableKindPredicate("notes"))
+}
+
+var notesFTSSchema = buildNotesFTSSchema()
 
 // ensureFullTextSearch makes a missing native build tag a boot failure. On an
 // existing database, querying the virtual table performs the same module
@@ -56,11 +102,11 @@ func ensureFullTextSearch(pool schemaDB) error {
 	}{
 		{name: "notes_fts", schema: notesFTSSchema},
 	} {
-		var existing string
+		var ddl string
 		err := pool.QueryRowContext(
 			context.Background(),
-			"SELECT name FROM sqlite_master WHERE type='table' AND name=?", table.name,
-		).Scan(&existing)
+			"SELECT sql FROM sqlite_master WHERE type='table' AND name=?", table.name,
+		).Scan(&ddl)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			if _, err := pool.ExecContext(context.Background(), table.schema); err != nil {
@@ -68,6 +114,16 @@ func ensureFullTextSearch(pool schemaDB) error {
 			}
 		case err != nil:
 			return fmt.Errorf("check %s: %w", table.name, err)
+		case !strings.Contains(ddl, "json_extract"):
+			// The former external-content, kind-1-only index is derived data.
+			// Rebuild it once so existing accounts gain calendar and repost
+			// target search without touching their authored notes.
+			if _, err := pool.ExecContext(context.Background(), "DROP TABLE "+table.name); err != nil {
+				return fmt.Errorf("replace legacy %s: %w", table.name, err)
+			}
+			if _, err := pool.ExecContext(context.Background(), table.schema); err != nil {
+				return ftsUnavailable(table.name, err)
+			}
 		default:
 			if _, err := pool.ExecContext(context.Background(), "SELECT rowid FROM "+table.name+" LIMIT 0"); err != nil {
 				return ftsUnavailable(table.name, err)
@@ -96,9 +152,18 @@ func ftsExpression(query string) string {
 	return strings.Join(terms, " ")
 }
 
-// SearchPosts searches only kind:1 posts. In particular, kind:1111 comments
-// have no index rows even though they share the notes content table.
+// SearchPosts searches target-shaped content and repost wrappers whose
+// embedded targets match. Comments have no index rows even though they share
+// the notes content table.
 func (r *sqlNoteRepo) SearchPosts(ctx context.Context, query string, limit int) ([]network.Note, error) {
+	return r.searchPostsKind(ctx, query, 0, limit)
+}
+
+func (r *sqlNoteRepo) SearchPostsKind(ctx context.Context, query string, kind, limit int) ([]network.Note, error) {
+	return r.searchPostsKind(ctx, query, kind, limit)
+}
+
+func (r *sqlNoteRepo) searchPostsKind(ctx context.Context, query string, kind, limit int) ([]network.Note, error) {
 	expression := ftsExpression(query)
 	if expression == "" || limit <= 0 {
 		return []network.Note{}, nil
@@ -108,9 +173,10 @@ SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind,
        n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
 FROM notes_fts AS f
 JOIN notes AS n ON n.rowid = f.rowid
-WHERE notes_fts MATCH ? AND n.kind = 1
+WHERE notes_fts MATCH ? AND (`+searchableKindPredicate("n")+`)
+  AND (? = 0 OR n.kind = ?)
 ORDER BY bm25(notes_fts), n.id
-LIMIT ?`, expression, limit)
+LIMIT ?`, expression, kind, kind, limit)
 	if err != nil {
 		return nil, fmt.Errorf("search post FTS index: %w", err)
 	}
@@ -152,6 +218,14 @@ LIMIT ?`, expression, limit)
 // ingested_at column (arrival 0) fall back to their wire timestamp —
 // the honest unknown — through COALESCE.
 func (r *sqlNoteRepo) SearchPostsSince(ctx context.Context, query string, since time.Time, limit int) ([]network.Note, error) {
+	return r.searchPostsSinceKind(ctx, query, since, 0, limit)
+}
+
+func (r *sqlNoteRepo) SearchPostsSinceKind(ctx context.Context, query string, since time.Time, kind, limit int) ([]network.Note, error) {
+	return r.searchPostsSinceKind(ctx, query, since, kind, limit)
+}
+
+func (r *sqlNoteRepo) searchPostsSinceKind(ctx context.Context, query string, since time.Time, kind, limit int) ([]network.Note, error) {
 	expression := ftsExpression(query)
 	if expression == "" || limit <= 0 {
 		return []network.Note{}, nil
@@ -161,10 +235,11 @@ SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind,
        n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
 FROM notes_fts AS f
 JOIN notes AS n ON n.rowid = f.rowid
-WHERE notes_fts MATCH ? AND n.kind = 1
+WHERE notes_fts MATCH ? AND (`+searchableKindPredicate("n")+`)
   AND COALESCE(NULLIF(n.ingested_at, 0), n.timestamp) >= ?
+  AND (? = 0 OR n.kind = ?)
 ORDER BY bm25(notes_fts), n.id
-LIMIT ?`, expression, since.UTC().Unix(), limit)
+LIMIT ?`, expression, since.UTC().Unix(), kind, kind, limit)
 	if err != nil {
 		return nil, fmt.Errorf("search post FTS index since: %w", err)
 	}
@@ -216,7 +291,7 @@ SELECT n.id, n.content, n.timestamp, n.author_pubkey, n.kind,
        n.root_id, n.parent_id, n.parent_author, n.raw_event, n.discovered
 FROM notes n
 JOIN note_urls u ON u.note_id = n.id
-WHERE u.url LIKE ? ESCAPE '\' AND n.kind = 1 AND n.discovered = 0
+WHERE u.url LIKE ? ESCAPE '\' AND (`+primaryContentKindPredicate("n")+`) AND n.discovered = 0
 GROUP BY n.id
 ORDER BY n.timestamp DESC, n.id DESC
 LIMIT ?`, pattern, limit)

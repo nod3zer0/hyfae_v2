@@ -96,7 +96,7 @@ Open **Live network** during the test. The participant selector and center node 
 
 ## Real-relay cohort QA
 
-With the local collector running, the opt-in FFI live test boots three fresh named QA identities, connects each to the same real relay, and publishes 3 posts, 2 comments, 3 reposts (including a calendar repost), and 2 calendar events. It retries persisted signed notes directly once to ride out publish races, independently queries every event back with a valid signature, records that relay as provenance, and uploads each participant's actual `rendezvous.studyCohort` snapshot to the collector. Public-relay content is permanent and is tagged `hyfae-e2e`, `hyfae-study`, and a unique run tag.
+With the local collector running, the opt-in FFI live test boots three fresh named QA identities, connects each to the same real relay, and publishes 3 posts, 2 comments, 3 reposts (including a calendar repost), and 2 calendar events. It retries persisted signed notes directly once to ride out publish races, independently queries every event back with a valid signature, records that relay as provenance, and uploads each participant's actual `rendezvous.studyCohort` snapshot to the collector. The same live run also requires main search to return one target-shaped calendar/post hit with boost attribution, `post.feed` to return the boosted target inline, and `calendar.feed` to return the boosted event. Public-relay content is permanent and is tagged `hyfae-e2e`, `hyfae-study`, and a unique run tag.
 
 ```sh
 cd backend

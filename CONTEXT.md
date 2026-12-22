@@ -32,6 +32,13 @@ upcoming events by distinct latest RSVPs; they do not claim global attendance.
 or `declined`. The latest response per person and event coordinate determines
 local attendance counts and the viewer's own displayed status.
 
+**Repost / Boost** — a NIP-18 kind-6 or kind-16 signed wrapper attributing a
+target to a reposter. Read paths resolve wrappers to their embedded targets:
+feeds and main search present the target once with reposter attribution, never
+as a second wrapper-shaped post. Posts and calendar events share target-text
+search and tag-scoped discovery while retaining their own appropriate post or
+event cards.
+
 Posts may carry an explicit `g` geohash and an `a` calendar-event reference.
 Event details reuse the ordinary NIP-22 discussion thread. The personal
 Agenda lists events authored by the viewer or marked accepted/tentative;

@@ -778,7 +778,14 @@ class AppLocalizationsCs extends AppLocalizations {
   String get postMediaP2pAddressable => 'adresovatelné přes P2P';
 
   @override
-  String get postRankedByNetwork => '↑ ohodnoceno tvou sítí';
+  String postBoostedBy(String name) {
+    return '↻ Boost od $name';
+  }
+
+  @override
+  String postBoostedByOthers(String name, int count) {
+    return '↻ Boost od $name a dalších ($count)';
+  }
 
   @override
   String get postActionRate => 'Ohodnotit';
@@ -2627,7 +2634,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get searchScopePeople => 'Lidé';
 
   @override
-  String get searchScopePosts => 'Příspěvky';
+  String get searchScopePosts => 'Obsah';
 
   @override
   String get searchScopeTags => 'Štítky';

@@ -459,7 +459,7 @@ func (w WantList) contentSearchKind() (int, bool) {
 		return 0, false
 	}
 	kind := w.Kinds[0]
-	return kind, kind == KindTextNote
+	return kind, IsPrimaryContentKind(kind)
 }
 
 // ToFilter maps the want-list to the relay-expressible subset of a Filter, in

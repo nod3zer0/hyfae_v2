@@ -310,9 +310,9 @@ func (f *Fulfiller) SetNameSearcher(search func(query string, limit int) []strin
 	f.searchNames = search
 }
 
-// SetContentSearcher wires the local post FTS hook for a Query want.
-// kind is exactly KindTextNote; mixed or unsupported kinds are declined
-// before the hook. Pass nil to answer no content queries.
+// SetContentSearcher wires the local target-text FTS hook for a Query want.
+// kind selects one primary content kind; mixed or unsupported kinds are
+// declined before the hook. Pass nil to answer no content queries.
 func (f *Fulfiller) SetContentSearcher(search func(query string, kind int, limit int) []string) {
 	f.searchContent = search
 }

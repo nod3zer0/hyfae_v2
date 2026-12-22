@@ -117,7 +117,10 @@ class PostSerializer {
           ? null
           : (engagement['avgAgreement'] as num?)?.toDouble(),
       authorTrustPerTag: authorTrust,
-      isBoostedByNetwork: engagement['repostedBySelf'] as bool? ?? false,
+      boostedBy: (engagement['boostedBy'] as List? ?? const <Object?>[])
+          .whereType<String>()
+          .toList(growable: false),
+      boostedAt: TypeCasting.asInt(engagement['boostedAt']),
       tags: tags,
       urls: urls,
       communityTags: communityTags,

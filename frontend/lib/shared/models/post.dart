@@ -97,7 +97,8 @@ class Post {
     this.likeCount = 0,
     this.avgAgreement,
     this.authorTrustPerTag = const {},
-    this.isBoostedByNetwork = false,
+    this.boostedBy = const [],
+    this.boostedAt = 0,
     this.tags = const [],
     this.urls = const [],
     this.communityTags = const [],
@@ -132,7 +133,8 @@ class Post {
   /// tag-chip expertise read; an empty map means "rated nothing under
   /// any of this post's tags".
   final Map<String, double> authorTrustPerTag;
-  final bool isBoostedByNetwork;
+  final List<String> boostedBy;
+  final int boostedAt;
   final List<String> tags;
 
   /// The post's link objects (the objects feature): the normalized URLs
@@ -196,7 +198,8 @@ class Post {
     int? likeCount,
     double? avgAgreement,
     Map<String, double>? authorTrustPerTag,
-    bool? isBoostedByNetwork,
+    List<String>? boostedBy,
+    int? boostedAt,
     List<String>? tags,
     List<String>? urls,
     List<CommunityTag>? communityTags,
@@ -220,7 +223,8 @@ class Post {
       likeCount: likeCount ?? this.likeCount,
       avgAgreement: avgAgreement ?? this.avgAgreement,
       authorTrustPerTag: authorTrustPerTag ?? this.authorTrustPerTag,
-      isBoostedByNetwork: isBoostedByNetwork ?? this.isBoostedByNetwork,
+      boostedBy: boostedBy ?? this.boostedBy,
+      boostedAt: boostedAt ?? this.boostedAt,
       tags: tags ?? this.tags,
       urls: urls ?? this.urls,
       communityTags: communityTags ?? this.communityTags,

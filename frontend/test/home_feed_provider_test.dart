@@ -402,6 +402,7 @@ void main() {
     expect(state.events.map((event) => event.id), ['event-1']);
     expect(engine.calendarPayloads.single['attendingBy'], ['friend']);
     expect(engine.calendarPayloads.single['boostedBy'], ['friend']);
+    expect(engine.feedPayloads.single['boostedBy'], ['friend']);
   });
 }
 

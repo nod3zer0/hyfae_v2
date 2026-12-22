@@ -863,9 +863,15 @@
   "@postMediaP2pAddressable": {
     "description": "Tiny caption on a post whose attachment carries a content hash, meaning it can be fetched peer-to-peer."
   },
-  "postRankedByNetwork": "↑ ranked by your network",
-  "@postRankedByNetwork": {
-    "description": "Caption on a post boosted by the viewer's own network's ratings."
+  "postBoostedBy": "↻ {name} boosted",
+  "@postBoostedBy": {
+    "description": "Caption naming the reposter above an ordinary target post.",
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "postBoostedByOthers": "↻ {name} and {count} others boosted",
+  "@postBoostedByOthers": {
+    "description": "Caption naming the newest reposter and how many additional reposters shared the target.",
+    "placeholders": {"name": {"type": "String"}, "count": {"type": "int"}}
   },
   "postActionRate": "Rate",
   "@postActionRate": {
@@ -3182,7 +3188,7 @@
   "@searchScopePeople": {
     "description": "Search scope chip and results-section heading for people."
   },
-  "searchScopePosts": "Posts",
+  "searchScopePosts": "Content",
   "@searchScopePosts": {
     "description": "Search scope chip and results-section heading for post contents."
   },

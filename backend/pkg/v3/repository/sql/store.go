@@ -529,10 +529,10 @@ type aliasQueryDB interface {
 func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 	s := &SQLStore{pool: pool, q: q}
 	s.nodes = &sqlNodeRepo{q: q}
-	s.notes = &sqlNoteRepo{pool: pool, q: q}
+	s.notes = &sqlNoteRepo{pool: pool, raw: pool, q: q}
 	s.wot = &sqlWoTRepo{pool: pool, q: q}
 	s.ratings = &sqlRatingRepo{pool: pool, q: q, aliasDB: pool}
-	s.reposts = &sqlRepostRepo{q: q}
+	s.reposts = &sqlRepostRepo{raw: pool, q: q}
 	s.disputes = &sqlDisputeRepo{q: q}
 	s.relay = &sqlRelayRepo{q: q}
 	s.media = &sqlMediaRepo{pool: pool, q: q}
@@ -577,10 +577,10 @@ func newStore(pool *sql.DB, q *db.Queries) *SQLStore {
 func newTxStore(pool *sql.DB, q *db.Queries, aliasDB aliasQueryDB) *SQLStore {
 	s := &SQLStore{pool: pool, q: q}
 	s.nodes = &sqlNodeRepo{q: q}
-	s.notes = &sqlNoteRepo{pool: nil, q: q}
+	s.notes = &sqlNoteRepo{pool: nil, raw: aliasDB, q: q}
 	s.wot = &sqlWoTRepo{pool: nil, q: q}
 	s.ratings = &sqlRatingRepo{pool: nil, q: q, aliasDB: aliasDB}
-	s.reposts = &sqlRepostRepo{q: q}
+	s.reposts = &sqlRepostRepo{raw: aliasDB, q: q}
 	s.disputes = &sqlDisputeRepo{q: q}
 	s.relay = &sqlRelayRepo{q: q}
 	s.media = &sqlMediaRepo{pool: nil, q: q}

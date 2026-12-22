@@ -2173,6 +2173,7 @@ _None._
 | `tag` | `string` |
 | `_intent` | `string` |
 | `authors` | `[]string` |
+| `boostedBy` | `[]string` |
 | `limit` | `int` |
 | `tags` | `[]string` |
 | `exclude` | `[]string` |
@@ -2199,6 +2200,11 @@ _None._
 | `nextCursor` | `post.FeedCursor` |
 | `sparseLocality` | `[]string` |
 | `ask` | `repository.FeedAsk` |
+
+`boostedBy` unions followed reposters' targets into the ordinary author/tag
+feed before moderation, ranking, and paging. Rows remain the original target;
+`PostWithEngagement.boostedBy` lists reposters and `boostedAt` is the newest
+observed boost time. Wrapper events are never emitted as separate feed rows.
 
 ### post.fetchById
 
@@ -3668,6 +3674,13 @@ _None._
 | `people` | `[]search.PersonHit` |
 | `tags` | `[]search.TagHit` |
 | `posts` | `[]search.PostHit` |
+
+`posts` contains target-shaped kind-1 posts and kind-31923 calendar events.
+Each hit carries `kind`, text, tags, and author; calendar hits also carry
+`title`, `location`, `start`, and `end` when present. Reposts resolve to their
+embedded target and merge `boostedBy`/`boostedAt` attribution into that one
+hit rather than returning a separate wrapper result. `askNetwork` emits one
+content-search want per primary kind (1 and 31923).
 
 ### search.standingQueries
 

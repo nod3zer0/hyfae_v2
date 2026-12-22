@@ -347,4 +347,65 @@ void main() {
       );
     },
   );
+
+  test(
+    'tag feed merges calendar events through the shared controller',
+    () async {
+      final List<EngineRequest> requests = <EngineRequest>[];
+      final engine = MockHyfaeEngine(
+        responses: const <String, Map<String, Object?>>{
+          'post.feed': <String, Object?>{'posts': <Object?>[]},
+          'calendar.feed': <String, Object?>{
+            'events': <Object?>[
+              <String, Object?>{
+                'id': 'event-golang',
+                'author': 'organizer',
+                'd': 'golang-meetup',
+                'coordinate': '31923:organizer:golang-meetup',
+                'title': 'Golang meetup',
+                'description': 'Calendar in the tag feed',
+                'start': 1800000000,
+                'createdAt': 1700000000,
+                'tags': <String>['golang'],
+              },
+            ],
+          },
+        },
+        onSend: requests.add,
+      );
+      final ProviderContainer container = ProviderContainer(
+        overrides: [engineProvider.overrideWithValue(engine)],
+      );
+      addTearDown(container.dispose);
+      final ProviderSubscription<FeedState> sub = container.listen(
+        tagFeedProvider(TagFeedQuery('golang')),
+        (_, _) {},
+      );
+      addTearDown(sub.close);
+
+      for (var i = 0; i < 100; i++) {
+        if (container
+            .read(tagFeedProvider(TagFeedQuery('golang')))
+            .events
+            .isNotEmpty) {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      final FeedState state = container.read(
+        tagFeedProvider(TagFeedQuery('golang')),
+      );
+      expect(state.events.map((event) => event.id), ['event-golang']);
+      final EngineRequest calendar = requests.firstWhere(
+        (request) =>
+            request.module == BackendEndpoints.calendarModule &&
+            request.operation == BackendEndpoints.calendarFeed,
+      );
+      expect(calendar.payload['tags'], ['golang']);
+      final EngineRequest surface = requests.firstWhere(
+        (request) => request.operation == BackendEndpoints.netSurfaceStand,
+      );
+      expect(surface.payload['kinds'], [1, 31923]);
+    },
+  );
 }

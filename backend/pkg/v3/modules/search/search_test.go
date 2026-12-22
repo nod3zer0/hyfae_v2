@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nbd-wtf/go-nostr"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
@@ -109,7 +110,6 @@ func seedPost(t *testing.T, store *sqlstore.SQLStore, id, author, content string
 	}
 }
 
-
 // TestQuery_PeopleScope pins the people half: name substring matching
 // (case-insensitive) over ingested nodes, ranked name-first, and the
 // npub/hex prefix matching the follow dialog's paste path folds into.
@@ -178,6 +178,42 @@ func TestQuery_PostsScope(t *testing.T) {
 	}
 }
 
+func TestQuery_CalendarAndBoostUseOneTargetShapedHit(t *testing.T) {
+	e, store := newSetup(t)
+	calendar := nostr.Event{
+		ID: "calendar-target", PubKey: "organizer", Kind: network.KindCalendarEvent,
+		Content: "bring spores", CreatedAt: 100,
+		Tags: nostr.Tags{{"d", "lichen"}, {"title", "lichen gathering"}, {"location", "Prague"}},
+	}
+	raw, err := json.Marshal(calendar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Notes().Save(context.Background(), network.NoteFromEvent(calendar)); err != nil {
+		t.Fatal(err)
+	}
+	boost := nostr.Event{ID: "calendar-boost", PubKey: "reposter", Kind: network.KindGenericRepost, Content: string(raw), CreatedAt: 200}
+	if err := store.Notes().Save(context.Background(), network.NoteFromEvent(boost)); err != nil {
+		t.Fatal(err)
+	}
+
+	resp := query(t, e, search.QueryRequest{Query: "lichen gathering", Scopes: []string{"posts"}})
+	if len(resp.Posts) != 1 {
+		t.Fatalf("calendar and wrapper produced %d hits: %+v", len(resp.Posts), resp.Posts)
+	}
+	hit := resp.Posts[0]
+	if hit.ID != calendar.ID || hit.Kind != network.KindCalendarEvent || hit.Title != "lichen gathering" || hit.Location != "Prague" {
+		t.Fatalf("calendar hit = %+v", hit)
+	}
+	if len(hit.BoostedBy) != 1 || hit.BoostedBy[0] != "reposter" || hit.BoostedAt != 200 {
+		t.Fatalf("boost attribution = %+v", hit)
+	}
+	resp = query(t, e, search.QueryRequest{Query: "bring spores", Scopes: []string{"posts"}})
+	if len(resp.Posts) != 1 || resp.Posts[0].ID != calendar.ID {
+		t.Fatalf("description search = %+v", resp.Posts)
+	}
+}
+
 // TestQuery_ScopeFiltering pins the scopes contract: naming one scope
 // returns only that section; the empty list means all of them.
 func TestQuery_ScopeFiltering(t *testing.T) {
@@ -238,21 +274,23 @@ func TestQuery_AskNetworkEmitsOnlyRequestedContentWants(t *testing.T) {
 		Query: "  lichen network  ", Scopes: []string{"posts"},
 		Limit: 5, AskNetwork: true,
 	})
-	if len(published) != 1 {
-		t.Fatalf("published wants = %d, want the post ask only", len(published))
+	if len(published) != 2 {
+		t.Fatalf("published wants = %d, want post and calendar asks", len(published))
 	}
-	want, ok := network.ParseWantList(published[0])
-	if !ok {
-		t.Fatalf("published note 0 is not a want-list")
-	}
-	if want.Query != "lichen network" || want.Limit != 5 || len(want.Kinds) != 1 || want.Kinds[0] != network.KindTextNote {
-		t.Fatalf("want = %+v, want trimmed query for kind %d", want, network.KindTextNote)
+	for i, kind := range []int{network.KindTextNote, network.KindCalendarEvent} {
+		want, ok := network.ParseWantList(published[i])
+		if !ok {
+			t.Fatalf("published note %d is not a want-list", i)
+		}
+		if want.Query != "lichen network" || want.Limit != 5 || len(want.Kinds) != 1 || want.Kinds[0] != kind {
+			t.Fatalf("want %d = %+v, want trimmed query for kind %d", i, want, kind)
+		}
 	}
 
 	query(t, e, search.QueryRequest{Query: "lichen", Scopes: []string{"posts"}})
 	query(t, e, search.QueryRequest{Query: "lichen", Scopes: []string{"people", "tags"}, AskNetwork: true})
-	if len(published) != 1 {
-		t.Fatalf("ordinary or non-content queries published %d extra wants", len(published)-1)
+	if len(published) != 2 {
+		t.Fatalf("ordinary or non-content queries published %d extra wants", len(published)-2)
 	}
 }
 
@@ -416,8 +454,8 @@ func TestStandingQueries_GathersNewNotes(t *testing.T) {
 
 	// The want goes out at the real now.
 	query(t, e, search.QueryRequest{Query: "lichen network", Scopes: []string{"posts"}, AskNetwork: true})
-	if len(published) != 1 {
-		t.Fatalf("published wants = %d, want 1", len(published))
+	if len(published) != 2 {
+		t.Fatalf("published wants = %d, want post and calendar asks", len(published))
 	}
 	want, ok := network.ParseWantList(published[0])
 	if !ok {
@@ -426,8 +464,8 @@ func TestStandingQueries_GathersNewNotes(t *testing.T) {
 
 	// Nothing gathered yet.
 	before := standingQueries(t, e)
-	if len(before.Queries) != 1 || before.Queries[0].GatheredCount != 0 {
-		t.Fatalf("before ingest = %+v, want one row with zero gathered", before)
+	if len(before.Queries) != 2 || before.Queries[0].GatheredCount != 0 {
+		t.Fatalf("before ingest = %+v, want two rows with zero gathered", before)
 	}
 	if before.Queries[0].Handle != want.Handle {
 		t.Fatalf("row handle = %s, want %s", before.Queries[0].Handle, want.Handle)
@@ -438,8 +476,8 @@ func TestStandingQueries_GathersNewNotes(t *testing.T) {
 	seedPostAt(t, store, "p-new", "peer-a", "lichen network fresh growth", time.Now().Add(time.Minute))
 
 	after := standingQueries(t, e)
-	if len(after.Queries) != 1 {
-		t.Fatalf("after ingest rows = %d, want 1", len(after.Queries))
+	if len(after.Queries) != 2 {
+		t.Fatalf("after ingest rows = %d, want 2", len(after.Queries))
 	}
 	row := after.Queries[0]
 	if row.GatheredCount != 1 {
@@ -519,8 +557,8 @@ func TestStandingQueries_GathersOldTimestampedNewArrival(t *testing.T) {
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 
 	query(t, e, search.QueryRequest{Query: "lichen network", Scopes: []string{"posts"}, AskNetwork: true})
-	if len(published) != 1 {
-		t.Fatalf("published wants = %d, want 1", len(published))
+	if len(published) != 2 {
+		t.Fatalf("published wants = %d, want post and calendar asks", len(published))
 	}
 	want, ok := network.ParseWantList(published[0])
 	if !ok {
@@ -547,8 +585,8 @@ func TestStandingQueries_GathersOldTimestampedNewArrival(t *testing.T) {
 	}
 
 	row := standingQueries(t, e)
-	if len(row.Queries) != 1 {
-		t.Fatalf("rows = %d, want 1", len(row.Queries))
+	if len(row.Queries) != 2 {
+		t.Fatalf("rows = %d, want 2", len(row.Queries))
 	}
 	if row.Queries[0].Handle != want.Handle {
 		t.Fatalf("handle = %s, want %s", row.Queries[0].Handle, want.Handle)

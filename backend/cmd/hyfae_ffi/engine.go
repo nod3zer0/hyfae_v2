@@ -1914,7 +1914,7 @@ func startEventPump(conn *network.ConnectionManager, e *v3engine.Engine, kinds [
 
 	var postKinds, otherKinds []int
 	for _, k := range kinds {
-		if k == postKind || k == KindRepost || k == KindReaction {
+		if k == postKind || k == KindRepost || k == v3post.KindGenericRepost || k == KindReaction {
 			postKinds = append(postKinds, k)
 		} else {
 			otherKinds = append(otherKinds, k)
@@ -3251,24 +3251,30 @@ func (w wotNoticeTrustReader) NoticeTrust(pubkey string) float64 {
 
 // contentSearchIDs is one content-search pass, split out of the
 // SetContentSearcher closure in startBackfill so that closure's retry
-// loop stays readable. kind is exactly KindTextNote.
+// loop stays readable. The want selects one primary content kind.
 func contentSearchIDs(store repository.Store, query string, kind int, limit int) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	switch kind {
-	case network.KindTextNote:
-		posts, err := store.Notes().SearchPosts(ctx, query, limit)
-		if err != nil {
-			return nil, err
-		}
-		ids := make([]string, 0, len(posts))
-		for _, post := range posts {
-			ids = append(ids, post.ID)
-		}
-		return ids, nil
-	default:
+	if !network.IsPrimaryContentKind(kind) {
 		return nil, nil
 	}
+	var posts []network.Note
+	var err error
+	if reader, ok := store.Notes().(repository.KindContentSearchRepository); ok {
+		posts, err = reader.SearchPostsKind(ctx, query, kind, limit)
+	} else {
+		posts, err = store.Notes().SearchPosts(ctx, query, limit)
+	}
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(posts))
+	for _, post := range posts {
+		if post.Kind == kind {
+			ids = append(ids, post.ID)
+		}
+	}
+	return ids, nil
 }
 
 func startBackfill(self social.Contact, store repository.Store, signer network.SignerOfEvents, config engineConfigSpec, noticeWants network.NoticeWantObserver) *network.Backfill {

@@ -38,6 +38,7 @@ import '../profile/profile_screen.dart';
 import '../profile/profile_service.dart';
 import '../feed/feed_screen.dart';
 import '../feed/post_screen.dart';
+import '../events/event_details_screen.dart';
 
 /// One people-section row: everything needed to render avatar + name
 /// + npub + a follow button.
@@ -112,13 +113,31 @@ class PostHit {
     required this.content,
     required this.tags,
     required this.createdAt,
+    this.kind = 1,
+    this.title = '',
+    this.location = '',
+    this.start = 0,
+    this.end = 0,
+    this.boostedBy = const <String>[],
+    this.boostedAt = 0,
     this.urls = const <String>[],
   });
 
   factory PostHit.fromWire(Map<String, Object?> m) => PostHit(
     id: m['id']?.toString() ?? '',
+    kind: (m['kind'] as num?)?.toInt() ?? 1,
     authorPubkey: m['authorPubkey']?.toString() ?? '',
     content: m['content']?.toString() ?? '',
+    title: m['title']?.toString() ?? '',
+    location: m['location']?.toString() ?? '',
+    start: (m['start'] as num?)?.toInt() ?? 0,
+    end: (m['end'] as num?)?.toInt() ?? 0,
+    boostedBy:
+        (m['boostedBy'] as List?)?.whereType<String>().toList(
+          growable: false,
+        ) ??
+        const <String>[],
+    boostedAt: (m['boostedAt'] as num?)?.toInt() ?? 0,
     tags:
         (m['tags'] as List?)?.whereType<String>().toList(growable: false) ??
         const <String>[],
@@ -131,8 +150,15 @@ class PostHit {
   );
 
   final String id;
+  final int kind;
   final String authorPubkey;
   final String content;
+  final String title;
+  final String location;
+  final int start;
+  final int end;
+  final List<String> boostedBy;
+  final int boostedAt;
   final List<String> tags;
   final List<String> urls;
   final int createdAt;
@@ -173,8 +199,7 @@ class SearchResults {
   final bool loading;
   final String? error;
 
-  bool get isEmpty =>
-      people.isEmpty && tags.isEmpty && posts.isEmpty;
+  bool get isEmpty => people.isEmpty && tags.isEmpty && posts.isEmpty;
 
   SearchResults withNetworkAsked() => SearchResults(
     people: people,
@@ -230,8 +255,7 @@ class SearchController extends Notifier<SearchResults> {
     if (raw is! Map || raw['type']?.toString() != 'profile.updated') return;
     if (_lastQuery.isEmpty || _lastNetworkQuery != _lastQuery) return;
     final SearchResults current = state;
-    if (!current.networkAsked ||
-        !current.scopes.contains(SearchScope.people)) {
+    if (!current.networkAsked || !current.scopes.contains(SearchScope.people)) {
       return;
     }
     run(_lastQuery);
@@ -299,26 +323,30 @@ class SearchController extends Notifier<SearchResults> {
       networkAsked: _lastNetworkQuery == trimmed && state.networkAsked,
     );
     try {
-      final Map<String, Object?> payload = await ref.read(engineProvider).query(
-        module: BackendEndpoints.searchModule,
-        operation: BackendEndpoints.searchQuery,
-        // A full-text walk over the OPFS store is a real await on the
-        // browser tier (the same restore-window congestion ticket 09
-        // recorded for the storage.* reads): the 4s default died here
-        // with a cached TimeoutException, the screen's only state —
-        // "Search failed" over a store that answers fine seconds later.
-        // retries re-issues the idempotent read; the askNetwork leg
-        // below has its own bounded wait and must not be re-issued by
-        // this retry (the second ask would re-publish the want).
-        timeout: const Duration(seconds: 20),
-        retries: 2,
-        payload: <String, Object?>{
-          'query': trimmed,
-          'scopes': <String>[for (final SearchScope s in state.scopes) s.name],
-          'limit': 40,
-          if (askNetwork) 'askNetwork': true,
-        },
-      );
+      final Map<String, Object?> payload = await ref
+          .read(engineProvider)
+          .query(
+            module: BackendEndpoints.searchModule,
+            operation: BackendEndpoints.searchQuery,
+            // A full-text walk over the OPFS store is a real await on the
+            // browser tier (the same restore-window congestion ticket 09
+            // recorded for the storage.* reads): the 4s default died here
+            // with a cached TimeoutException, the screen's only state —
+            // "Search failed" over a store that answers fine seconds later.
+            // retries re-issues the idempotent read; the askNetwork leg
+            // below has its own bounded wait and must not be re-issued by
+            // this retry (the second ask would re-publish the want).
+            timeout: const Duration(seconds: 20),
+            retries: 2,
+            payload: <String, Object?>{
+              'query': trimmed,
+              'scopes': <String>[
+                for (final SearchScope s in state.scopes) s.name,
+              ],
+              'limit': 40,
+              if (askNetwork) 'askNetwork': true,
+            },
+          );
       List<T> section<T>(
         String key,
         T Function(Map<String, Object?>) fromWire,
@@ -351,8 +379,7 @@ class SearchController extends Notifier<SearchResults> {
     final String trimmed = query.trim();
     final Set<SearchScope> scopes = state.scopes;
     final bool content =
-        scopes.contains(SearchScope.posts) ||
-        scopes.contains(SearchScope.tags);
+        scopes.contains(SearchScope.posts) || scopes.contains(SearchScope.tags);
     final bool people = scopes.contains(SearchScope.people);
     if (trimmed.isEmpty || (!content && !people)) return false;
 
@@ -744,21 +771,30 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Widget _postTile(PostHit hit) {
+    final bool isEvent = hit.kind == 31923;
     return ListTile(
-      leading: const Icon(
-        Icons.chat_bubble_outline,
+      leading: Icon(
+        hit.boostedBy.isNotEmpty
+            ? Icons.repeat
+            : isEvent
+            ? Icons.event_outlined
+            : Icons.chat_bubble_outline,
         color: HyfaeColors.accent,
         size: 20,
       ),
       title: Text(
-        hit.content,
+        hit.title.isNotEmpty ? hit.title : hit.content,
         maxLines: 6,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(color: HyfaeColors.text),
       ),
       subtitle: Text(
         <String>[
+          if (hit.boostedBy.isNotEmpty)
+            '↻ ${npub.shortPubkey(hit.boostedBy.first)}',
+          if (hit.title.isNotEmpty && hit.content.isNotEmpty) hit.content,
           npub.shortPubkey(hit.authorPubkey),
+          if (hit.location.isNotEmpty) hit.location,
           for (final String tag in hit.tags) '#$tag',
           // The hit's link objects (the objects feature): the hosts
           // the search matched, one doorway line the row's tap then
@@ -770,7 +806,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       ),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => PostScreen(postId: hit.id),
+          builder: (_) => isEvent
+              ? EventDetailsScreen(eventId: hit.id)
+              : PostScreen(postId: hit.id),
         ),
       ),
     );
@@ -780,9 +818,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final List<String> members = hit.exactMembers;
     void openFeed() => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => FeedScreen(initialTag: hit.tag),
-      ),
+      MaterialPageRoute<void>(builder: (_) => FeedScreen(initialTag: hit.tag)),
     );
     final Widget title = Text(
       compactAliasLabel(members, displayTag: hit.displayTag),
@@ -820,7 +856,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       onTap: openFeed,
     );
   }
-
 }
 
 /// The people row's follow button — the profile screen's
@@ -909,10 +944,12 @@ class _StandingQueriesSection extends ConsumerWidget {
     final AsyncValue<StandingRequestsSnapshot> snapshotAsync = ref.watch(
       standingRequestsProvider,
     );
-    final List<SearchStandingEntry> rows = snapshotAsync.maybeWhen(
-      data: (StandingRequestsSnapshot snapshot) => snapshot.searchWants,
-      orElse: () => const <SearchStandingEntry>[],
-    ).toList(growable: false);
+    final List<SearchStandingEntry> rows = snapshotAsync
+        .maybeWhen(
+          data: (StandingRequestsSnapshot snapshot) => snapshot.searchWants,
+          orElse: () => const <SearchStandingEntry>[],
+        )
+        .toList(growable: false);
     if (rows.isEmpty) return const SizedBox.shrink();
     final AppLocalizations l10n = AppLocalizations.of(context);
     // The live text marks the row the reader is asking about right now:
@@ -921,20 +958,17 @@ class _StandingQueriesSection extends ConsumerWidget {
     final String needle = liveQuery.trim().toLowerCase();
     bool isCurrent(SearchStandingEntry entry) {
       final String q = entry.query?.trim().toLowerCase() ?? '';
-      return q.isNotEmpty &&
-          (needle.contains(q) || q.contains(needle));
+      return q.isNotEmpty && (needle.contains(q) || q.contains(needle));
     }
 
     // The current query's rows first, the rest after — newest ask first
     // within each group is the ledger's own publishedAt order inverted.
-    final List<SearchStandingEntry> current = rows
-        .where(isCurrent)
-        .toList(growable: false)
-      ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
-    final List<SearchStandingEntry> others = rows
-        .where((entry) => !isCurrent(entry))
-        .toList(growable: false)
-      ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+    final List<SearchStandingEntry> current =
+        rows.where(isCurrent).toList(growable: false)
+          ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+    final List<SearchStandingEntry> others =
+        rows.where((entry) => !isCurrent(entry)).toList(growable: false)
+          ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[

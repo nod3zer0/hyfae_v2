@@ -204,7 +204,7 @@ var retentionAuthorColumns = map[string]string{
 	"ratings": "rater_pubkey", "post_labels": "labeler_pubkey",
 	"person_labels": "labeler_pubkey", "media_labels": "labeler_pubkey",
 	"post_reposts": "reposter_pubkey",
-	"check_votes": "voter_pubkey", "flag_votes": "voter_pubkey",
+	"check_votes":  "voter_pubkey", "flag_votes": "voter_pubkey",
 	"dm_messages": "author", "tag_disputes": "disputer_pubkey",
 	"tag_aliases": "declarer_pubkey", "tag_alias_declarations": "declarer_pubkey",
 	"tag_alias_withdrawals": "withdrawer_pubkey", "notes": "author_pubkey",
@@ -299,10 +299,9 @@ func (r *sqlRetentionRepo) ApplyEvictions(ctx context.Context, self string, obje
 			table = "note_embeddings"
 		case "co-ratings":
 			table = "co_ratings"
-		// notes_fts/wiki_revisions_fts are external-content FTS5 indexes.
-		// Ordinary source DELETE triggers must stay synchronized with them;
-		// direct index deletion can corrupt FTS5. They are synchronized by
-		// source-table maintenance, never deleted by this eviction loop.
+		// notes_fts/wiki_revisions_fts are derived full-text indexes kept in
+		// sync by source-table triggers. Source-table maintenance owns those
+		// writes; this eviction loop never edits the indexes directly.
 		default:
 			continue
 		}

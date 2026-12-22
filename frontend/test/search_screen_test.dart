@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/modules/events/event_details_screen.dart';
 import 'package:frontend/modules/profile/profile_screen.dart';
 import 'package:frontend/modules/search/search_screen.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
@@ -402,4 +403,52 @@ void main() {
       expect(find.text('#go-news'), findsOneWidget);
     },
   );
+
+  testWidgets('calendar hits show target metadata and open event details', (
+    WidgetTester tester,
+  ) async {
+    await pumpSearch(
+      tester,
+      responses: <String, Map<String, Object?>>{
+        'identity.whoami': <String, Object?>{
+          'success': true,
+          'pubkey': 'localkey',
+          'npub': 'npub1localidentity0000000000000000000000',
+        },
+        'follow.list': <String, Object?>{
+          'success': true,
+          'pubkeys': <String>[],
+        },
+        'search.query': <String, Object?>{
+          'success': true,
+          'people': <Object?>[],
+          'tags': <Object?>[],
+          'posts': <Object?>[
+            <String, Object?>{
+              'id': 'calendar-1',
+              'kind': 31923,
+              'authorPubkey': alicePubkey,
+              'title': 'Relay Meetup',
+              'content': 'Discuss relay gardening',
+              'location': 'Prague',
+              'boostedBy': <String>['bob-reposter'],
+              'boostedAt': 200,
+              'tags': <String>['hyfae-study'],
+              'createdAt': 100,
+            },
+          ],
+        },
+      },
+    );
+    await tester.enterText(find.byType(TextField), 'relay');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    expect(find.text('Relay Meetup'), findsOneWidget);
+    expect(find.textContaining('Discuss relay gardening'), findsOneWidget);
+    expect(find.textContaining('Prague'), findsOneWidget);
+    await tester.tap(find.text('Relay Meetup'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EventDetailsScreen), findsOneWidget);
+  });
 }

@@ -545,17 +545,17 @@ func TestStartEventPump_FollowScopesPostKinds(t *testing.T) {
 	stop()
 	<-pumpDone
 	pumpDone = make(chan struct{})
-	stop, _ = startEventPump(mgr, nil, []int{1, 6, 7}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, nil, nil, nil, nil, nil, store)
+	stop, _ = startEventPump(mgr, nil, []int{1, 6, 7, 16}, id.Signer.Pubkey(), graph, pumpDone, discoverySink{}, nil, nil, nil, nil, nil, store)
 	t.Cleanup(func() {
 		stop()
 		<-pumpDone
 	})
 
-	if len(conn.subFm.Kinds) != 3 {
-		t.Fatalf("posts sub kinds = %v, want [1 6 7]", conn.subFm.Kinds)
+	if len(conn.subFm.Kinds) != 4 {
+		t.Fatalf("posts sub kinds = %v, want [1 6 7 16]", conn.subFm.Kinds)
 	}
 	for _, k := range conn.subFm.Kinds {
-		if k != 1 && k != 6 && k != 7 {
+		if k != 1 && k != 6 && k != 7 && k != 16 {
 			t.Fatalf("unexpected kind %d in posts sub", k)
 		}
 	}

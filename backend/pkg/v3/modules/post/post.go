@@ -594,6 +594,9 @@ type FeedRequest struct {
 	IntentKey string `json:"_intent,omitempty"`
 	// Authors filters to posts authored by any of these pubkeys.
 	Authors []string `json:"authors"`
+	// BoostedBy additionally includes target-shaped posts reposted by these
+	// pubkeys, with attribution attached by the ordinary engagement batch.
+	BoostedBy []string `json:"boostedBy"`
 	// Limit caps the response length after sorting; 0 or negative means
 	// one default page (DefaultFeedLimit), never uncapped. The feed is
 	// rendered newest-first through a UI viewport of a dozen cards, and
@@ -910,8 +913,10 @@ type PostWithEngagement struct {
 	CommunityTags []CommunityTag `json:"communityTags"`
 	// RepostCount is the number of distinct reposters this node has seen
 	// repost the post. A post nobody reposted is 0, not absent.
-	RepostCount    int  `json:"repostCount"`
-	RepostedBySelf bool `json:"repostedBySelf"`
+	RepostCount    int      `json:"repostCount"`
+	RepostedBySelf bool     `json:"repostedBySelf"`
+	BoostedBy      []string `json:"boostedBy,omitempty"`
+	BoostedAt      int64    `json:"boostedAt,omitempty"`
 	// CommentCount is how many comments this node has seen on the post
 	// (ADR 0032): the discussion size a feed card surfaces next to the
 	// compass. A post with no comments (or a store whose batched count
@@ -2622,6 +2627,10 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			hidden.add(observed)
 			notes = observed.Notes
 		}
+		notes, err = p.mergeBoostedNotes(ctx, notes, req.BoostedBy, hiddenTags, req.MatchAll, nil)
+		if err != nil {
+			return FeedResponse{}, err
+		}
 		notes, blurred, collapsed, verdictHidden := p.detachOffTopic(ctx, notes, tag)
 		hidden.addVerdicts(verdictHidden)
 		notes = mediaOnly(notes, req.HasMedia)
@@ -2762,8 +2771,8 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// no authors and no tags is a caller error — the honest answer is
 	// the error, never every held post. Deep history stays reachable
 	// per-tag (the pool cursor) and per-author (the Shelf).
-	if len(tagSet) == 0 {
-		return FeedResponse{}, fmt.Errorf("post: a feed request needs a tag, a tag set, or an author set")
+	if len(tagSet) == 0 && len(req.BoostedBy) == 0 {
+		return FeedResponse{}, fmt.Errorf("post: a feed request needs a tag, a tag set, an author set, or a reposter set")
 	}
 	ctx = withAcceptedAliasCache(ctx)
 	hidden, err := p.newFeedHidden(ctx, tagSet)
@@ -2776,9 +2785,12 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 			exclude[e] = struct{}{}
 		}
 	}
-	observed, err := p.notesByTagSet(ctx, tagSet, req.MatchAll, exclude)
-	if err != nil {
-		return FeedResponse{}, err
+	var observed repository.ObservedNotes
+	if len(tagSet) > 0 {
+		observed, err = p.notesByTagSet(ctx, tagSet, req.MatchAll, exclude)
+		if err != nil {
+			return FeedResponse{}, err
+		}
 	}
 	println("post: feed read tags=", len(tagSet), "local=", len(observed.Notes), "muted=", len(observed.MutedNotes))
 	hidden.add(observed)
@@ -2930,6 +2942,10 @@ func (p *Post) handleFeed(ctx context.Context, req FeedRequest) (FeedResponse, e
 	// any-of keeps the note as long as one member it matched still
 	// stands (detaching #a must not evict the note from #b's slice too).
 	expandedTagSet, err := p.expandAcceptedTagSet(ctx, tagSet)
+	if err != nil {
+		return FeedResponse{}, err
+	}
+	notes, err = p.mergeBoostedNotes(ctx, notes, req.BoostedBy, tagSet, req.MatchAll, exclude)
 	if err != nil {
 		return FeedResponse{}, err
 	}
@@ -4324,6 +4340,7 @@ func (p *Post) consultedRelayIDs(tag string) []string {
 type engagementBatch struct {
 	counts        map[string]int
 	self          map[string]bool
+	reposters     map[string][]repository.Repost
 	summaries     map[string]repository.RatingSummary
 	ratingsByID   map[string][]repository.QualityRating
 	comments      map[string]int
@@ -4348,6 +4365,15 @@ func (p *Post) loadEngagementBatch(ctx context.Context, notes []network.Note, id
 	b.self, err = p.reposts.RepostedBy(ctx, ids, p.self)
 	if err != nil {
 		return engagementBatch{}, fmt.Errorf("post: check own reposts: %w", err)
+	}
+	b.reposters = map[string][]repository.Repost{}
+	if reader, ok := p.reposts.(repository.RepostAttributionRepository); ok {
+		if b.reposters, err = reader.RepostersForPosts(ctx, ids); err != nil {
+			if p.log != nil {
+				p.log.Warn("post: reposter attribution failed, rendered absent", "err", err)
+			}
+			b.reposters = map[string][]repository.Repost{}
+		}
 	}
 	b.summaries, err = p.ratings.SummaryForPosts(ctx, ids)
 	if err != nil {
@@ -4470,6 +4496,12 @@ func (p *Post) assembleEngagement(
 		RepostCount:    b.counts[n.ID],   // missing key reads as 0
 		RepostedBySelf: b.self[n.ID],     // same
 		CommentCount:   b.comments[n.ID], // and the same for comments
+	}
+	for _, boost := range b.reposters[n.ID] {
+		eng.BoostedBy = append(eng.BoostedBy, boost.ReposterPubkey)
+		if boost.CreatedAt > eng.BoostedAt {
+			eng.BoostedAt = boost.CreatedAt
+		}
 	}
 	for tag, addedBy := range b.communityTags[n.ID] {
 		eng.CommunityTags = append(eng.CommunityTags, CommunityTag{Tag: tag, AddedBy: addedBy})

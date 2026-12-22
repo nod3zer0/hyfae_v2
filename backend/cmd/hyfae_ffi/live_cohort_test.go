@@ -69,6 +69,9 @@ func TestLiveNamedCohortRelayQA(t *testing.T) {
 	bobRepost := liveCohortRepost(t, bob, alicePost)
 	bobEventRepost := liveCohortRepost(t, bob, aliceEvent)
 	liveCohortObserveOwn(t, bob, bobPost, bobComment, bobRepost, bobEventRepost)
+	liveCohortRequireSearchHit(t, bob, "Alice relay meetup "+runID, aliceEvent, network.KindCalendarEvent, bob.pubkey)
+	liveCohortRequireBoostedPost(t, bob, bob.pubkey, alicePost)
+	liveCohortRequireBoostedCalendar(t, bob, bob.pubkey, aliceEvent)
 	liveCohortExport(t, bob, collector)
 	ShutdownEngine()
 
@@ -80,6 +83,8 @@ func TestLiveNamedCohortRelayQA(t *testing.T) {
 	carolRepost := liveCohortRepost(t, carol, bobPost)
 	carolEvent := liveCohortCalendar(t, carol, "Carol relay workshop "+runID, "Carol calendar description "+runID, "Brno QA", tags, start+3600)
 	liveCohortObserveOwn(t, carol, carolPost, carolComment, carolRepost, carolEvent)
+	liveCohortRequireSearchHit(t, carol, "Bob live relay post "+runID, bobPost, network.KindTextNote, carol.pubkey)
+	liveCohortRequireBoostedPost(t, carol, carol.pubkey, bobPost)
 	liveCohortExport(t, carol, collector)
 	ShutdownEngine()
 
@@ -326,6 +331,66 @@ func liveCohortObserveOwn(t *testing.T, user *liveCohortUser, ids ...string) {
 		}
 	}
 	t.Logf("real relay returned %d signed authored items for %s", len(ids), user.name)
+}
+
+func liveCohortRequireSearchHit(t *testing.T, user *liveCohortUser, query, wantID string, wantKind int, wantReposter string) {
+	t.Helper()
+	evt := liveCohortCall(t, user, "search", "query", "query", map[string]any{"query": query, "scopes": []string{"posts"}, "limit": 10})
+	var response struct {
+		Posts []struct {
+			ID        string   `json:"id"`
+			Kind      int      `json:"kind"`
+			BoostedBy []string `json:"boostedBy"`
+		} `json:"posts"`
+	}
+	liveCohortDecode(t, evt.Payload, &response)
+	if len(response.Posts) != 1 {
+		t.Fatalf("main search %q for %s returned %d rows, want one target: %+v", query, user.name, len(response.Posts), response.Posts)
+	}
+	hit := response.Posts[0]
+	if hit.ID != wantID || hit.Kind != wantKind || len(hit.BoostedBy) != 1 || hit.BoostedBy[0] != wantReposter {
+		t.Fatalf("main search %q hit = %+v, want target=%s kind=%d reposter=%s", query, hit, wantID, wantKind, wantReposter)
+	}
+	t.Logf("main search returned one target-shaped hit for %s", user.name)
+}
+
+func liveCohortRequireBoostedPost(t *testing.T, user *liveCohortUser, reposter, wantID string) {
+	t.Helper()
+	evt := liveCohortCall(t, user, "post", "feed", "query", map[string]any{"boostedBy": []string{reposter}, "limit": 10})
+	var response struct {
+		Posts []struct {
+			Note struct {
+				ID   string `json:"id"`
+				Kind int    `json:"kind"`
+			} `json:"note"`
+			BoostedBy []string `json:"boostedBy"`
+		} `json:"posts"`
+	}
+	liveCohortDecode(t, evt.Payload, &response)
+	if len(response.Posts) != 1 {
+		t.Fatalf("boost feed for %s returned %d rows, want one target: %+v", user.name, len(response.Posts), response.Posts)
+	}
+	row := response.Posts[0]
+	if row.Note.ID != wantID || row.Note.Kind != network.KindTextNote || len(row.BoostedBy) != 1 || row.BoostedBy[0] != reposter {
+		t.Fatalf("boost feed row for %s = %+v, want target=%s reposter=%s", user.name, row, wantID, reposter)
+	}
+	t.Logf("boost feed returned inline target post for %s", user.name)
+}
+
+func liveCohortRequireBoostedCalendar(t *testing.T, user *liveCohortUser, reposter, wantID string) {
+	t.Helper()
+	evt := liveCohortCall(t, user, "calendar", "feed", "query", map[string]any{"boostedBy": []string{reposter}, "limit": 10})
+	var response struct {
+		Events []struct {
+			ID            string `json:"id"`
+			FriendBoosted bool   `json:"friendBoosted"`
+		} `json:"events"`
+	}
+	liveCohortDecode(t, evt.Payload, &response)
+	if len(response.Events) != 1 || response.Events[0].ID != wantID || !response.Events[0].FriendBoosted {
+		t.Fatalf("calendar boost feed for %s = %+v, want target=%s friendBoosted=true", user.name, response.Events, wantID)
+	}
+	t.Logf("calendar feed returned inline boosted event for %s", user.name)
 }
 
 func liveCohortExport(t *testing.T, user *liveCohortUser, collector string) {

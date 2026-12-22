@@ -802,7 +802,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         _slice is _HomeSlice &&
             (rankedPosts.isNotEmpty || feedState.events.isNotEmpty)
         ? _interleaveTailoring(rankedPosts, subscribed.toSet(), feedState)
-        : <FeedEntry>[for (final Post post in rankedPosts) FeedPostEntry(post)];
+        : interleaveFeedItems(
+            posts: rankedPosts,
+            events: feedState.events,
+            trending: const <TrendingTagView>[],
+            subscribed: const <String>{},
+            blocked: const <String>{},
+          );
 
     return Scaffold(
       body: CustomScrollView(

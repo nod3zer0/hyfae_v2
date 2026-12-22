@@ -10,7 +10,8 @@ import (
 )
 
 type sqlRepostRepo struct {
-	q *db.Queries
+	raw aliasQueryDB
+	q   *db.Queries
 	// pools is the optional materialized feed-pool projection; a repost
 	// save flips its dirty flag so the next read stamps the target's row
 	// with the new count (the W2 spread signal's write side).

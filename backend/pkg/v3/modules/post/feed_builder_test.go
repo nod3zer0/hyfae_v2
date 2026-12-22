@@ -765,8 +765,16 @@ func TestPost_FeedBuilderRepostsReorderWithinPools(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the twice-reposted post never outranked its once-reposted peer; got %q then %q",
-				feed.Posts[0].Note.ID, feed.Posts[1].Note.ID)
+			rows := make([]string, len(feed.Posts))
+			for i, row := range feed.Posts {
+				rows[i] = fmt.Sprintf("%s(kind=%d,reposts=%d,boosters=%v)", row.Note.ID, row.Note.Kind, row.RepostCount, row.BoostedBy)
+			}
+			stored, err := carol.store.FeedPools().List(context.Background())
+			if err != nil {
+				t.Fatalf("read stored pools after ranking failure: %v", err)
+			}
+			t.Fatalf("the twice-reposted post never outranked its once-reposted peer; got %q then %q; all rows: %v; stored reposts: %v",
+				feed.Posts[0].Note.ID, feed.Posts[1].Note.ID, rows, stored)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

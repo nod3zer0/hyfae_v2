@@ -1321,11 +1321,17 @@ abstract class AppLocalizations {
   /// **'P2P addressable'**
   String get postMediaP2pAddressable;
 
-  /// Caption on a post boosted by the viewer's own network's ratings.
+  /// Caption naming the reposter above an ordinary target post.
   ///
   /// In en, this message translates to:
-  /// **'↑ ranked by your network'**
-  String get postRankedByNetwork;
+  /// **'↻ {name} boosted'**
+  String postBoostedBy(String name);
+
+  /// Caption naming the newest reposter and how many additional reposters shared the target.
+  ///
+  /// In en, this message translates to:
+  /// **'↻ {name} and {count} others boosted'**
+  String postBoostedByOthers(String name, int count);
 
   /// Post-card action button that opens the inline rating compass.
   ///
@@ -4126,7 +4132,7 @@ abstract class AppLocalizations {
   /// Search scope chip and results-section heading for post contents.
   ///
   /// In en, this message translates to:
-  /// **'Posts'**
+  /// **'Content'**
   String get searchScopePosts;
 
   /// Search scope chip and results-section heading for tags.

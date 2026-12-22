@@ -2,7 +2,6 @@ package rating
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -99,7 +98,7 @@ func (r *Rating) endorsements() []module.Subscription {
 		{
 			Name: "endorsements",
 			Filter: func(module.Context) nostr.Filter {
-				return nostr.Filter{Kinds: []int{KindRepost, KindReaction}}
+				return nostr.Filter{Kinds: []int{KindRepost, network.KindGenericRepost, KindReaction}}
 			},
 			Handle: r.ingestEndorsement,
 		},
@@ -249,28 +248,18 @@ func resolveEndorsementTarget(ctx module.Context, st state, evt *nostr.Event) (n
 	if post, err := st.notes.Get(ctx, postTag[1]); err == nil {
 		return post, true
 	}
-	if evt.Kind == KindRepost {
-		// The embedded original: parse and materialize it so tag
-		// attribution and the community average both have something real
-		// to work with, exactly as if the original had arrived on its
-		// own. The saved note carries the embedded event's own tags,
-		// author, and a Raw re-marshal — not the original JSON bytes,
-		// but still valid, verifiable wire bytes for the same reason the
-		// post module's noteFromEvent documents: a nostr signature is
-		// computed over the structured fields, not any particular JSON
-		// byte layout.
-		var embedded nostr.Event
-		if err := json.Unmarshal([]byte(evt.Content), &embedded); err != nil {
+	if network.IsRepostKind(evt.Kind) {
+		// The embedded target is self-contained, including calendar events.
+		// Materialize it so tag attribution and the community average have the
+		// same real signed note they would have if it arrived independently.
+		view := network.ContentFromNote(network.NoteFromEvent(*evt))
+		if !view.Resolved || view.Note.ID != postTag[1] {
 			return network.Note{}, false
 		}
-		if embedded.Kind != 1 /* kind:1 post, the only NIP-18-repostable kind */ || embedded.ID != postTag[1] {
+		if err := ctx.Store.Notes().Save(ctx, view.Note); err != nil {
 			return network.Note{}, false
 		}
-		note := network.NoteFromEvent(embedded)
-		if err := ctx.Store.Notes().Save(ctx, note); err != nil {
-			return network.Note{}, false
-		}
-		return note, true
+		return view.Note, true
 	}
 	return network.Note{}, false
 }
