@@ -89,6 +89,9 @@ class CoverageMapModel {
     required this.subjects,
     required this.outboxEdges,
     required this.forwardEdges,
+    this.totalRelayCount,
+    this.totalPeopleCount,
+    this.totalSubjectCount,
   });
 
   final List<CoverageMapRelay> relays;
@@ -101,7 +104,51 @@ class CoverageMapModel {
   /// (person index, subject index): the claimant forwards the subject.
   final List<(int, int)> forwardEdges;
 
+  final int? totalRelayCount;
+  final int? totalPeopleCount;
+  final int? totalSubjectCount;
+
+  int get totalRelays => totalRelayCount ?? relays.length;
+  int get totalPeople => totalPeopleCount ?? people.length;
+  int get totalSubjects => totalSubjectCount ?? subjects.length;
+  int get omittedNodeCount =>
+      totalRelays -
+      relays.length +
+      totalPeople -
+      people.length +
+      totalSubjects -
+      subjects.length;
+
   bool get isEmpty => relays.isEmpty && people.isEmpty && subjects.isEmpty;
+
+  /// Bounds the expensive painted summary while retaining full-list counts.
+  /// Kept nodes are prefixes, so surviving edge indices stay unchanged.
+  CoverageMapModel bounded({int perClass = 20}) {
+    if (relays.length <= perClass &&
+        people.length <= perClass &&
+        subjects.length <= perClass) {
+      return this;
+    }
+    final relayCount = math.min(perClass, relays.length);
+    final peopleCount = math.min(perClass, people.length);
+    final subjectCount = math.min(perClass, subjects.length);
+    return CoverageMapModel(
+      relays: relays.take(relayCount).toList(growable: false),
+      people: people.take(peopleCount).toList(growable: false),
+      subjects: subjects.take(subjectCount).toList(growable: false),
+      outboxEdges: [
+        for (final edge in outboxEdges)
+          if (edge.$1 < peopleCount && edge.$2 < relayCount) edge,
+      ],
+      forwardEdges: [
+        for (final edge in forwardEdges)
+          if (edge.$1 < peopleCount && edge.$2 < subjectCount) edge,
+      ],
+      totalRelayCount: totalRelays,
+      totalPeopleCount: totalPeople,
+      totalSubjectCount: totalSubjects,
+    );
+  }
 }
 
 /// The map's own paint vocabulary. The legend sheet builds its swatches

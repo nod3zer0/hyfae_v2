@@ -8980,6 +8980,16 @@
   "@networkCoverageMapEmpty": {
     "description": "Day-zero state of the coverage map: an empty canvas would read as a broken one, so the emptiness says what would fill it."
   },
+  "networkCoverageMapLimited": "Bounded map summary; {count} more nodes remain in the evidence lists below.",
+  "@networkCoverageMapLimited": {
+    "description": "Caption explaining that the painted map is capped for performance while the full evidence remains below.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "networkCoverageShowMore": "Show more ({remaining})",
+  "@networkCoverageShowMore": {
+    "description": "Button revealing the next 50 evidence rows.",
+    "placeholders": {"remaining": {"type": "int"}}
+  },
   "networkCoverageLegendTooltip": "How to read the coverage map",
   "@networkCoverageLegendTooltip": {
     "description": "Tooltip of the legend action on the Network view."

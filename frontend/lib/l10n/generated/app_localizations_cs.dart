@@ -7579,6 +7579,16 @@ class AppLocalizationsCs extends AppLocalizations {
       'Zatím není co mapovat: žádné držené relaye a nikdo sledovaný.';
 
   @override
+  String networkCoverageMapLimited(int count) {
+    return 'Omezený náhled mapy; dalších $count uzlů je v seznamech níže.';
+  }
+
+  @override
+  String networkCoverageShowMore(int remaining) {
+    return 'Zobrazit další ($remaining)';
+  }
+
+  @override
   String get networkCoverageLegendTooltip => 'Jak číst mapu pokrytí';
 
   @override

@@ -2672,6 +2672,8 @@
   "networkCoverageMapCaption": "kdo co obsluhuje, jak to vidí tento uzel",
   "networkCoverageMapSemantics": "Mapa pokrytí: huby relayů nahoře, sledované osoby vlevo dole, pokryté subjekty vpravo dole. Linky spojují osoby s relayi, které inzerují, a forwardery se subjekty, které ti pokrývají.",
   "networkCoverageMapEmpty": "Zatím není co mapovat: žádné držené relaye a nikdo sledovaný.",
+  "networkCoverageMapLimited": "Omezený náhled mapy; dalších {count} uzlů je v seznamech níže.",
+  "networkCoverageShowMore": "Zobrazit další ({remaining})",
   "networkCoverageLegendTooltip": "Jak číst mapu pokrytí",
   "networkCoverageLegendTitle": "Jak číst mapu pokrytí",
   "networkCoverageLegendRelayServing": "odpovídá a obsluhuje",

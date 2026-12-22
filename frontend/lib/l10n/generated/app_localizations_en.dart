@@ -7346,6 +7346,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Nothing to map yet: no relays held and nobody followed.';
 
   @override
+  String networkCoverageMapLimited(int count) {
+    return 'Bounded map summary; $count more nodes remain in the evidence lists below.';
+  }
+
+  @override
+  String networkCoverageShowMore(int remaining) {
+    return 'Show more ($remaining)';
+  }
+
+  @override
   String get networkCoverageLegendTooltip => 'How to read the coverage map';
 
   @override

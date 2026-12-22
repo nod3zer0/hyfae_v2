@@ -422,6 +422,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('large tag sets build fifty rows at a time and stay reachable', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final relayMap = _relayMapFixture();
+    relayMap['tags'] = <Object?>[
+      for (int index = 0; index < 120; index++)
+        <String, Object?>{
+          'tag': 'tag-${index.toString().padLeft(3, '0')}',
+          'sources': <Object?>[],
+        },
+    ];
+    final l10n = await _pump(
+      tester,
+      overrides: <String, Map<String, Object?>>{'relay.map': relayMap},
+    );
+    await tester.scrollUntilVisible(
+      find.text(l10n.networkCoverageTagsTitle),
+      250,
+    );
+    await tester.pump();
+
+    expect(find.text('#tag-000'), findsOneWidget);
+    expect(find.text('#tag-049'), findsOneWidget);
+    expect(find.text('#tag-050'), findsNothing);
+    final firstPage = find.text(l10n.networkCoverageShowMore(70));
+    expect(firstPage, findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    await tester.tap(firstPage);
+    await tester.pumpAndSettle();
+
+    expect(find.text('#tag-099'), findsOneWidget);
+    expect(find.text('#tag-100'), findsNothing);
+    final secondPage = find.text(l10n.networkCoverageShowMore(20));
+    await tester.ensureVisible(secondPage);
+    await tester.pumpAndSettle();
+    await tester.tap(secondPage);
+    await tester.pumpAndSettle();
+
+    expect(find.text('#tag-119'), findsOneWidget);
+    expect(find.textContaining('Show more ('), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   group('the joined map model', () {
     test(
       'joins outbox advertisement edges and claimant forwarding edges',
@@ -481,5 +527,47 @@ void main() {
         });
       },
     );
+
+    test('large models bound paint work and discard only hidden edges', () {
+      final model = CoverageMapModel(
+        relays: List<CoverageMapRelay>.generate(
+          200,
+          (index) => CoverageMapRelay(
+            label: 'relay-$index',
+            state: CoverageRelayState.idle,
+            url: 'wss://relay-$index.example',
+          ),
+        ),
+        people: List<CoverageMapPerson>.generate(
+          200,
+          (index) => CoverageMapPerson(label: 'person-$index'),
+        ),
+        subjects: List<CoverageMapSubject>.generate(
+          200,
+          (index) =>
+              CoverageMapSubject(label: '#tag-$index', caption: '1 forwarder'),
+        ),
+        outboxEdges: const <(int, int)>[(0, 0), (19, 19), (20, 20), (199, 199)],
+        forwardEdges: const <(int, int)>[
+          (0, 0),
+          (19, 19),
+          (20, 20),
+          (199, 199),
+        ],
+      );
+
+      final bounded = model.bounded();
+      expect(bounded.relays, hasLength(20));
+      expect(bounded.people, hasLength(20));
+      expect(bounded.subjects, hasLength(20));
+      expect(bounded.totalRelays, 200);
+      expect(bounded.totalPeople, 200);
+      expect(bounded.totalSubjects, 200);
+      expect(bounded.omittedNodeCount, 540);
+      expect(bounded.outboxEdges, const <(int, int)>[(0, 0), (19, 19)]);
+      expect(bounded.forwardEdges, const <(int, int)>[(0, 0), (19, 19)]);
+      final painter = CoverageMapPainter(model: bounded, width: 390);
+      expect(painter.canvasSize.height, lessThan(2500));
+    });
   });
 }

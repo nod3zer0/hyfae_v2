@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
@@ -109,9 +110,14 @@ class _CompassGridState extends State<CompassGrid> {
         width: widget.size,
         height: widget.size,
         child: GestureDetector(
-          onPanStart: (d) => _handleDrag(d.localPosition),
-          onPanUpdate: (d) => _handleDrag(d.localPosition),
-          onPanEnd: (d) => widget.onDragEnd?.call(),
+          behavior: HitTestBehavior.opaque,
+          dragStartBehavior: DragStartBehavior.down,
+          onVerticalDragStart: (d) => _handleDrag(d.localPosition),
+          onVerticalDragUpdate: (d) => _handleDrag(d.localPosition),
+          onVerticalDragEnd: (_) => widget.onDragEnd?.call(),
+          onHorizontalDragStart: (d) => _handleDrag(d.localPosition),
+          onHorizontalDragUpdate: (d) => _handleDrag(d.localPosition),
+          onHorizontalDragEnd: (_) => widget.onDragEnd?.call(),
           onTapDown: (d) => _handleDrag(d.localPosition),
           onTapUp: (_) => widget.onDragEnd?.call(),
           child: CustomPaint(

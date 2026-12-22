@@ -11433,6 +11433,18 @@ abstract class AppLocalizations {
   /// **'Nothing to map yet: no relays held and nobody followed.'**
   String get networkCoverageMapEmpty;
 
+  /// Caption explaining that the painted map is capped for performance while the full evidence remains below.
+  ///
+  /// In en, this message translates to:
+  /// **'Bounded map summary; {count} more nodes remain in the evidence lists below.'**
+  String networkCoverageMapLimited(int count);
+
+  /// Button revealing the next 50 evidence rows.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more ({remaining})'**
+  String networkCoverageShowMore(int remaining);
+
   /// Tooltip of the legend action on the Network view.
   ///
   /// In en, this message translates to:

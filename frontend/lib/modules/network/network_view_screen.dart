@@ -258,7 +258,7 @@ class _MapCardState extends ConsumerState<_MapCard> {
                 notice: input.notice,
                 l10n: l10n,
                 languageCode: languageCode,
-              );
+              ).bounded();
               if (model.isEmpty) {
                 // Empty is a real state: day-zero has no hubs and no
                 // people, and a blank canvas would read as a broken one.
@@ -269,42 +269,60 @@ class _MapCardState extends ConsumerState<_MapCard> {
                   ),
                 );
               }
-              return LayoutBuilder(
-                builder: (BuildContext context, BoxConstraints constraints) {
-                  final CoverageMapPainter painter = CoverageMapPainter(
-                    model: model,
-                    width: constraints.maxWidth,
-                  );
-                  // The painted hubs are the click targets the rows
-                  // below are: a tap on a relay opens the same
-                  // RelayDetailScreen (the clickability report). The
-                  // hit test is the painter's own layout, so a tap
-                  // cannot land on a rect nothing painted.
-                  return GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapUp: (TapUpDetails details) {
-                      final int? index = painter.hitRelay(
-                        details.localPosition,
-                      );
-                      if (index == null) return;
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => RelayDetailScreen(
-                            relayId: model.relays[index].url,
-                          ),
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  if (model.omittedNodeCount > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        bottom: HyfaeTokens.space2,
+                      ),
+                      child: Text(
+                        l10n.networkCoverageMapLimited(model.omittedNodeCount),
+                        style: HyfaeText.caption.copyWith(
+                          color: HyfaeTokens.textSecondary,
                         ),
-                      );
-                    },
-                    child: Semantics(
-                      label: l10n.networkCoverageMapSemantics,
-                      child: CustomPaint(
-                        key: const Key('network-coverage-map'),
-                        size: painter.canvasSize,
-                        painter: painter,
                       ),
                     ),
-                  );
-                },
+                  LayoutBuilder(
+                    builder:
+                        (BuildContext context, BoxConstraints constraints) {
+                          final CoverageMapPainter painter = CoverageMapPainter(
+                            model: model,
+                            width: constraints.maxWidth,
+                          );
+                          // The painted hubs are the click targets the rows
+                          // below are: a tap on a relay opens the same
+                          // RelayDetailScreen (the clickability report). The
+                          // hit test is the painter's own layout, so a tap
+                          // cannot land on a rect nothing painted.
+                          return GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTapUp: (TapUpDetails details) {
+                              final int? index = painter.hitRelay(
+                                details.localPosition,
+                              );
+                              if (index == null) return;
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => RelayDetailScreen(
+                                    relayId: model.relays[index].url,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Semantics(
+                              label: l10n.networkCoverageMapSemantics,
+                              child: CustomPaint(
+                                key: const Key('network-coverage-map'),
+                                size: painter.canvasSize,
+                                painter: painter,
+                              ),
+                            ),
+                          );
+                        },
+                  ),
+                ],
               );
             },
           ),
@@ -858,6 +876,42 @@ class _AuthorRow extends StatelessWidget {
   }
 }
 
+class _ShowMoreList extends StatefulWidget {
+  const _ShowMoreList({required this.itemCount, required this.itemBuilder});
+
+  static const int pageSize = 50;
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+
+  @override
+  State<_ShowMoreList> createState() => _ShowMoreListState();
+}
+
+class _ShowMoreListState extends State<_ShowMoreList> {
+  int _visible = _ShowMoreList.pageSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.itemCount < _visible ? widget.itemCount : _visible;
+    final remaining = widget.itemCount - count;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        for (int index = 0; index < count; index++)
+          widget.itemBuilder(context, index),
+        if (remaining > 0)
+          OutlinedButton.icon(
+            onPressed: () => setState(() => _visible += _ShowMoreList.pageSize),
+            icon: const Icon(Icons.expand_more),
+            label: Text(
+              AppLocalizations.of(context).networkCoverageShowMore(remaining),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _SubjectsSection extends ConsumerWidget {
   const _SubjectsSection({required this.noticeAsync});
 
@@ -886,12 +940,10 @@ class _SubjectsSection extends ConsumerWidget {
               ),
             );
           }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              for (final NoticeCoverageEntry entry in coverage.entries)
-                _SubjectRow(entry: entry, l10n: l10n),
-            ],
+          return _ShowMoreList(
+            itemCount: coverage.entries.length,
+            itemBuilder: (context, index) =>
+                _SubjectRow(entry: coverage.entries[index], l10n: l10n),
           );
         },
       ),
@@ -1012,12 +1064,10 @@ class _TagsSection extends ConsumerWidget {
               ),
             );
           }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              for (final RelayMapTag tag in map.tags)
-                _TagRow(tag: tag, l10n: l10n),
-            ],
+          return _ShowMoreList(
+            itemCount: map.tags.length,
+            itemBuilder: (context, index) =>
+                _TagRow(tag: map.tags[index], l10n: l10n),
           );
         },
       ),
