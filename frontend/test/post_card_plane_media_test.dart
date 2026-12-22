@@ -10,6 +10,7 @@
 // check recorded (or pending) in ticket 02. This file says which arm
 // gets picked and what a miss renders; it does not pretend to prove the
 // door works.
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -76,9 +77,7 @@ void main() {
     await pumpLocalizedApp(
       tester,
       Scaffold(
-        body: ListView(
-          children: <Widget>[PostCard(post: _planePost(media))],
-        ),
+        body: ListView(children: <Widget>[PostCard(post: _planePost(media))]),
       ),
       responses: responses,
     );
@@ -150,6 +149,35 @@ void main() {
 
     expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
     expect(find.byType(Image), findsNothing);
+  });
+
+  testWidgets('single-image frame is stable and contains the whole image', (
+    WidgetTester tester,
+  ) async {
+    final bytes = Completer<Uint8List?>();
+    MediaPlane.readMedia = (String path) => bytes.future;
+    const media = MediaAttachment(
+      cid: 'bafyplane',
+      sha256: 'aa11',
+      width: 400,
+      height: 200,
+    );
+    await pumpLocalizedApp(
+      tester,
+      Scaffold(
+        body: SizedBox(width: 400, child: PostCard(post: _planePost(media))),
+      ),
+      responses: _resolves,
+    );
+    await tester.pump();
+    final frame = find.byKey(const ValueKey('post-single-media-planepost'));
+    expect(tester.getSize(frame).height, tester.getSize(frame).width / 2);
+
+    bytes.complete(_png);
+    await tester.pumpAndSettle();
+
+    expect(tester.getSize(frame).height, tester.getSize(frame).width / 2);
+    expect(firstImage(tester).fit, BoxFit.contain);
   });
 
   test('a resolved attachment asks the backend for its post author as the '

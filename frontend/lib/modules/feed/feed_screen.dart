@@ -213,6 +213,14 @@ class _HomeSlice extends _FeedSlice {
   const _HomeSlice();
 }
 
+class _ReadingAnchor {
+  const _ReadingAnchor(this.slice, this.key, this.dy);
+
+  final _FeedSlice slice;
+  final GlobalKey key;
+  final double dy;
+}
+
 class _FeedScreenState extends ConsumerState<FeedScreen> {
   ProviderSubscription<Map<String, BackfillQueryStatus>>? _backfillStatusSub;
   final ScrollController _scrollController = ScrollController();
@@ -221,7 +229,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   final Set<String> _impressionVisible = <String>{};
   final Set<String> _impressionPending = <String>{};
   final Set<String> _impressionSent = <String>{};
-  final Set<Key> _impressionKeys = <Key>{};
+  final Map<String, GlobalKey> _impressionKeysByPost = <String, GlobalKey>{};
+  List<Post> _renderedPosts = const <Post>[];
+  bool _restoringReadingAnchor = false;
   String? _activeBackfillQueryId;
 
   // The tuning prompt currently adopted by this screen (feed
@@ -353,10 +363,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
     _scrollController.dispose();
     _scrollDebounce?.cancel();
-    for (final Key key in _impressionKeys) {
+    for (final Key key in _impressionKeysByPost.values) {
       VisibilityDetectorController.instance.forget(key);
     }
-    _impressionKeys.clear();
+    _impressionKeysByPost.clear();
     _impressionTimer?.cancel();
     _identityWaitTimer?.cancel();
     super.dispose();
@@ -504,13 +514,74 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Widget _withPostImpression(Post post, Widget child) {
-    final ValueKey<String> key = ValueKey<String>('post-impression-${post.id}');
-    _impressionKeys.add(key);
+    final key = _impressionKeysByPost.putIfAbsent(
+      post.id,
+      () => GlobalKey(
+        debugLabel: 'post-impression-${identityHashCode(this)}-${post.id}',
+      ),
+    );
     return VisibilityDetector(
       key: key,
       onVisibilityChanged: (info) => _onPostVisibilityChanged(post.id, info),
       child: child,
     );
+  }
+
+  RenderBox? _renderBoxForKey(GlobalKey key) {
+    return key.currentContext?.findRenderObject() as RenderBox?;
+  }
+
+  bool _samePostIds(List<Post> previous, List<Post> current) {
+    if (identical(previous, current)) return true;
+    if (previous.length != current.length) return false;
+    for (var i = 0; i < previous.length; i++) {
+      if (previous[i].id != current[i].id) return false;
+    }
+    return true;
+  }
+
+  _ReadingAnchor? _captureReadingAnchor() {
+    if (_restoringReadingAnchor ||
+        !_scrollController.hasClients ||
+        _scrollController.offset <= 0) {
+      return null;
+    }
+    final viewportHeight = MediaQuery.sizeOf(context).height;
+    _ReadingAnchor? first;
+    for (final key in _impressionKeysByPost.values) {
+      final box = _renderBoxForKey(key);
+      if (box == null || !box.hasSize) continue;
+      final top = box.localToGlobal(Offset.zero).dy;
+      final bottom = top + box.size.height;
+      if (bottom <= 0 || top >= viewportHeight) continue;
+      if (first == null || top < first.dy) {
+        first = _ReadingAnchor(_slice, key, top);
+      }
+    }
+    return first;
+  }
+
+  void _restoreReadingAnchor(_ReadingAnchor? anchor) {
+    if (anchor == null || _restoringReadingAnchor) return;
+    _restoringReadingAnchor = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      try {
+        if (!mounted || !_scrollController.hasClients) return;
+        if (!identical(anchor.slice, _slice)) return;
+        final box = _renderBoxForKey(anchor.key);
+        if (box == null || !box.hasSize) return;
+        final newTop = box.localToGlobal(Offset.zero).dy;
+        final delta = newTop - anchor.dy;
+        if (delta.abs() < 1) return;
+        final position = _scrollController.position;
+        final corrected = (position.pixels + delta)
+            .clamp(0.0, position.maxScrollExtent)
+            .toDouble();
+        if (corrected != position.pixels) position.jumpTo(corrected);
+      } finally {
+        _restoringReadingAnchor = false;
+      }
+    });
   }
 
   // ~300ms viewport-idle debounce (per pkg/rendezvous/wantlist.go's own trigger
@@ -735,6 +806,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       case _AggregateSlice(:final tags):
         feedState = ref.watch(multiTagFeedProvider(MultiTagFeedKey(tags)));
     }
+    final readingAnchor = _samePostIds(_renderedPosts, feedState.posts)
+        ? null
+        : _captureReadingAnchor();
+    _renderedPosts = feedState.posts;
 
     // The understood-languages filter (i18n ticket 07): applied before
     // the grouping and the empty check, so a page the filter empties
@@ -847,7 +922,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       await Future<void>.delayed(const Duration(milliseconds: 700));
     }
 
-    return Scaffold(
+    final scaffold = Scaffold(
       body: CustomScrollView(
         controller: _scrollController,
         slivers: <Widget>[
@@ -1593,6 +1668,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         ],
       ),
     );
+    _restoreReadingAnchor(readingAnchor);
+    return scaffold;
   }
 
   /// Wires the providers into the pure interleave (feed tailoring):

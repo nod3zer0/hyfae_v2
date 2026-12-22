@@ -61,6 +61,40 @@ void main() {
     expect(find.text('show more'), findsOneWidget);
   });
 
+  testWidgets('more than three tags stay folded until show more', (
+    tester,
+  ) async {
+    final post = postWithContent('tag layout');
+    final tagged = Post(
+      id: post.id,
+      author: post.author,
+      content: post.content,
+      timestamp: post.timestamp,
+      tags: const <String>['one', 'two', 'three', 'four', 'five'],
+    );
+    await pumpLocalizedApp(tester, host(tagged));
+    await tester.pumpAndSettle();
+
+    expect(find.text('#one'), findsOneWidget);
+    expect(find.text('#two'), findsOneWidget);
+    expect(find.text('#three'), findsOneWidget);
+    expect(find.text('#four'), findsNothing);
+    expect(find.text('#five'), findsNothing);
+    expect(find.text('show more (+2)'), findsOneWidget);
+
+    await tester.tap(find.text('show more (+2)'));
+    await tester.pumpAndSettle();
+    expect(find.text('#four'), findsOneWidget);
+    expect(find.text('#five'), findsOneWidget);
+    expect(find.text('show less'), findsOneWidget);
+
+    await tester.tap(find.text('show less'));
+    await tester.pumpAndSettle();
+    expect(find.text('#four'), findsNothing);
+    expect(find.text('#five'), findsNothing);
+    expect(find.text('show more (+2)'), findsOneWidget);
+  });
+
   testWidgets('a short post renders no affordance', (tester) async {
     await pumpLocalizedApp(tester, host(postWithContent('fits the window')));
     await tester.pumpAndSettle();

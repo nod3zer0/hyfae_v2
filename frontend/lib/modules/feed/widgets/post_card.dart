@@ -164,6 +164,7 @@ class _PostCardState extends ConsumerState<PostCard>
   /// False until the prose actually overflows the window — a post
   /// that fits renders with no affordance at all.
   bool _expanded = false;
+  bool _tagsExpanded = false;
   bool _proseOverflows = false;
 
   /// The clamp window: lines of prose shown before the fold. Chosen
@@ -258,6 +259,7 @@ class _PostCardState extends ConsumerState<PostCard>
     // re-resolve precedent).
     if (oldWidget.post.id != widget.post.id) {
       _selectedEdition = widget.initialEdition;
+      _tagsExpanded = false;
     } else if (widget.initialEdition != null &&
         oldWidget.initialEdition?.id != widget.initialEdition!.id) {
       _selectedEdition = widget.initialEdition;
@@ -777,10 +779,7 @@ class _PostCardState extends ConsumerState<PostCard>
               if (display.media.length == 1)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 300),
-                    child: _buildMediaTile(display.media.first, 0),
-                  ),
+                  child: _singleMediaFrame(display.media.first),
                 )
               else
                 SizedBox(
@@ -836,32 +835,7 @@ class _PostCardState extends ConsumerState<PostCard>
 
             if (display.tags.isNotEmpty) ...<Widget>[
               const SizedBox(height: 6),
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: display.tags
-                    .map(
-                      (tag) => TagChip(
-                        tag: tag,
-                        // Author expertise next to the tag
-                        // (trust-surfacing ticket 01): the viewer's
-                        // trust in this post's author under this tag.
-                        // Absent when unrated — never zero.
-                        trust: display.authorTrustPerTag[tag],
-                        onTap: widget.onTapTag != null
-                            ? () => widget.onTapTag!(tag)
-                            : null,
-                        // The block fast path (wayfinder ticket 03):
-                        // confirm dialog, then the backend purges and
-                        // gates. The card's host screen invalidates
-                        // its feeds; the sheet-shaped confirm keeps
-                        // the destructive action off a single slip of
-                        // the thumb.
-                        onLongPress: () => _confirmBlockTag(tag),
-                      ),
-                    )
-                    .toList(),
-              ),
+              _buildTagWrap(display),
             ],
 
             // The objects feature's doorway (grilling Q13): one "More
@@ -1069,6 +1043,59 @@ class _PostCardState extends ConsumerState<PostCard>
   // so an explicit corner icon opens the viewer instead of overloading that
   // gesture. Applies equally to url-served and plane-resolved (cid-only)
   // attachments — the viewer resolves those itself.
+  Widget _buildTagWrap(Post display) {
+    final l10n = AppLocalizations.of(context);
+    final visibleTags = _tagsExpanded ? display.tags : display.tags.take(3);
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: <Widget>[
+        for (final tag in visibleTags)
+          TagChip(
+            tag: tag,
+            // Author expertise next to the tag; absent when unrated.
+            trust: display.authorTrustPerTag[tag],
+            onTap: widget.onTapTag != null ? () => widget.onTapTag!(tag) : null,
+            onLongPress: () => _confirmBlockTag(tag),
+          ),
+        if (display.tags.length > 3)
+          ActionChip(
+            avatar: Icon(_tagsExpanded ? Icons.expand_less : Icons.expand_more),
+            label: Text(
+              _tagsExpanded
+                  ? l10n.postShowLess
+                  : '${l10n.postShowMore} (+${display.tags.length - 3})',
+            ),
+            onPressed: () => setState(() => _tagsExpanded = !_tagsExpanded),
+          ),
+      ],
+    );
+  }
+
+  Widget _singleMediaFrame(MediaAttachment media) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final rawWidth = media.width?.toDouble() ?? 0;
+        final rawHeight = media.height?.toDouble() ?? 0;
+        final sourceRatio = rawWidth > 0 && rawHeight > 0
+            ? rawWidth / rawHeight
+            : 4 / 3;
+        // Extreme panoramas and tall images fit inside a bounded frame rather
+        // than being cropped. The full image remains visible inside that frame.
+        final ratio = sourceRatio.clamp(0.75, 2.0).toDouble();
+        final availableWidth = constraints.maxWidth;
+        if (availableWidth <= 0) return const SizedBox.shrink();
+        final computedHeight = availableWidth / ratio;
+        final frameHeight = computedHeight < 300 ? computedHeight : 300.0;
+        return SizedBox(
+          key: ValueKey('post-single-media-${widget.post.id}'),
+          height: frameHeight,
+          child: _buildMediaTile(media, 0, height: frameHeight),
+        );
+      },
+    );
+  }
+
   Widget _buildMediaTile(
     MediaAttachment media,
     int index, {
@@ -1277,7 +1304,7 @@ class _PostCardState extends ConsumerState<PostCard>
     // element (a platform view under the wasm renderer).
     return Image.network(
       primaryUrl,
-      fit: BoxFit.cover,
+      fit: BoxFit.contain,
       width: width ?? double.infinity,
       height: height,
       webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
@@ -2327,7 +2354,7 @@ class _PlaneResolvedMediaState extends ConsumerState<PlaneResolvedMedia> {
         return _withNotKeptNotice(
           Image.memory(
             resolved.bytes!,
-            fit: BoxFit.cover,
+            fit: BoxFit.contain,
             width: widget.width ?? double.infinity,
             height: widget.height,
             errorBuilder: (_, __, ___) => _placeholder(),
@@ -2338,7 +2365,7 @@ class _PlaneResolvedMediaState extends ConsumerState<PlaneResolvedMedia> {
       return _withNotKeptNotice(
         Image.file(
           File(resolved.path!),
-          fit: BoxFit.cover,
+          fit: BoxFit.contain,
           width: widget.width ?? double.infinity,
           height: widget.height,
           errorBuilder: (_, __, ___) => _placeholder(),
