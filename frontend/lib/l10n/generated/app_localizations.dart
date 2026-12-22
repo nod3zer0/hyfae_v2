@@ -12111,6 +12111,66 @@ abstract class AppLocalizations {
   /// **'No daily cap is set.'**
   String get dataSaverNoCap;
 
+  /// Unified data, storage, relay, and sharing settings title.
+  ///
+  /// In en, this message translates to:
+  /// **'Resource management'**
+  String get resourceManagementTitle;
+
+  /// Settings navigation subtitle for resource management.
+  ///
+  /// In en, this message translates to:
+  /// **'Data usage, storage, relay connections, and sharing limits.'**
+  String get resourceManagementSubtitle;
+
+  /// Heading for the hourly usage chart.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 24 hours'**
+  String get dataSaverUsageLast24;
+
+  /// Exact scope of the usage meter and chart.
+  ///
+  /// In en, this message translates to:
+  /// **'Received and successfully published signed events. Media and relay protocol overhead are not included.'**
+  String get dataSaverUsageScope;
+
+  /// Screen-reader summary of the usage chart.
+  ///
+  /// In en, this message translates to:
+  /// **'Hourly event traffic for the last 24 hours, {total}'**
+  String dataSaverUsageChartSemantic(String total);
+
+  /// Relay capacity setting title.
+  ///
+  /// In en, this message translates to:
+  /// **'Concurrent relay connections'**
+  String get resourceRelayCapacityTitle;
+
+  /// What relay capacity changes and its coverage tradeoff.
+  ///
+  /// In en, this message translates to:
+  /// **'Limits admitted relay leases. Automatic uses the platform default; lowering it can reduce coverage.'**
+  String get resourceRelayCapacitySubtitle;
+
+  /// Platform-default relay capacity option.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get resourceRelayCapacityAutomatic;
+
+  /// Current admitted and allowed relay lease counts.
+  ///
+  /// In en, this message translates to:
+  /// **'{active} active of {limit} allowed'**
+  String resourceRelayCapacityCurrent(int active, int limit);
+
+  /// Dynamic relay capacity reduction explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Reduced after sustained connection pressure.'**
+  String get resourceRelayCapacityReduced;
+
   /// The serve-participation switch's title.
   ///
   /// In en, this message translates to:

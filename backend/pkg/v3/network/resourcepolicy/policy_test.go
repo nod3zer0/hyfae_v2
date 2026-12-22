@@ -137,7 +137,7 @@ func TestDayMeterRollsAtLocalMidnight(t *testing.T) {
 	zone := time.FixedZone("test", 0)
 	var savedDay time.Time
 	var savedUsed int64
-	m := NewDayMeter(zone, func(day time.Time, used int64) {
+	m := NewDayMeter(zone, func(day time.Time, used int64, _ []UsageBucket) {
 		savedDay, savedUsed = day, used
 	})
 	// Dates relative to the real clock (NewDayMeter seeds its day from
@@ -168,6 +168,40 @@ func TestDayMeterRollsAtLocalMidnight(t *testing.T) {
 	}
 	if got := m.Used(day2.AddDate(0, 0, 1)); got != 0 {
 		t.Fatalf("used next day without adds: got %d", got)
+	}
+}
+
+func TestDayMeterHistoryTrailing24HoursAndRestore(t *testing.T) {
+	zone := time.FixedZone("test", 0)
+	now := startOfDay(time.Now(), zone).Add(12 * time.Hour)
+	m := NewDayMeter(zone, nil)
+	m.Add(999, now.Add(-24*time.Hour))
+	m.Add(100, now.Add(-time.Hour))
+	m.Add(200, now)
+
+	history := m.History(now)
+	if len(history) != 24 {
+		t.Fatalf("history length = %d, want 24", len(history))
+	}
+	if !history[0].Start.Equal(startOfHour(now.Add(-23*time.Hour), zone)) {
+		t.Fatalf("first bucket starts %v, want the trailing 24h window", history[0].Start)
+	}
+	if history[22].Bytes != 100 || history[23].Bytes != 200 {
+		t.Fatalf("last buckets = %+v, want 100 then 200", history[22:])
+	}
+	var total int64
+	for _, bucket := range history {
+		total += bucket.Bytes
+	}
+	if total != 300 {
+		t.Fatalf("history total = %d, want 300 (the expired bucket is excluded)", total)
+	}
+
+	restored := NewDayMeter(zone, nil)
+	restored.RestoreHistory(history, now)
+	got := restored.History(now)
+	if got[22].Bytes != 100 || got[23].Bytes != 200 {
+		t.Fatalf("restored buckets = %+v, want the checkpointed traffic", got[22:])
 	}
 }
 

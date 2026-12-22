@@ -39,8 +39,9 @@ const (
 // resourceUsageCheckpoint is the persisted {day, used} pair.
 type resourceUsageCheckpoint struct {
 	// Day is the local-midnight start the usage belongs to, RFC3339.
-	Day   string `json:"day"`
-	Used  int64  `json:"used"`
+	Day    string                       `json:"day"`
+	Used   int64                        `json:"used"`
+	Hourly []resourcepolicy.UsageBucket `json:"hourly,omitempty"`
 }
 
 // resourcePolicyHost carries the policy state for the net module's
@@ -105,6 +106,7 @@ func initResourcePolicy(store repository.SettingsRepository) {
 			if err := json.Unmarshal([]byte(raw), &cp); err == nil {
 				if day, err := time.Parse(time.RFC3339, cp.Day); err == nil {
 					meter.Restore(day, cp.Used)
+					meter.RestoreHistory(cp.Hourly, time.Now())
 				}
 			}
 		}
@@ -146,7 +148,7 @@ func initResourcePolicy(store repository.SettingsRepository) {
 
 // checkpointUsage is the meter's persistence callback: throttled to one
 // settings write per minute, so the counter's cost stays a counter's.
-func (h *resourcePolicyHost) checkpointUsage(day time.Time, used int64) {
+func (h *resourcePolicyHost) checkpointUsage(day time.Time, used int64, hourly []resourcepolicy.UsageBucket) {
 	if h.store == nil {
 		return
 	}
@@ -155,8 +157,9 @@ func (h *resourcePolicyHost) checkpointUsage(day time.Time, used int64) {
 	}
 	h.lastCheckpoint = time.Now()
 	raw, err := json.Marshal(resourceUsageCheckpoint{
-		Day:  day.Format(time.RFC3339),
-		Used: used,
+		Day:    day.Format(time.RFC3339),
+		Used:   used,
+		Hourly: hourly,
 	})
 	if err != nil {
 		return
@@ -189,6 +192,13 @@ func resourceGates() (maintenance func() bool, rotationScale func() float64, ser
 func applyResourcePolicy() {
 	maintenance, rotationScale, serve, probe := resourceGates()
 
+	if netConn != nil {
+		withResource(func(r *resourcePolicyHost) {
+			if r.policy != nil {
+				netConn.SetRelayCapacity(r.policy.RelayCapacity)
+			}
+		})
+	}
 	if netBackfill != nil {
 		netBackfill.SetMaintenanceGate(maintenance, rotationScale)
 	}
@@ -229,11 +239,13 @@ func resourceConditionPush(c resourcepolicy.Condition) resourcepolicy.Posture {
 
 // DataSaverReading is net.dataSaver.get's answer.
 type DataSaverReading struct {
-	Policy    resourcepolicy.Policy       `json:"policy"`
-	Condition resourcepolicy.Condition    `json:"condition"`
-	Posture   resourcepolicy.Posture      `json:"posture"`
-	UsedBytes int64                       `json:"usedBytes"`
-	DayStart  string                      `json:"dayStart"`
+	Policy        resourcepolicy.Policy        `json:"policy"`
+	Condition     resourcepolicy.Condition     `json:"condition"`
+	Posture       resourcepolicy.Posture       `json:"posture"`
+	UsedBytes     int64                        `json:"usedBytes"`
+	DayStart      string                       `json:"dayStart"`
+	Hourly        []resourcepolicy.UsageBucket `json:"hourly"`
+	RelayCapacity network.RelayCapacityHealth  `json:"relayCapacity"`
 }
 
 // DataSaverSetRequest is net.dataSaver.set's payload: the whole policy,
@@ -260,6 +272,12 @@ func dataSaverGet(_ context.Context, _ struct{}) (DataSaverReading, error) {
 			UsedBytes: rd.UsedBytes,
 			DayStart:  rd.DayStart.Format(time.RFC3339),
 		}
+		if r.meter != nil {
+			reading.Hourly = r.meter.History(time.Now())
+		}
+		if netConn != nil {
+			reading.RelayCapacity = netConn.RelayCapacityHealth()
+		}
 		have = true
 	})
 	if !have {
@@ -278,6 +296,9 @@ func dataSaverSet(_ context.Context, req DataSaverSetRequest) (DataSaverReading,
 	}
 	if p.DailyCapBytes < 0 {
 		return DataSaverReading{}, fmt.Errorf("net: daily cap %d negative", p.DailyCapBytes)
+	}
+	if p.RelayCapacity < 0 || p.RelayCapacity > 64 {
+		return DataSaverReading{}, fmt.Errorf("net: relay capacity %d outside 0..64", p.RelayCapacity)
 	}
 	if p.MeteredPosture < resourcepolicy.Full || p.MeteredPosture > resourcepolicy.Quiet ||
 		p.UnmeteredPosture < resourcepolicy.Full || p.UnmeteredPosture > resourcepolicy.Quiet ||

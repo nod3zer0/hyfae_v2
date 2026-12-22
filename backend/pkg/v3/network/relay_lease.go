@@ -140,7 +140,7 @@ func (b *relayLeaseBook) setCeiling(limit int) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if limit < 1 {
-		limit = 1
+		limit = conservativeRelayLimit()
 	}
 	b.ceiling = limit
 	b.limit = limit

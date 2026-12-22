@@ -5,18 +5,15 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../shared/models/sharing_models.dart';
 import '../../shared/providers/sharing_provider.dart';
 import '../../shared/theme/app_theme.dart';
-import 'data_saver_screen.dart';
 
 class SharingNetworkScreen extends StatelessWidget {
   const SharingNetworkScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
-      children: <Widget>[
-        _SharingBandwidthCard(),
-        Expanded(child: DataSaverScreen(embedded: true)),
-      ],
+    return const SingleChildScrollView(
+      physics: AlwaysScrollableScrollPhysics(),
+      child: _SharingBandwidthCard(),
     );
   }
 }

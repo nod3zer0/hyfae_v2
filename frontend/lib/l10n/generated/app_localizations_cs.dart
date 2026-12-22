@@ -8046,6 +8046,44 @@ class AppLocalizationsCs extends AppLocalizations {
   String get dataSaverNoCap => 'Denní strop není nastaven.';
 
   @override
+  String get resourceManagementTitle => 'Správa zdrojů';
+
+  @override
+  String get resourceManagementSubtitle =>
+      'Spotřeba dat, úložiště, připojení k relayím a limity sdílení.';
+
+  @override
+  String get dataSaverUsageLast24 => 'Posledních 24 hodin';
+
+  @override
+  String get dataSaverUsageScope =>
+      'Přijaté a úspěšně publikované podepsané události. Média a režie relay protokolu nejsou zahrnuty.';
+
+  @override
+  String dataSaverUsageChartSemantic(String total) {
+    return 'Hodinový objem událostí za posledních 24 hodin: $total';
+  }
+
+  @override
+  String get resourceRelayCapacityTitle => 'Současná připojení k relayím';
+
+  @override
+  String get resourceRelayCapacitySubtitle =>
+      'Omezí povolená relay připojení. Automaticky použije výchozí hodnotu platformy; snížení může omezit pokrytí.';
+
+  @override
+  String get resourceRelayCapacityAutomatic => 'Automaticky';
+
+  @override
+  String resourceRelayCapacityCurrent(int active, int limit) {
+    return '$active aktivních z $limit povolených';
+  }
+
+  @override
+  String get resourceRelayCapacityReduced =>
+      'Sníženo po dlouhodobém zatížení připojení.';
+
+  @override
   String get dataSaverServeTitle => 'Obsluhovat ostatní';
 
   @override

@@ -6,6 +6,8 @@ import '../../shared/providers/data_saver_provider.dart';
 import '../../shared/widgets/async_screen_view.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../l10n/generated/app_localizations.dart';
+import 'relay_capacity_section.dart';
+import 'usage_chart.dart';
 
 /// The data & battery screen (data-saver spec): how much of this device
 /// the node may spend, per condition — the metered plan's posture, the
@@ -120,6 +122,7 @@ class _PolicyForm extends StatelessWidget {
               batteryPosture: policy.batteryPosture,
               batteryThresholdPct: policy.batteryThresholdPct,
               dailyCapBytes: policy.dailyCapBytes,
+              relayCapacity: policy.relayCapacity,
               serveParticipation: policy.serveParticipation,
             ),
           ),
@@ -129,6 +132,12 @@ class _PolicyForm extends StatelessWidget {
           policy: policy,
           writing: writing,
           reading: reading,
+          onApply: onApply,
+        ),
+        RelayCapacitySection(
+          policy: policy,
+          reading: reading,
+          writing: writing,
           onApply: onApply,
         ),
         _ServeSwitch(policy: policy, writing: writing, onApply: onApply),
@@ -159,13 +168,21 @@ class _UsageRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final hasCap = reading.policy.dailyCapBytes > 0;
-    if (!hasCap && reading.usedBytes < 0) {
-      return Text(l10n.dataSaverNoCap, style: HyfaeText.caption);
-    }
-    return Text(
-      '${l10n.dataSaverUsageToday} ${formatDailyUsage(reading.usedBytes, capBytes: reading.policy.dailyCapBytes)}',
-      style: HyfaeText.caption,
+    final hasUsage = reading.usedBytes >= 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          hasUsage
+              ? '${l10n.dataSaverUsageToday} ${formatDailyUsage(reading.usedBytes, capBytes: reading.policy.dailyCapBytes)}'
+              : l10n.dataSaverNoCap,
+          style: HyfaeText.label,
+        ),
+        if (reading.hourly.isNotEmpty) ...<Widget>[
+          const SizedBox(height: HyfaeTokens.space3),
+          UsageChart(buckets: reading.hourly),
+        ],
+      ],
     );
   }
 }
@@ -256,6 +273,7 @@ class _BatterySection extends StatelessWidget {
     batteryPosture: posture ?? policy.batteryPosture,
     batteryThresholdPct: threshold ?? policy.batteryThresholdPct,
     dailyCapBytes: policy.dailyCapBytes,
+    relayCapacity: policy.relayCapacity,
     serveParticipation: policy.serveParticipation,
   );
 
@@ -377,6 +395,7 @@ class _CapSectionState extends State<_CapSection> {
         batteryPosture: widget.policy.batteryPosture,
         batteryThresholdPct: widget.policy.batteryThresholdPct,
         dailyCapBytes: mbToCap(mb),
+        relayCapacity: widget.policy.relayCapacity,
         serveParticipation: widget.policy.serveParticipation,
       ),
     );
@@ -451,6 +470,7 @@ class _ServeSwitch extends StatelessWidget {
                   batteryPosture: policy.batteryPosture,
                   batteryThresholdPct: policy.batteryThresholdPct,
                   dailyCapBytes: policy.dailyCapBytes,
+                  relayCapacity: policy.relayCapacity,
                   serveParticipation: on,
                 ),
               ),
