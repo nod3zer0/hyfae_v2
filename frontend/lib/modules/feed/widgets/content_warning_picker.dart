@@ -3,18 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/providers/cw_categories_provider.dart';
+import '../../../shared/providers/cw_preferences_provider.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../moderation/content_warning_vocabulary.dart';
 
-String normalizeCwCategory(String input) => input
-    .trim()
-    .toLowerCase()
-    .replaceAll(RegExp(r'\s+'), '-')
-    .replaceFirst(RegExp(r'^cw-'), '');
+export '../../moderation/content_warning_vocabulary.dart'
+    show normalizeCwCategory;
 
-/// CW/category choice, not prose reason (moderation-ux 01). A single
-/// flag can carry only one category. Seen values come from this device's
-/// held labels; starters remain available on a cold node. "Add" always
-/// selects the normalized existing/new category and never duplicates it.
 class ContentWarningPicker extends ConsumerStatefulWidget {
   const ContentWarningPicker({
     super.key,
@@ -23,15 +18,8 @@ class ContentWarningPicker extends ConsumerStatefulWidget {
     required this.onDeselected,
   });
 
-  /// The picked categories (multi-CW: a post can carry several
-  /// warnings — gore AND flashing — each becoming its own cw-* label
-  /// on submit).
   final Set<String> selected;
-
-  /// Adds one category to the picked set.
   final ValueChanged<String> onSelected;
-
-  /// Removes one category from the picked set.
   final ValueChanged<String> onDeselected;
 
   @override
@@ -40,113 +28,172 @@ class ContentWarningPicker extends ConsumerStatefulWidget {
 }
 
 class _ContentWarningPickerState extends ConsumerState<ContentWarningPicker> {
-  final TextEditingController _controller = TextEditingController();
+  final TextEditingController _custom = TextEditingController();
+  final TextEditingController _search = TextEditingController();
   bool _adding = false;
 
   @override
   void dispose() {
-    _controller.dispose();
+    _custom.dispose();
+    _search.dispose();
     super.dispose();
   }
 
-  void _add(String text) {
-    final String category = normalizeCwCategory(text);
+  void _add(String text, Map<String, String> synonyms) {
+    final category = canonicalCwCategory(text, synonyms);
     if (category.isEmpty) return;
-    // Collision is a selection, not an error/card: the user explicitly
-    // asked not to hear "this already exists" for an identical category.
     widget.onSelected(category);
     setState(() {
       _adding = false;
-      _controller.clear();
+      _custom.clear();
     });
   }
 
-  String _label(String category, AppLocalizations l10n) => switch (category) {
-    'violence' => l10n.moderationReasonCwViolence,
-    'gore' => l10n.moderationReasonCwGore,
-    'sexual' => l10n.moderationReasonCwSexual,
-    _ => category,
-  };
+  Widget _chip(String category, AppLocalizations l10n) {
+    final canonical = widget.selected.contains(category);
+    return ChoiceChip(
+      label: Text(cwCategoryLabel(l10n, category)),
+      selected: canonical,
+      onSelected: (_) => canonical
+          ? widget.onDeselected(category)
+          : widget.onSelected(category),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final List<SeenCwCategory> seen =
+    final l10n = AppLocalizations.of(context);
+    final seen =
         ref.watch(seenCwCategoriesProvider).value ?? const <SeenCwCategory>[];
-    final Map<String, bool> names = <String, bool>{
-      'violence': true,
-      'gore': true,
-      'sexual': true,
-    };
-    for (final SeenCwCategory item in seen) {
-      final String normalized = normalizeCwCategory(item.category);
-      if (normalized.isNotEmpty) names[normalized] = true;
-      if (names.length == 8) break;
-    }
-    // The pending selection the typed category names is part of the
-    // display set even before any label exists to be "seen": _add
-    // selects it, but a category this device has never held would then
-    // vanish from the Wrap (the seen list only carries held labels) —
-    // the user taps +, types, and the chip they just picked is nowhere
-    // on screen (the owner's "custom warning is not shown"). Merge the
-    // pending selections in first so they render selected.
-    final Set<String> pending = widget.selected;
-    for (final String p in pending) {
-      if (!names.containsKey(p)) {
-        names[p] = true;
-      }
-    }
+    final synonyms =
+        ref.watch(cwPreferencesProvider).value?.synonyms ??
+        const <String, String>{};
+    final custom =
+        <String>{
+          for (final item in seen) canonicalCwCategory(item.category, synonyms),
+          ...widget.selected,
+        }..removeWhere(
+          (category) =>
+              category.isEmpty || standardCwCategories.contains(category),
+        );
+    final query = normalizeCwCategory(_search.text);
+    final standards = standardCwCategories
+        .where(
+          (category) =>
+              query.isEmpty ||
+              category.contains(query) ||
+              cwCategoryLabel(l10n, category).toLowerCase().contains(query),
+        )
+        .toList(growable: false);
+    final customs = custom
+        .where((category) => query.isEmpty || category.contains(query))
+        .toList(growable: false);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
+      children: [
         Text(l10n.moderationCwSection, style: HyfaeText.label),
         const SizedBox(height: HyfaeTokens.space1),
-        Wrap(
-          spacing: HyfaeTokens.space2,
-          runSpacing: HyfaeTokens.space1,
-          children: <Widget>[
-            for (final category in names.keys)
-              ChoiceChip(
-                label: Text(_label(category, l10n)),
-                selected: widget.selected.contains(category),
-                onSelected: (_) => widget.selected.contains(category)
-                    ? widget.onDeselected(category)
-                    : widget.onSelected(category),
-              ),
-          ],
+        TextField(
+          controller: _search,
+          decoration: InputDecoration(
+            hintText: l10n.moderationCwSearchHint,
+            isDense: true,
+            prefixIcon: const Icon(Icons.search, size: 18),
+          ),
+          onChanged: (_) => setState(() {}),
         ),
-        if (_adding) ...<Widget>[
-          const SizedBox(height: HyfaeTokens.space2),
+        const SizedBox(height: HyfaeTokens.space2),
+        if (query.isNotEmpty)
+          Wrap(
+            spacing: HyfaeTokens.space2,
+            runSpacing: HyfaeTokens.space1,
+            children: [
+              for (final category in [...standards, ...customs])
+                _chip(category, l10n),
+            ],
+          )
+        else ...[
+          for (final group in CwGroup.values)
+            if (standardCwDefinitions.any(
+              (definition) => definition.group == group,
+            ))
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(
+                  cwGroupLabel(l10n, group),
+                  style: HyfaeText.bodySmall,
+                ),
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      spacing: HyfaeTokens.space2,
+                      runSpacing: HyfaeTokens.space1,
+                      children: [
+                        for (final definition in standardCwDefinitions.where(
+                          (item) => item.group == group,
+                        ))
+                          _chip(definition.category, l10n),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+          if (custom.isNotEmpty)
+            ExpansionTile(
+              initiallyExpanded: true,
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text(
+                l10n.moderationCwSeenSection,
+                style: HyfaeText.bodySmall,
+              ),
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: HyfaeTokens.space2,
+                    runSpacing: HyfaeTokens.space1,
+                    children: [
+                      for (final category in custom) _chip(category, l10n),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+        ],
+        if (_adding)
           Row(
-            children: <Widget>[
+            children: [
               Expanded(
                 child: TextField(
-                  controller: _controller,
+                  controller: _custom,
                   autofocus: true,
                   decoration: InputDecoration(
                     hintText: l10n.moderationCwCustomHint,
                     border: const OutlineInputBorder(),
                     isDense: true,
                   ),
-                  onSubmitted: _add,
+                  onSubmitted: (text) => _add(text, synonyms),
                 ),
               ),
-              const SizedBox(width: HyfaeTokens.space2),
               IconButton(
                 tooltip: l10n.moderationCwAdd,
-                onPressed: () => _add(_controller.text),
+                onPressed: () => _add(_custom.text, synonyms),
                 icon: const Icon(Icons.check, color: HyfaeTokens.accent),
               ),
             ],
-          ),
-        ] else ...<Widget>[
-          const SizedBox(height: HyfaeTokens.space1),
+          )
+        else
           TextButton.icon(
             onPressed: () => setState(() => _adding = true),
             icon: const Icon(Icons.add, size: 18),
             label: Text(l10n.moderationCwAdd),
           ),
-        ],
       ],
     );
   }

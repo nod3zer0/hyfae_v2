@@ -1708,7 +1708,7 @@ abstract class AppLocalizations {
   /// Intro of the person-variant report sheet, addressed to the person's nickname: what a person flag is and does not do.
   ///
   /// In en, this message translates to:
-  /// **'Flag {nickname} as a person. Person flags are WoT-weighted labels about them — nothing is removed for anyone else, and they are not told.'**
+  /// **'Flag {nickname} as a person. This publishes a signed label proposal; each reader\'\'s trust and settings decide its presentation. It never deletes content network-wide or notifies the subject.'**
   String moderationFlagPersonIntro(String nickname);
 
   /// The report entry on another person's profile (block-and-report ticket 02); opens the person-variant report sheet.
@@ -1732,7 +1732,7 @@ abstract class AppLocalizations {
   /// Intro of the report sheet, addressed to the post author's nickname: what a flag is and what it does and does not do. The double single-quote is the ICU escape for a literal apostrophe.
   ///
   /// In en, this message translates to:
-  /// **'Flag {nickname}\'\'s post. Flags are WoT-weighted: they filter or collapse content in your own feed only — nothing is removed for anyone else.'**
+  /// **'Flag {nickname}\'\'s post. This publishes a signed label proposal; each reader\'\'s trust and settings decide whether it badges, blurs, hides, or detaches. Nothing is deleted network-wide.'**
   String moderationFlagIntro(String nickname);
 
   /// Checkbox selecting the post's author as one report target.
@@ -1846,20 +1846,308 @@ abstract class AppLocalizations {
   /// Report reason chip: the post needs a violence content warning.
   ///
   /// In en, this message translates to:
-  /// **'Content warning: violence'**
+  /// **'Violence'**
   String get moderationReasonCwViolence;
 
   /// Report reason chip: the post needs a gore content warning.
   ///
   /// In en, this message translates to:
-  /// **'Content warning: gore'**
+  /// **'Gore'**
   String get moderationReasonCwGore;
 
   /// Report reason chip: the post needs a sexual-content warning.
   ///
   /// In en, this message translates to:
-  /// **'Content warning: sexual'**
+  /// **'Sexual content'**
   String get moderationReasonCwSexual;
+
+  /// Report group for safety and abuse allegations.
+  ///
+  /// In en, this message translates to:
+  /// **'Safety & abuse'**
+  String get moderationGroupSafety;
+
+  /// Report group for deception and manipulation allegations.
+  ///
+  /// In en, this message translates to:
+  /// **'Deception & manipulation'**
+  String get moderationGroupDeception;
+
+  /// Report reason: hate or discrimination toward a protected group.
+  ///
+  /// In en, this message translates to:
+  /// **'Hate or discrimination'**
+  String get moderationReasonHate;
+
+  /// Report reason: a threat or incitement.
+  ///
+  /// In en, this message translates to:
+  /// **'Threat or incitement'**
+  String get moderationReasonThreat;
+
+  /// Report reason: non-consensual private identifying information.
+  ///
+  /// In en, this message translates to:
+  /// **'Doxxing / private information'**
+  String get moderationReasonDoxxing;
+
+  /// Report reason: a scam or fraud.
+  ///
+  /// In en, this message translates to:
+  /// **'Scam or fraud'**
+  String get moderationReasonScam;
+
+  /// Report reason: malware or phishing.
+  ///
+  /// In en, this message translates to:
+  /// **'Malware or phishing'**
+  String get moderationReasonMalware;
+
+  /// Report reason: sexual or intimate content shared without consent.
+  ///
+  /// In en, this message translates to:
+  /// **'Non-consensual sexual content'**
+  String get moderationReasonNonconsensualSexualContent;
+
+  /// Report reason: child sexual abuse material.
+  ///
+  /// In en, this message translates to:
+  /// **'Child sexual abuse material'**
+  String get moderationReasonCsam;
+
+  /// Report reason: deceptively manipulated media.
+  ///
+  /// In en, this message translates to:
+  /// **'Manipulated media'**
+  String get moderationReasonManipulatedMedia;
+
+  /// CW category: non-explicit nudity.
+  ///
+  /// In en, this message translates to:
+  /// **'Nudity'**
+  String get moderationReasonCwNudity;
+
+  /// CW category: explicit sexual media.
+  ///
+  /// In en, this message translates to:
+  /// **'Explicit sexual media'**
+  String get moderationReasonCwPorn;
+
+  /// CW category: sexual violence.
+  ///
+  /// In en, this message translates to:
+  /// **'Sexual violence'**
+  String get moderationReasonCwSexualViolence;
+
+  /// CW category: war.
+  ///
+  /// In en, this message translates to:
+  /// **'War'**
+  String get moderationReasonCwWar;
+
+  /// CW category: death.
+  ///
+  /// In en, this message translates to:
+  /// **'Death'**
+  String get moderationReasonCwDeath;
+
+  /// CW category: animal abuse.
+  ///
+  /// In en, this message translates to:
+  /// **'Animal abuse'**
+  String get moderationReasonCwAnimalAbuse;
+
+  /// CW category: self-harm.
+  ///
+  /// In en, this message translates to:
+  /// **'Self-harm'**
+  String get moderationReasonCwSelfHarm;
+
+  /// CW category: suicide.
+  ///
+  /// In en, this message translates to:
+  /// **'Suicide'**
+  String get moderationReasonCwSuicide;
+
+  /// CW category: eating disorders.
+  ///
+  /// In en, this message translates to:
+  /// **'Eating disorders'**
+  String get moderationReasonCwEatingDisorder;
+
+  /// CW category: substance use.
+  ///
+  /// In en, this message translates to:
+  /// **'Substance use'**
+  String get moderationReasonCwSubstanceUse;
+
+  /// CW category: flashing or strobing lights.
+  ///
+  /// In en, this message translates to:
+  /// **'Flashing lights'**
+  String get moderationReasonCwFlashing;
+
+  /// CW category: entertainment spoilers.
+  ///
+  /// In en, this message translates to:
+  /// **'Spoilers'**
+  String get moderationReasonCwSpoilers;
+
+  /// CW category: a bare NIP-36 warning without a qualified category.
+  ///
+  /// In en, this message translates to:
+  /// **'Unspecified sensitive content'**
+  String get moderationReasonCwUnspecified;
+
+  /// CW picker group for sexual content and nudity.
+  ///
+  /// In en, this message translates to:
+  /// **'Sexual content & nudity'**
+  String get cwGroupSexual;
+
+  /// CW picker group for violence and distress.
+  ///
+  /// In en, this message translates to:
+  /// **'Violence & distress'**
+  String get cwGroupViolence;
+
+  /// CW picker group for mental and physical health.
+  ///
+  /// In en, this message translates to:
+  /// **'Mental & physical health'**
+  String get cwGroupHealth;
+
+  /// CW picker group for accessibility warnings.
+  ///
+  /// In en, this message translates to:
+  /// **'Accessibility'**
+  String get cwGroupAccessibility;
+
+  /// CW picker group for entertainment warnings.
+  ///
+  /// In en, this message translates to:
+  /// **'Entertainment'**
+  String get cwGroupEntertainment;
+
+  /// Search field filtering standard and seen CW categories.
+  ///
+  /// In en, this message translates to:
+  /// **'Search warning categories'**
+  String get moderationCwSearchHint;
+
+  /// CW picker group for custom categories held on this device.
+  ///
+  /// In en, this message translates to:
+  /// **'Seen or custom on this device'**
+  String get moderationCwSeenSection;
+
+  /// Settings heading for show, blur, and hide CW actions.
+  ///
+  /// In en, this message translates to:
+  /// **'Content-warning responses'**
+  String get settingsCwPolicyTitle;
+
+  /// Explanation of CW actions and local synonyms.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what each warning does for you. Synonyms share the canonical category\'\'s response and are selected canonically when you compose.'**
+  String get settingsCwPolicySubtitle;
+
+  /// Selector for the default action on unconfigured CW categories.
+  ///
+  /// In en, this message translates to:
+  /// **'Default for categories you have not configured'**
+  String get settingsCwDefaultLabel;
+
+  /// CW action: show content without a cover.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get settingsCwShow;
+
+  /// CW action: blur content behind a reveal.
+  ///
+  /// In en, this message translates to:
+  /// **'Blur'**
+  String get settingsCwBlur;
+
+  /// CW action: hide content from ordinary feeds.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get settingsCwHide;
+
+  /// Bulk action applying one response to a CW group.
+  ///
+  /// In en, this message translates to:
+  /// **'Set every category in this group'**
+  String get settingsCwSetGroup;
+
+  /// Settings heading for local CW synonyms.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning synonyms'**
+  String get settingsCwSynonymsTitle;
+
+  /// Explains local synonym scope and signed-event preservation.
+  ///
+  /// In en, this message translates to:
+  /// **'Local only. For example, map strobe to flashing; signed events are never rewritten.'**
+  String get settingsCwSynonymsSubtitle;
+
+  /// Input for the alias in a new CW synonym.
+  ///
+  /// In en, this message translates to:
+  /// **'Alias'**
+  String get settingsCwSynonymAliasLabel;
+
+  /// Input for the canonical category in a new CW synonym.
+  ///
+  /// In en, this message translates to:
+  /// **'Canonical category'**
+  String get settingsCwSynonymCanonicalLabel;
+
+  /// Button adding a local CW synonym.
+  ///
+  /// In en, this message translates to:
+  /// **'Add warning synonym'**
+  String get settingsCwSynonymAdd;
+
+  /// Button removing a local CW synonym.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove warning synonym'**
+  String get settingsCwSynonymRemove;
+
+  /// One local CW synonym mapping.
+  ///
+  /// In en, this message translates to:
+  /// **'{alias} → {canonical}'**
+  String settingsCwSynonymPair(String alias, String canonical);
+
+  /// Reveal row for a native NIP-36 warning whose selected action is hide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden by the author warning: {value}. Review remains available.'**
+  String postHiddenAuthorWarning(String value);
+
+  /// Reveal row for a non-spam applied report; reviewing the accusation stays possible.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden — reported as {value} by {count, plural, =1{1 person} other{{count} people}} you see. Review remains available.'**
+  String postHiddenReportedAs(String value, int count);
+
+  /// Button opening an explicit ephemeral review of reported media.
+  ///
+  /// In en, this message translates to:
+  /// **'Review reported media without saving it'**
+  String get mediaReviewRequired;
+
+  /// Badge for a NIP-36 warning signed into the post itself.
+  ///
+  /// In en, this message translates to:
+  /// **'Author warning: {category}'**
+  String postNativeContentWarning(String category);
 
   /// Positive report reason chip: the post is well sourced.
   ///
@@ -1915,24 +2203,6 @@ abstract class AppLocalizations {
   /// **'Avatar upload failed: {error}'**
   String profileEditorAvatarUploadFailed(String error);
 
-  /// Settings tile: the viewer's per-category content-warning blur selection (the CW rework).
-  ///
-  /// In en, this message translates to:
-  /// **'Which warnings blur for you'**
-  String get settingsCwBlurTitle;
-
-  /// How many cw categories currently show unblurred; zero means nothing is demoted to blur (the flipped default: blur is a recorded decision, never a default).
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, zero{All categories show — tap to demote one to blur} one{{count} category showing unblurred} other{{count} categories showing unblurred}}'**
-  String settingsCwBlurSubtitle(int count);
-
-  /// Loading state of the cw blur-selection tile.
-  ///
-  /// In en, this message translates to:
-  /// **'Loading warning settings…'**
-  String get settingsCwBlurLoading;
-
   /// Hint of the free-text reason field in the report sheet.
   ///
   /// In en, this message translates to:
@@ -1966,7 +2236,7 @@ abstract class AppLocalizations {
   /// Intro line of the add-content-warning sheet: what attaching a warning does, in one sentence.
   ///
   /// In en, this message translates to:
-  /// **'A content warning blurs this post for you and anyone whose trust reaches it — the post stays visible, never removed.'**
+  /// **'Attach a signed warning proposal. Your response settings and each reader\'\'s trust decide whether it badges, blurs, or hides; nothing is deleted network-wide.'**
   String get moderationCwIntro;
 
   /// Submit button of the add-content-warning sheet.

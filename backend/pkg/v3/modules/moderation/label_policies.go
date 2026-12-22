@@ -58,12 +58,9 @@ func builtInLabelPolicy(value, target string) resolvedLabelPolicy {
 		return resolvedLabelPolicy{Effect: EffectBadge}
 	case LabelTargetMedia, LabelTargetObject:
 		// Built-in media spam is tag-feed-only; the connected batch applies
-		// that legacy rule explicitly. A custom recommendation may choose a
-		// different effect, while the uncustomized untagged default is badge.
-		if strings.HasPrefix(value, offTopicPrefix) {
-			return resolvedLabelPolicy{Effect: EffectDetach}
-		}
-		return resolvedLabelPolicy{Effect: EffectBadge}
+		// that legacy rule explicitly. Severe safety labels and malware use
+		// the same typed default as posts while unknown values remain badges.
+		return resolvedLabelPolicy{Effect: builtInObjectEffect(value)}
 	default:
 		return resolvedLabelPolicy{Effect: effectFor(value)}
 	}
@@ -217,6 +214,7 @@ func (m *Moderation) connectedPresentationBatch(
 	if len(notes) == 0 {
 		return
 	}
+	cwCfg := m.cwSettings(ctx)
 	authors := make([]string, 0, len(notes))
 	seenAuthors := map[string]bool{}
 	byPost, hashes := mediaHashesByPost(notes)
@@ -265,7 +263,7 @@ func (m *Moderation) connectedPresentationBatch(
 		for _, hash := range byPost[note.ID] {
 			for key, row := range m.tallyMediaLabelsWith(flagPolicy.Excluded, engine, graph, mediaByHash[hash], note.Tags) {
 				if appliesTally(row) {
-					policy := catalog.resolve(key[1], LabelTargetMedia)
+					policy := resolveCwEffect(catalog.resolve(key[1], LabelTargetMedia), cwCfg, key[1])
 					if key[1] == "spam" && policy.Effect == EffectBadge {
 						if mediaTagMode && !policy.Explicit {
 							hidden[note.ID] = true

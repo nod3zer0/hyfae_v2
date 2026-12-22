@@ -334,8 +334,9 @@ Map<String, Map<String, Object?>> _connectedResponses() =>
       },
       'moderation.getEffects': <String, Object?>{'enabled': true},
       'moderation.cwSettings.get': <String, Object?>{
-        'unblurred': <Object?>[],
-        'blur': <Object?>[],
+        'default': 'show',
+        'actions': <String, Object?>{'gore': 'blur'},
+        'synonyms': <String, Object?>{'strobe': 'flashing'},
       },
       'moderation.cwCategories': <String, Object?>{'categories': <Object?>[]},
     };
@@ -4805,6 +4806,14 @@ void main() {
     await _settle(tester);
     expect(tester.takeException(), isNull);
     await _capture(tester, 'connected_moderation_settings_320');
+
+    await tester.tap(find.text('Content-warning responses'));
+    await _settle(tester);
+    await tester.tap(find.text('Violence & distress'));
+    await _settle(tester);
+    await _showAndExpectOnScreen(tester, find.text('Gore'));
+    expect(find.text('strobe → flashing'), findsOneWidget);
+    await _capture(tester, 'cw_settings_expanded_320');
   });
 
   testWidgets('connected moderation: collapsed post reveal at narrow width', (

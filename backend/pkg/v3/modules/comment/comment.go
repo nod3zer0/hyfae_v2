@@ -859,17 +859,18 @@ func excerpt(content string, limit int) string {
 func noteFromCommentEvent(evt nostr.Event, tags []string, replyTo *network.NoteRef) network.Note {
 	raw, _ := json.Marshal(evt)
 	return network.Note{
-		ID:        evt.ID,
-		Content:   evt.Content,
-		Timestamp: evt.CreatedAt.Time(),
-		Author:    social.Contact{Node: social.NewNode(evt.PubKey, "")},
-		Kind:      Kind,
-		Tags:      tags,
-		ReplyTo:   replyTo,
-		Mentions:  network.PersonMentionsFromEvent(&evt),
-		Media:     network.MediaFromEvent(&evt),
-		Raw:       raw,
-		Anchor:    network.AnchorFromEvent(&evt),
+		ID:              evt.ID,
+		Content:         evt.Content,
+		Timestamp:       evt.CreatedAt.Time(),
+		Author:          social.Contact{Node: social.NewNode(evt.PubKey, "")},
+		Kind:            Kind,
+		Tags:            tags,
+		ReplyTo:         replyTo,
+		Mentions:        network.PersonMentionsFromEvent(&evt),
+		Media:           network.MediaFromEvent(&evt),
+		ContentWarnings: network.ContentWarningsFromEvent(&evt),
+		Raw:             raw,
+		Anchor:          network.AnchorFromEvent(&evt),
 	}
 }
 

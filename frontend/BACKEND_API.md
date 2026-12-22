@@ -835,6 +835,7 @@ _None._
 | `tags` | `[]string` |
 | `authoredAt` | `int64` |
 | `background` | `bool` |
+| `ephemeral` | `bool` |
 
 **Response**
 
@@ -1198,8 +1199,9 @@ _None._
 
 | Field | Type |
 |---|---|
-| `unblurred` | `[]string` |
-| `blur` | `[]string` |
+| `default` | `string` |
+| `actions` | `map[string]string` |
+| `synonyms` | `map[string]string` |
 
 ### moderation.cwSettings.set
 
@@ -1207,15 +1209,17 @@ _None._
 
 | Field | Type |
 |---|---|
-| `unblurred` | `[]string` |
-| `blur` | `[]string` |
+| `default` | `string` |
+| `actions` | `map[string]string` |
+| `synonyms` | `map[string]string` |
 
 **Response**
 
 | Field | Type |
 |---|---|
-| `unblurred` | `[]string` |
-| `blur` | `[]string` |
+| `default` | `string` |
+| `actions` | `map[string]string` |
+| `synonyms` | `map[string]string` |
 
 ### moderation.declareCompromised
 
@@ -1498,7 +1502,7 @@ _None._
 |---|---|
 | `trusted` | `[]moderation.TrustedMediaLabel` |
 | `untrusted` | `[]moderation.TrustedMediaLabel` |
-| `cwBlur` | `[]string` |
+| `cw` | `moderation.CwSettingsResponse` |
 
 ### moderation.mediaTagSuggestions
 
@@ -1624,7 +1628,7 @@ _None._
 | `applied` | `[]moderation.AppliedLabel` |
 | `prompt` | `[]moderation.AppliedLabel` |
 | `effectsEnabled` | `bool` |
-| `cwBlur` | `[]string` |
+| `cw` | `moderation.CwSettingsResponse` |
 
 ### moderation.postLabelsBatch
 
@@ -1640,7 +1644,7 @@ _None._
 |---|---|
 | `posts` | `[]moderation.PostLabelsBatchItem` |
 | `effectsEnabled` | `bool` |
-| `cwBlur` | `[]string` |
+| `cw` | `moderation.CwSettingsResponse` |
 
 ### moderation.realPersonStanding
 
@@ -2095,6 +2099,7 @@ _None._
 | `content` | `string` |
 | `tags` | `[]string` |
 | `media` | `[]network.MediaAttachment` |
+| `contentWarnings` | `[]string` |
 | `mentionsPostId` | `string` |
 | `mentionPubkeys` | `[]string` |
 | `lang` | `string` |

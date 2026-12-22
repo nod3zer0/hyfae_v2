@@ -729,6 +729,7 @@ func (r *sqlFeedPoolRepo) List(ctx context.Context) ([]repository.FeedPoolRow, e
 		// bytes five times per row.
 		if note, ok := network.NoteFromRaw(raw); ok {
 			row.Note.Media, row.Note.URLs = note.Media, note.URLs
+			row.Note.ContentWarnings = note.ContentWarnings
 			row.Note.Anchor, row.Note.Lang = note.Anchor, note.Lang
 			row.Note.QuoteID, row.Note.Tags = note.QuoteID, note.Tags
 		}

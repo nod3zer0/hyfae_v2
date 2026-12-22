@@ -102,6 +102,22 @@ hides, or has another local effect.
 **Vote** — a response supporting or dissenting from a flag. It contributes
 moderation evidence; it is not the same thing as a content Rating.
 
+**Content warning** — a neutral `cw-*` community label or an author's signed
+NIP-36 `content-warning` metadata. The built-in categories cover sexual
+content and nudity, violence and distress, health, flashing lights, and
+spoilers; custom categories remain open. Each viewer chooses show, blur, or
+hide per category and for unconfigured categories. Device-local synonyms
+select a canonical category at compose time and share its response without
+rewriting signed events.
+
+**Built-in report vocabulary** — the shared negative starter set covers spam,
+harassment, hate, threats, doxxing, scams, malware, impersonation, malicious
+bots, misinformation, manipulated media, non-consensual sexual content, CSAM,
+and illegal content. These labels remain trust-weighted proposals. Severe
+media accusations pause automatic retrieval and unpinned caching, but an
+explicit reader review can always fetch verified bytes ephemerally; no special
+evidence flow or permanent preview ban applies.
+
 **Block** — the heavy local verdict tier. Depending on its scope, it can
 refuse future ingest and purge currently held matching records on that
 device.

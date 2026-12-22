@@ -4,12 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
-import '../../shared/providers/cw_categories_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
-import '../feed/widgets/content_warning_picker.dart' show normalizeCwCategory;
 import '../moderation/curated_lists_screen.dart';
 import '../moderation/label_responses_panel.dart';
+import 'cw_settings_panel.dart';
 import 'flagger_roster_screen.dart';
 import 'hidden_content_log_screen.dart';
 
@@ -251,8 +250,15 @@ class _EffectPrefsPanelState extends ConsumerState<EffectPrefsPanel> {
     'spam',
     'nsfw',
     'harassment',
+    'hate',
+    'threat',
+    'doxxing',
+    'scam',
+    'malware',
     'bot',
     'impersonation',
+    'nonconsensual-sexual-content',
+    'csam',
   ];
   static const List<String> _choices = <String>[
     'default',
@@ -344,6 +350,20 @@ class _EffectPrefsPanelState extends ConsumerState<EffectPrefsPanel> {
         return l10n.moderationReasonNsfw;
       case 'harassment':
         return l10n.moderationReasonHarassment;
+      case 'hate':
+        return l10n.moderationReasonHate;
+      case 'threat':
+        return l10n.moderationReasonThreat;
+      case 'doxxing':
+        return l10n.moderationReasonDoxxing;
+      case 'scam':
+        return l10n.moderationReasonScam;
+      case 'malware':
+        return l10n.moderationReasonMalware;
+      case 'nonconsensual-sexual-content':
+        return l10n.moderationReasonNonconsensualSexualContent;
+      case 'csam':
+        return l10n.moderationReasonCsam;
       case 'bot':
         return l10n.moderationReasonBot;
       case 'impersonation':
@@ -367,272 +387,92 @@ class _EffectPrefsPanelState extends ConsumerState<EffectPrefsPanel> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: HyfaeTokens.space3),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const SizedBox(height: HyfaeTokens.space2),
-          Text(l10n.settingsEffectPrefsTitle, style: HyfaeText.body),
-          const SizedBox(height: 2),
+    return ExpansionTile(
+      tilePadding: const EdgeInsets.symmetric(horizontal: HyfaeTokens.space3),
+      childrenPadding: const EdgeInsets.symmetric(
+        horizontal: HyfaeTokens.space3,
+      ),
+      title: Text(l10n.settingsEffectPrefsTitle, style: HyfaeText.body),
+      children: <Widget>[
+        Text(
+          l10n.settingsEffectPrefsSubtitle,
+          style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
+        ),
+        if (_error != null)
           Text(
-            l10n.settingsEffectPrefsSubtitle,
-            style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
+            _error!,
+            style: HyfaeText.caption.copyWith(color: HyfaeColors.red),
           ),
-          if (_error != null)
-            Text(
-              _error!,
-              style: HyfaeText.caption.copyWith(color: HyfaeColors.red),
+        const SizedBox(height: HyfaeTokens.space2),
+        if (!_loaded)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: HyfaeTokens.space2),
+            child: SizedBox(
+              height: 20,
+              width: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
             ),
-          const SizedBox(height: HyfaeTokens.space2),
-          if (!_loaded)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: HyfaeTokens.space2),
-              child: SizedBox(
-                height: 20,
-                width: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          else
-            for (final String value in _values)
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  if (constraints.maxWidth < 420) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(_label(l10n, value), style: HyfaeText.bodySmall),
-                        Wrap(
-                          spacing: HyfaeTokens.space1,
-                          runSpacing: HyfaeTokens.space1,
-                          children: <Widget>[
-                            for (final String choice in _choices)
-                              ChoiceChip(
-                                label: Text(_choiceLabel(l10n, choice)),
-                                selected:
-                                    (_prefs[value] ?? 'default') == choice,
-                                onSelected: _writing
-                                    ? null
-                                    : (_) => _set(value, choice),
-                              ),
-                          ],
-                        ),
-                      ],
-                    );
-                  }
-                  return Row(
+          )
+        else
+          for (final String value in _values)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 420) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      SizedBox(
-                        width: 108,
-                        child: Text(
-                          _label(l10n, value),
-                          style: HyfaeText.bodySmall,
-                        ),
-                      ),
-                      Expanded(
-                        child: SegmentedButton<String>(
-                          segments: <ButtonSegment<String>>[
-                            for (final String choice in _choices)
-                              ButtonSegment<String>(
-                                value: choice,
-                                label: Text(
-                                  _choiceLabel(l10n, choice),
-                                  style: HyfaeText.caption,
-                                ),
-                              ),
-                          ],
-                          selected: <String>{_prefs[value] ?? 'default'},
-                          onSelectionChanged: _writing
-                              ? null
-                              : (Set<String> selection) =>
-                                    _set(value, selection.single),
-                        ),
+                      Text(_label(l10n, value), style: HyfaeText.bodySmall),
+                      Wrap(
+                        spacing: HyfaeTokens.space1,
+                        runSpacing: HyfaeTokens.space1,
+                        children: <Widget>[
+                          for (final String choice in _choices)
+                            ChoiceChip(
+                              label: Text(_choiceLabel(l10n, choice)),
+                              selected: (_prefs[value] ?? 'default') == choice,
+                              onSelected: _writing
+                                  ? null
+                                  : (_) => _set(value, choice),
+                            ),
+                        ],
                       ),
                     ],
                   );
-                },
-              ),
-          const SizedBox(height: HyfaeTokens.space2),
-        ],
-      ),
-    );
-  }
-}
-
-/// The viewer's CW blur selection (the CW rework's second half,
-/// direction flipped with the owner's "blurred even when not set in
-/// settings" report): which content-warning categories blur for THIS
-/// reader. Reads moderation.cwSettings.get on open, writes the full
-/// selection on every toggle. The default is now SHOW: a category the
-/// viewer never spoke about renders unblurred; only the panel's
-/// un-checked categories (the explicit demotions) blur. The backend's
-/// authored-CW auto-activation adds categories to the showing set on
-/// the author's own cw-* labels — a warning the viewer declared is
-/// information, not an attack.
-class CwBlurPanel extends ConsumerStatefulWidget {
-  const CwBlurPanel({super.key});
-
-  @override
-  ConsumerState<CwBlurPanel> createState() => _CwBlurPanelState();
-}
-
-class _CwBlurPanelState extends ConsumerState<CwBlurPanel> {
-  static const List<String> _starterCategories = <String>[
-    'violence',
-    'gore',
-    'sexual',
-  ];
-
-  // The per-category verdict: true = show unblurred, false = blur.
-  // Absent = no preference and the flipped default shows it. Only the
-  // EXPLICIT entries ride the wire — the settings map is the viewer's
-  // recorded decisions, not a shadow of the default.
-  Map<String, bool> _verdicts = <String, bool>{};
-  bool _loaded = false;
-  bool _writing = false;
-
-  /// Every CW category the panel offers: the starters plus every cw-*
-  /// label this node has actually held (seenCwCategoriesProvider — the
-  /// same source the report sheet's picker reads) plus every category
-  /// the viewer has recorded a verdict for, whichever direction.
-  List<String> _categories(Set<String> seen) {
-    return <String>[
-      ..._starterCategories,
-      ...seen.where((String c) => !_starterCategories.contains(c)),
-      ..._verdicts.keys.where(
-        (String c) => !_starterCategories.contains(c) && !seen.contains(c),
-      ),
-    ];
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final Map<String, Object?> payload = await ref
-          .read(engineProvider)
-          .query(
-            module: BackendEndpoints.moderationModule,
-            operation: BackendEndpoints.moderationCwSettingsGet,
-            // Boot-window congestion: the read re-issues idempotently.
-            retries: 2,
-          );
-      final List<Object?> blurring =
-          payload['blur'] as List<Object?>? ?? const <Object?>[];
-      final List<Object?> showing =
-          payload['unblurred'] as List<Object?>? ?? const <Object?>[];
-      setState(() {
-        _verdicts = <String, bool>{
-          for (final Object? c in blurring)
-            if (c is String) normalizeCwCategory(c): false,
-          for (final Object? c in showing)
-            if (c is String) normalizeCwCategory(c): true,
-        };
-        _loaded = true;
-      });
-    } on Exception {
-      // Unreadable selection reads as no preferences: the flipped
-      // default shows every category — blur is a decision, never a
-      // default that ambushes.
-      setState(() {
-        _verdicts = <String, bool>{};
-        _loaded = true;
-      });
-    }
-  }
-
-  Future<void> _toggle(String category) async {
-    if (_writing) return;
-    setState(() {
-      // The toggle records the opposite of the CURRENT verdict; the
-      // current verdict when nothing is recorded is "showing" (the
-      // flipped default), so a first tap on a starter records the
-      // demotion.
-      final bool currentlyShowing = _verdicts[category] ?? true;
-      _verdicts = Map<String, bool>.of(_verdicts)
-        ..[category] = !currentlyShowing;
-      _writing = true;
-    });
-    try {
-      // The wire list is the showing set: every category whose verdict
-      // is true. (An explicit false entry is dropped here — the
-      // backend's blur list derives from the labels read; the map is
-      // the recorded decisions and the showing list is what it reports
-      // back.)
-      await ref
-          .read(engineProvider)
-          .command(
-            module: BackendEndpoints.moderationModule,
-            operation: BackendEndpoints.moderationCwSettingsSet,
-            payload: <String, Object?>{
-              'unblurred': <String>[
-                for (final MapEntry<String, bool> e in _verdicts.entries)
-                  if (e.value) e.key,
-              ],
-              'blur': <String>[
-                for (final MapEntry<String, bool> e in _verdicts.entries)
-                  if (!e.value) e.key,
-              ],
-            },
-          );
-    } finally {
-      setState(() => _writing = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    // The held cw-* values, normalized the way the picker normalizes
-    // them (the wire carries cw-<category>; the prefs key on the bare
-    // category, matching _unblurred's contents).
-    final Set<String> seen = <String>{
-      for (final SeenCwCategory item
-          in ref.watch(seenCwCategoriesProvider).value ??
-              const <SeenCwCategory>[])
-        normalizeCwCategory(item.value),
-    }..removeWhere((String c) => c.isEmpty);
-    final List<String> categories = _categories(seen);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: HyfaeTokens.space3),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const SizedBox(height: HyfaeTokens.space2),
-          Text(l10n.settingsCwBlurTitle, style: HyfaeText.body),
-          const SizedBox(height: 2),
-          Text(
-            _loaded
-                ? l10n.settingsCwBlurSubtitle(
-                    _verdicts.values.where((bool show) => show).length,
-                  )
-                : l10n.settingsCwBlurLoading,
-            style: HyfaeText.caption.copyWith(color: HyfaeTokens.textSecondary),
-          ),
-          const SizedBox(height: HyfaeTokens.space2),
-          Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            children: <Widget>[
-              for (final String category in categories)
-                FilterChip(
-                  label: Text(category),
-                  // Checked = the category SHOWS unblurred (the recorded
-                  // verdict or the flipped default when nothing is
-                  // recorded).
-                  selected: _verdicts[category] ?? true,
-                  onSelected: _writing ? null : (_) => _toggle(category),
-                ),
-            ],
-          ),
-          const SizedBox(height: HyfaeTokens.space2),
-        ],
-      ),
+                }
+                return Row(
+                  children: <Widget>[
+                    SizedBox(
+                      width: 108,
+                      child: Text(
+                        _label(l10n, value),
+                        style: HyfaeText.bodySmall,
+                      ),
+                    ),
+                    Expanded(
+                      child: SegmentedButton<String>(
+                        segments: <ButtonSegment<String>>[
+                          for (final String choice in _choices)
+                            ButtonSegment<String>(
+                              value: choice,
+                              label: Text(
+                                _choiceLabel(l10n, choice),
+                                style: HyfaeText.caption,
+                              ),
+                            ),
+                        ],
+                        selected: <String>{_prefs[value] ?? 'default'},
+                        onSelectionChanged: _writing
+                            ? null
+                            : (Set<String> selection) =>
+                                  _set(value, selection.single),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+        const SizedBox(height: HyfaeTokens.space2),
+      ],
     );
   }
 }

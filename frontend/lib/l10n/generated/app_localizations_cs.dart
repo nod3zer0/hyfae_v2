@@ -1096,7 +1096,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String moderationFlagPersonIntro(String nickname) {
-    return 'Označ $nickname jako osobu. Označení osob jsou popisky o nich vážené přes WoT — nikomu jinému se nic nemaže a označený se to nedozví.';
+    return 'Označ $nickname jako osobu. Zveřejní se podepsaný návrh popisku; důvěra a nastavení každého čtenáře rozhodnou o zobrazení. Nikomu se nic nemaže a označený se to nedozví.';
   }
 
   @override
@@ -1110,7 +1110,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String moderationFlagIntro(String nickname) {
-    return 'Označ příspěvek od $nickname. Označení se váží na WoT: obsah filtrují nebo sbalují jen v tvém zobrazení — nikomu jinému se nic nemaže.';
+    return 'Označ příspěvek od $nickname. Zveřejní se podepsaný návrh popisku; důvěra a nastavení každého čtenáře rozhodnou, zda se zobrazí, rozmaže, skryje nebo odpojí. Nikomu se nic nemaže.';
   }
 
   @override
@@ -1173,13 +1173,176 @@ class AppLocalizationsCs extends AppLocalizations {
   String get moderationReasonOutdated => 'Zastaralé';
 
   @override
-  String get moderationReasonCwViolence => 'Varování o obsahu: násilí';
+  String get moderationReasonCwViolence => 'Násilí';
 
   @override
-  String get moderationReasonCwGore => 'Varování o obsahu: krvavé scény';
+  String get moderationReasonCwGore => 'Krvavé scény';
 
   @override
-  String get moderationReasonCwSexual => 'Varování o obsahu: sexuální obsah';
+  String get moderationReasonCwSexual => 'Sexuální obsah';
+
+  @override
+  String get moderationGroupSafety => 'Bezpečnost a zneužití';
+
+  @override
+  String get moderationGroupDeception => 'Podvody a manipulace';
+
+  @override
+  String get moderationReasonHate => 'Nenávist nebo diskriminace';
+
+  @override
+  String get moderationReasonThreat => 'Hrozba nebo podněcování';
+
+  @override
+  String get moderationReasonDoxxing => 'Doxxing / soukromé údaje';
+
+  @override
+  String get moderationReasonScam => 'Podvod';
+
+  @override
+  String get moderationReasonMalware => 'Malware nebo phishing';
+
+  @override
+  String get moderationReasonNonconsensualSexualContent =>
+      'Sexuální obsah bez souhlasu';
+
+  @override
+  String get moderationReasonCsam => 'Materiál sexuálního zneužívání dětí';
+
+  @override
+  String get moderationReasonManipulatedMedia => 'Manipulovaná média';
+
+  @override
+  String get moderationReasonCwNudity => 'Nahota';
+
+  @override
+  String get moderationReasonCwPorn => 'Explicitní sexuální média';
+
+  @override
+  String get moderationReasonCwSexualViolence => 'Sexuální násilí';
+
+  @override
+  String get moderationReasonCwWar => 'Válka';
+
+  @override
+  String get moderationReasonCwDeath => 'Smrt';
+
+  @override
+  String get moderationReasonCwAnimalAbuse => 'Týrání zvířat';
+
+  @override
+  String get moderationReasonCwSelfHarm => 'Sebepoškozování';
+
+  @override
+  String get moderationReasonCwSuicide => 'Sebevražda';
+
+  @override
+  String get moderationReasonCwEatingDisorder => 'Poruchy příjmu potravy';
+
+  @override
+  String get moderationReasonCwSubstanceUse => 'Užívání návykových látek';
+
+  @override
+  String get moderationReasonCwFlashing => 'Blikající světla';
+
+  @override
+  String get moderationReasonCwSpoilers => 'Spoilery';
+
+  @override
+  String get moderationReasonCwUnspecified => 'Neurčený citlivý obsah';
+
+  @override
+  String get cwGroupSexual => 'Sexuální obsah a nahota';
+
+  @override
+  String get cwGroupViolence => 'Násilí a tíživé obsahy';
+
+  @override
+  String get cwGroupHealth => 'Duševní a tělesné zdraví';
+
+  @override
+  String get cwGroupAccessibility => 'Přístupnost';
+
+  @override
+  String get cwGroupEntertainment => 'Zábava';
+
+  @override
+  String get moderationCwSearchHint => 'Hledat kategorie varování';
+
+  @override
+  String get moderationCwSeenSection => 'Viděné nebo vlastní na tomto zařízení';
+
+  @override
+  String get settingsCwPolicyTitle => 'Reakce na varování o obsahu';
+
+  @override
+  String get settingsCwPolicySubtitle =>
+      'Vyber, co má každé varování dělat u tebe. Synonyma sdílejí reakci kanonické kategorie a při psaní se vybírá kanonický tvar.';
+
+  @override
+  String get settingsCwDefaultLabel =>
+      'Výchozí reakce pro nenastavené kategorie';
+
+  @override
+  String get settingsCwShow => 'Zobrazit';
+
+  @override
+  String get settingsCwBlur => 'Rozmazat';
+
+  @override
+  String get settingsCwHide => 'Skrýt';
+
+  @override
+  String get settingsCwSetGroup => 'Nastavit všechny kategorie ve skupině';
+
+  @override
+  String get settingsCwSynonymsTitle => 'Synonyma varování';
+
+  @override
+  String get settingsCwSynonymsSubtitle =>
+      'Pouze místní. Například strobe → flashing; podepsané události se nikdy nepřepisují.';
+
+  @override
+  String get settingsCwSynonymAliasLabel => 'Alias';
+
+  @override
+  String get settingsCwSynonymCanonicalLabel => 'Kanonická kategorie';
+
+  @override
+  String get settingsCwSynonymAdd => 'Přidat synonymum varování';
+
+  @override
+  String get settingsCwSynonymRemove => 'Odebrat synonymum varování';
+
+  @override
+  String settingsCwSynonymPair(String alias, String canonical) {
+    return '$alias → $canonical';
+  }
+
+  @override
+  String postHiddenAuthorWarning(String value) {
+    return 'Skryto podle varování autora: $value. Kontrola zůstává dostupná.';
+  }
+
+  @override
+  String postHiddenReportedAs(String value, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count osob',
+      few: '$count osoby',
+      one: '$count osoba',
+    );
+    return 'Skryto — $_temp0 z tvého okolí to označila jako $value. Kontrola zůstává dostupná.';
+  }
+
+  @override
+  String get mediaReviewRequired => 'Zkontrolovat nahlášená média bez uložení';
+
+  @override
+  String postNativeContentWarning(String category) {
+    return 'Varování autora: $category';
+  }
 
   @override
   String get moderationReasonWellSourced => 'Dobře podložené';
@@ -1215,24 +1378,6 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
-  String get settingsCwBlurTitle => 'Která varování ti rozmazávají obsah';
-
-  @override
-  String settingsCwBlurSubtitle(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Zobrazuje se $count kategorií',
-      few: '$count kategorie se zobrazují rozmazaně',
-      zero: 'Všechny kategorie se zobrazují — klepnutím jednu rozmazáte',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get settingsCwBlurLoading => 'Načítají se nastavení varování…';
-
-  @override
   String get moderationReasonHint => 'Důvod (volitelné)';
 
   @override
@@ -1250,7 +1395,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get moderationCwIntro =>
-      'Varování o obsahu rozmaže tento příspěvek pro tebe i pro všechny, ke kterým se důvěra dostane — příspěvek zůstane viditelný, nic se nemaže.';
+      'Připojí podepsaný návrh varování. Tvoje nastavení a důvěra každého čtenáře rozhodnou, zda se zobrazí, rozmaže nebo skryje; nikomu se nic nemaže.';
 
   @override
   String get moderationCwSubmit => 'Připojit varování';

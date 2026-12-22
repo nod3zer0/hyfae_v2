@@ -2870,6 +2870,7 @@ func noteFromRow(row db.Note) network.Note {
 	// the columns above remain canonical for identity/content/reply state.
 	if parsed, ok := network.NoteFromRaw(row.RawEvent); ok {
 		n.Media, n.URLs = parsed.Media, parsed.URLs
+		n.ContentWarnings = parsed.ContentWarnings
 		n.Anchor, n.Lang = parsed.Anchor, parsed.Lang
 		n.QuoteID = parsed.QuoteID
 		n.EventCoordinate = parsed.EventCoordinate

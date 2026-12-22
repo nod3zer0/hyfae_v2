@@ -7,6 +7,7 @@ import 'package:frontend/modules/feed/widgets/post_card.dart';
 import 'package:frontend/shared/models/post.dart';
 import 'package:frontend/shared/models/profile.dart';
 import 'package:frontend/shared/providers/media_labels_provider.dart';
+import 'package:frontend/shared/providers/cw_preferences_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 // ignore: depend_on_referenced_packages
 import 'package:riverpod/misc.dart' show Override;
@@ -54,12 +55,11 @@ MediaFlagsView _flags({required bool trusted, String value = 'cw-gore'}) {
   return MediaFlagsView(
     trusted: trusted ? <MediaLabelView>[label] : const <MediaLabelView>[],
     untrusted: trusted ? const <MediaLabelView>[] : <MediaLabelView>[label],
-    // The flipped default's wire shape: the category the viewer's
-    // settings demoted. The blur-test fixture demotes gore so the
-    // warning acts — an unlisted category shows now.
-    cwBlur: value.startsWith('cw-')
-        ? <String>{value.substring('cw-'.length)}
-        : <String>{},
+    cw: CwPreferences(
+      actions: value.startsWith('cw-')
+          ? <String, String>{value.substring('cw-'.length): 'blur'}
+          : const <String, String>{},
+    ),
   );
 }
 
@@ -219,8 +219,7 @@ void main() {
     final writes = requests
         .where(
           (request) =>
-              request.operation == 'tagPost' ||
-              request.operation == 'dispute',
+              request.operation == 'tagPost' || request.operation == 'dispute',
         )
         .toList(growable: false);
     expect(writes, hasLength(1));
@@ -242,9 +241,8 @@ void main() {
         body: TagRepairSheet(postId: 'post-1', currentTags: <String>['rust']),
       ),
       overrides: <Override>[
-        mediaTagSuggestionsProvider(
-          'post-1',
-        ).overrideWith((_) async => const <MediaTagSuggestionView>[]),
+        mediaTagSuggestionsProvider('post-1')
+            .overrideWith((_) async => const <MediaTagSuggestionView>[]),
       ],
       onSend: requests.add,
     );
@@ -290,12 +288,10 @@ void main() {
       tester,
       Scaffold(body: PostCard(post: post)),
       overrides: <Override>[
-        mediaFlagsProvider(
-          _hashA,
-        ).overrideWith((_) async => _flags(trusted: true)),
-        mediaFlagsProvider(
-          _hashB,
-        ).overrideWith((_) async => MediaFlagsView.empty),
+        mediaFlagsProvider(_hashA)
+            .overrideWith((_) async => _flags(trusted: true)),
+        mediaFlagsProvider(_hashB)
+            .overrideWith((_) async => MediaFlagsView.empty),
       ],
     );
     await tester.pumpAndSettle();
@@ -322,14 +318,55 @@ void main() {
       tester,
       Scaffold(body: PostCard(post: post)),
       overrides: <Override>[
-        mediaFlagsProvider(
-          _hashA,
-        ).overrideWith((_) async => _flags(trusted: false)),
+        mediaFlagsProvider(_hashA)
+            .overrideWith((_) async => _flags(trusted: false)),
       ],
     );
     await tester.pumpAndSettle();
 
     expect(find.byType(ImageFiltered), findsNothing);
     expect(find.textContaining('Show attachment'), findsNothing);
+  });
+
+  testWidgets('a severe accusation fetches only on explicit ephemeral review', (
+    WidgetTester tester,
+  ) async {
+    final requests = <EngineRequest>[];
+    final post = Post(
+      id: 'post-severe-media',
+      author: Profile(pubkey: 'author-pubkey', nickname: 'author'),
+      content: 'review the accusation',
+      timestamp: DateTime.utc(2026),
+      media: <MediaAttachment>[_attachmentA],
+    );
+    await pumpLocalizedApp(
+      tester,
+      Scaffold(body: PostCard(post: post)),
+      overrides: <Override>[
+        mediaFlagsProvider(_hashA)
+            .overrideWith((_) async => _flags(trusted: true, value: 'csam')),
+      ],
+      onSend: requests.add,
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Review reported media without saving it'),
+      findsOneWidget,
+    );
+    expect(
+      requests.where(
+        (request) => request.module == 'media' && request.operation == 'get',
+      ),
+      isEmpty,
+      reason: 'the tile must not retrieve bytes before the reader asks',
+    );
+
+    await tester.tap(find.text('Review reported media without saving it'));
+    await tester.pumpAndSettle();
+    final fetch = requests.singleWhere(
+      (request) => request.module == 'media' && request.operation == 'get',
+    );
+    expect(fetch.payload['ephemeral'], isTrue);
   });
 }

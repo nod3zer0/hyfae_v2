@@ -1,110 +1,99 @@
-// The CW blur-selection settings tile (the CW rework's viewer half,
-// direction flipped 2026-12-05 with the owner's "CWs are being blurred
-// even when not set in settings" report): the chips mean "this category
-// SHOWS unblurred" — checked by default (the flipped default), an
-// uncheck records the demotion and sends both directions of the
-// selection through.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:frontend/modules/settings/settings_screen.dart';
+import 'package:frontend/src/core/contracts/backend_contracts.dart';
 
 import 'localized_app_harness.dart';
 
+Future<List<EngineRequest>> _openModeration(
+  WidgetTester tester, {
+  required Map<String, Object?> cw,
+}) async {
+  SharedPreferences.setMockInitialValues(<String, Object>{
+    'app_locale_preference': 'en',
+  });
+  await tester.binding.setSurfaceSize(const Size(600, 2400));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  final requests = <EngineRequest>[];
+  await pumpLocalizedApp(
+    tester,
+    const Scaffold(body: SettingsScreen()),
+    responses: <String, Map<String, Object?>>{
+      'moderation.cwSettings.get': cw,
+      'moderation.cwCategories': <String, Object?>{
+        'categories': <Object?>[
+          <String, Object?>{'value': 'cw-food', 'count': 2},
+        ],
+      },
+    },
+    onSend: requests.add,
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Moderation'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Content-warning responses'));
+  await tester.pumpAndSettle();
+  return requests;
+}
+
 void main() {
-  testWidgets('cw blur tile loads selection and writes toggles', (
+  testWidgets('default CW action and synonyms round-trip through settings', (
     WidgetTester tester,
   ) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'app_locale_preference': 'en',
-    });
-    await tester.binding.setSurfaceSize(const Size(600, 2400));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await pumpLocalizedApp(
+    final requests = await _openModeration(
       tester,
-      const Scaffold(body: SettingsScreen()),
-      responses: <String, Map<String, Object?>>{
-        'moderation.cwSettings.get': <String, Object?>{
-          'unblurred': <Object?>['food'],
-          'blur': <Object?>['spiders'],
-        },
-        // A held custom category: the tile must chip it beside the
-        // starters (the "still don't see it here" report — it used to
-        // be counted in the subtitle but rendered nowhere). The
-        // recorded demotion rides too: spiders is chipped and UNchecked
-        // even though the census never held it.
-        'moderation.cwCategories': <String, Object?>{
-          'categories': <Object?>[
-            <String, Object?>{'value': 'cw-food', 'count': 2},
-          ],
-        },
+      cw: <String, Object?>{
+        'default': 'show',
+        'actions': <String, Object?>{'food': 'show', 'spiders': 'blur'},
+        'synonyms': <String, Object?>{'strobe': 'flashing'},
       },
     );
-    await tester.pumpAndSettle();
-    // The panels moved onto the dedicated moderation screen (the
-    // owner's GRILLING + design ask): open the door, then assert there.
-    await tester.tap(find.text('Moderation'));
-    await tester.pumpAndSettle();
-    expect(find.text('Which warnings blur for you'), findsOneWidget);
-    // The loaded selection renders in the subtitle count.
-    expect(find.text('1 category showing unblurred'), findsOneWidget);
-    // The held custom category is chipped and selected — showing.
-    expect(find.text('food'), findsOneWidget);
-    final FilterChip food = tester.widget<FilterChip>(
-      find.widgetWithText(FilterChip, 'food'),
+    expect(find.text('Content-warning responses'), findsOneWidget);
+    expect(find.text('strobe → flashing'), findsOneWidget);
+    final ChoiceChip show = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, 'Show').first,
     );
-    expect(food.selected, isTrue,
-        reason: 'food is in the showing set; its chip shows it');
+    expect(show.selected, isTrue);
 
-    // Toggling a starter category records the demotion: violence was
-    // showing by default (nothing recorded), the tap un-checks it and
-    // the write carries both lists — violence into blur, food still in
-    // the showing set.
-    await tester.tap(
-      find.widgetWithText(FilterChip, 'violence'),
-    );
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Hide').first);
     await tester.pumpAndSettle();
-    final FilterChip violence = tester.widget<FilterChip>(
-      find.widgetWithText(FilterChip, 'violence'),
+    final write = requests.lastWhere(
+      (request) => request.operation == 'cwSettings.set',
     );
-    expect(violence.selected, isFalse,
-        reason: 'the recorded demotion renders un-checked');
+    expect(write.payload['default'], 'hide');
+    expect(write.payload['actions'], <String, Object?>{
+      'food': 'show',
+      'spiders': 'blur',
+    });
+    expect(write.payload['synonyms'], <String, Object?>{'strobe': 'flashing'});
   });
 
-  testWidgets('unreadable selection reads as no preferences (the flipped default shows)', (
+  testWidgets('a user-defined synonym selects its canonical category', (
     WidgetTester tester,
   ) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'app_locale_preference': 'en',
-    });
-    await tester.binding.setSurfaceSize(const Size(600, 2400));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await pumpLocalizedApp(
+    final requests = await _openModeration(
       tester,
-      const Scaffold(body: SettingsScreen()),
-      responses: <String, Map<String, Object?>>{
-        'moderation.cwSettings.get': <String, Object?>{
-          'unblurred': <Object?>[],
-        },
+      cw: <String, Object?>{
+        'default': 'show',
+        'actions': <String, Object?>{},
+        'synonyms': <String, Object?>{'strobe': 'flashing'},
       },
     );
-    await tester.pumpAndSettle();
-    // The panels moved onto the dedicated moderation screen: open the
-    // door, then assert there.
-    await tester.tap(find.text('Moderation'));
-    await tester.pumpAndSettle();
-
-    expect(
-      find.text('All warnings blur'),
-      findsNothing,
-      reason: 'the flipped default SHOWS: blur is a decision, not a default',
+    await tester.enterText(find.widgetWithText(TextField, 'Alias'), 'Strobes');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Canonical category'),
+      'Strobe',
     );
-    // Every starter chip reads checked — showing.
-    final FilterChip gore = tester.widget<FilterChip>(
-      find.widgetWithText(FilterChip, 'gore'),
+    await tester.tap(find.byTooltip('Add warning synonym'));
+    await tester.pumpAndSettle();
+    final write = requests.lastWhere(
+      (request) => request.operation == 'cwSettings.set',
     );
-    expect(gore.selected, isTrue,
-        reason: 'an unspoken category shows under the flipped default');
+    expect(write.payload['synonyms'], <String, Object?>{
+      'strobe': 'flashing',
+      'strobes': 'flashing',
+    });
   });
 }

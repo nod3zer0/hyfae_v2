@@ -243,3 +243,16 @@ decisions, recorded here so the reader does not have to trust folklore:
    transport the browser tier cannot share. The relays-as-trackers
    transport boundary (events over relays, media bytes over WebRTC)
    is untouched by both changes.
+
+## Amendment (2026-12-22): reviewable severe-media retrieval
+
+A trusted `csam` or `nonconsensual-sexual-content` media label pauses automatic
+precache and retrieval through `media.get`. If automatically cached bytes
+arrived before the label, moderation removes only their unpinned cache rows;
+explicit pins are preserved. The accusation remains reviewable: an explicit
+reader request uses `media.get {ephemeral:true}`, which performs the same
+source walk and SHA-256 verification but returns transient render bytes instead
+of admitting them to the durable store or retention inventory. Direct inline
+image loads wait for the label read, and the gallery/fullscreen viewer carries
+the same ephemeral choice. There is no special evidence flow and no permanent
+preview prohibition.

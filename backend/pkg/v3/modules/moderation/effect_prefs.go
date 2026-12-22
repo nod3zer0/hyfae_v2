@@ -9,11 +9,9 @@ import (
 // effect_prefs.go is ticket 14's per-value effect preferences: the
 // viewer's own tri-state (hide / blur / none) per acting label value,
 // read by FeedEffects ahead of the value→effect default table. The
-// kill-switch (moderation.effects) stays the master off; the cw blur
-// selection (moderation.cw) folds in as the cw-* rows' "none" side, so
-// the two settings compose instead of colliding: an explicit pref wins,
-// cw-* values otherwise keep their unblurred-selection gate, and
-// everything absent reads effectFor exactly as before.
+// kill-switch (moderation.effects) stays the master off. An explicit
+// per-value preference wins; otherwise the CW action policy resolves cw-*
+// values and effectFor resolves everything else.
 const effectPrefsSetting = "moderation.effectPrefs"
 
 // The preference vocabulary. "blur" on an off-topic value is badge-only

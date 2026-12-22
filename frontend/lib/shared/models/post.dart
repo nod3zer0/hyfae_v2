@@ -101,6 +101,7 @@ class Post {
     this.boostedAt = 0,
     this.tags = const [],
     this.urls = const [],
+    this.contentWarnings = const [],
     this.communityTags = const [],
     this.parentId,
     this.quoteId,
@@ -143,6 +144,10 @@ class Post {
   /// with no links — the "more in network" affordance and the object
   /// feed slices key off exactly these values.
   final List<String> urls;
+
+  /// Author-signed NIP-36 categories, without the cw- prefix. These are
+  /// native post metadata, not community votes.
+  final List<String> contentWarnings;
 
   /// Trusted, viewer-relative tag proposals. Kept separate from [tags], the
   /// author's immutable claim on this row, so provenance stays visible.
@@ -204,6 +209,7 @@ class Post {
     int? boostedAt,
     List<String>? tags,
     List<String>? urls,
+    List<String>? contentWarnings,
     List<CommunityTag>? communityTags,
     String? parentId,
     String? quoteId,
@@ -230,6 +236,7 @@ class Post {
       boostedAt: boostedAt ?? this.boostedAt,
       tags: tags ?? this.tags,
       urls: urls ?? this.urls,
+      contentWarnings: contentWarnings ?? this.contentWarnings,
       communityTags: communityTags ?? this.communityTags,
       parentId: parentId ?? this.parentId,
       quoteId: quoteId ?? this.quoteId,

@@ -172,3 +172,27 @@ actions, and the report's honored-flags section counts hides, blurs,
 detaches and voter-skill rows per persona — the suppression
 differential between a trusted flagger's targets and an untrusted
 one's is the number the thesis points at.
+
+## Amendment (2026-12-22): shared safety vocabulary and warning policies
+
+The built-in report starter set now distinguishes hate, threats, doxxing,
+scams, malware, impersonation, malicious bots, manipulated media,
+non-consensual sexual content, and CSAM from the original broad categories.
+`threat`, `doxxing`, `scam`, `malware`, `nonconsensual-sexual-content`, and
+`csam` join the post hide set; `hate` blurs; misinformation and manipulated
+media remain badges by default. Person-label hide-author behavior stays
+limited to the existing spam/harassment/bot/impersonation set. Explicit local
+effect preferences and trusted custom definitions still override these bases.
+
+The old automatic `cw-* → blur` rule is replaced by a viewer-local
+show/blur/hide action policy with a configurable default for unconfigured
+categories. Local alias → canonical synonym mappings affect composition and
+response resolution, not signed bytes or the evidence keyed by another client.
+Self-authored warnings follow the same policy; there is no hidden self-label
+settings write.
+
+New public posts may carry NIP-36 `content-warning` plus qualified
+`content-warning` NIP-32 `L`/`l` tags on the signed kind-1 event itself. Hyfae
+parses those categories as author-native warnings and applies the same local
+action policy without manufacturing a separate community label or vote. NIP-32
+kind-1985 labels remain the after-the-fact and community-proposed warning path.

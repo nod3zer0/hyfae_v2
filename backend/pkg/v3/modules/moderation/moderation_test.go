@@ -17,9 +17,9 @@ import (
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/engine/enginetest"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/identity"
+	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/module"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/moderation"
-	"nod3zer0/hyfae-v2/backend/pkg/v3/labels"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/post"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/modules/rating"
 	sqlstore "nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
@@ -1043,7 +1043,7 @@ func TestModeration_CwFlagBlursNotHides(t *testing.T) {
 	// The recorded demotion blurs: alice demotes spiders explicitly
 	// (the settings tile's un-check), and the next read warns the card.
 	alice.handle(t, "moderation", "cwSettings.set", moderation.CwSettingsRequest{
-		Blur: []string{"spiders"},
+		Default: "show", Actions: map[string]string{"spiders": "blur"},
 	}, nil)
 	feed = post.FeedResponse{}
 	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "pets"}, &feed)
@@ -2200,9 +2200,9 @@ func TestModeration_CoFlagTriangleAttenuatesBySmallestPair(t *testing.T) {
 		b.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: h.Note.ID, Namespace: "ugc", Value: "spam"}, nil)
 	}
 	for i := range 5 {
-		history(carol, dave, i)      // ring leg 1
-		history(carol, erin, 100+i)  // ring leg 2
-		history(dave, erin, 200+i)   // ring leg 3
+		history(carol, dave, i)     // ring leg 1
+		history(carol, erin, 100+i) // ring leg 2
+		history(dave, erin, 200+i)  // ring leg 3
 	}
 
 	// The target post: all three ring members flag it.

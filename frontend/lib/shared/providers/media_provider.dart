@@ -141,7 +141,11 @@ class MediaPlane {
   /// no source could supply it (the caller renders its unresolved state).
   /// 60s, not the 4s default: a P2P fetch can be slow and an HTTP source
   /// gets 30s of its own before even the walk's next step.
-  Future<String?> resolve(MediaAttachment attachment, {String? author}) async {
+  Future<String?> resolve(
+    MediaAttachment attachment, {
+    String? author,
+    bool ephemeral = false,
+  }) async {
     if ((attachment.cid ?? '').isEmpty && (attachment.sha256 ?? '').isEmpty) {
       return null;
     }
@@ -158,6 +162,7 @@ class MediaPlane {
           // The uploader is the strongest P2P holder hint. The backend
           // still verifies the returned bytes before accepting them.
           if ((author ?? '').isNotEmpty) 'author': author,
+          if (ephemeral) 'ephemeral': true,
         },
         timeout: const Duration(seconds: 60),
       );
@@ -185,29 +190,39 @@ class MediaPlane {
   Future<ResolvedMedia?> resolveRenderable(
     MediaAttachment attachment, {
     String? author,
+    bool ephemeral = false,
   }) async {
     final String key =
         attachment.cid ?? attachment.sha256 ?? attachment.url ?? '';
     final ResolvedMedia? memo = _resolved[key];
     if (memo != null) return memo;
-    final Future<ResolvedMedia?>? pending = _rendering[key];
+    final requestKey = ephemeral ? '$key#ephemeral' : key;
+    final Future<ResolvedMedia?>? pending = _rendering[requestKey];
     if (pending != null) return pending;
-    return _rendering[key] =
-        _resolveRenderableForKey(attachment, key, author: author).whenComplete(
-          () {
-            // Do not return the removed future from its own completion
-            // callback: that waits on itself and leaves the image unsettled.
-            _rendering.remove(key);
-          },
-        );
+    return _rendering[requestKey] =
+        _resolveRenderableForKey(
+          attachment,
+          key,
+          author: author,
+          ephemeral: ephemeral,
+        ).whenComplete(() {
+          // Do not return the removed future from its own completion
+          // callback: that waits on itself and leaves the image unsettled.
+          _rendering.remove(requestKey);
+        });
   }
 
   Future<ResolvedMedia?> _resolveRenderableForKey(
     MediaAttachment attachment,
     String key, {
     String? author,
+    bool ephemeral = false,
   }) async {
-    final String? path = await resolve(attachment, author: author);
+    final String? path = await resolve(
+      attachment,
+      author: author,
+      ephemeral: ephemeral,
+    );
     if (path == null) return null;
     final Uint8List? bytes = await readMedia(path);
     final reason = _notKeptReasons[key];

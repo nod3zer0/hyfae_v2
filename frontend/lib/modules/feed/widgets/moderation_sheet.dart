@@ -138,16 +138,38 @@ class _ReasonOption {
 List<(String, List<_ReasonOption>)> _starterVocabulary(AppLocalizations l10n) {
   return <(String, List<_ReasonOption>)>[
     (
-      l10n.moderationGroupWarnings,
+      l10n.moderationGroupSafety,
+      <_ReasonOption>[
+        _ReasonOption('ugc', 'harassment', l10n.moderationReasonHarassment),
+        _ReasonOption('ugc', 'hate', l10n.moderationReasonHate),
+        _ReasonOption('ugc', 'threat', l10n.moderationReasonThreat),
+        _ReasonOption('ugc', 'doxxing', l10n.moderationReasonDoxxing),
+        _ReasonOption(
+          'ugc',
+          'nonconsensual-sexual-content',
+          l10n.moderationReasonNonconsensualSexualContent,
+        ),
+        _ReasonOption('ugc', 'csam', l10n.moderationReasonCsam),
+        _ReasonOption('ugc', 'illegal', l10n.moderationReasonIllegal),
+      ],
+    ),
+    (
+      l10n.moderationGroupDeception,
       <_ReasonOption>[
         _ReasonOption('ugc', 'spam', l10n.moderationReasonSpam),
-        _ReasonOption('ugc', 'harassment', l10n.moderationReasonHarassment),
+        _ReasonOption('ugc', 'scam', l10n.moderationReasonScam),
+        _ReasonOption('ugc', 'malware', l10n.moderationReasonMalware),
+        _ReasonOption(
+          'ugc',
+          'impersonation',
+          l10n.moderationReasonImpersonation,
+        ),
+        _ReasonOption('ugc', 'bot', l10n.moderationReasonBot),
         _ReasonOption(
           'ugc',
           'misinformation',
           l10n.moderationReasonMisinformation,
         ),
-        _ReasonOption('ugc', 'illegal', l10n.moderationReasonIllegal),
       ],
     ),
     (
@@ -159,32 +181,39 @@ List<(String, List<_ReasonOption>)> _starterVocabulary(AppLocalizations l10n) {
           l10n.moderationReasonOffTopic,
         ),
         _ReasonOption('annotation', 'nsfw', l10n.moderationReasonNsfw),
-        // Shared base flag (moderation-ux ticket 17): the base
-        // vocabulary shipped for interoperability, custom values
-        // always open. `ai-generated` marks AI-generated content —
-        // informational, badge-only by default (effectFor's default
-        // branch), media-allowed so AI imagery is flaggable.
         _ReasonOption(
           'annotation',
           'ai-generated',
           l10n.moderationReasonAiGenerated,
         ),
-        // missing-source / outdated removed from the REPORT starter list
-        // (moderation-ux ticket 02): they are rating-axis vocabulary (the
-        // compass / wiki well-sourced axis), not report reasons, and their
-        // presence made the flow read like a rating form. Still valid on
-        // the wire and reachable via the wiki/check surfaces.
-        // CW labels are chosen by ContentWarningPicker below. Keeping
-        // these in generic reasons would let two paths disagree on
-        // normalization and customization.
+        _ReasonOption(
+          'ugc',
+          'manipulated-media',
+          l10n.moderationReasonManipulatedMedia,
+        ),
       ],
     ),
-    // The appreciation group (well-sourced / good-faith) is removed from
-    // the REPORT starter list (moderation-ux ticket 02): both are
-    // rating-axis vocabulary (the wiki's well-sourced axis), not report
-    // reasons. They stay valid on the wire, reachable through the
-    // wiki/check surfaces where they carry real semantics.
   ];
+}
+
+const _mediaReasonValues = <String>{
+  'spam',
+  'nsfw',
+  'ai-generated',
+  'manipulated-media',
+  'hate',
+  'doxxing',
+  'malware',
+  'nonconsensual-sexual-content',
+  'csam',
+};
+
+bool _personReasonAllowed(_ReasonOption option) {
+  return !option.value.startsWith('off-topic') &&
+      option.value != 'nsfw' &&
+      option.value != 'ai-generated' &&
+      option.value != 'manipulated-media' &&
+      !option.value.startsWith('cw-');
 }
 
 class _ModerationSheetState extends ConsumerState<ModerationSheet> {
@@ -243,20 +272,13 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
       .toList(growable: false);
 
   bool _reasonAllowed(_ReasonOption option) {
-    if (widget.subjectPubkey != null) return true;
+    if (widget.subjectPubkey != null) return _personReasonAllowed(option);
     if (_reportMedia &&
-        option.value != 'spam' &&
-        option.value != 'nsfw' &&
-        option.value != 'ai-generated' &&
+        !_mediaReasonValues.contains(option.value) &&
         !option.value.startsWith('cw-')) {
       return false;
     }
-    if (_reportAuthor) {
-      return !option.value.startsWith('off-topic') &&
-          option.value != 'nsfw' &&
-          option.value != 'ai-generated' &&
-          !option.value.startsWith('cw-');
-    }
+    if (_reportAuthor) return _personReasonAllowed(option);
     return true;
   }
 
@@ -295,9 +317,8 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
       ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
       ref.invalidate(tagCountsProvider);
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.blockTagBlocked(tag))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.blockTagBlocked(tag))));
     } else {
       setState(() => _blocking = false);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -359,9 +380,8 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
     // it exists. Post and media flags keep the optional reason.
     final bool personTarget = personReport || _reportAuthor;
     if (personTarget && _reasonController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.moderationReasonRequired)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.moderationReasonRequired)));
       return;
     }
     final List<MediaAttachment> addressable = _addressableMedia;
@@ -374,9 +394,8 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
       return;
     }
     if (_reportMedia && !personReport && mediaHashes.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.moderationPickMedia)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.moderationPickMedia)));
       return;
     }
     final List<String> values = _resolvedValues;
@@ -536,23 +555,13 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
     final bool personReport = widget.subjectPubkey != null;
     List<(String, List<_ReasonOption>)> vocabulary = _starterVocabulary(l10n);
     if (personReport) {
-      // The person vocabulary drops off-topic (a value about one
-      // post's feed placement, meaningless about a person) and the
-      // content-warning family (nsfw, cw-*: those describe content the
-      // person might post, not the person — a warning about a person
-      // is ugc's spam/harassment/...). Everything else carries over.
+      // Person reports exclude labels that describe a particular post or
+      // attachment rather than account behavior, including AI/media provenance.
       vocabulary = vocabulary
           .map(
             ((String, List<_ReasonOption>) group) => (
               group.$1,
-              group.$2
-                  .where(
-                    (_ReasonOption o) =>
-                        !o.value.startsWith('off-topic') &&
-                        o.value != 'nsfw' &&
-                        !o.value.startsWith('cw-'),
-                  )
-                  .toList(),
+              group.$2.where(_reasonAllowed).toList(growable: false),
             ),
           )
           .where(((String, List<_ReasonOption>) group) => group.$2.isNotEmpty)

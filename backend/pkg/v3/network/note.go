@@ -78,6 +78,10 @@ type Note struct {
 	// share the same conversion in the module.
 	Media []MediaAttachment
 
+	// ContentWarnings carries the author's NIP-36 categories without the cw-
+	// prefix. It is signed post metadata, not a community label or vote.
+	ContentWarnings []string
+
 	// URLs are the link objects the note declares (the objects feature,
 	// .scratch/objects/spec.md): absolute http(s) URLs extracted from the
 	// body at compose time and stamped as "r" tags, light-normalized so
@@ -177,17 +181,18 @@ func NoteFromEvent(evt nostr.Event) Note {
 	}
 	raw, _ := json.Marshal(evt)
 	n := Note{
-		ID:        evt.ID,
-		Content:   evt.Content,
-		Timestamp: evt.CreatedAt.Time(),
-		Author:    social.Contact{Node: social.NewNode(evt.PubKey, "")},
-		Kind:      evt.Kind,
-		Tags:      normalizeTags(tags),
-		ExtraTags: evt.Tags,
-		Raw:       raw,
-		Media:     MediaFromEvent(&evt),
-		URLs:      URLsFromEvent(&evt),
-		Mentions:  PersonMentionsFromEvent(&evt),
+		ID:              evt.ID,
+		Content:         evt.Content,
+		Timestamp:       evt.CreatedAt.Time(),
+		Author:          social.Contact{Node: social.NewNode(evt.PubKey, "")},
+		Kind:            evt.Kind,
+		Tags:            normalizeTags(tags),
+		ExtraTags:       evt.Tags,
+		Raw:             raw,
+		Media:           MediaFromEvent(&evt),
+		ContentWarnings: ContentWarningsFromEvent(&evt),
+		URLs:            URLsFromEvent(&evt),
+		Mentions:        PersonMentionsFromEvent(&evt),
 	}
 	if d := evt.Tags.GetD(); d != "" {
 		n.DTag = d // the parameterized-replaceable address (watermark's ISO week, wiki articles)

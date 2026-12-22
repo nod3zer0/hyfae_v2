@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/modules/feed/widgets/moderation_sheet.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
+
 import 'localized_app_harness.dart';
 
 // Moderation-ux ticket 17: the shared base flag vocabulary ships
@@ -66,5 +67,52 @@ void main() {
     // The base set never closes the vocabulary: the custom-value entry
     // remains reachable (ADR 0010 accept-and-normalise).
     expect(find.byType(TextField), findsWidgets);
+  });
+
+  testWidgets(
+    'severe and account behavior reasons join the shared vocabulary',
+    (WidgetTester tester) async {
+      final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+      await pumpLocalizedApp(
+        tester,
+        const Scaffold(
+          body: ModerationSheet(postId: 'root', authorNickname: 'Alice'),
+        ),
+        responses: <String, Map<String, Object?>>{
+          'moderation.cwCategories': <String, Object?>{
+            'categories': <Object?>[],
+          },
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.moderationReasonScam), findsOneWidget);
+      expect(find.text(l10n.moderationReasonDoxxing), findsOneWidget);
+      expect(find.text(l10n.moderationReasonCsam), findsOneWidget);
+      expect(find.text(l10n.moderationReasonBot), findsOneWidget);
+      expect(find.text(l10n.moderationReasonImpersonation), findsOneWidget);
+    },
+  );
+
+  testWidgets('person reports exclude content-only provenance labels', (
+    WidgetTester tester,
+  ) async {
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+    await pumpLocalizedApp(
+      tester,
+      const Scaffold(
+        body: ModerationSheet(
+          subjectPubkey: 'subject-pubkey',
+          authorNickname: 'Alice',
+        ),
+      ),
+      responses: <String, Map<String, Object?>>{
+        'moderation.cwCategories': <String, Object?>{'categories': <Object?>[]},
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.moderationReasonAiGenerated), findsNothing);
+    expect(find.text(l10n.moderationReasonManipulatedMedia), findsNothing);
+    expect(find.text(l10n.moderationReasonBot), findsOneWidget);
+    expect(find.text(l10n.moderationReasonImpersonation), findsOneWidget);
   });
 }

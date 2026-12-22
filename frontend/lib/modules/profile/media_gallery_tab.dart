@@ -5,13 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/models/post.dart';
+import '../../shared/providers/media_labels_provider.dart';
 import '../../shared/providers/media_provider.dart';
+import '../../shared/providers/post_labels_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/network_ask_consent.dart';
 import '../../src/core/ffi/media_bytes_seam.dart';
 import '../../src/core/identity/identity_provider.dart';
 import '../feed/friends_feed_provider.dart';
 import '../feed/media_viewer_screen.dart';
+import '../moderation/content_warning_vocabulary.dart';
 
 class MediaGalleryTab extends ConsumerWidget {
   const MediaGalleryTab({super.key, this.authorPubkey});
@@ -89,6 +92,27 @@ class _MediaGridTileState extends ConsumerState<_MediaGridTile> {
     if (widget.post.media.isEmpty) return const SizedBox.shrink();
     final media = widget.post.media.first;
     final url = media.primaryHttpUrl;
+    final hash = media.sha256;
+    final asyncFlags = hash == null || hash.isEmpty
+        ? null
+        : ref.watch(mediaFlagsProvider(hash));
+    final flags = asyncFlags?.value;
+    final labelView = ref.watch(postLabelsCardProvider(widget.post.id)).value;
+    final effectsEnabled = labelView?.effectsEnabled ?? true;
+    final severe =
+        effectsEnabled &&
+        (flags?.trusted.any((label) => requiresMediaReviewValue(label.value)) ??
+            false);
+    final nativeHide =
+        effectsEnabled &&
+        labelView != null &&
+        widget.post.contentWarnings.any(
+          (category) => labelView.cwActionFor('cw-$category') == 'hide',
+        );
+    final reviewRequired =
+        severe ||
+        nativeHide ||
+        (effectsEnabled && flags != null && flags.trusted.any(flags.hides));
     final count = widget.post.media.length;
     return InkWell(
       onTap: () => Navigator.of(context).push(
@@ -96,13 +120,34 @@ class _MediaGridTileState extends ConsumerState<_MediaGridTile> {
           builder: (_) => MediaViewerScreen(
             media: widget.post.media,
             authorPubkey: widget.post.author.pubkey,
+            ephemeralHashes: reviewRequired && hash != null && hash.isNotEmpty
+                ? <String>{hash}
+                : const <String>{},
           ),
         ),
       ),
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (url != null && !_resolveThroughPlane)
+          if (reviewRequired ||
+              (hash != null && asyncFlags?.isLoading == true && flags == null))
+            Tooltip(
+              message: reviewRequired
+                  ? AppLocalizations.of(context).mediaReviewRequired
+                  : '',
+              child: ColoredBox(
+                color: HyfaeTokens.surfaceHigh,
+                child: Center(
+                  child: Icon(
+                    reviewRequired
+                        ? Icons.visibility_outlined
+                        : Icons.image_outlined,
+                    color: HyfaeTokens.textSecondary,
+                  ),
+                ),
+              ),
+            )
+          else if (url != null && !_resolveThroughPlane)
             Image.network(
               url,
               fit: BoxFit.cover,

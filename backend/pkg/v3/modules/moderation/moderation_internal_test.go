@@ -50,7 +50,16 @@ func TestEffectForBaseSet(t *testing.T) {
 		{"off-topic/", EffectDetach}, // structured prefix wins, empty tag detaches nothing downstream
 		{"well-sourced", EffectBadge},
 		{"spoiler", EffectBadge},
-		{"illegal", EffectBadge}, // not in the base set; ticket's "unknown → badge"
+		{"illegal", EffectBadge},
+		{"hate", EffectBlur},
+		{"threat", EffectHide},
+		{"doxxing", EffectHide},
+		{"scam", EffectHide},
+		{"malware", EffectHide},
+		{"nonconsensual-sexual-content", EffectHide},
+		{"csam", EffectHide},
+		{"manipulated-media", EffectBadge},
+		{"misinformation", EffectBadge},
 		{"", EffectBadge},
 		// Value-keyed, not vocabulary-enumerated: tomorrow's coinage blurs.
 		{"cw-whatever", EffectBlur},
@@ -59,6 +68,15 @@ func TestEffectForBaseSet(t *testing.T) {
 		if got := effectFor(c.value); got != c.want {
 			t.Errorf("effectFor(%q) = %q, want %q", c.value, got, c.want)
 		}
+	}
+}
+
+func TestCwSettingsRejectSynonymCycles(t *testing.T) {
+	_, err := normalizeCwSettings(CwSettingsRequest{Synonyms: map[string]string{
+		"strobe": "flashing", "flashing": "strobe",
+	}})
+	if err == nil {
+		t.Fatal("a synonym cycle was accepted")
 	}
 }
 

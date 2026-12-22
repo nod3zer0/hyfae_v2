@@ -60,6 +60,7 @@ Future<String?> createPostNow({
   required String content,
   List<String>? tags,
   List<MediaAttachment>? media,
+  List<String>? contentWarnings,
   String? mentionsPostId,
   List<String>? mentionPubkeys,
   String? lang,
@@ -81,6 +82,8 @@ Future<String?> createPostNow({
       if (tags != null && tags.isNotEmpty) 'tags': tags,
       if (media != null && media.isNotEmpty)
         'media': media.map((m) => m.toJson()).toList(),
+      if (contentWarnings != null && contentWarnings.isNotEmpty)
+        'contentWarnings': contentWarnings,
       if (mentionsPostId != null && mentionsPostId.isNotEmpty)
         'mentionsPostId': mentionsPostId,
       if (mentionPubkeys != null && mentionPubkeys.isNotEmpty)

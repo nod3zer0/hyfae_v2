@@ -69,6 +69,9 @@ class PostSerializer {
     // Link objects (the objects feature): network.Note marshals `urls`
     // via its json tag; absent means no r tags.
     final List<String> urls = TypeCasting.asStringList(note['urls']);
+    final List<String> contentWarnings = TypeCasting.asStringList(
+      note['ContentWarnings'],
+    );
     final communityTags =
         (engagement['communityTags'] as List<Object?>? ?? const <Object?>[])
             .whereType<Map>()
@@ -123,6 +126,7 @@ class PostSerializer {
       boostedAt: TypeCasting.asInt(engagement['boostedAt']),
       tags: tags,
       urls: urls,
+      contentWarnings: contentWarnings,
       communityTags: communityTags,
       collapsed: engagement['collapsed'] == true,
       parentId: ((note['ReplyTo'] as Map?)?['ID'])?.toString(),

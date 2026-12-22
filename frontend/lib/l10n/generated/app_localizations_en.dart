@@ -1056,7 +1056,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String moderationFlagPersonIntro(String nickname) {
-    return 'Flag $nickname as a person. Person flags are WoT-weighted labels about them — nothing is removed for anyone else, and they are not told.';
+    return 'Flag $nickname as a person. This publishes a signed label proposal; each reader\'s trust and settings decide its presentation. It never deletes content network-wide or notifies the subject.';
   }
 
   @override
@@ -1070,7 +1070,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String moderationFlagIntro(String nickname) {
-    return 'Flag $nickname\'s post. Flags are WoT-weighted: they filter or collapse content in your own feed only — nothing is removed for anyone else.';
+    return 'Flag $nickname\'s post. This publishes a signed label proposal; each reader\'s trust and settings decide whether it badges, blurs, hides, or detaches. Nothing is deleted network-wide.';
   }
 
   @override
@@ -1132,13 +1132,175 @@ class AppLocalizationsEn extends AppLocalizations {
   String get moderationReasonOutdated => 'Outdated';
 
   @override
-  String get moderationReasonCwViolence => 'Content warning: violence';
+  String get moderationReasonCwViolence => 'Violence';
 
   @override
-  String get moderationReasonCwGore => 'Content warning: gore';
+  String get moderationReasonCwGore => 'Gore';
 
   @override
-  String get moderationReasonCwSexual => 'Content warning: sexual';
+  String get moderationReasonCwSexual => 'Sexual content';
+
+  @override
+  String get moderationGroupSafety => 'Safety & abuse';
+
+  @override
+  String get moderationGroupDeception => 'Deception & manipulation';
+
+  @override
+  String get moderationReasonHate => 'Hate or discrimination';
+
+  @override
+  String get moderationReasonThreat => 'Threat or incitement';
+
+  @override
+  String get moderationReasonDoxxing => 'Doxxing / private information';
+
+  @override
+  String get moderationReasonScam => 'Scam or fraud';
+
+  @override
+  String get moderationReasonMalware => 'Malware or phishing';
+
+  @override
+  String get moderationReasonNonconsensualSexualContent =>
+      'Non-consensual sexual content';
+
+  @override
+  String get moderationReasonCsam => 'Child sexual abuse material';
+
+  @override
+  String get moderationReasonManipulatedMedia => 'Manipulated media';
+
+  @override
+  String get moderationReasonCwNudity => 'Nudity';
+
+  @override
+  String get moderationReasonCwPorn => 'Explicit sexual media';
+
+  @override
+  String get moderationReasonCwSexualViolence => 'Sexual violence';
+
+  @override
+  String get moderationReasonCwWar => 'War';
+
+  @override
+  String get moderationReasonCwDeath => 'Death';
+
+  @override
+  String get moderationReasonCwAnimalAbuse => 'Animal abuse';
+
+  @override
+  String get moderationReasonCwSelfHarm => 'Self-harm';
+
+  @override
+  String get moderationReasonCwSuicide => 'Suicide';
+
+  @override
+  String get moderationReasonCwEatingDisorder => 'Eating disorders';
+
+  @override
+  String get moderationReasonCwSubstanceUse => 'Substance use';
+
+  @override
+  String get moderationReasonCwFlashing => 'Flashing lights';
+
+  @override
+  String get moderationReasonCwSpoilers => 'Spoilers';
+
+  @override
+  String get moderationReasonCwUnspecified => 'Unspecified sensitive content';
+
+  @override
+  String get cwGroupSexual => 'Sexual content & nudity';
+
+  @override
+  String get cwGroupViolence => 'Violence & distress';
+
+  @override
+  String get cwGroupHealth => 'Mental & physical health';
+
+  @override
+  String get cwGroupAccessibility => 'Accessibility';
+
+  @override
+  String get cwGroupEntertainment => 'Entertainment';
+
+  @override
+  String get moderationCwSearchHint => 'Search warning categories';
+
+  @override
+  String get moderationCwSeenSection => 'Seen or custom on this device';
+
+  @override
+  String get settingsCwPolicyTitle => 'Content-warning responses';
+
+  @override
+  String get settingsCwPolicySubtitle =>
+      'Choose what each warning does for you. Synonyms share the canonical category\'s response and are selected canonically when you compose.';
+
+  @override
+  String get settingsCwDefaultLabel =>
+      'Default for categories you have not configured';
+
+  @override
+  String get settingsCwShow => 'Show';
+
+  @override
+  String get settingsCwBlur => 'Blur';
+
+  @override
+  String get settingsCwHide => 'Hide';
+
+  @override
+  String get settingsCwSetGroup => 'Set every category in this group';
+
+  @override
+  String get settingsCwSynonymsTitle => 'Warning synonyms';
+
+  @override
+  String get settingsCwSynonymsSubtitle =>
+      'Local only. For example, map strobe to flashing; signed events are never rewritten.';
+
+  @override
+  String get settingsCwSynonymAliasLabel => 'Alias';
+
+  @override
+  String get settingsCwSynonymCanonicalLabel => 'Canonical category';
+
+  @override
+  String get settingsCwSynonymAdd => 'Add warning synonym';
+
+  @override
+  String get settingsCwSynonymRemove => 'Remove warning synonym';
+
+  @override
+  String settingsCwSynonymPair(String alias, String canonical) {
+    return '$alias → $canonical';
+  }
+
+  @override
+  String postHiddenAuthorWarning(String value) {
+    return 'Hidden by the author warning: $value. Review remains available.';
+  }
+
+  @override
+  String postHiddenReportedAs(String value, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count people',
+      one: '1 person',
+    );
+    return 'Hidden — reported as $value by $_temp0 you see. Review remains available.';
+  }
+
+  @override
+  String get mediaReviewRequired => 'Review reported media without saving it';
+
+  @override
+  String postNativeContentWarning(String category) {
+    return 'Author warning: $category';
+  }
 
   @override
   String get moderationReasonWellSourced => 'Well sourced';
@@ -1172,24 +1334,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get settingsCwBlurTitle => 'Which warnings blur for you';
-
-  @override
-  String settingsCwBlurSubtitle(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count categories showing unblurred',
-      one: '$count category showing unblurred',
-      zero: 'All categories show — tap to demote one to blur',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get settingsCwBlurLoading => 'Loading warning settings…';
-
-  @override
   String get moderationReasonHint => 'Reason (optional)';
 
   @override
@@ -1207,7 +1351,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get moderationCwIntro =>
-      'A content warning blurs this post for you and anyone whose trust reaches it — the post stays visible, never removed.';
+      'Attach a signed warning proposal. Your response settings and each reader\'s trust decide whether it badges, blurs, or hides; nothing is deleted network-wide.';
 
   @override
   String get moderationCwSubmit => 'Attach warning';

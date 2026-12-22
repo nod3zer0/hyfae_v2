@@ -28,6 +28,7 @@ import 'edition_display.dart';
 import 'post_language_provider.dart';
 import 'suggest_tags_provider.dart';
 import 'post_mutations.dart';
+import 'widgets/content_warning_picker.dart';
 import '../circles/circle_models.dart';
 import '../circles/circle_providers.dart';
 import '../circles/circle_service.dart';
@@ -128,6 +129,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   double _intentX = 0.0;
   double _intentY = 0.0;
   final List<String> _selectedTags = [];
+  final Set<String> _contentWarnings = <String>{};
   String? _placeGeohash;
   LocalEvent? _mentionedEvent;
   bool _showMention = false;
@@ -182,6 +184,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
           <String, Object?>{'content': tab.controller.text, 'lang': tab.lang},
       ],
       'tags': List<String>.of(_selectedTags),
+      if (_contentWarnings.isNotEmpty)
+        'contentWarnings': _contentWarnings.toList(growable: false)..sort(),
       if (_showMention && _mentionController.text.trim().isNotEmpty)
         'mentionsPostId': _mentionController.text.trim(),
       if (_placeGeohash != null) 'g': _placeGeohash,
@@ -265,6 +269,11 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
       _selectedTags
         ..clear()
         ..addAll((payload['tags'] as List? ?? const []).whereType<String>());
+      _contentWarnings
+        ..clear()
+        ..addAll(
+          (payload['contentWarnings'] as List? ?? const []).whereType<String>(),
+        );
       _draftId = record['recordId'].toString();
       _draftFingerprint = jsonEncode(_draftPayload());
       if (mounted) setState(() {});
@@ -297,6 +306,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
       // language must match the text the author is about to correct.
       _tabs.add(_ComposeTab(TextEditingController(text: source.content), null));
       _selectedTags.addAll(source.tags);
+      _contentWarnings.addAll(source.contentWarnings);
       final String? sourceLang = isLangUnspecified(source) ? null : source.lang;
       final String? next = editing
           ? sourceLang
@@ -800,9 +810,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
           tab,
     ];
     if (posting.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.composeEmptyWarning)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.composeEmptyWarning)));
       return;
     }
     // ADR 0029: an untagged create fails engine-side ("post: at least
@@ -812,9 +821,8 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     // explains nothing, while the snack-bar names the one thing
     // missing - the same answer-in-words the empty-draft case uses.
     if (_selectedTags.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.composeTagWarning)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.composeTagWarning)));
       return;
     }
 
@@ -856,6 +864,9 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
             // edition re-attaching the shared picker's media duplicated
             // the whole image set into every version of the group.
             media: firstPublished && media.isNotEmpty ? media : null,
+            contentWarnings: _contentWarnings.isEmpty
+                ? null
+                : (_contentWarnings.toList(growable: false)..sort()),
             mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
             mentionPubkeys: _personMentions.pubkeys.isEmpty
                 ? null
@@ -1185,6 +1196,19 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
                       );
                     }).toList(),
                   ),
+                ),
+              ],
+
+              // Public kind-1 posts carry NIP-36 author warnings. Circle
+              // posts use their encrypted event format instead of this tag.
+              if (!_isCircleAudience) ...[
+                const SizedBox(height: HyfaeTokens.space2),
+                ContentWarningPicker(
+                  selected: _contentWarnings,
+                  onSelected: (category) =>
+                      setState(() => _contentWarnings.add(category)),
+                  onDeselected: (category) =>
+                      setState(() => _contentWarnings.remove(category)),
                 ),
               ],
 

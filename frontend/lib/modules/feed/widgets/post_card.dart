@@ -24,6 +24,7 @@ import '../../../shared/providers/tag_counts_provider.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/action_button.dart';
 import '../../settings/flagger_detail_screen.dart';
+import '../../moderation/content_warning_vocabulary.dart';
 import 'moderation_sheet.dart';
 import 'quoted_post_block.dart';
 import 'moderation_vote_sheet.dart';
@@ -173,25 +174,40 @@ class _PostCardState extends ConsumerState<PostCard>
   /// Null when no applied spam label exists or the kill-switch is off.
   AppliedLabelView? _hideLabel(AsyncValue<PostLabelsView> labels) {
     return labels.maybeWhen(
-      data: (view) => view.effectsEnabled
-          ? view.firstAppliedWithEffect(ModerationEffect.hide)
-          : null,
+      data: (view) {
+        if (!view.effectsEnabled) return null;
+        final applied = view.firstAppliedWithEffect(ModerationEffect.hide);
+        if (applied != null) return applied;
+        for (final category in _displayPost.contentWarnings) {
+          if (view.cwActionFor('cw-$category') == 'hide') {
+            return AppliedLabelView(
+              namespace: 'annotation',
+              value: 'cw-$category',
+              tally: 1,
+              flagCount: 1,
+              selfLabel: true,
+              effectName: 'hide',
+            );
+          }
+        }
+        return null;
+      },
       orElse: () => null,
     );
   }
 
-  /// Whether an applied blur-effect label blurs this post's prose,
-  /// from the labels read: effects enabled, an applied blur-effect
-  /// label the viewer's own CW settings did not demote to blur, and
-  /// the viewer has not revealed it. The blur set rides the labels
-  /// read (the engine's verdict), so the card and the feed's
-  /// FeedEffects cannot disagree about which warnings act.
+  /// Community and author-native warnings share the viewer's action policy.
   bool _nsfwBlurred(AsyncValue<PostLabelsView> labels) {
     return labels.maybeWhen(
-      data: (view) =>
-          view.effectsEnabled &&
-          view.firstAppliedWithEffectWhere(view.blursFor) != null &&
-          !_revealed,
+      data: (view) {
+        if (!view.effectsEnabled || _revealed) return false;
+        if (view.firstAppliedWithEffectWhere(view.blursFor) != null) {
+          return true;
+        }
+        return _displayPost.contentWarnings.any(
+          (category) => view.cwActionFor('cw-$category') == 'blur',
+        );
+      },
       orElse: () => false,
     );
   }
@@ -617,7 +633,7 @@ class _PostCardState extends ConsumerState<PostCard>
             // contests.
             if (spamHidden != null)
               _HiddenPostReveal(
-                flagCount: spamHidden.flagCount,
+                label: spamHidden,
                 onReveal: () => setState(() => _revealed = true),
               )
             else if (collapsed)
@@ -677,6 +693,30 @@ class _PostCardState extends ConsumerState<PostCard>
                               onDismiss: () =>
                                   setState(() => _dismissedPrompt = true),
                             ),
+                        if (display.contentWarnings.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              top: HyfaeTokens.space2,
+                            ),
+                            child: Wrap(
+                              spacing: HyfaeTokens.space1,
+                              runSpacing: HyfaeTokens.space1,
+                              children: <Widget>[
+                                for (final category in display.contentWarnings)
+                                  Chip(
+                                    label: Text(
+                                      AppLocalizations.of(context)
+                                          .postNativeContentWarning(
+                                            cwCategoryLabel(
+                                              AppLocalizations.of(context),
+                                              view.cw.canonical(category),
+                                            ),
+                                          ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         if (view.applied.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(
@@ -988,13 +1028,17 @@ class _PostCardState extends ConsumerState<PostCard>
     );
   }
 
-  void _openMediaViewer(int index) {
+  void _openMediaViewer(
+    int index, {
+    Set<String> ephemeralHashes = const <String>{},
+  }) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => MediaViewerScreen(
           media: widget.post.media,
           initialIndex: index,
           authorPubkey: widget.post.author.pubkey,
+          ephemeralHashes: ephemeralHashes,
           // The objects feature's doorway (grilling Q13): the viewer's
           // toolbar action lands in the host — the card knows which
           // screen can host an object slice, the viewer does not.
@@ -1019,14 +1063,36 @@ class _PostCardState extends ConsumerState<PostCard>
     return Consumer(
       builder: (context, ref, _) {
         final hash = media.sha256;
-        final flags = hash == null || hash.isEmpty
+        final asyncFlags = hash == null || hash.isEmpty
             ? null
-            : ref.watch(mediaFlagsProvider(hash)).value;
-        // The warning the viewer's own settings still hold blurred: a
-        // cw-* label blurs only when its category is in the blur set
-        // (the flipped default — an unlisted category shows).
+            : ref.watch(mediaFlagsProvider(hash));
+        final flags = asyncFlags?.value;
+        final labelView = ref
+            .watch(postLabelsCardProvider(widget.post.id))
+            .value;
+        final effectsEnabled = labelView?.effectsEnabled ?? true;
+        final severe =
+            effectsEnabled &&
+            (flags?.trusted.any(
+                  (label) => requiresMediaReviewValue(label.value),
+                ) ??
+                false);
+        final nativeHide =
+            effectsEnabled &&
+            labelView != null &&
+            _displayPost.contentWarnings.any(
+              (category) => labelView.cwActionFor('cw-$category') == 'hide',
+            );
+        final hiddenWarning =
+            effectsEnabled && flags != null && flags.trusted.any(flags.hides);
+        final reviewRequired = severe || nativeHide || hiddenWarning;
+        final ephemeralHashes =
+            reviewRequired && hash != null && hash.isNotEmpty
+            ? <String>{hash}
+            : const <String>{};
+
         MediaLabelView? warning;
-        if (flags != null) {
+        if (flags != null && effectsEnabled) {
           for (final label in flags.trusted) {
             if (flags.blurs(label)) {
               warning = label;
@@ -1034,53 +1100,93 @@ class _PostCardState extends ConsumerState<PostCard>
             }
           }
         }
-        // The card tier's batched view carries effectsEnabled (the
-        // batch read stamps it on every cached entry); reading the
-        // per-post provider here fired a FULL postLabels read per
-        // media card per build — the idle retry storm's biggest
-        // contributor (30 timeouts/30s in the 17:0x live run).
-        final effectsEnabled =
-            ref
-                .read(postLabelsCardProvider(widget.post.id))
-                .value
-                ?.effectsEnabled ??
-            true;
-        var content = _buildMediaImage(
-          media,
-          width: width,
-          height: height,
-          authorPubkey: widget.post.author.pubkey,
-        );
-        if (warning != null &&
-            effectsEnabled &&
-            hash != null &&
-            !_revealedMedia.contains(hash)) {
-          content = Stack(
-            fit: StackFit.passthrough,
-            children: <Widget>[
-              ImageFiltered(
-                imageFilter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                child: content,
+        String? nativeBlurCategory;
+        if (effectsEnabled && labelView != null) {
+          for (final category in _displayPost.contentWarnings) {
+            if (labelView.cwActionFor('cw-$category') == 'blur') {
+              nativeBlurCategory = category;
+              break;
+            }
+          }
+        }
+        final warningValue =
+            warning?.value ??
+            (nativeBlurCategory == null ? null : 'cw-$nativeBlurCategory');
+        final warningDisplay = warningValue == null
+            ? null
+            : warningValue.startsWith('cw-')
+            ? cwCategoryLabel(
+                AppLocalizations.of(context),
+                labelView?.cw.canonical(warningValue) ?? warningValue,
+              )
+            : warningValue;
+
+        Widget content;
+        if (hash != null &&
+            hash.isNotEmpty &&
+            asyncFlags?.isLoading == true &&
+            flags == null) {
+          // Do not start Image.network before the accusation read answers.
+          content = Container(
+            width: width,
+            height: height ?? 180,
+            color: HyfaeTokens.surfaceHigh,
+            alignment: Alignment.center,
+            child: const CircularProgressIndicator(strokeWidth: 2),
+          );
+        } else if (reviewRequired) {
+          content = Container(
+            width: width,
+            height: height ?? 180,
+            color: HyfaeTokens.surfaceHigh,
+            alignment: Alignment.center,
+            child: TextButton.icon(
+              onPressed: () =>
+                  _openMediaViewer(index, ephemeralHashes: ephemeralHashes),
+              icon: const Icon(Icons.visibility_outlined, size: 18),
+              label: Text(
+                AppLocalizations.of(context).mediaReviewRequired,
+                textAlign: TextAlign.center,
               ),
-              Positioned.fill(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(HyfaeTokens.space2),
-                    child: FilledButton.icon(
-                      onPressed: () => setState(() => _revealedMedia.add(hash)),
-                      icon: const Icon(Icons.visibility_outlined, size: 16),
-                      label: Text(
-                        AppLocalizations.of(
-                          context,
-                        ).mediaContentWarning(warning.value),
-                        textAlign: TextAlign.center,
+            ),
+          );
+        } else {
+          content = _buildMediaImage(
+            media,
+            width: width,
+            height: height,
+            authorPubkey: widget.post.author.pubkey,
+          );
+          if (warningDisplay != null &&
+              hash != null &&
+              !_revealedMedia.contains(hash)) {
+            content = Stack(
+              fit: StackFit.passthrough,
+              children: <Widget>[
+                ImageFiltered(
+                  imageFilter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                  child: content,
+                ),
+                Positioned.fill(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(HyfaeTokens.space2),
+                      child: FilledButton.icon(
+                        onPressed: () =>
+                            setState(() => _revealedMedia.add(hash)),
+                        icon: const Icon(Icons.visibility_outlined, size: 16),
+                        label: Text(
+                          AppLocalizations.of(context)
+                              .mediaContentWarning(warningDisplay),
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          );
+              ],
+            );
+          }
         }
 
         if (media.isVideo) {
@@ -1091,7 +1197,8 @@ class _PostCardState extends ConsumerState<PostCard>
                 top: 4,
                 right: 4,
                 child: GestureDetector(
-                  onTap: () => _openMediaViewer(index),
+                  onTap: () =>
+                      _openMediaViewer(index, ephemeralHashes: ephemeralHashes),
                   child: Container(
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
@@ -1111,7 +1218,8 @@ class _PostCardState extends ConsumerState<PostCard>
         }
 
         return GestureDetector(
-          onTap: () => _openMediaViewer(index),
+          onTap: () =>
+              _openMediaViewer(index, ephemeralHashes: ephemeralHashes),
           child: content,
         );
       },
@@ -1576,9 +1684,8 @@ class _PostCardState extends ConsumerState<PostCard>
       // Blocking unpins (mutual exclusion, ticket 03).
       ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
       ref.invalidate(tagCountsProvider);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.blockTagBlocked(tag))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.blockTagBlocked(tag))));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1636,9 +1743,8 @@ class _PostCardState extends ConsumerState<PostCard>
     if (!mounted) return;
     if (deleted) {
       widget.onDeleted?.call();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.postDeleted)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.postDeleted)));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1758,9 +1864,9 @@ class _CollapsedPostReveal extends StatelessWidget {
 /// reveal is the reader's own decision, exactly the boundary the
 /// kill-switch draws.
 class _HiddenPostReveal extends StatelessWidget {
-  const _HiddenPostReveal({required this.flagCount, required this.onReveal});
+  const _HiddenPostReveal({required this.label, required this.onReveal});
 
-  final int flagCount;
+  final AppliedLabelView label;
   final VoidCallback onReveal;
 
   @override
@@ -1780,7 +1886,11 @@ class _HiddenPostReveal extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              l10n.postHiddenFlaggedAsSpam(flagCount),
+              label.value == 'spam'
+                  ? l10n.postHiddenFlaggedAsSpam(label.flagCount)
+                  : label.selfLabel && label.value.startsWith('cw-')
+                  ? l10n.postHiddenAuthorWarning(label.value)
+                  : l10n.postHiddenReportedAs(label.value, label.flagCount),
               style: HyfaeText.caption.copyWith(
                 color: HyfaeTokens.textSecondary,
               ),

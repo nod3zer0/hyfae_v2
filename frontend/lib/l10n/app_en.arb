@@ -1273,7 +1273,7 @@
   "@moderationReportPerson": {
     "description": "Title of the person-variant report sheet (block-and-report ticket 02)."
   },
-  "moderationFlagPersonIntro": "Flag {nickname} as a person. Person flags are WoT-weighted labels about them — nothing is removed for anyone else, and they are not told.",
+  "moderationFlagPersonIntro": "Flag {nickname} as a person. This publishes a signed label proposal; each reader''s trust and settings decide its presentation. It never deletes content network-wide or notifies the subject.",
   "@moderationFlagPersonIntro": {
     "description": "Intro of the person-variant report sheet, addressed to the person's nickname: what a person flag is and does not do.",
     "placeholders": {
@@ -1294,7 +1294,7 @@
   "@moderationReportPost": {
     "description": "Title of the report (flag) sheet."
   },
-  "moderationFlagIntro": "Flag {nickname}''s post. Flags are WoT-weighted: they filter or collapse content in your own feed only — nothing is removed for anyone else.",
+  "moderationFlagIntro": "Flag {nickname}''s post. This publishes a signed label proposal; each reader''s trust and settings decide whether it badges, blurs, hides, or detaches. Nothing is deleted network-wide.",
   "@moderationFlagIntro": {
     "description": "Intro of the report sheet, addressed to the post author's nickname: what a flag is and what it does and does not do. The double single-quote is the ICU escape for a literal apostrophe.",
     "placeholders": {
@@ -1385,18 +1385,134 @@
   "@moderationReasonOutdated": {
     "description": "Report reason chip: the post's content is outdated."
   },
-  "moderationReasonCwViolence": "Content warning: violence",
+  "moderationReasonCwViolence": "Violence",
   "@moderationReasonCwViolence": {
     "description": "Report reason chip: the post needs a violence content warning."
   },
-  "moderationReasonCwGore": "Content warning: gore",
+  "moderationReasonCwGore": "Gore",
   "@moderationReasonCwGore": {
     "description": "Report reason chip: the post needs a gore content warning."
   },
-  "moderationReasonCwSexual": "Content warning: sexual",
+  "moderationReasonCwSexual": "Sexual content",
   "@moderationReasonCwSexual": {
     "description": "Report reason chip: the post needs a sexual-content warning."
   },
+  "moderationGroupSafety": "Safety & abuse",
+  "moderationGroupDeception": "Deception & manipulation",
+  "moderationReasonHate": "Hate or discrimination",
+  "moderationReasonThreat": "Threat or incitement",
+  "moderationReasonDoxxing": "Doxxing / private information",
+  "moderationReasonScam": "Scam or fraud",
+  "moderationReasonMalware": "Malware or phishing",
+  "moderationReasonNonconsensualSexualContent": "Non-consensual sexual content",
+  "moderationReasonCsam": "Child sexual abuse material",
+  "moderationReasonManipulatedMedia": "Manipulated media",
+  "moderationReasonCwNudity": "Nudity",
+  "moderationReasonCwPorn": "Explicit sexual media",
+  "moderationReasonCwSexualViolence": "Sexual violence",
+  "moderationReasonCwWar": "War",
+  "moderationReasonCwDeath": "Death",
+  "moderationReasonCwAnimalAbuse": "Animal abuse",
+  "moderationReasonCwSelfHarm": "Self-harm",
+  "moderationReasonCwSuicide": "Suicide",
+  "moderationReasonCwEatingDisorder": "Eating disorders",
+  "moderationReasonCwSubstanceUse": "Substance use",
+  "moderationReasonCwFlashing": "Flashing lights",
+  "moderationReasonCwSpoilers": "Spoilers",
+  "moderationReasonCwUnspecified": "Unspecified sensitive content",
+  "cwGroupSexual": "Sexual content & nudity",
+  "cwGroupViolence": "Violence & distress",
+  "cwGroupHealth": "Mental & physical health",
+  "cwGroupAccessibility": "Accessibility",
+  "cwGroupEntertainment": "Entertainment",
+  "moderationCwSearchHint": "Search warning categories",
+  "moderationCwSeenSection": "Seen or custom on this device",
+  "settingsCwPolicyTitle": "Content-warning responses",
+  "settingsCwPolicySubtitle": "Choose what each warning does for you. Synonyms share the canonical category''s response and are selected canonically when you compose.",
+  "settingsCwDefaultLabel": "Default for categories you have not configured",
+  "settingsCwShow": "Show",
+  "settingsCwBlur": "Blur",
+  "settingsCwHide": "Hide",
+  "settingsCwSetGroup": "Set every category in this group",
+  "settingsCwSynonymsTitle": "Warning synonyms",
+  "settingsCwSynonymsSubtitle": "Local only. For example, map strobe to flashing; signed events are never rewritten.",
+  "settingsCwSynonymAliasLabel": "Alias",
+  "settingsCwSynonymCanonicalLabel": "Canonical category",
+  "settingsCwSynonymAdd": "Add warning synonym",
+  "settingsCwSynonymRemove": "Remove warning synonym",
+  "settingsCwSynonymPair": "{alias} → {canonical}",
+  "@settingsCwSynonymPair": {
+    "description": "One local CW synonym mapping.",
+    "placeholders": {
+      "alias": {"type": "String"},
+      "canonical": {"type": "String"}
+    }
+  },
+  "postHiddenAuthorWarning": "Hidden by the author warning: {value}. Review remains available.",
+  "@postHiddenAuthorWarning": {
+    "description": "Reveal row for a native NIP-36 warning whose selected action is hide.",
+    "placeholders": {"value": {"type": "String"}}
+  },
+  "postHiddenReportedAs": "Hidden — reported as {value} by {count, plural, =1{1 person} other{{count} people}} you see. Review remains available.",
+  "@postHiddenReportedAs": {
+    "description": "Reveal row for a non-spam applied report; reviewing the accusation stays possible.",
+    "placeholders": {
+      "value": {"type": "String"},
+      "count": {"type": "int"}
+    }
+  },
+  "mediaReviewRequired": "Review reported media without saving it",
+  "postNativeContentWarning": "Author warning: {category}",
+  "@postNativeContentWarning": {
+    "description": "Badge for a NIP-36 warning signed into the post itself.",
+    "placeholders": {
+      "category": {"type": "String"}
+    }
+  },
+  "@moderationGroupSafety": {"description": "Report group for safety and abuse allegations."},
+  "@moderationGroupDeception": {"description": "Report group for deception and manipulation allegations."},
+  "@moderationReasonHate": {"description": "Report reason: hate or discrimination toward a protected group."},
+  "@moderationReasonThreat": {"description": "Report reason: a threat or incitement."},
+  "@moderationReasonDoxxing": {"description": "Report reason: non-consensual private identifying information."},
+  "@moderationReasonScam": {"description": "Report reason: a scam or fraud."},
+  "@moderationReasonMalware": {"description": "Report reason: malware or phishing."},
+  "@moderationReasonNonconsensualSexualContent": {"description": "Report reason: sexual or intimate content shared without consent."},
+  "@moderationReasonCsam": {"description": "Report reason: child sexual abuse material."},
+  "@moderationReasonManipulatedMedia": {"description": "Report reason: deceptively manipulated media."},
+  "@moderationReasonCwNudity": {"description": "CW category: non-explicit nudity."},
+  "@moderationReasonCwPorn": {"description": "CW category: explicit sexual media."},
+  "@moderationReasonCwSexualViolence": {"description": "CW category: sexual violence."},
+  "@moderationReasonCwWar": {"description": "CW category: war."},
+  "@moderationReasonCwDeath": {"description": "CW category: death."},
+  "@moderationReasonCwAnimalAbuse": {"description": "CW category: animal abuse."},
+  "@moderationReasonCwSelfHarm": {"description": "CW category: self-harm."},
+  "@moderationReasonCwSuicide": {"description": "CW category: suicide."},
+  "@moderationReasonCwEatingDisorder": {"description": "CW category: eating disorders."},
+  "@moderationReasonCwSubstanceUse": {"description": "CW category: substance use."},
+  "@moderationReasonCwFlashing": {"description": "CW category: flashing or strobing lights."},
+  "@moderationReasonCwSpoilers": {"description": "CW category: entertainment spoilers."},
+  "@moderationReasonCwUnspecified": {"description": "CW category: a bare NIP-36 warning without a qualified category."},
+  "@cwGroupSexual": {"description": "CW picker group for sexual content and nudity."},
+  "@cwGroupViolence": {"description": "CW picker group for violence and distress."},
+  "@cwGroupHealth": {"description": "CW picker group for mental and physical health."},
+  "@cwGroupAccessibility": {"description": "CW picker group for accessibility warnings."},
+  "@cwGroupEntertainment": {"description": "CW picker group for entertainment warnings."},
+  "@moderationCwSearchHint": {"description": "Search field filtering standard and seen CW categories."},
+  "@moderationCwSeenSection": {"description": "CW picker group for custom categories held on this device."},
+  "@settingsCwPolicyTitle": {"description": "Settings heading for show, blur, and hide CW actions."},
+  "@settingsCwPolicySubtitle": {"description": "Explanation of CW actions and local synonyms."},
+  "@settingsCwDefaultLabel": {"description": "Selector for the default action on unconfigured CW categories."},
+  "@settingsCwShow": {"description": "CW action: show content without a cover."},
+  "@settingsCwBlur": {"description": "CW action: blur content behind a reveal."},
+  "@settingsCwHide": {"description": "CW action: hide content from ordinary feeds."},
+  "@settingsCwSetGroup": {"description": "Bulk action applying one response to a CW group."},
+  "@settingsCwSynonymsTitle": {"description": "Settings heading for local CW synonyms."},
+  "@settingsCwSynonymsSubtitle": {"description": "Explains local synonym scope and signed-event preservation."},
+  "@settingsCwSynonymAliasLabel": {"description": "Input for the alias in a new CW synonym."},
+  "@settingsCwSynonymCanonicalLabel": {"description": "Input for the canonical category in a new CW synonym."},
+  "@settingsCwSynonymAdd": {"description": "Button adding a local CW synonym."},
+  "@settingsCwSynonymRemove": {"description": "Button removing a local CW synonym."},
+  "@mediaReviewRequired": {"description": "Button opening an explicit ephemeral review of reported media."},
   "moderationReasonWellSourced": "Well sourced",
   "@moderationReasonWellSourced": {
     "description": "Positive report reason chip: the post is well sourced."
@@ -1435,23 +1551,6 @@
       }
     }
   },
-  "settingsCwBlurTitle": "Which warnings blur for you",
-  "@settingsCwBlurTitle": {
-    "description": "Settings tile: the viewer's per-category content-warning blur selection (the CW rework)."
-  },
-  "settingsCwBlurSubtitle": "{count, plural, zero{All categories show — tap to demote one to blur} one{{count} category showing unblurred} other{{count} categories showing unblurred}}",
-  "settingsCwBlurLoading": "Loading warning settings…",
-  "@settingsCwBlurLoading": {
-    "description": "Loading state of the cw blur-selection tile."
-  },
-  "@settingsCwBlurSubtitle": {
-    "description": "How many cw categories currently show unblurred; zero means nothing is demoted to blur (the flipped default: blur is a recorded decision, never a default).",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "@moderationCustomValueHint": {
     "description": "Hint of the custom label-value field in the report sheet."
   },
@@ -1475,7 +1574,7 @@
   "@moderationCwTitle": {
     "description": "Title of the report sheet when opened as the add-content-warning entry: the frame is the warning picker, not a report form."
   },
-  "moderationCwIntro": "A content warning blurs this post for you and anyone whose trust reaches it — the post stays visible, never removed.",
+  "moderationCwIntro": "Attach a signed warning proposal. Your response settings and each reader''s trust decide whether it badges, blurs, or hides; nothing is deleted network-wide.",
   "@moderationCwIntro": {
     "description": "Intro line of the add-content-warning sheet: what attaching a warning does, in one sentence."
   },

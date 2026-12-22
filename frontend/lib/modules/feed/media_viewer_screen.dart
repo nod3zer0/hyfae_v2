@@ -25,10 +25,12 @@ class MediaViewerScreen extends StatefulWidget {
     this.initialIndex = 0,
     this.authorPubkey,
     this.onOpenObject,
+    this.ephemeralHashes = const <String>{},
   });
 
   final List<MediaAttachment> media;
   final int initialIndex;
+  final Set<String> ephemeralHashes;
 
   /// The post's author key, passed to the media plane as the strongest
   /// P2P holder hint. The backend still verifies the returned bytes.
@@ -111,7 +113,8 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
   @override
   Widget build(BuildContext context) {
     final current = widget.media[_index];
-    final canDownload = current.primaryHttpUrl != null;
+    final ephemeral = widget.ephemeralHashes.contains(current.sha256);
+    final canDownload = !ephemeral && current.primaryHttpUrl != null;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -125,6 +128,9 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
               itemBuilder: (context, i) => _MediaPage(
                 media: widget.media[i],
                 authorPubkey: widget.authorPubkey,
+                ephemeral: widget.ephemeralHashes.contains(
+                  widget.media[i].sha256,
+                ),
               ),
             ),
             Positioned(
@@ -192,9 +198,14 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
 }
 
 class _MediaPage extends ConsumerStatefulWidget {
-  const _MediaPage({required this.media, this.authorPubkey});
+  const _MediaPage({
+    required this.media,
+    this.authorPubkey,
+    this.ephemeral = false,
+  });
 
   final MediaAttachment media;
+  final bool ephemeral;
 
   /// The post's author key, passed to the media plane as the strongest
   /// P2P holder hint. The backend still verifies the returned bytes.
@@ -211,10 +222,14 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
   late final Future<ResolvedMedia?> _resolveFuture = Future<ResolvedMedia?>(
     () async {
       final String? url = widget.media.primaryHttpUrl;
-      if (url != null) return null;
+      if (url != null && !widget.ephemeral) return null;
       return ref
           .read(mediaPlaneProvider)
-          .resolveRenderable(widget.media, author: widget.authorPubkey);
+          .resolveRenderable(
+            widget.media,
+            author: widget.authorPubkey,
+            ephemeral: widget.ephemeral,
+          );
     },
   );
 
@@ -222,7 +237,7 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
   Widget build(BuildContext context) {
     final media = widget.media;
     final primaryUrl = media.primaryHttpUrl;
-    if (primaryUrl != null) {
+    if (primaryUrl != null && !widget.ephemeral) {
       if (media.isVideo) {
         return FeedVideoPlayer(
           url: primaryUrl,

@@ -34,13 +34,12 @@ type TrustedMediaLabel struct {
 	FlaggerTrust float64 `json:"flaggerTrust"`
 }
 
-// MediaFlagsResponse is the trust split plus the viewer's own blur set
-// (the flipped default, the same field the post paths answer): the cw
-// categories whose warnings blur — explicit demotions only.
+// MediaFlagsResponse is the trust split plus the viewer's CW action and
+// synonym policy for native and community warnings.
 type MediaFlagsResponse struct {
 	Trusted   []TrustedMediaLabel `json:"trusted"`
 	Untrusted []TrustedMediaLabel `json:"untrusted"`
-	CwBlur    []string            `json:"cwBlur"`
+	Cw        CwSettingsResponse  `json:"cw"`
 }
 
 func normalizeMediaHash(value string) (string, error) {
@@ -76,6 +75,7 @@ func (m *Moderation) handleFlagMedia(ctx context.Context, req FlagMediaRequest) 
 	if err := m.notes.SaveMediaLabel(ctx, label); err != nil {
 		return FlagMediaResponse{}, fmt.Errorf("moderation: save media label: %w", err)
 	}
+	m.purgeAutomaticallyCachedReviewMedia(ctx, hash)
 	if err := m.publish.Publish(ctx, evt); err != nil {
 		return FlagMediaResponse{Label: label, Published: false}, nil
 	}
@@ -116,10 +116,8 @@ func (m *Moderation) handleMediaFlags(ctx context.Context, req MediaFlagsRequest
 			out.Untrusted = append(out.Untrusted, row)
 		}
 	}
-	// The same flipped default the post path answers (the card's media
-	// blur consult): the categories the viewer's settings demoted to
-	// blur — an unlisted category shows.
-	out.CwBlur = m.cwBlurList(ctx)
+	// Native and community warnings share the viewer's action and synonym policy.
+	out.Cw = m.cwSettings(ctx).response()
 	return out, nil
 }
 

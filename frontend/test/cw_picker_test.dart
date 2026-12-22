@@ -28,7 +28,10 @@ void main() {
     await tester.pumpAndSettle();
 
     // Cold node still gets starter categories and a real add-new control.
+    await tester.tap(find.text(l10n.cwGroupViolence));
+    await tester.pump();
     expect(find.text(l10n.moderationReasonCwViolence), findsOneWidget);
+    await tester.ensureVisible(find.text(l10n.moderationCwAdd));
     await tester.tap(find.text(l10n.moderationCwAdd));
     await tester.pump();
     await tester.enterText(
@@ -39,6 +42,7 @@ void main() {
       ),
       'Alien Sightings',
     );
+    await tester.ensureVisible(find.byIcon(Icons.check));
     await tester.tap(find.byIcon(Icons.check));
     await tester.pump();
 
@@ -98,7 +102,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(l10n.moderationCwAdd));
     await tester.pump();
-    await tester.enterText(find.byType(TextField), ' Elephants ');
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (Widget w) =>
+            w is TextField &&
+            w.decoration?.hintText == l10n.moderationCwCustomHint,
+      ),
+      ' Elephants ',
+    );
+    await tester.ensureVisible(find.byIcon(Icons.check));
     await tester.tap(find.byIcon(Icons.check));
     await tester.pump();
     expect(selected, <String>{'elephants'});
@@ -129,15 +141,21 @@ void main() {
       // typed category exists only in the pending selection. This is
       // where it used to vanish — picked, then rendered nowhere.
       responses: <String, Map<String, Object?>>{
-        'moderation.cwCategories': <String, Object?>{
-          'categories': <Object?>[],
-        },
+        'moderation.cwCategories': <String, Object?>{'categories': <Object?>[]},
       },
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text(l10n.moderationCwAdd));
     await tester.pump();
-    await tester.enterText(find.byType(TextField), 'Chemical Burns');
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (Widget w) =>
+            w is TextField &&
+            w.decoration?.hintText == l10n.moderationCwCustomHint,
+      ),
+      'Chemical Burns',
+    );
+    await tester.ensureVisible(find.byIcon(Icons.check));
     await tester.tap(find.byIcon(Icons.check));
     await tester.pumpAndSettle();
     expect(selected, <String>{'chemical-burns'});
@@ -172,8 +190,16 @@ void main() {
     // Pick two categories: the held 'gore' chip and a fresh custom
     // one. The picks accumulate (multi-CW) instead of the second
     // overwriting the first.
+    await tester.tap(find.text(l10n.cwGroupViolence));
+    await tester.pumpAndSettle();
+    await Scrollable.ensureVisible(
+      tester.element(find.text(l10n.moderationReasonCwGore)),
+      alignment: 0.5,
+    );
+    await tester.pump();
     await tester.tap(find.text(l10n.moderationReasonCwGore));
     await tester.pump();
+    await tester.ensureVisible(find.text(l10n.moderationCwAdd));
     await tester.tap(find.text(l10n.moderationCwAdd));
     await tester.pump();
     await tester.enterText(
@@ -184,6 +210,7 @@ void main() {
       ),
       'Strobes',
     );
+    await tester.ensureVisible(find.byIcon(Icons.check));
     await tester.tap(find.byIcon(Icons.check));
     await tester.pump();
     expect(find.text('strobes'), findsOneWidget);
@@ -198,11 +225,10 @@ void main() {
               req.module == 'moderation' && req.operation == 'flag',
         )
         .toList();
-    expect(
-      flags.map((EngineRequest req) => req.payload['value']),
-      <Object?>['cw-gore', 'cw-strobes'],
-      reason: 'one cw-* flag per picked category, not a last-pick-wins',
-    );
+    expect(flags.map((EngineRequest req) => req.payload['value']), <Object?>[
+      'cw-gore',
+      'cw-strobes',
+    ], reason: 'one cw-* flag per picked category, not a last-pick-wins');
   });
 
   testWidgets('the add-content-warning entry shows no report form', (
@@ -244,5 +270,47 @@ void main() {
     expect(find.text(l10n.moderationCwSection), findsOneWidget);
     expect(find.text(l10n.moderationCwSubmit), findsOneWidget);
   });
-}
 
+  testWidgets('a user synonym composes the canonical warning', (
+    WidgetTester tester,
+  ) async {
+    final selected = <String>{};
+    await pumpLocalizedApp(
+      tester,
+      StatefulBuilder(
+        builder: (context, setState) => Scaffold(
+          body: ContentWarningPicker(
+            selected: selected,
+            onSelected: (category) => setState(() => selected.add(category)),
+            onDeselected: (category) =>
+                setState(() => selected.remove(category)),
+          ),
+        ),
+      ),
+      responses: <String, Map<String, Object?>>{
+        'moderation.cwCategories': <String, Object?>{'categories': <Object?>[]},
+        'moderation.cwSettings.get': <String, Object?>{
+          'default': 'show',
+          'actions': <String, Object?>{},
+          'synonyms': <String, Object?>{'strobe': 'flashing'},
+        },
+      },
+    );
+    await tester.pumpAndSettle();
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+    await tester.tap(find.text(l10n.moderationCwAdd));
+    await tester.pump();
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (Widget w) =>
+            w is TextField &&
+            w.decoration?.hintText == l10n.moderationCwCustomHint,
+      ),
+      'Strobe',
+    );
+    await tester.ensureVisible(find.byIcon(Icons.check));
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pump();
+    expect(selected, <String>{'flashing'});
+  });
+}

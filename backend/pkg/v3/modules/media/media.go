@@ -121,15 +121,16 @@ const SourceLocal = "local"
 // is why they (unlike sources/precache/cacheBudget) sit outside m.mu's
 // protection.
 type Media struct {
-	mu          sync.Mutex
-	admissionMu sync.Mutex
-	purgeMu     sync.Mutex
-	purgeRemove func(string) error
-	store       repository.MediaRepository
-	ownerStore  repository.Store
-	selfPubkey  string
-	dataDir     string
-	sources     []Source
+	mu           sync.Mutex
+	admissionMu  sync.Mutex
+	purgeMu      sync.Mutex
+	lifecycleCtx module.Context
+	purgeRemove  func(string) error
+	store        repository.MediaRepository
+	ownerStore   repository.Store
+	selfPubkey   string
+	dataDir      string
+	sources      []Source
 	// cacheBudget is the byte cap on unpinned blobs; 0 means unlimited
 	// (the default until a policy is applied).
 	cacheBudget int64
@@ -225,6 +226,9 @@ func (m *Media) Subscriptions() []module.Subscription {
 					if held, _ := m.heldBy(ctx, att.SHA256, att.CID); held {
 						continue
 					}
+					if m.reviewRequired(ctx, att.SHA256) {
+						continue // trusted severe accusation: bytes wait for explicit review
+					}
 					select {
 					case q <- GetRequest{CID: att.CID, SHA256: att.SHA256, URL: att.URL, Fallbacks: att.FallbackURLs,
 						Author: evt.PubKey, Tags: mediaEventTags(evt), AuthoredAt: int64(evt.CreatedAt), Background: true}:
@@ -304,6 +308,7 @@ const precacheQueueDepth = 128
 // resolved here: they arrive via AddSource from the composition root
 // (or the test harness) before the engine starts.
 func (m *Media) Provision(ctx module.Context) error {
+	m.lifecycleCtx = ctx
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.dataDir = ctx.DataDir
@@ -443,6 +448,9 @@ type GetRequest struct {
 	Tags         []string `json:"tags,omitempty"`
 	AuthoredAt   int64    `json:"authoredAt,omitempty"`
 	Background   bool     `json:"background,omitempty"`
+	// Ephemeral is an explicit review: resolve and verify bytes without
+	// admitting them to the durable media store or retention inventory.
+	Ephemeral bool `json:"ephemeral,omitempty"`
 }
 
 // GetResponse is a resolved blob: where the bytes came from, where they
@@ -966,6 +974,9 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 	if req.CID == "" && req.SHA256 == "" {
 		return GetResponse{}, fmt.Errorf("media: cid or sha256 is required")
 	}
+	if !req.Ephemeral && m.reviewRequired(ctx, req.SHA256) {
+		return GetResponse{}, fmt.Errorf("media: automatic retrieval paused pending explicit review")
+	}
 
 	// Priority 1: the local store.
 	blob, err := m.resolveLocal(ctx, req)
@@ -1078,6 +1089,15 @@ func (m *Media) handleGet(ctx context.Context, req GetRequest) (GetResponse, err
 		if err := m.verifyPath(path, req.SHA256); err != nil {
 			blobfile.Remove(path) // wrong bytes; not even the temp copy stays
 			continue              // try the next source
+		}
+		if req.Ephemeral {
+			stored, blobCID, _, transientErr := m.adoptTransientBlob(path, requestedCID, req.SHA256)
+			blobfile.Remove(path)
+			if transientErr != nil {
+				continue
+			}
+			return GetResponse{Source: src.Kind(), Path: stored, SHA256: req.SHA256, CID: blobCID,
+				Kept: false, Transient: true, NotKeptReason: "explicit-review"}, nil
 		}
 		file, statErr := blobfile.Open(path)
 		if statErr != nil {

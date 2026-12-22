@@ -34,13 +34,19 @@ Future<MockHyfaeEngine> _pumpCard(
   WidgetTester tester, {
   Map<String, Object?> postLabels = const <String, Object?>{},
   bool collapsed = false,
+  List<String> contentWarnings = const <String>[],
 }) async {
   final MockHyfaeEngine engine = await pumpLocalizedApp(
     tester,
     Scaffold(
       body: ListView(
         children: <Widget>[
-          PostCard(post: _post().copyWith(collapsed: collapsed)),
+          PostCard(
+            post: _post().copyWith(
+              collapsed: collapsed,
+              contentWarnings: contentWarnings,
+            ),
+          ),
         ],
       ),
     ),
@@ -55,10 +61,7 @@ Future<MockHyfaeEngine> _pumpCard(
           },
         ],
         'effectsEnabled': postLabels['effectsEnabled'] ?? true,
-        // The cw blur set is the engine's own resolved verdict
-        // (blursFor consults it for cw-* values); tests that blur a
-        // cw-* row name its category here.
-        if (postLabels['cwBlur'] != null) 'cwBlur': postLabels['cwBlur'],
+        if (postLabels['cw'] != null) 'cw': postLabels['cw'],
       },
     },
   );
@@ -186,9 +189,11 @@ void main() {
         ],
         'prompt': <Object>[],
         'effectsEnabled': true,
-        // The viewer's settings demoted "food" to blur — the cw-*
-        // value blurs only when its category is in the blur set.
-        'cwBlur': <Object>['food'],
+        'cw': <String, Object?>{
+          'default': 'show',
+          'actions': <String, Object?>{'food': 'blur'},
+          'synonyms': <String, Object?>{},
+        },
       },
     );
 
@@ -198,6 +203,24 @@ void main() {
       reason: 'cw-* values are blur-effect, like nsfw',
     );
     expect(find.text('a flagged post'), findsOneWidget);
+  });
+
+  testWidgets('a native author warning uses the viewer synonym policy', (
+    WidgetTester tester,
+  ) async {
+    await _pumpCard(
+      tester,
+      contentWarnings: <String>['strobe'],
+      postLabels: <String, Object?>{
+        'cw': <String, Object?>{
+          'default': 'show',
+          'actions': <String, Object?>{'flashing': 'blur'},
+          'synonyms': <String, Object?>{'strobe': 'flashing'},
+        },
+      },
+    );
+    expect(find.byType(ImageFiltered), findsOneWidget);
+    expect(find.text('Author warning: Flashing lights'), findsOneWidget);
   });
 
   testWidgets(

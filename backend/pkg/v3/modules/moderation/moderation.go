@@ -240,25 +240,18 @@ const (
 	EffectBadge  = "badge"
 )
 
-// effectFor is the value→effect base set (ticket 02's resolved table,
-// promoted into the engine), keyed on the label VALUE alone and not on
-// an enumerated vocabulary: ADR 0022's namespaces sort severity, not
-// meaning, and the frontend's local table already reads values this
-// way — the same value carries the same effect whichever namespace it
-// arrives under. spam and nsfw hide, off-topic/<tag> detaches, cw-*
-// blurs, and the family grows with tomorrow's coinages; everything
-// else — well-sourced, spoiler, unknown values — badges. nsfw hides
-// rather than blurs per the stakeholder's ticket-02 review (the
-// frontend's local table still blurs it; ADR 0030 records the pending
-// convergence — while both exist, the feed's hide subsumes the
-// client's blur).
+// effectFor is the value→effect base set, keyed on the label VALUE alone.
+// Unknown values badge; signed definitions and explicit local preferences can
+// recommend or select another typed response. Severe, relatively unambiguous
+// safety reports hide, hate warns behind a blur, and contested truth or AI
+// provenance stays informational by default.
 func effectFor(value string) string {
 	switch {
 	case strings.HasPrefix(value, offTopicPrefix):
 		return EffectDetach
-	case value == "spam", value == "nsfw":
+	case value == "spam", value == "nsfw", postHideValues[value]:
 		return EffectHide
-	case strings.HasPrefix(value, cwPrefix):
+	case strings.HasPrefix(value, cwPrefix), postBlurValues[value]:
 		return EffectBlur
 	default:
 		return EffectBadge
@@ -334,6 +327,10 @@ type Moderation struct {
 	// pre-seam direct write then applies, and accrual still works,
 	// it just travels with whatever broadcast comes next.
 	trust trustSharer
+
+	// mediaPurge removes only unpinned bytes after a trusted severe label
+	// arrives; explicit pins and ephemeral review remain untouched.
+	mediaPurge repository.CacheMediaPurger
 
 	// graphCache memoizes followGraph's two-degree walk. The walk is
 	// 1 + |follows| SQL queries per call, and the posts ingest leg calls
@@ -424,6 +421,10 @@ func (m *Moderation) Provision(ctx module.Context) error {
 		if t, ok := anyMod.(trustSharer); ok {
 			m.trust = t
 		}
+	}
+	m.mediaPurge = nil
+	if anyMod, err := ctx.Module("media"); err == nil {
+		m.mediaPurge, _ = anyMod.(repository.CacheMediaPurger)
 	}
 	// The follow-graph cache's invalidation hook, resolved the same
 	// sibling way: a follow add/remove moves the two-degree graph the
@@ -563,13 +564,10 @@ type PostLabelsResponse struct {
 	// EffectsEnabled reports the kill-switch: false means the acting
 	// effects (blur, hide, detach) must not render — badges only.
 	EffectsEnabled bool `json:"effectsEnabled"`
-	// CwBlur lists the cw categories the viewer's own settings have
-	// demoted to blur (the flipped default: an unlisted category shows
-	// unblurred). The frontend's card gate consults this set instead of
-	// the old value→effect guess, so a post is blurred exactly when the
-	// engine's FeedEffects would blur it — the two paths cannot
-	// disagree about which warnings act.
-	CwBlur []string `json:"cwBlur"`
+	// Cw carries the viewer's default, per-category actions, and local
+	// synonyms. Applied labels already carry their resolved typed effect;
+	// native NIP-36 warnings use this policy directly in the frontend.
+	Cw CwSettingsResponse `json:"cw"`
 }
 
 // PostLabelsBatchRequest asks for many posts' tier classification in
@@ -606,9 +604,8 @@ type PostLabelsBatchItem struct {
 type PostLabelsBatchResponse struct {
 	Posts          []PostLabelsBatchItem `json:"posts"`
 	EffectsEnabled bool                  `json:"effectsEnabled"`
-	// CwBlur is the page-constant blur set (the per-post read's same
-	// field): the categories the viewer's settings demoted to blur.
-	CwBlur []string `json:"cwBlur"`
+	// Cw is the page-constant warning action and synonym policy.
+	Cw CwSettingsResponse `json:"cw"`
 }
 
 // FriendFlagsRequest asks which direct friends have been flagged by
@@ -785,14 +782,6 @@ func (m *Moderation) handleFlag(ctx context.Context, req FlagRequest) (FlagRespo
 	if err := m.notes.SaveLabel(ctx, label); err != nil {
 		return FlagResponse{}, fmt.Errorf("moderation: save label: %w", err)
 	}
-	// The authored-CW auto-activation (cw.go): the flagger's own cw-*
-	// label on their own post registers the category as one their
-	// reader shows unblurred — unless the settings map already names
-	// it. A failed registration never fails the flag: the warning
-	// exists either way, and the setting is a comfort preference.
-	if author, err := m.postAuthor(ctx, req.PostID); err == nil && author == m.self {
-		m.handleFlagCwAuthored(ctx, req.Value)
-	}
 	if err := m.publish.Publish(ctx, evt); err != nil {
 		return FlagResponse{Label: label, Published: false}, nil
 	}
@@ -827,14 +816,6 @@ func (m *Moderation) checkSelfLabel(ctx context.Context, req FlagRequest) error 
 		return fmt.Errorf("moderation: %q is a community verdict, not an own-content warning - self-labels are for nsfw, spoiler, and cw-* values", req.Value)
 	}
 	return nil
-}
-
-// isCommunityVerdictValue reports whether value describes how other
-// people judge content (the report vocabulary) rather than what the
-// content itself is. Self-labels are the author warning about their
-// own content; verdicts are earned from flaggers.
-func isCommunityVerdictValue(value string) bool {
-	return value == "spam" || value == "illegal"
 }
 
 // isOffTopicValue reports whether value is the off-topic/<tag> spelling.
@@ -906,19 +887,20 @@ func (m *Moderation) handlePostLabels(ctx context.Context, req PostLabelsRequest
 	if err := m.attachViewerVotes(ctx, untrusted); err != nil {
 		return PostLabelsResponse{}, err
 	}
+	cwCfg := m.cwSettings(ctx)
 	out := PostLabelsResponse{
 		Trusted:        trusted,
 		Untrusted:      untrusted,
 		Applied:        []AppliedLabel{},
 		Prompt:         []AppliedLabel{},
 		EffectsEnabled: m.effectsEnabled(ctx),
-		CwBlur:         m.cwBlurList(ctx),
+		Cw:             cwCfg.response(),
 	}
 	suppressed := m.labelSuppressionsFor(ctx, req.PostID)
 	catalog := m.loadLabelPolicyCatalog(ctx)
 	for key, row := range tallies {
 		row.applied.Suppressed = suppressed[key]
-		row.applied.Effect = catalog.resolve(key[1], LabelTargetPost).Effect
+		row.applied.Effect = resolveCwEffect(catalog.resolve(key[1], LabelTargetPost), cwCfg, key[1]).Effect
 		if appliesTally(row) {
 			out.Applied = append(out.Applied, row.applied)
 		} else if row.applied.Tally >= labelPromptP {
@@ -968,10 +950,11 @@ func (m *Moderation) attachViewerVotes(ctx context.Context, labels []TrustedLabe
 // postLabels classification; the trusted/untrusted split is omitted
 // (a batch consumer wants verdicts, not carrier detail).
 func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBatchRequest) (PostLabelsBatchResponse, error) {
+	cwCfg := m.cwSettings(ctx)
 	out := PostLabelsBatchResponse{
 		Posts:          make([]PostLabelsBatchItem, 0, len(req.PostIDs)),
 		EffectsEnabled: m.effectsEnabled(ctx),
-		CwBlur:         m.cwBlurList(ctx),
+		Cw:             cwCfg.response(),
 	}
 	if len(req.PostIDs) == 0 {
 		return out, nil
@@ -1018,7 +1001,7 @@ func (m *Moderation) handlePostLabelsBatch(ctx context.Context, req PostLabelsBa
 				suppressed := m.labelSuppressionsFor(ctx, id)
 				for key, row := range tallies {
 					row.applied.Suppressed = suppressed[key]
-					row.applied.Effect = catalog.resolve(key[1], LabelTargetPost).Effect
+					row.applied.Effect = resolveCwEffect(catalog.resolve(key[1], LabelTargetPost), cwCfg, key[1]).Effect
 					if appliesTally(row) {
 						item.Applied = append(item.Applied, row.applied)
 					} else if row.applied.Tally >= labelPromptP {
@@ -2529,7 +2512,7 @@ func (m *Moderation) FeedEffects(ctx context.Context, postID string, mediaTagMod
 		return false, false, false, detached
 	}
 	catalog := m.loadLabelPolicyCatalog(ctx)
-	hidden, blurred, collapsed, detached = m.feedPresentationVerdicts(tallies, m.labelSuppressionsFor(ctx, postID), catalog, m.cwSelected(ctx), note)
+	hidden, blurred, collapsed, detached = m.feedPresentationVerdicts(tallies, m.labelSuppressionsFor(ctx, postID), catalog, m.cwSettings(ctx), note)
 	engine, err := m.wotCacheOrInit().Get(ctx, m.wotStore)
 	if err == nil {
 		hiddenByID := map[string]bool{postID: hidden}
@@ -2567,7 +2550,7 @@ func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string, med
 	}
 	policy := m.loadFlaggerPolicy(ctx)
 	catalog := m.loadLabelPolicyCatalog(ctx)
-	cwVerdicts := m.cwSelected(ctx)
+	cwVerdicts := m.cwSettings(ctx)
 	graph := m.followGraph(ctx)
 	pairMemo := map[[2]string][2]int{}
 	labelRows, err := m.notes.ListLabelsForPosts(ctx, postIDs)
@@ -2599,7 +2582,7 @@ func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string, med
 			continue
 		}
 		notes = append(notes, note)
-		if !hasEvidence[postID] {
+		if !hasEvidence[postID] && len(note.ContentWarnings) == 0 {
 			hidden[postID] = false
 			blurred[postID] = false
 			collapsed[postID] = false
@@ -2611,7 +2594,7 @@ func (m *Moderation) FeedEffectsBatch(ctx context.Context, postIDs []string, med
 			hidden[postID] = false
 			continue
 		}
-		if len(tallies) == 0 {
+		if len(tallies) == 0 && len(note.ContentWarnings) == 0 {
 			hidden[postID] = false
 			blurred[postID] = false
 			collapsed[postID] = false
@@ -2649,7 +2632,7 @@ func (m *Moderation) CommentEffects(ctx context.Context, commentIDs []string) (m
 	}
 	policy := m.loadFlaggerPolicy(ctx)
 	catalog := m.loadLabelPolicyCatalog(ctx)
-	cwVerdicts := m.cwSelected(ctx)
+	cwVerdicts := m.cwSettings(ctx)
 	graph := m.followGraph(ctx)
 	pairMemo := map[[2]string][2]int{}
 	targets := make([]string, 0, len(commentIDs))
@@ -2706,14 +2689,14 @@ func (m *Moderation) labelSuppressionsFor(ctx context.Context, postID string) ma
 // feedVerdicts computes one post's acting verdicts from its tallies —
 // the shared core of FeedEffects and FeedEffectsBatch, so the batched
 // feed pass can never disagree with the per-note path about what
-// applies. prefs and unblurred arrive pre-loaded: the batch loads them
-// once per page (ticket 02), the per-note path per post — the verdicts
+// applies. The CW policy arrives pre-loaded: the batch loads it once per page
+// (ticket 02), the per-note path per post — the verdicts
 // are identical either way.
 func (m *Moderation) feedVerdicts(
 	tallies map[[2]string]*tallyRow,
 	suppressed map[[2]string]bool,
 	catalog *labelPolicyCatalog,
-	cwVerdicts map[string]bool,
+	cwVerdicts cwPolicy,
 	note network.Note,
 ) (hidden, blurred bool, detached map[string]bool) {
 	hidden, blurred, _, detached = m.feedPresentationVerdicts(tallies, suppressed, catalog, cwVerdicts, note)
@@ -2724,7 +2707,7 @@ func (m *Moderation) feedPresentationVerdicts(
 	tallies map[[2]string]*tallyRow,
 	suppressed map[[2]string]bool,
 	catalog *labelPolicyCatalog,
-	cwVerdicts map[string]bool,
+	cwVerdicts cwPolicy,
 	note network.Note,
 ) (hidden, blurred, collapsed bool, detached map[string]bool) {
 	hiddenByID := map[string]bool{}
@@ -2735,11 +2718,16 @@ func (m *Moderation) feedPresentationVerdicts(
 		if !appliesTally(row) || suppressed[key] {
 			continue
 		}
-		policy := catalog.resolve(key[1], LabelTargetPost)
-		if policy.Effect == EffectBlur && strings.HasPrefix(key[1], cwPrefix) && !cwBlursFor(cwVerdicts, key[1]) {
-			continue
-		}
+		policy := resolveCwEffect(catalog.resolve(key[1], LabelTargetPost), cwVerdicts, key[1])
 		applyPresentationEffect(policy.Effect, key[1], policy, note, hiddenByID, blurredByID, collapsedByID, detachedByID)
+	}
+	// NIP-36 warnings are signed by the post's own author, so they apply
+	// without a separate label tally. The same viewer action and synonym
+	// policy decides whether they badge, blur, or hide.
+	for _, category := range note.ContentWarnings {
+		value := cwPrefix + category
+		policy := resolveCwEffect(catalog.resolve(value, LabelTargetPost), cwVerdicts, value)
+		applyPresentationEffect(policy.Effect, value, policy, note, hiddenByID, blurredByID, collapsedByID, detachedByID)
 	}
 	detached = detachedByID[note.ID]
 	if detached == nil {
@@ -2841,7 +2829,11 @@ func (m *Moderation) Subscriptions() []module.Subscription {
 					if retracted {
 						return nil
 					}
-					return ctx.Store.Notes().SaveMediaLabel(ctx, media)
+					if err := ctx.Store.Notes().SaveMediaLabel(ctx, media); err != nil {
+						return err
+					}
+					m.purgeAutomaticallyCachedReviewMedia(ctx, media.SHA256)
+					return nil
 				}
 				if urlLabel, ok := ingestedURLLabel(parsed); ok {
 					// The URL half of the label routes (the objects

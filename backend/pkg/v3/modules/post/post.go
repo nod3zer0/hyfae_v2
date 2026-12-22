@@ -526,6 +526,9 @@ type CreateRequest struct {
 	// tagless request and the create fails.
 	Tags  []string                  `json:"tags"`
 	Media []network.MediaAttachment `json:"media"`
+	// ContentWarnings emits NIP-36 author metadata on newly composed posts.
+	// Categories are normalized without the cw- prefix and carry no vote.
+	ContentWarnings []string `json:"contentWarnings"`
 	// MentionsPostID optionally names one post this post references
 	// (shelf-mentions): a plain, no-stance post-to-post reference carried
 	// as a ["e", id, "mention"] NIP-10 marker plus a ["p", author] tag for
@@ -1183,6 +1186,7 @@ func (p *Post) handleCreate(ctx context.Context, req CreateRequest) (CreateRespo
 	for _, m := range req.Media {
 		evt.Tags = append(evt.Tags, network.MediaToImetaTag(m))
 	}
+	evt.Tags = append(evt.Tags, network.ContentWarningTags(req.ContentWarnings)...)
 	// The declared language rides the same wire: NIP-32 labels, single-
 	// letter l because NIP-01 relay-indexes single-letter tags (so
 	// {"#l": ["cs"]} works on an unmodified relay). NormalizeLang
@@ -5088,6 +5092,7 @@ func noteFromEvent(evt nostr.Event) network.Note {
 		Tags:            normalizeTags(tags),
 		Raw:             raw,
 		Media:           network.MediaFromEvent(&evt),
+		ContentWarnings: network.ContentWarningsFromEvent(&evt),
 		URLs:            network.URLsFromEvent(&evt),
 		Lang:            network.LangFromEvent(&evt),
 		QuoteID:         network.QuoteIDFromEvent(&evt),
