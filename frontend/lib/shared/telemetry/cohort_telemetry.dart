@@ -91,6 +91,13 @@ class CohortPost {
     required this.text,
     required this.createdAt,
     required this.seenOn,
+    this.title = '',
+    this.location = '',
+    this.start = 0,
+    this.end = 0,
+    this.targetId = '',
+    this.targetKind = 0,
+    this.targetAuthor = '',
   });
 
   final String id;
@@ -100,6 +107,13 @@ class CohortPost {
   final String text;
   final int createdAt;
   final List<String> seenOn;
+  final String title;
+  final String location;
+  final int start;
+  final int end;
+  final String targetId;
+  final int targetKind;
+  final String targetAuthor;
 
   factory CohortPost.fromJson(Map<dynamic, dynamic> json) => CohortPost(
     id: json['id']?.toString() ?? '',
@@ -115,6 +129,13 @@ class CohortPost {
       for (final relay in json['seenOn'] as List? ?? const <Object?>[])
         relay.toString(),
     ],
+    title: json['title']?.toString() ?? '',
+    location: json['location']?.toString() ?? '',
+    start: (json['start'] as num?)?.toInt() ?? 0,
+    end: (json['end'] as num?)?.toInt() ?? 0,
+    targetId: json['targetId']?.toString() ?? '',
+    targetKind: (json['targetKind'] as num?)?.toInt() ?? 0,
+    targetAuthor: json['targetAuthor']?.toString() ?? '',
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -125,6 +146,13 @@ class CohortPost {
     'text': text,
     'createdAt': createdAt,
     'seenOn': seenOn,
+    if (title.isNotEmpty) 'title': title,
+    if (location.isNotEmpty) 'location': location,
+    if (start != 0) 'start': start,
+    if (end != 0) 'end': end,
+    if (targetId.isNotEmpty) 'targetId': targetId,
+    if (targetKind != 0) 'targetKind': targetKind,
+    if (targetAuthor.isNotEmpty) 'targetAuthor': targetAuthor,
   };
 }
 

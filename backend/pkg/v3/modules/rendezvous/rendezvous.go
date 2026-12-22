@@ -93,6 +93,7 @@ type Rendezvous struct {
 	// Nil without a store.
 	followRepo repository.FollowRepository
 	ratings    repository.RatingRepository
+	reposts    repository.RepostRepository
 	// nodeRepo and relayRepo feed the graph read's label and self-
 	// relay halves (network-map-v2 ticket 01).
 	nodeRepo  repository.NodeRepository
@@ -256,6 +257,7 @@ func (r *Rendezvous) Provision(ctx module.Context) error {
 		r.nodeRelays = ctx.Store.NodeRelayLists()
 		r.followRepo = ctx.Store.Follows()
 		r.ratings = ctx.Store.Ratings()
+		r.reposts = ctx.Store.Reposts()
 		r.nodeRepo = ctx.Store.Nodes()
 		r.tagActivity = ctx.Store.TagActivity()
 		r.relayRepo = ctx.Store.Relay()

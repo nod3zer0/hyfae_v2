@@ -5649,7 +5649,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get diagnosticsWhatWeCollect =>
-      'Which screens you opened, operation outcomes and latency, page sizes, capped engine error lines, a random per-install identifier, pseudonymous graph structure, and relay health: public relay hostnames (IP literals and Nostr-identity hostnames become categories), connection state, latency, last-response/publish times, and classified error reasons. The named first-cohort view also includes your display name, pubkey, follows, post/comment text and IDs, tags, and relay provenance. Never: searches, DM text, or private keys.';
+      'Which screens you opened, operation outcomes and latency, page sizes, capped engine error lines, a random per-install identifier, pseudonymous graph structure, and relay health: public relay hostnames (IP literals and Nostr-identity hostnames become categories), connection state, latency, last-response/publish times, and classified error reasons. The named first-cohort view also includes your display name, pubkey, follows, post, comment, repost, and calendar-event text and IDs, repost targets, calendar title/time/location, tags, and relay provenance. Never: searches, DM text, or private keys.';
 
   @override
   String get diagnosticsStudyTitle => 'Help the study';

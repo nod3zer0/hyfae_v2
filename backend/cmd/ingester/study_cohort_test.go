@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -61,6 +62,37 @@ func TestStudyCohortStoredAndAggregated(t *testing.T) {
 	}
 	if len(data.Tags) != 2 || data.Tags[0].Count != 1 {
 		t.Fatalf("tags = %#v", data.Tags)
+	}
+}
+
+func TestStudyCohortNormalizesPostsCommentsEventsAndReposts(t *testing.T) {
+	alice := strings.Repeat("a", 64)
+	bob := strings.Repeat("b", 64)
+	posts := make([]studyCohortPost, 0, 6)
+	for i, kind := range []int{1, 1111, 6, 16, 31923, 7} {
+		posts = append(posts, studyCohortPost{
+			ID: strings.Repeat(string(rune('c'+i)), 64), Author: alice, Kind: kind,
+			Text: "authored", Title: "Relay event", Location: "Prague", Start: 100, End: 200,
+			TargetID: bob, TargetAuthor: bob, TargetKind: 1,
+			Tags: []string{"hyfae-study"}, SeenOn: []string{"wss://relay.example"},
+		})
+	}
+	out, err := normalizeStudyCohort(&studyCohortSnapshot{
+		Self:       studyCohortIdentity{Pubkey: alice, Name: "Alice"},
+		PostCounts: map[string]int{"1": 1, "1111": 1, "6": 1, "16": 1, "31923": 1, "7": 1},
+		Posts:      posts,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Posts) != 5 || len(out.PostCounts) != 5 {
+		t.Fatalf("normalized content = %d rows, counts %v", len(out.Posts), out.PostCounts)
+	}
+	if out.Posts[2].TargetID != bob || out.Posts[2].TargetAuthor != bob {
+		t.Fatalf("repost target = %+v", out.Posts[2])
+	}
+	if out.Posts[4].Title != "Relay event" || out.Posts[4].Location != "Prague" || out.Posts[4].Start != 100 || out.Posts[4].End != 200 {
+		t.Fatalf("calendar metadata = %+v", out.Posts[4])
 	}
 }
 

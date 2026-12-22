@@ -5809,7 +5809,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get diagnosticsWhatWeCollect =>
-      'Otevřené obrazovky, výsledky a latence operací, velikosti stránek, omezené chybové řádky enginu, náhodné ID instalace, pseudonymizovanou strukturu grafu a stav relé: veřejné DNS názvy (IP adresy a Nostr identity se ukládají jen jako kategorie), stav připojení, latence, časy poslední odpovědi či publikace a klasifikované důvody chyb. Pohled pojmenované první kohorty obsahuje také zobrazované jméno, veřejný klíč, sledované účty, text a ID příspěvků a komentářů, štítky a původ na relé. Nikdy: hledané výrazy, texty soukromých zpráv nebo soukromé klíče.';
+      'Otevřené obrazovky, výsledky a latence operací, velikosti stránek, omezené chybové řádky enginu, náhodné ID instalace, pseudonymizovanou strukturu grafu a stav relé: veřejné DNS názvy (IP adresy a Nostr identity se ukládají jen jako kategorie), stav připojení, latence, časy poslední odpovědi či publikace a klasifikované důvody chyb. Pohled pojmenované první kohorty obsahuje také zobrazované jméno, veřejný klíč, sledované účty, text a ID příspěvků, komentářů, repostů a kalendářních událostí, cíle repostů, název, čas a místo události, štítky a původ na relé. Nikdy: hledané výrazy, texty soukromých zpráv nebo soukromé klíče.';
 
   @override
   String get diagnosticsStudyTitle => 'Pomoz studii';

@@ -233,7 +233,12 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('named first-cohort view'), findsOneWidget);
-    expect(find.textContaining('post/comment text and IDs'), findsOneWidget);
+    expect(
+      find.textContaining(
+        'post, comment, repost, and calendar-event text and IDs',
+      ),
+      findsOneWidget,
+    );
     expect(
       find.textContaining('Never: searches, DM text, or private keys'),
       findsOneWidget,
@@ -469,7 +474,7 @@ void main() {
 
       await pumpLocalizedApp(tester, const DiagnosticsScreen());
       await tester.pump();
-      await tester.ensureVisible(find.text('Copy diagnostics'));
+      await tester.scrollUntilVisible(find.text('Copy diagnostics'), 200);
       await tester.pump();
       await tester.tap(find.text('Copy diagnostics'));
       await tester.pump();

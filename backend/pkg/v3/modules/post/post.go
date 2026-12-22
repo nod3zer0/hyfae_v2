@@ -1029,12 +1029,9 @@ type RepostResponse struct {
 	Repost repository.Repost `json:"repost"`
 	// Published is false when the repost was saved locally but the
 	// network send failed — the repost already exists and already counts
-	// locally, with an explicit signal of whether it actually reached the
-	// network. Unlike CreateResponse.Published's note, the failed kind:6's
-	// signed bytes are NOT retained anywhere servable: the reposts table
-	// keeps only the event's id, so this node cannot re-serve an
-	// unpublished repost to a backfilling peer the way RawEvents lets it
-	// re-serve an unpublished post.
+	// locally, with an explicit signal of whether it actually reached
+	// the network. The signed wrapper is retained in the note repository,
+	// so a later retry or relay-origin observation uses the exact same event.
 	Published bool `json:"published"`
 }
 
@@ -1474,6 +1471,12 @@ func (p *Post) handleRepost(ctx context.Context, req RepostRequest) (RepostRespo
 	}
 	if err := p.reposts.Save(ctx, row); err != nil {
 		return RepostResponse{}, fmt.Errorf("post: save repost: %w", err)
+	}
+	// Keep the wrapper's exact signed bytes as well as its index row. Besides
+	// making an unpublished repost re-servable, this is what lets relay-origin
+	// tracking and the authored-cohort snapshot prove the wrapper was observed.
+	if err := p.notes.Save(ctx, network.NoteFromEvent(evt)); err != nil {
+		return RepostResponse{}, fmt.Errorf("post: save signed repost: %w", err)
 	}
 	if err := p.publish.Publish(ctx, evt); err != nil {
 		return RepostResponse{Repost: row, Published: false}, nil

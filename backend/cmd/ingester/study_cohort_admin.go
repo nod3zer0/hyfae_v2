@@ -21,13 +21,20 @@ type cohortPersonView struct {
 }
 
 type cohortPostView struct {
-	ID        string   `json:"id"`
-	Author    string   `json:"author"`
-	Kind      int      `json:"kind"`
-	Tags      []string `json:"tags"`
-	Text      string   `json:"text"`
-	CreatedAt int64    `json:"createdAt"`
-	SeenOn    []string `json:"seenOn"`
+	ID           string   `json:"id"`
+	Author       string   `json:"author"`
+	Kind         int      `json:"kind"`
+	Tags         []string `json:"tags"`
+	Text         string   `json:"text"`
+	Title        string   `json:"title,omitempty"`
+	Location     string   `json:"location,omitempty"`
+	Start        int64    `json:"start,omitempty"`
+	End          int64    `json:"end,omitempty"`
+	TargetID     string   `json:"targetId,omitempty"`
+	TargetKind   int      `json:"targetKind,omitempty"`
+	TargetAuthor string   `json:"targetAuthor,omitempty"`
+	CreatedAt    int64    `json:"createdAt"`
+	SeenOn       []string `json:"seenOn"`
 }
 
 type cohortTagView struct {
@@ -47,6 +54,18 @@ func (s *server) handleAdminCohort(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleAdminCohortData(w http.ResponseWriter, r *http.Request) {
+	s.writeCohortView(w, r)
+}
+
+func (s *server) handleAdminContent(w http.ResponseWriter, r *http.Request) {
+	render(w, http.StatusOK, "admin_content.html", nil)
+}
+
+func (s *server) handleAdminContentData(w http.ResponseWriter, r *http.Request) {
+	s.writeCohortView(w, r)
+}
+
+func (s *server) writeCohortView(w http.ResponseWriter, r *http.Request) {
 	data, err := s.cohortView(r)
 	if err != nil {
 		http.Error(w, "cohort data", http.StatusInternalServerError)

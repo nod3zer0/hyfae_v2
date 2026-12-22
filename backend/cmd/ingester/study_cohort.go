@@ -42,13 +42,20 @@ type studyCohortRelay struct {
 }
 
 type studyCohortPost struct {
-	ID        string   `json:"id"`
-	Author    string   `json:"author"`
-	Kind      int      `json:"kind"`
-	Tags      []string `json:"tags"`
-	Text      string   `json:"text"`
-	CreatedAt int64    `json:"createdAt"`
-	SeenOn    []string `json:"seenOn"`
+	ID           string   `json:"id"`
+	Author       string   `json:"author"`
+	Kind         int      `json:"kind"`
+	Tags         []string `json:"tags"`
+	Text         string   `json:"text"`
+	Title        string   `json:"title,omitempty"`
+	Location     string   `json:"location,omitempty"`
+	Start        int64    `json:"start,omitempty"`
+	End          int64    `json:"end,omitempty"`
+	TargetID     string   `json:"targetId,omitempty"`
+	TargetKind   int      `json:"targetKind,omitempty"`
+	TargetAuthor string   `json:"targetAuthor,omitempty"`
+	CreatedAt    int64    `json:"createdAt"`
+	SeenOn       []string `json:"seenOn"`
 }
 
 // cohortParticipantNames resolves install IDs to the latest explicitly shared
@@ -92,6 +99,15 @@ func cohortText(s string, max int) string {
 
 func cohortPubkey(s string) bool {
 	return studyPubkey.MatchString(strings.ToLower(s))
+}
+
+func studyCohortContentKind(kind int) bool {
+	switch kind {
+	case 1, 6, 16, 1111, 31923:
+		return true
+	default:
+		return false
+	}
 }
 
 func normalizeStudyCohort(in *studyCohortSnapshot) (*studyCohortSnapshot, error) {
@@ -147,7 +163,8 @@ func normalizeStudyCohort(in *studyCohortSnapshot) (*studyCohortSnapshot, error)
 		out.Relays = append(out.Relays, clean)
 	}
 	for kind, count := range in.PostCounts {
-		if kind == "1" || kind == "1111" {
+		switch kind {
+		case "1", "6", "16", "1111", "31923":
 			out.PostCounts[kind] = clampStudyCount(count)
 		}
 	}
@@ -159,7 +176,7 @@ func normalizeStudyCohort(in *studyCohortSnapshot) (*studyCohortSnapshot, error)
 		if !cohortPubkey(post.Author) || postSeen[post.ID] {
 			continue
 		}
-		if post.Kind != 1 && post.Kind != 1111 {
+		if !studyCohortContentKind(post.Kind) {
 			continue
 		}
 		if len(post.ID) != 64 {
@@ -178,10 +195,17 @@ func normalizeStudyCohort(in *studyCohortSnapshot) (*studyCohortSnapshot, error)
 				seenOn = append(seenOn, relay)
 			}
 		}
+		targetID, targetAuthor, targetKind := post.TargetID, strings.ToLower(post.TargetAuthor), post.TargetKind
+		if len(targetID) != 64 || !cohortPubkey(targetAuthor) || (targetKind != 1 && targetKind != 31923) {
+			targetID, targetAuthor, targetKind = "", "", 0
+		}
 		out.Posts = append(out.Posts, studyCohortPost{
 			ID: post.ID, Author: strings.ToLower(post.Author), Kind: post.Kind,
-			Tags: tags, Text: cohortText(post.Text, 20000), CreatedAt: post.CreatedAt,
-			SeenOn: seenOn,
+			Tags: tags, Text: cohortText(post.Text, 20000),
+			Title: cohortText(post.Title, 500), Location: cohortText(post.Location, 1000),
+			Start: post.Start, End: post.End,
+			TargetID: targetID, TargetAuthor: targetAuthor, TargetKind: targetKind,
+			CreatedAt: post.CreatedAt, SeenOn: seenOn,
 		})
 	}
 	return out, nil

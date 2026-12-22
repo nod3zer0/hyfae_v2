@@ -2,9 +2,12 @@ package rendezvous
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 
+	"github.com/nbd-wtf/go-nostr"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository"
 )
@@ -33,13 +36,54 @@ type StudyCohortIdentity struct {
 }
 
 type StudyCohortPost struct {
-	ID        string   `json:"id"`
-	Author    string   `json:"author"`
-	Kind      int      `json:"kind"`
-	Tags      []string `json:"tags"`
-	Text      string   `json:"text"`
-	CreatedAt int64    `json:"createdAt"`
-	SeenOn    []string `json:"seenOn"`
+	ID           string   `json:"id"`
+	Author       string   `json:"author"`
+	Kind         int      `json:"kind"`
+	Tags         []string `json:"tags"`
+	Text         string   `json:"text"`
+	Title        string   `json:"title,omitempty"`
+	Location     string   `json:"location,omitempty"`
+	Start        int64    `json:"start,omitempty"`
+	End          int64    `json:"end,omitempty"`
+	TargetID     string   `json:"targetId,omitempty"`
+	TargetKind   int      `json:"targetKind,omitempty"`
+	TargetAuthor string   `json:"targetAuthor,omitempty"`
+	CreatedAt    int64    `json:"createdAt"`
+	SeenOn       []string `json:"seenOn"`
+}
+
+// studyCohortNoteContent keeps calendar semantics that the generic note row
+// stores only in the signed wire tags. Reposts reuse the target's readable
+// content while replacing the outer ID, author, kind, and timestamp.
+func studyCohortNoteContent(note network.Note) StudyCohortPost {
+	item := StudyCohortPost{
+		ID: note.ID, Author: note.Author.Node.Pubkey, Kind: note.Kind,
+		Tags: append([]string{}, note.Tags...), Text: note.Content,
+		CreatedAt: note.Timestamp.Unix(),
+	}
+	if note.Kind != 31923 || len(note.Raw) == 0 {
+		return item
+	}
+	var evt nostr.Event
+	if json.Unmarshal(note.Raw, &evt) != nil {
+		return item
+	}
+	for _, tag := range evt.Tags {
+		if len(tag) < 2 {
+			continue
+		}
+		switch tag[0] {
+		case "title":
+			item.Title = tag[1]
+		case "location":
+			item.Location = tag[1]
+		case "start":
+			item.Start, _ = strconv.ParseInt(tag[1], 10, 64)
+		case "end":
+			item.End, _ = strconv.ParseInt(tag[1], 10, 64)
+		}
+	}
+	return item
 }
 
 func (r *Rendezvous) handleStudyCohort(ctx context.Context) (StudyCohortSnapshot, error) {
@@ -144,36 +188,81 @@ func (r *Rendezvous) handleStudyCohort(ctx context.Context) (StudyCohortSnapshot
 		}
 	}
 
-	// Read the participant's own authored posts/comments, then resolve the
-	// actual relay-origin rows recorded by the event pump. Content never
-	// comes from a synthetic fixture or a global index.
+	// Read authored notes and the separate repost ledger. Only the final
+	// bounded page resolves relay origins, rather than doing one origins query
+	// for every historical note before discarding all but the newest 100.
 	posts, err := r.notes.ListByAuthor(ctx, r.self)
 	if err != nil {
 		return StudyCohortSnapshot{}, fmt.Errorf("rendezvous: cohort posts: %w", err)
 	}
+	items := make([]StudyCohortPost, 0, min(len(posts), studyCohortRecentPostLimit)+studyCohortRecentPostLimit)
 	seen := map[string]bool{}
 	for _, note := range posts {
 		if note.ID == "" || seen[note.ID] {
 			continue
 		}
+		switch note.Kind {
+		case network.KindTextNote, network.KindComment, 31923:
+		default:
+			continue
+		}
 		seen[note.ID] = true
-		if note.Kind != network.KindTextNote && note.Kind != network.KindComment {
-			continue
-		}
 		out.PostCounts[fmt.Sprint(note.Kind)]++
-		if len(out.Posts) >= studyCohortRecentPostLimit {
-			continue
+		if len(items) < studyCohortRecentPostLimit {
+			items = append(items, studyCohortNoteContent(note))
 		}
-		seenOn, err := r.notes.OriginsFor(ctx, note.ID)
-		if err != nil {
-			return StudyCohortSnapshot{}, fmt.Errorf("rendezvous: cohort post origins: %w", err)
-		}
-		out.Posts = append(out.Posts, StudyCohortPost{
-			ID: note.ID, Author: note.Author.Node.Pubkey, Kind: note.Kind,
-			Tags: append([]string{}, note.Tags...), Text: note.Content,
-			CreatedAt: note.Timestamp.Unix(), SeenOn: seenOn,
-		})
 	}
+	if r.reposts != nil {
+		boosts, err := r.reposts.ListByReposter(ctx, r.self, studyCohortRecentPostLimit)
+		if err != nil {
+			return StudyCohortSnapshot{}, fmt.Errorf("rendezvous: cohort reposts: %w", err)
+		}
+		for _, boost := range boosts {
+			if boost.RepostEventID == "" || seen[boost.RepostEventID] {
+				continue
+			}
+			target, err := r.notes.Get(ctx, boost.PostID)
+			if err != nil {
+				continue
+			}
+			wrapperKind := 6
+			switch target.Kind {
+			case network.KindTextNote:
+			case 31923:
+				wrapperKind = 16
+			default:
+				continue
+			}
+			seen[boost.RepostEventID] = true
+			out.PostCounts[fmt.Sprint(wrapperKind)]++
+			item := studyCohortNoteContent(target)
+			item.ID = boost.RepostEventID
+			item.Author = r.self
+			item.Kind = wrapperKind
+			item.CreatedAt = boost.CreatedAt
+			item.TargetID = target.ID
+			item.TargetKind = target.Kind
+			item.TargetAuthor = target.Author.Node.Pubkey
+			items = append(items, item)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].CreatedAt == items[j].CreatedAt {
+			return items[i].ID < items[j].ID
+		}
+		return items[i].CreatedAt > items[j].CreatedAt
+	})
+	if len(items) > studyCohortRecentPostLimit {
+		items = items[:studyCohortRecentPostLimit]
+	}
+	for i := range items {
+		seenOn, err := r.notes.OriginsFor(ctx, items[i].ID)
+		if err != nil {
+			return StudyCohortSnapshot{}, fmt.Errorf("rendezvous: cohort content origins: %w", err)
+		}
+		items[i].SeenOn = seenOn
+	}
+	out.Posts = items
 	return out, nil
 }
 

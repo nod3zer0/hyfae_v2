@@ -26,7 +26,9 @@ pages over the same SQLite file.
 | `GET/POST /admin/login`, `POST /admin/logout` | admin token on the form | Session issue/clear |
 | `GET /admin/`, `/admin/network`, `/admin/events`, `/admin/surveys`, `/admin/participant/{id}` | signed session cookie | Dashboard pages, including the auto-refreshing interactive network view |
 | `GET /admin/network/data?installId=<id>` | signed session cookie | Latest graph snapshot, growth history, participant diagnostics, and recent user reports |
-| `GET /admin/cohort`, `GET /admin/cohort/data` | signed session cookie | Named-cohort people, follows, recent authored content, tags, and relay provenance |
+| `GET /admin/cohort`, `GET /admin/cohort/data` | signed session cookie | Named-cohort people and merged follow chart |
+| `GET /admin/content`, `GET /admin/content/data` | signed session cookie | Authored posts, comments, reposts, calendar events, and relay provenance with author/type/tag/relay/text/order filters |
+| `GET /admin/reports` | signed session cookie | User reports with category/participant/text/screenshot/order/limit controls and diagnostic tails |
 | `GET /admin/export/{id}` | signed session cookie | CSV export of one participant |
 | `POST /admin/delete/{id}` | signed session cookie | Delete every linked record for one ID |
 
@@ -92,6 +94,20 @@ Study builds start with sharing on; **Settings → Diagnostics** can turn it off
 
 Open **Live network** during the test. The participant selector and center node use the latest explicitly shared cohort display name when available; contact aliases remain pseudonymous. The page polls every 5 seconds, animates changed graph membership, supports pan/zoom and relationship/tag/trust/search filters, and exposes person/relay counts on click. The growth chart uses the last 100 changed snapshots; participant diagnostics and the latest user reports update beside it. The client checks graph changes every 15 seconds and sends those immediately. Relay health is captured separately about once a minute and drives response/write evidence, classified failure reasons, and fresh/stale/unknown status. Stop the collector and remove `/tmp/hyfae-study-local` to discard the local run.
 
+## Real-relay cohort QA
+
+With the local collector running, the opt-in FFI live test boots three fresh named QA identities, connects each to the same real relay, and publishes 3 posts, 2 comments, 3 reposts (including a calendar repost), and 2 calendar events. It retries persisted signed notes directly once to ride out publish races, independently queries every event back with a valid signature, records that relay as provenance, and uploads each participant's actual `rendezvous.studyCohort` snapshot to the collector. Public-relay content is permanent and is tagged `hyfae-e2e`, `hyfae-study`, and a unique run tag.
+
+```sh
+cd backend
+HYFAE_LIVE_RELAY=wss://relay.nostr.net \
+HYFAE_STUDY_COLLECTOR=http://127.0.0.1:18787/v1/study/events \
+HYFAE_STUDY_TOKEN=local-ingest-token \
+go test -tags sqlite_fts5 ./cmd/hyfae_ffi -run '^TestLiveNamedCohortRelayQA$' -count=1 -v
+```
+
+Both environment gates are required; ordinary test runs skip this live path. Review the resulting users and filters under **Cohort network** and **Authored content**. Do not point the test at a production study collector unless the synthetic QA users and content are intended to remain there.
+
 ## Cohort artifacts and later review
 
 Build every tier with the same collector and build stamp by passing the study values through `make testbuild`:
@@ -103,9 +119,9 @@ make testbuild \
   PUBLIC_CLIENT_URL=https://app.hyfae.network
 ```
 
-Without `TELEMETRY_URL`, artifacts remain endpointless and send nothing. The dashboard's **Cohort (names & content)** page merges the latest snapshots into a cross-participant directed follow chart (not one participant's view), with named participants shown by default and optional unnamed contacts. It also shows profiles, follows, the newest 100 posts/comments per participant, tags, and relay provenance. **Overview** labels each install with its latest cohort display name when available. Snapshots upload only when that data changes. **Live network**, **Recent events**, **Surveys**, and each participant page provide the operational and chronological views; CSV export and deletion are per install ID.
+Without `TELEMETRY_URL`, artifacts remain endpointless and send nothing. The dashboard's **Cohort network** page merges the latest snapshots into a cross-participant directed follow chart (not one participant's view), with named participants shown by default and optional unnamed contacts. **Authored content** lists the newest 100 posts, comments, reposts, and calendar events per participant, including repost targets, calendar title/time/location, tags, and actual relay provenance; combine text, author, type, tag, relay, and chronological filters. **User reports** provides global category totals plus description, category, participant, screenshot, ordering, and page-size controls, with named participant links and failed-operation/diagnostic evidence from each report's telemetry tail. **Overview** labels each install with its latest cohort display name when available. Snapshots upload only when that data changes. **Live network**, **Recent events**, **Surveys**, and each participant page provide the operational and chronological views; CSV export and deletion are per install ID.
 
-The invitation must disclose both channels before launch: ordinary behavioral/pseudonymous telemetry and the named first-cohort channel (display name, pubkey, follows, post/comment text and IDs, tags, and relay provenance). Searches, DM text, and private keys are excluded. Diagnostics repeats this disclosure and the same switch controls both channels; opting out drops pending data from both. Deleting an account drops pending telemetry and rotates the install ID.
+The invitation must disclose both channels before launch: ordinary behavioral/pseudonymous telemetry and the named first-cohort channel (display name, pubkey, follows, post/comment/repost/calendar-event text and IDs, repost targets, calendar title/time/location, tags, and relay provenance). Searches, DM text, and private keys are excluded. Diagnostics repeats this disclosure and the same switch controls both channels; opting out drops pending data from both. Deleting an account drops pending telemetry and rotates the install ID.
 
 ## TLS reverse proxy
 

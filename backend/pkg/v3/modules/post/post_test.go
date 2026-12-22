@@ -674,6 +674,23 @@ func TestPost_RepostPublishesWrappedKind6AndUpdatesCount(t *testing.T) {
 	if raw.RepostEventID == "" {
 		t.Error("repost row has no RepostEventID")
 	}
+	stored, err := bob.store.Notes().Get(context.Background(), raw.RepostEventID)
+	if err != nil {
+		t.Fatalf("signed repost wrapper was not persisted: %v", err)
+	}
+	if stored.Kind != post.KindRepost || string(stored.Raw) == "" {
+		t.Fatalf("stored repost kind/raw = %d/%d", stored.Kind, len(stored.Raw))
+	}
+	var wrapper nostr.Event
+	if err := json.Unmarshal(stored.Raw, &wrapper); err != nil {
+		t.Fatalf("decode stored repost: %v", err)
+	}
+	if wrapper.Content != string(created.Note.Raw) {
+		t.Fatal("stored repost does not embed the target's exact signed bytes")
+	}
+	if ok, err := wrapper.CheckSignature(); err != nil || !ok {
+		t.Fatalf("stored repost signature = %v, %v", ok, err)
+	}
 
 	// Both bob and alice should now see repostCount=1, repostedBySelf
 	// true for bob and false for alice.

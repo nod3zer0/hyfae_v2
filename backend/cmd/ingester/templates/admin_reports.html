@@ -1,0 +1,88 @@
+{{define "admin_reports.html"}}
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>User reports</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{font-family:system-ui,sans-serif;margin:1.5rem;line-height:1.4}
+table{border-collapse:collapse;margin:.5rem 0;width:100%}
+th,td{border:1px solid #bbb;padding:.3rem .5rem;text-align:left;vertical-align:top}
+th{background:#f2f2f2}
+code{font-size:.9em}
+.muted{color:#5f6b62;font-size:.88rem}
+.report-desc{white-space:pre-wrap;max-width:34rem}
+.diag{color:#87372e;font-size:.85rem}
+.shot{max-width:12rem;max-height:8rem;display:block;border:1px solid #b8c2bb;border-radius:4px}
+.totals{display:flex;gap:1rem;flex-wrap:wrap;margin:.4rem 0}
+form.filters{display:flex;gap:.6rem;flex-wrap:wrap;align-items:end;margin:.8rem 0;border:1px solid #ccd4ce;border-radius:8px;padding:.6rem;background:#f7f9f7}
+form.filters label{display:flex;flex-direction:column;font-size:.85rem;color:#5f6b62;gap:.15rem}
+form.filters input,form.filters select{font:inherit;padding:.3rem;border:1px solid #b8c2bb;border-radius:5px}
+form.filters input[type=text]{width:16rem}
+</style></head>
+<body>
+{{template "admin_nav.html" .}}
+<h1>User reports</h1>
+
+<section aria-label="Global category totals">
+  <h2>All reports</h2>
+  <div class="totals">
+  {{range .Totals}}<span><strong>{{.Count}}</strong> {{.Category}}</span>{{end}}
+    <span><strong>{{.TotalReports}}</strong> total</span>
+  </div>
+</section>
+
+<form class="filters" method="GET" action="/admin/reports">
+  <label for="f-q">Search description<input id="f-q" type="text" name="q" value="{{.Query}}"></label>
+  <label for="f-category">Category<select id="f-category" name="category">
+    <option value="">All categories</option>
+    {{range .Categories}}<option value="{{.}}"{{if eq . $.Category}} selected{{end}}>{{.}}</option>{{end}}
+  </select></label>
+  <label for="f-participant">Participant<select id="f-participant" name="installId">
+    <option value="">All participants</option>
+    {{range .Participants}}<option value="{{.InstallID}}"{{if eq .InstallID $.Participant}} selected{{end}}>{{.Name}} ({{.ShortID}})</option>{{end}}
+  </select></label>
+  <label for="f-screenshot">Screenshot<select id="f-screenshot" name="screenshot">
+    <option value="">Any</option>
+    <option value="yes"{{if eq .Screenshot "yes"}} selected{{end}}>With screenshot</option>
+    <option value="no"{{if eq .Screenshot "no"}} selected{{end}}>Without screenshot</option>
+  </select></label>
+  <label for="f-sort">Sort<select id="f-sort" name="sort">
+    <option value="newest"{{if eq .Sort "newest"}} selected{{end}}>Newest first</option>
+    <option value="oldest"{{if eq .Sort "oldest"}} selected{{end}}>Oldest first</option>
+  </select></label>
+  <label for="f-limit">Show<select id="f-limit" name="limit">
+    {{range .Limits}}<option value="{{.}}"{{if eq . $.Limit}} selected{{end}}>{{.}}</option>{{end}}
+  </select></label>
+  <button type="submit">Apply filters</button>
+  <a href="/admin/reports">Clear filters</a>
+</form>
+
+<p class="muted" role="status">Showing {{len .Reports}} of {{.Matched}} matching reports ({{.TotalReports}} stored).</p>
+
+<table>
+<tr><th>Time (UTC)</th><th>Category</th><th>Description</th><th>Participant</th><th>Screen</th><th>Version</th><th>Screenshot</th><th>Failed steps from telemetry tail</th></tr>
+{{range .Reports}}
+<tr>
+  <td>{{.Received}}</td>
+  <td>{{.Category}}</td>
+  <td class="report-desc">{{.Description}}</td>
+  <td>{{if .ParticipantName}}<a href="/admin/participant/{{.InstallID}}">{{.ParticipantName}}</a> <span class="muted">({{.InstallID}})</span>{{else if .InstallID}}<a href="/admin/participant/{{.InstallID}}"><code>{{.InstallID}}</code></a>{{else}}<span class="muted">unknown</span>{{end}}</td>
+  <td>{{.Screen}}</td>
+  <td>{{.AppVersion}}{{if .Build}}<br><span class="muted">{{.Build}} / {{.Tier}}</span>{{end}}</td>
+  <td>{{if .ScreenshotURL}}<a href="{{.ScreenshotURL}}"><img class="shot" src="{{.ScreenshotURL}}" alt="Report screenshot"></a>{{else}}<span class="muted">none</span>{{end}}</td>
+  <td>
+    {{if .Diagnostics}}
+    <ul class="diag" style="margin:0;padding-left:1.1rem">
+    {{range .Diagnostics}}<li>{{.}}</li>{{end}}
+    </ul>
+    {{if .DiagnosticsMore}}<span class="muted">+{{.DiagnosticsMore}} more</span>{{end}}
+    {{else}}<span class="muted">none recorded</span>{{end}}
+  </td>
+</tr>
+{{else}}
+<tr><td colspan="8">No reports match the current filters. <a href="/admin/reports">Clear filters</a></td></tr>
+{{end}}
+</table>
+</body>
+</html>
+{{end}}

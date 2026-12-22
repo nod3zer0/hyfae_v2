@@ -71,4 +71,69 @@ void main() {
       );
     },
   );
+
+  test('calendar and repost details survive cohort encoding', () {
+    const alice =
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const bob =
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    const eventID =
+        'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
+    const repostID =
+        'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd';
+    final snapshot = CohortSnapshot.fromJson(<String, Object?>{
+      'self': <String, Object?>{'pubkey': alice, 'name': 'Alice Test'},
+      'posts': <Object?>[
+        <String, Object?>{
+          'id': eventID,
+          'author': alice,
+          'kind': 31923,
+          'title': 'Relay meetup',
+          'location': 'Prague',
+          'start': 1800000100,
+          'end': 1800003700,
+          'text': 'Bring a relay',
+          'tags': <Object?>['hyfae-study'],
+        },
+        <String, Object?>{
+          'id': repostID,
+          'author': alice,
+          'kind': 16,
+          'targetId': eventID,
+          'targetKind': 31923,
+          'targetAuthor': bob,
+          'title': 'Relay meetup',
+          'text': 'Bring a relay',
+        },
+      ],
+    });
+    final encoded = snapshot.toJson();
+    final posts = encoded['posts']! as List<Object?>;
+    expect(posts[0], <String, Object?>{
+      'id': eventID,
+      'author': alice,
+      'kind': 31923,
+      'tags': <String>['hyfae-study'],
+      'text': 'Bring a relay',
+      'createdAt': 0,
+      'seenOn': <String>[],
+      'title': 'Relay meetup',
+      'location': 'Prague',
+      'start': 1800000100,
+      'end': 1800003700,
+    });
+    expect(posts[1], <String, Object?>{
+      'id': repostID,
+      'author': alice,
+      'kind': 16,
+      'tags': <String>[],
+      'text': 'Bring a relay',
+      'createdAt': 0,
+      'seenOn': <String>[],
+      'title': 'Relay meetup',
+      'targetId': eventID,
+      'targetKind': 31923,
+      'targetAuthor': bob,
+    });
+  });
 }

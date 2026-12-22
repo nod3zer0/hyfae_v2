@@ -1,0 +1,89 @@
+{{define "admin_content.html"}}
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Authored cohort content</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{font-family:system-ui,sans-serif;color:#172018;background:#fff}
+*{box-sizing:border-box}body{margin:1.25rem;line-height:1.4}button,input,select{font:inherit}
+a{color:#285f35}.muted{color:#5f6b62;font-size:.88rem}.notice{padding:.7rem;border:1px solid #c9a85c;background:#fff9e9;border-radius:6px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:.6rem;margin:.8rem 0}.stat{border:1px solid #ccd4ce;border-radius:8px;padding:.6rem;background:#f7f9f7}.stat strong{display:block;font-size:1.5rem}
+.filters{display:flex;gap:.55rem;align-items:end;flex-wrap:wrap;margin:1rem 0}.filters label{display:grid;gap:.2rem;font-size:.82rem;color:#5f6b62}.filters input,.filters select{padding:.42rem;border:1px solid #b8c2bb;border-radius:5px;max-width:15rem}.filters input[type=search]{min-width:18rem}.filters button{padding:.45rem .7rem}
+.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.91rem}th,td{text-align:left;vertical:top;border-bottom:1px solid #e1e6e2;padding:.55rem}th{background:#f5f7f5;white-space:nowrap}.content-text{min-width:18rem;max-width:42rem;white-space:pre-wrap;word-break:break-word}.content-title{font-size:1rem}.key{font:.74rem ui-monospace,monospace;word-break:break-all;color:#5f6b62}.relay-list{font:.78rem ui-monospace,monospace;word-break:break-all;min-width:12rem}.tag{display:inline-block;border:1px solid #b9c9bc;border-radius:999px;padding:.15rem .5rem;margin:.12rem;cursor:pointer;background:#f4f8f4}.empty{color:#6a766d;padding:1rem;text-align:center}.kind{font-weight:600;white-space:nowrap}.event-meta{margin:.3rem 0;color:#46534a}
+</style></head>
+<body>
+{{template "admin_nav.html" .}}
+<h1>Authored content</h1>
+<p class="notice"><strong>Private testing view:</strong> authored posts, comments, reposts, calendar events, public keys, and actual relay observations from the named cohort.</p>
+<p id="status" class="muted" role="status">Loading authored content…</p>
+<div class="stats" id="stats"></div>
+<div class="filters" aria-label="Content filters">
+  <label for="search">Search<input id="search" type="search" placeholder="Text, title, ID, place, or relay"></label>
+  <label for="author">Author<select id="author"><option value="">All authors</option></select></label>
+  <label for="kind">Type<select id="kind"><option value="">All types</option><option value="1">Posts</option><option value="1111">Comments</option><option value="repost">Reposts (6 + 16)</option><option value="31923">Calendar events</option></select></label>
+  <label for="tag">Tag<select id="tag"><option value="">All tags</option></select></label>
+  <label for="relay">Seen on relay<select id="relay"><option value="">Any relay</option><option value="none">Not observed on a relay</option></select></label>
+  <label for="sort">Order<select id="sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
+  <button id="clear" type="button">Clear filters</button>
+</div>
+<p id="resultCount" class="muted"></p>
+<div class="table-wrap"><table><thead><tr><th>Type</th><th>Author</th><th>Content</th><th>Tags</th><th>Relay provenance</th><th>Authored</th></tr></thead><tbody id="rows"></tbody></table></div>
+<script>
+'use strict';
+let DATA={people:[],posts:[],tags:[]};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const short=s=>s&&s.length>18?s.slice(0,8)+'…'+s.slice(-6):(s||'');
+const person=key=>DATA.people.find(p=>p.pubkey===key);
+const label=key=>{const p=person(key);return p?.name||short(key)||'(unknown)'};
+const fmt=ts=>ts?new Date(ts*1000).toLocaleString():'—';
+function kindName(kind){return ({1:'Post',1111:'Comment',6:'Repost',16:'Event repost',31923:'Calendar event'})[kind]||`Kind ${kind}`}
+function visible(post){
+  const selectedKind=$('kind').value;
+  if(selectedKind==='repost'&&post.kind!==6&&post.kind!==16)return false;
+  if(selectedKind&&selectedKind!=='repost'&&String(post.kind)!==selectedKind)return false;
+  if($('author').value&&post.author!==$('author').value)return false;
+  if($('tag').value&&!post.tags.includes($('tag').value))return false;
+  const relay=$('relay').value;
+  if(relay==='none'&&post.seenOn.length)return false;
+  if(relay&&relay!=='none'&&!post.seenOn.includes(relay))return false;
+  const query=$('search').value.trim().toLowerCase();
+  return !query||[post.id,post.author,label(post.author),post.text,post.title,post.location,post.targetId,label(post.targetAuthor),post.tags.join(' '),post.seenOn.join(' ')].join(' ').toLowerCase().includes(query);
+}
+function fillOptions(){
+  const authors=[...new Set(DATA.posts.map(p=>p.author))].sort((a,b)=>label(a).localeCompare(label(b)));
+  $('author').insertAdjacentHTML('beforeend',authors.map(key=>`<option value="${esc(key)}">${esc(label(key))} · ${esc(short(key))}</option>`).join(''));
+  const tags=[...new Set(DATA.posts.flatMap(p=>p.tags))].sort((a,b)=>a.localeCompare(b));
+  $('tag').insertAdjacentHTML('beforeend',tags.map(tag=>`<option value="${esc(tag)}">#${esc(tag)}</option>`).join(''));
+  const relays=[...new Set(DATA.posts.flatMap(p=>p.seenOn))].sort();
+  $('relay').insertAdjacentHTML('beforeend',relays.map(relay=>`<option value="${esc(relay)}">${esc(relay)}</option>`).join(''));
+}
+function contentHTML(post){
+  const title=post.title?`<div class="content-title"><strong>${esc(post.title)}</strong></div>`:'';
+  const target=post.targetId?`<div class="muted">Target: ${esc(label(post.targetAuthor))} · <span class="key" title="${esc(post.targetId)}">${esc(short(post.targetId))}${post.targetKind?` · kind ${post.targetKind}`:''}</span></div>`:'';
+  const event=post.start?`<div class="event-meta">${esc(fmt(post.start))}${post.end?' – '+esc(fmt(post.end)):''}${post.location?' · '+esc(post.location):''}</div>`:post.location?`<div class="event-meta">${esc(post.location)}</div>`:'';
+  return `${title}${target}${event}<div class="content-text">${esc(post.text||'(no text)')}</div><div class="key" title="${esc(post.id)}">${esc(post.id)}</div>`;
+}
+function render(){
+  const direction=$('sort').value==='oldest'?1:-1;
+  const rows=DATA.posts.filter(visible).sort((a,b)=>direction*(a.createdAt-b.createdAt||a.id.localeCompare(b.id)));
+  $('resultCount').textContent=`Showing ${rows.length} of ${DATA.posts.length} authored items`;
+  const counts=[['Shown',rows.length],['Posts',rows.filter(p=>p.kind===1).length],['Comments',rows.filter(p=>p.kind===1111).length],['Reposts',rows.filter(p=>p.kind===6||p.kind===16).length],['Calendar events',rows.filter(p=>p.kind===31923).length],['Relay-observed',rows.filter(p=>p.seenOn.length>0).length]];
+  $('stats').innerHTML=counts.map(([name,value])=>`<div class="stat"><strong>${value}</strong>${esc(name)}</div>`).join('');
+  $('rows').innerHTML=rows.length?rows.map(post=>`<tr><td class="kind">${esc(kindName(post.kind))}<br><span class="muted">kind ${post.kind}</span></td><td><strong>${esc(label(post.author))}</strong><br><span class="key">${esc(short(post.author))}</span></td><td>${contentHTML(post)}</td><td>${post.tags.map(tag=>`<button type="button" class="tag" data-tag="${esc(tag)}">#${esc(tag)}</button>`).join('')||'—'}</td><td class="relay-list">${post.seenOn.map(esc).join('<br>')||'<span class="muted">Not observed on a relay</span>'}</td><td>${esc(fmt(post.createdAt))}</td></tr>`).join(''):'<tr><td colspan="6" class="empty">No authored content matches these filters.</td></tr>';
+}
+for(const id of ['search','author','kind','tag','relay','sort'])$(id).addEventListener('input',render);
+$('rows').addEventListener('click',event=>{const button=event.target.closest('[data-tag]');if(!button)return;$('tag').value=button.dataset.tag;render()});
+$('clear').addEventListener('click',()=>{for(const id of ['search','author','kind','tag','relay'])$(id).value='';$('sort').value='newest';render()});
+async function load(){
+  try{
+    const response=await fetch('/admin/content/data',{cache:'no-store'});
+    if(!response.ok)throw new Error(`HTTP ${response.status}`);
+    DATA=await response.json();fillOptions();render();
+    $('status').textContent=`Updated ${new Date(DATA.generatedAt*1000).toLocaleString()} · ${DATA.people.filter(p=>p.installId).length} named participants`;
+  }catch(error){$('status').textContent=`Authored content unavailable: ${error.message}`;$('rows').innerHTML='<tr><td colspan="6" class="empty">Could not load authored content.</td></tr>'}
+}
+load();
+</script>
+</body></html>
+{{end}}

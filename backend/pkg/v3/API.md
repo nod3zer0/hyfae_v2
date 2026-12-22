@@ -3311,6 +3311,13 @@ _None._
 | `postCounts` | `map[string]int` |
 | `posts` | `[]rendezvous.StudyCohortPost` |
 
+`posts` is the bounded authored-content stream: kinds 1 (post), 1111
+(comment), 6/16 (post/calendar repost), and 31923 (calendar event). Each row
+carries text, topic tags, author, ID, creation time, and observed relay
+origins. Repost rows also carry `targetId`, `targetKind`, and `targetAuthor`.
+Calendar rows and calendar-repost targets carry `title`, `location`, `start`,
+and `end` when present. `postCounts` uses the same kind keys.
+
 ### rendezvous.studySnapshot
 
 **Request**
