@@ -11,6 +11,7 @@ import (
 
 type studyNetworkParticipant struct {
 	InstallID   string `json:"installId"`
+	Name        string `json:"name"`
 	LastTS      int64  `json:"lastTs"`
 	People      int    `json:"people"`
 	Relays      int    `json:"relays"`
@@ -205,8 +206,13 @@ func (s *server) networkParticipants(r *http.Request) ([]studyNetworkParticipant
 		return nil, err
 	}
 
+	names, err := s.cohortParticipantNames(r.Context())
+	if err != nil {
+		return nil, err
+	}
 	out := make([]studyNetworkParticipant, 0, len(byID))
 	for _, participant := range byID {
+		participant.Name = names[participant.InstallID]
 		out = append(out, *participant)
 	}
 	sort.Slice(out, func(i, j int) bool {

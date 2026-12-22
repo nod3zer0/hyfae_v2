@@ -21,7 +21,7 @@ a{color:#285f35}.toolbar{display:flex;gap:.65rem;align-items:center;flex-wrap:wr
 <body>
 {{template "admin_nav.html" .}}
 <h1>Live study network</h1>
-<p class="muted">Pseudonymous participant snapshots. Aliases are per install; no names, pubkeys, note IDs, post/reply bodies, or DM content are collected. Counts describe each participant's local view.</p>
+<p class="muted">Named participants come from their separate cohort snapshots; contact aliases remain pseudonymous per install. Counts describe each participant's local view. Use <a href="/admin/cohort">Cohort</a> for the merged cross-participant graph.</p>
 <div class="toolbar">
   <label>Participant <select id="participant" aria-label="Participant"></select></label>
   <button id="refresh" type="button">Refresh</button>
@@ -71,6 +71,7 @@ function svgEl(name,attrs={}){const el=document.createElementNS(svgNS,name);for(
 function textEl(text,attrs={}){const el=svgEl('text',attrs);el.textContent=text;return el}
 function selectedParticipant(){return $('participant').value||state.data?.selected||''}
 function currentParticipant(){return state.data?.participants.find(p=>p.installId===selectedParticipant())}
+function currentParticipantName(){return currentParticipant()?.name||'Participant'}
 async function load(manual=false){
   if(document.hidden&&!manual)return;
   const id=selectedParticipant();
@@ -85,7 +86,7 @@ async function load(manual=false){
 }
 function renderParticipants(){
   const select=$('participant'),wanted=state.selected||state.data.selected;
-  select.innerHTML=state.data.participants.map(p=>`<option value="${esc(p.installId)}">${esc(p.installId.slice(0,8))} · ${p.people} people · ${p.issues} issues${p.hasSnapshot?'':' · no graph'}</option>`).join('');
+  select.innerHTML=state.data.participants.map(p=>`<option value="${esc(p.installId)}">${esc(p.name||'Unnamed')} · ${esc(p.installId.slice(0,8))} · ${p.people} people · ${p.issues} issues${p.hasSnapshot?'':' · no graph'}</option>`).join('');
   select.value=wanted;state.selected=select.value;
 }
 function renderSummary(){
@@ -122,19 +123,20 @@ function renderGraph(){
   for(const edge of model.follows){if(!byKey.has(edge.from)||!byKey.has(edge.to))continue;const a=byKey.get(edge.from),b=byKey.get(edge.to);$('edges').append(svgEl('line',{x1:a.x,y1:a.y,x2:b.x,y2:b.y,class:'edge'}))}
   for(const relay of model.relays){const r=byKey.get(relay.id);for(const user of relay.users){if(!byKey.has(user))continue;const p=byKey.get(user);$('edges').append(svgEl('line',{x1:r.x,y1:r.y,x2:p.x,y2:p.y,class:'edge relay-edge'}))}}
   const layer=$('nodes'),old=new Map([...layer.children].map(el=>[el.dataset.key,el]));
-  for(const node of nodes){let el=old.get(node.key),created=false;old.delete(node.key);if(!el){el=createNode(node);created=true}el.classList.toggle('selected',state.nodeKey===node.key);if(created){el.setAttribute('transform','translate(480 280)');layer.append(el);requestAnimationFrame(()=>el.setAttribute('transform',`translate(${node.x} ${node.y})`))}else el.setAttribute('transform',`translate(${node.x} ${node.y})`)}
+  for(const node of nodes){let el=old.get(node.key),created=false;old.delete(node.key);if(!el){el=createNode(node);created=true}el.classList.toggle('selected',state.nodeKey===node.key);if(node.type==='self'){const name=currentParticipantName();el.setAttribute('aria-label',name);const label=el.querySelector('text');if(label)label.textContent=name}if(created){el.setAttribute('transform','translate(480 280)');layer.append(el);requestAnimationFrame(()=>el.setAttribute('transform',`translate(${node.x} ${node.y})`))}else el.setAttribute('transform',`translate(${node.x} ${node.y})`)}
   for(const el of old.values())el.remove();
   if(!nodes.length){layer.append(textEl('No matching graph nodes',{x:480,y:280,'text-anchor':'middle',class:'muted'}))}
 }
 function createNode(node){
-  const el=svgEl('g',{class:'node',tabindex:'0',role:'button','aria-label':node.type==='self'?'Participant':node.type==='person'?'Person '+node.data.id:'Relay '+node.data.host});el.dataset.key=node.key;
+  const participantName=currentParticipantName();
+  const el=svgEl('g',{class:'node',tabindex:'0',role:'button','aria-label':node.type==='self'?participantName:node.type==='person'?'Person '+node.data.id:'Relay '+node.data.host});el.dataset.key=node.key;
   if(node.type==='relay'){el.append(svgEl('rect',{x:-10,y:-10,width:20,height:20,rx:3,fill:node.data.disabled?'#d1d5d2':node.data.self?'#8db89a':'#dbc792'}))}else{el.append(svgEl('circle',{r:node.type==='self'?19:13,fill:node.type==='self'?'#5c926b':node.data.followed?'#9bc4a6':'#e1e7e2'}))}
-  const label=node.type==='self'?'You':node.type==='person'?node.data.id:node.data.host;el.append(textEl(label,{x:0,y:node.type==='relay'?27:31,'text-anchor':'middle'}));
+  const label=node.type==='self'?participantName:node.type==='person'?node.data.id:node.data.host;el.append(textEl(label,{x:0,y:node.type==='relay'?27:31,'text-anchor':'middle'}));
   const open=event=>{event.stopPropagation();showDetail(node)};el.addEventListener('click',open);el.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open(event)}});return el;
 }
 function showDetail(node){
   state.nodeKey=node.key;renderGraph();
-  if(node.type==='self'){$('detail').innerHTML='<h2>Participant</h2><p>The center node is the selected install. Open its full event history from the participant link below.</p><p><a href="/admin/participant/'+esc(selectedParticipant())+'">Participant events</a></p>';return}
+  if(node.type==='self'){$('detail').innerHTML='<h2>'+esc(currentParticipantName())+'</h2><p>The center node is the selected install. Open its full event history from the participant link below.</p><p><a href="/admin/participant/'+esc(selectedParticipant())+'">Participant events</a></p>';return}
   if(node.type==='relay'){const r=node.data;$('detail').innerHTML=`<h2>Relay</h2><table><tr><th>Host</th><td>${esc(r.host)}</td></tr><tr><th>Kind</th><td>${esc(r.kind)}</td></tr><tr><th>Scope</th><td>${r.self?'participant relay':'peer advertised'}</td></tr><tr><th>Disabled</th><td>${r.disabled?'yes':'no'}</td></tr><tr><th>Users</th><td>${r.users.length}</td></tr></table><p>${r.users.map(u=>`<span class="tag">${esc(u)}</span>`).join('')}</p>`;return}
   const p=node.data,tags=Object.entries(p.trustTags||{});$('detail').innerHTML=`<h2>${esc(p.id)}</h2><table><tr><th>Relationship</th><td>${p.followed&&p.follower?'mutual':p.followed?'following':p.follower?'follower':'known only'}</td></tr><tr><th>Following</th><td>${p.following}</td></tr><tr><th>Followers</th><td>${p.followers}</td></tr><tr><th>Posts</th><td>${p.posts}</td></tr><tr><th>Replies</th><td>${p.replies}</td></tr><tr><th>Trust</th><td>${p.trustFound?p.trust.toFixed(2):'not stated'}</td></tr><tr><th>Agreement</th><td>${p.agreementFound?p.agreement.toFixed(2):'not stated'}</td></tr></table><h3>Trust tags</h3><p>${tags.length?tags.map(([t,v])=>`<span class="tag">${esc(t)} · ${v.toFixed(2)}</span>`).join(''):'<span class="muted">none stated</span>'}</p>`;
 }

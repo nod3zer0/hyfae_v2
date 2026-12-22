@@ -27,9 +27,10 @@ code{font-size:.9em}
 
 <h2>Participants ({{len .Participants}} with events, {{.ParticipantsWithEvents}} total)</h2>
 <table>
-<tr><th>Study ID</th><th>Events</th><th>First seen</th><th>Last seen</th><th>Errors</th><th>Error rate</th><th>Avg latency</th><th>Build</th><th>Tier</th><th>Survey</th><th></th><th></th></tr>
+<tr><th>Participant</th><th>Study ID</th><th>Events</th><th>First seen</th><th>Last seen</th><th>Errors</th><th>Error rate</th><th>Avg latency</th><th>Build</th><th>Tier</th><th>Survey</th><th></th><th></th></tr>
 {{range .Participants}}
 <tr>
+  <td>{{if .Name}}<strong>{{.Name}}</strong>{{else}}<span>unnamed</span>{{end}}</td>
   <td><a href="/admin/participant/{{.InstallID}}"><code>{{.InstallID}}</code></a></td>
   <td>{{.Events}}</td><td>{{.FirstTS}}</td><td>{{.LastTS}}</td>
   <td>{{.ErrorCount}}</td><td>{{printf "%.0f%%" (pct .ErrorRate)}}</td>
@@ -40,7 +41,7 @@ code{font-size:.9em}
   <td><form method="POST" action="/admin/delete/{{.InstallID}}"><button type="submit">Delete</button></form></td>
 </tr>
 {{else}}
-<tr><td colspan="12">No participants yet.</td></tr>
+<tr><td colspan="13">No participants yet.</td></tr>
 {{end}}
 </table>
 

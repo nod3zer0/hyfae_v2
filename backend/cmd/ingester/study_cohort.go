@@ -51,6 +51,35 @@ type studyCohortPost struct {
 	SeenOn    []string `json:"seenOn"`
 }
 
+// cohortParticipantNames resolves install IDs to the latest explicitly shared
+// cohort display name without loading posts or relay provenance into admin views.
+func (s *server) cohortParticipantNames(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT install_id, payload FROM study_cohort_snapshots
+		 WHERE id IN (SELECT MAX(id) FROM study_cohort_snapshots GROUP BY install_id)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	names := map[string]string{}
+	for rows.Next() {
+		var installID, raw string
+		if err := rows.Scan(&installID, &raw); err != nil {
+			return nil, err
+		}
+		var snapshot struct {
+			Self studyCohortIdentity `json:"self"`
+		}
+		if json.Unmarshal([]byte(raw), &snapshot) != nil {
+			continue
+		}
+		if name := strings.TrimSpace(snapshot.Self.Name); name != "" {
+			names[installID] = name
+		}
+	}
+	return names, rows.Err()
+}
+
 var studyPubkey = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func cohortText(s string, max int) string {

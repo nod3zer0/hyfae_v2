@@ -395,6 +395,7 @@ func (s *server) overviewData(r *http.Request) (map[string]any, error) {
 	}
 	type partRow struct {
 		InstallID   string
+		Name        string
 		Events      int64
 		FirstTS     string
 		LastTS      string
@@ -446,6 +447,13 @@ func (s *server) overviewData(r *http.Request) (map[string]any, error) {
 	prows.Close()
 	if err != nil {
 		return nil, err
+	}
+	names, err := s.cohortParticipantNames(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	for i := range parts {
+		parts[i].Name = names[parts[i].InstallID]
 	}
 	data["Participants"] = parts
 

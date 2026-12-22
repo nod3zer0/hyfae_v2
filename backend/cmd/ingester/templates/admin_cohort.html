@@ -12,7 +12,8 @@ a{color:#285f35}.muted{color:#5f6b62;font-size:.88rem}
 .toolbar{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:1rem 0}.toolbar input{padding:.45rem;min-width:20rem}
 .tag{display:inline-block;border:1px solid #b9c9bc;border-radius:999px;padding:.2rem .55rem;margin:.15rem;cursor:pointer;background:#f4f8f4}.tag.active{background:#dcefe0;border-color:#387447}
 .people{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:.7rem;margin:.8rem 0}.person{border:1px solid #ccd4ce;border-radius:8px;padding:.7rem;cursor:pointer;background:#fff}.person:hover{border-color:#387447}.person h3{margin:.1rem 0 .3rem}.person .key{font: .75rem ui-monospace,monospace;word-break:break-all;color:#5f6b62}.connections{font-size:.9rem;margin:.35rem 0}.connections span{display:inline-block;margin-right:.45rem}
-.posts{width:100%;border-collapse:collapse;margin-top:.7rem;font-size:.92rem}.posts th,.posts td{text-align:left;vertical-align:top;border-bottom:1px solid #e1e6e2;padding:.55rem}.posts th{background:#f5f7f5}.post-text{max-width:44rem;white-space:pre-wrap;word-break:break-word}.relay-list{font:.78rem ui-monospace,monospace;word-break:break-all}.empty{color:#6a766d;padding:1rem 0}.notice{padding:.7rem;border:1px solid #c9a85c;background:#fff9e9;border-radius:6px}
+.posts{width:100%;border-collapse:collapse;margin-top:.7rem;font-size:.92rem}.posts th,.posts td{text-align:left;vertical:top;border-bottom:1px solid #e1e6e2;padding:.55rem}.posts th{background:#f5f7f5}.post-text{max-width:44rem;white-space:pre-wrap;word-break:break-word}.relay-list{font:.78rem ui-monospace,monospace;word-break:break-all}.empty{color:#6a766d;padding:1rem 0}.notice{padding:.7rem;border:1px solid #c9a85c;background:#fff9e9;border-radius:6px}
+.graph-panel{border:1px solid #ccd4ce;border-radius:8px;padding:.75rem;margin:.8rem 0;background:#f7f9f7}.graph-heading{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}.graph-heading h2{margin:0}.graph-heading label{font-size:.9rem}#cohortGraph{display:block;width:100%;height:560px;margin-top:.4rem}.cohort-edge{stroke:#819087;stroke-width:1.25;opacity:.5}.cohort-node{cursor:pointer}.cohort-node circle{fill:#9bc4a6;stroke:#33443a;stroke-width:1.2}.cohort-node.contact circle{fill:#e1e7e2}.cohort-node.selected circle{stroke:#0b6e35;stroke-width:3}.cohort-node text{font-size:11px;fill:#172018;paint-order:stroke;stroke:#f7f9f7;stroke-width:3px;stroke-linejoin:round}.cohort-node:focus{outline:none}.cohort-node:focus circle{stroke:#0b6e35;stroke-width:3}
 </style></head>
 <body>
 {{template "admin_nav.html" .}}
@@ -21,6 +22,15 @@ a{color:#285f35}.muted{color:#5f6b62;font-size:.88rem}
 <p class="muted" id="status">Loading cohort snapshots…</p>
 <div class="stats" id="stats"></div>
 <div class="toolbar"><input id="search" type="search" placeholder="Search names, pubkeys, post text, tags, or relay URLs"><button id="clear">Clear filters</button><span id="activeFilter" class="muted"></span></div>
+<section class="graph-panel" aria-label="Merged cohort network">
+  <div class="graph-heading"><h2>Cohort network — merged view</h2><label><input id="cohortAllPeople" type="checkbox"> include unnamed contacts</label></div>
+  <p class="muted">Latest snapshots from every participant combined, not one participant's view. Arrows point from follower to followed; double arrows are mutual follows.</p>
+  <svg id="cohortGraph" viewBox="0 0 960 560" role="img" aria-label="Cross-participant follow graph">
+    <defs><marker id="cohortArrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 Z" fill="#65766b"></path></marker></defs>
+    <g id="cohortGraphEdges"></g><g id="cohortGraphNodes"></g>
+  </svg>
+  <p id="cohortGraphSummary" class="muted"></p>
+</section>
 <h2>People &amp; connections</h2>
 <div id="people" class="people"></div>
 <h2>Tags</h2>
@@ -35,6 +45,15 @@ let selectedTag = null;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const short = s => s && s.length > 18 ? s.slice(0, 8) + '…' + s.slice(-6) : (s || '');
+const svgNS = 'http://www.w3.org/2000/svg';
+function svgEl(name, attrs = {}) {
+  const el = document.createElementNS(svgNS, name);
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+  return el;
+}
+function svgText(text, attrs = {}) {
+  const el = svgEl('text', attrs); el.textContent = text; return el;
+}
 const personByKey = key => DATA.people.find(p => p.pubkey === key);
 const label = key => { const p = personByKey(key); return p && p.name ? p.name : short(key); };
 function matches(text) {
@@ -77,6 +96,57 @@ function renderPeople() {
       ${p.about ? `<div class="muted">${esc(p.about.slice(0, 300))}</div>` : ''}
     </article>`).join('') : '<p class="empty">No matching people.</p>';
 }
+function renderCohortGraph() {
+  const includeContacts = $('cohortAllPeople').checked;
+  const people = DATA.people.filter(p => personVisible(p) && (includeContacts || p.installId || p.pubkey === selectedPerson));
+  const edgeLayer = $('cohortGraphEdges'), nodeLayer = $('cohortGraphNodes');
+  edgeLayer.replaceChildren(); nodeLayer.replaceChildren();
+  if (!people.length) {
+    nodeLayer.append(svgText('No matching cohort participants', {x:480,y:280,'text-anchor':'middle',class:'muted'}));
+    $('cohortGraphSummary').textContent = 'No people match the current filters.';
+    return;
+  }
+  const radius = Math.min(220, Math.max(125, people.length * 11));
+  const nodes = people.map((person, i) => {
+    const angle = -Math.PI / 2 + i * 2 * Math.PI / people.length;
+    return {person, key:person.pubkey, x:480 + Math.cos(angle) * radius, y:280 + Math.sin(angle) * radius,
+      labelX:480 + Math.cos(angle) * (radius + 19), labelY:284 + Math.sin(angle) * (radius + 19),
+      anchor:Math.cos(angle) > .25 ? 'start' : Math.cos(angle) < -.25 ? 'end' : 'middle', r:person.installId ? 12 : 7};
+  });
+  const byKey = new Map(nodes.map(n => [n.key, n]));
+  const following = new Map(nodes.map(n => [n.key, new Set(n.person.following)]));
+  const seenPairs = new Set();
+  let edgeCount = 0;
+  for (const a of nodes) {
+    for (const target of a.person.following) {
+      const b = byKey.get(target);
+      if (!b) continue;
+      const pair = [a.key, b.key].sort().join('|');
+      if (seenPairs.has(pair)) continue;
+      seenPairs.add(pair);
+      const mutual = following.get(b.key)?.has(a.key);
+      const dx = b.x - a.x, dy = b.y - a.y, distance = Math.hypot(dx, dy) || 1;
+      const line = svgEl('line', {x1:a.x + dx / distance * a.r, y1:a.y + dy / distance * a.r,
+        x2:b.x - dx / distance * b.r, y2:b.y - dy / distance * b.r,
+        class:'cohort-edge','marker-end':'url(#cohortArrow)'});
+      if (mutual) line.setAttribute('marker-start', 'url(#cohortArrow)');
+      const title = svgEl('title'); title.textContent = mutual ? `${label(a.key)} ↔ ${label(b.key)}` : `${label(a.key)} follows ${label(b.key)}`;
+      line.append(title); edgeLayer.append(line); edgeCount++;
+    }
+  }
+  for (const node of nodes) {
+    const p = node.person;
+    const el = svgEl('g', {class:`cohort-node${p.installId ? '' : ' contact'}${selectedPerson === p.pubkey ? ' selected' : ''}`,
+      transform:`translate(${node.x} ${node.y})`,tabindex:'0',role:'button','data-person':p.pubkey,
+      'aria-label':`${label(p.pubkey)}, ${p.installId ? 'cohort participant' : 'known contact'}`});
+    el.append(svgEl('circle', {r:node.r}));
+    const title = svgEl('title'); title.textContent = `${label(p.pubkey)}\n${p.pubkey}`; el.append(title);
+    const name = label(p.pubkey), display = name.length > 28 ? name.slice(0, 25) + '…' : name;
+    el.append(svgText(display, {x:node.labelX - node.x,y:node.labelY - node.y,'text-anchor':node.anchor}));
+    nodeLayer.append(el);
+  }
+  $('cohortGraphSummary').textContent = `${nodes.filter(n => n.person.installId).length} participants · ${nodes.length} people shown · ${edgeCount} connections`;
+}
 function renderTags() {
   const counts = new Map(DATA.posts.flatMap(p => p.tags).map(t => [t, 0]));
   DATA.posts.forEach(p => p.tags.forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
@@ -104,14 +174,21 @@ function render() {
     selectedPerson ? `Person: ${label(selectedPerson)}` : '',
     selectedTag ? `Tag: #${selectedTag}` : '',
   ].filter(Boolean).join(' · ');
-  renderStats(); renderPeople(); renderTags(); renderPosts();
+  renderStats(); renderCohortGraph(); renderPeople(); renderTags(); renderPosts();
 }
-$('people').addEventListener('click', event => {
+function pickPerson(event) {
   const person = event.target.closest('[data-person]');
   if (!person) return;
   selectedPerson = selectedPerson === person.dataset.person ? null : person.dataset.person;
   render();
+}
+$('people').addEventListener('click', pickPerson);
+$('cohortGraphNodes').addEventListener('click', pickPerson);
+$('cohortGraphNodes').addEventListener('keydown', event => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault(); pickPerson(event);
 });
+$('cohortAllPeople').addEventListener('input', renderCohortGraph);
 for (const id of ['tags', 'posts']) {
   $(id).addEventListener('click', event => {
     const tag = event.target.closest('[data-tag]');
