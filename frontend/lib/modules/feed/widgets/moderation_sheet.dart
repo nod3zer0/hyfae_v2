@@ -317,8 +317,9 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
       ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
       ref.invalidate(tagCountsProvider);
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.blockTagBlocked(tag))));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.blockTagBlocked(tag))));
     } else {
       setState(() => _blocking = false);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -348,10 +349,10 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
     if (_cwCategories.isNotEmpty) {
       return _cwCategories.map((String c) => 'cw-$c').toList(growable: false);
     }
-    final _ReasonOption? selected = _selected;
-    if (selected == null) return const <String>[];
     final String custom = _customValueController.text.trim();
     if (custom.isNotEmpty) return <String>[custom];
+    final _ReasonOption? selected = _selected;
+    if (selected == null) return const <String>[];
     if (selected.value == 'off-topic/<tag>') {
       return <String>['off-topic/${_offTopicTag ?? ''}'];
     }
@@ -380,8 +381,9 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
     // it exists. Post and media flags keep the optional reason.
     final bool personTarget = personReport || _reportAuthor;
     if (personTarget && _reasonController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.moderationReasonRequired)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.moderationReasonRequired)));
       return;
     }
     final List<MediaAttachment> addressable = _addressableMedia;
@@ -394,8 +396,9 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
       return;
     }
     if (_reportMedia && !personReport && mediaHashes.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.moderationPickMedia)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.moderationPickMedia)));
       return;
     }
     final List<String> values = _resolvedValues;
@@ -758,7 +761,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
                 ),
               ),
 
-            if (!personReport && !_reportAuthor) ...<Widget>[
+            if (cwMode) ...<Widget>[
               ContentWarningPicker(
                 selected: _cwCategories,
                 onSelected: (String category) => setState(() {
@@ -787,7 +790,9 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
                   for (final _ReasonOption option in options)
                     ChoiceChip(
                       label: Text(option.label),
-                      selected: _selected == option,
+                      selected:
+                          _selected?.namespace == option.namespace &&
+                          _selected?.value == option.value,
                       onSelected: (_) => setState(() {
                         _selected = option;
                         _cwCategories.clear();
@@ -836,6 +841,7 @@ class _ModerationSheetState extends ConsumerState<ModerationSheet> {
                     child: TextField(
                       controller: _customValueController,
                       style: HyfaeText.body,
+                      onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         hintText: l10n.moderationCustomValueHint,
                         isDense: true,

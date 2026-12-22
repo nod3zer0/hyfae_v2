@@ -20,7 +20,6 @@
 import 'dart:convert' show jsonEncode;
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -29,6 +28,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // ignore: depend_on_referenced_packages
 import 'package:riverpod/misc.dart' show Override;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart' as intl;
 import 'package:frontend/l10n/generated/app_localizations.dart';
@@ -4706,6 +4706,42 @@ void main() {
         .findAncestorWidgetOfExactType<Material>();
     expect(surface?.color, HyfaeTokens.surface);
     await _capture(tester, 'report_sheet_over_media');
+  });
+
+  testWidgets('content warning sheet: compact category selection', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(780, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpConnected(
+      tester,
+      const Scaffold(
+        body: ModerationSheet(
+          postId: 'post-warning',
+          authorNickname: _authorName,
+          preselectCw: true,
+        ),
+      ),
+    );
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await _settle(tester);
+    for (var i = 0; i < 14; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await _settle(tester);
+    final selected = tester.widget<InputChip>(
+      find.widgetWithText(InputChip, 'Spoilers'),
+    );
+    expect(selected.selected, isTrue);
+    expect(find.byType(ExpansionTile), findsNothing);
+    await _capture(tester, 'cw_sheet_compact');
+
+    await tester.binding.setSurfaceSize(const Size(320, 900));
+    await _settle(tester);
+    expect(tester.takeException(), isNull);
+    await _capture(tester, 'cw_sheet_compact_320');
   });
 
   testWidgets('connected moderation: account evidence and canonical report', (

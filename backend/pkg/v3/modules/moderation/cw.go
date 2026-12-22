@@ -38,7 +38,7 @@ type cwPolicy struct {
 }
 
 func defaultCwPolicy() cwPolicy {
-	return cwPolicy{Default: CwActionShow, Actions: map[string]string{}, Synonyms: map[string]string{}}
+	return cwPolicy{Default: CwActionBlur, Actions: map[string]string{}, Synonyms: map[string]string{}}
 }
 
 func validCwAction(action string) bool {

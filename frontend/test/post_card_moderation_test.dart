@@ -223,6 +223,14 @@ void main() {
     expect(find.text('Author warning: Flashing lights'), findsOneWidget);
   });
 
+  testWidgets('a native spoilers warning blurs with no saved preferences', (
+    WidgetTester tester,
+  ) async {
+    await _pumpCard(tester, contentWarnings: <String>['spoilers']);
+    expect(find.byType(ImageFiltered), findsOneWidget);
+    expect(find.text('Author warning: Spoilers'), findsOneWidget);
+  });
+
   testWidgets(
     'a prompt-tier label renders the agree/disagree row and the vote wire shape',
     (WidgetTester tester) async {

@@ -1026,10 +1026,11 @@ func TestModeration_CwFlagBlursNotHides(t *testing.T) {
 		PostID: coin.Note.ID, Labeler: bob.pubkey(), Namespace: "ugc", Value: "spam", Agree: true,
 	}, nil)
 
-	// The flipped default (the owner's "CWs are being blurred even when
-	// not set in settings"): an unlisted category shows — the card is
-	// there and unblurred. The same vote join puts the row in the
-	// applied tier either way; only the blur consult changed.
+	// An explicit show default leaves the card visible before the
+	// per-category blur override is added below.
+	alice.handle(t, "moderation", "cwSettings.set", moderation.CwSettingsRequest{
+		Default: "show", Actions: map[string]string{},
+	}, nil)
 	var feed post.FeedResponse
 	alice.handle(t, "post", "feed", post.FeedRequest{Tag: "pets"}, &feed)
 	warned := feedCard(feed, spider.Note.ID)

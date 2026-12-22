@@ -1271,7 +1271,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get cwGroupEntertainment => 'Zábava';
 
   @override
-  String get moderationCwSearchHint => 'Hledat kategorie varování';
+  String get moderationCwSelectCategory => 'Vyber kategorii varování k přidání';
 
   @override
   String get moderationCwSeenSection => 'Viděné nebo vlastní na tomto zařízení';

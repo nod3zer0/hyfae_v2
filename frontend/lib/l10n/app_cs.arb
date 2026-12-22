@@ -367,7 +367,7 @@
   "cwGroupHealth": "Duševní a tělesné zdraví",
   "cwGroupAccessibility": "Přístupnost",
   "cwGroupEntertainment": "Zábava",
-  "moderationCwSearchHint": "Hledat kategorie varování",
+  "moderationCwSelectCategory": "Vyber kategorii varování k přidání",
   "moderationCwSeenSection": "Viděné nebo vlastní na tomto zařízení",
   "settingsCwPolicyTitle": "Reakce na varování o obsahu",
   "settingsCwPolicySubtitle": "Vyber, co má každé varování dělat u tebe. Synonyma sdílejí reakci kanonické kategorie a při psaní se vybírá kanonický tvar.",

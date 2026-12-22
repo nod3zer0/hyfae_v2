@@ -35,6 +35,10 @@ void main() {
     await tester.ensureVisible(find.text(l10n.moderationReasonAiGenerated));
     await tester.tap(find.text(l10n.moderationReasonAiGenerated));
     await tester.pump();
+    final selectedChip = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, l10n.moderationReasonAiGenerated),
+    );
+    expect(selectedChip.selected, isTrue);
     await tester.ensureVisible(find.text(l10n.moderationSubmitReport));
     await tester.tap(find.text(l10n.moderationSubmitReport));
     await tester.pumpAndSettle();
@@ -47,12 +51,11 @@ void main() {
     expect(flag.payload['value'], 'ai-generated');
   });
 
-  testWidgets('custom flag field stays open beside the base set', (
+  testWidgets('standalone custom flag submits without a predefined reason', (
     WidgetTester tester,
   ) async {
-    final AppLocalizations l10n = await AppLocalizations.delegate.load(
-      const Locale('en'),
-    );
+    final requests = <EngineRequest>[];
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
     await pumpLocalizedApp(
       tester,
       const Scaffold(
@@ -61,12 +64,28 @@ void main() {
       responses: <String, Map<String, Object?>>{
         'moderation.cwCategories': <String, Object?>{'categories': <Object?>[]},
       },
+      onSend: requests.add,
     );
     await tester.pumpAndSettle();
-    expect(find.text(l10n.moderationReasonAiGenerated), findsOneWidget);
-    // The base set never closes the vocabulary: the custom-value entry
-    // remains reachable (ADR 0010 accept-and-normalise).
-    expect(find.byType(TextField), findsWidgets);
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (Widget w) =>
+            w is TextField &&
+            w.decoration?.hintText == l10n.moderationCustomValueHint,
+      ),
+      'coordinated-harassment',
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.text(l10n.moderationSubmitReport));
+    await tester.tap(find.text(l10n.moderationSubmitReport));
+    await tester.pumpAndSettle();
+
+    final flag = requests.singleWhere(
+      (request) =>
+          request.module == 'moderation' && request.operation == 'flag',
+    );
+    expect(flag.payload['namespace'], 'annotation');
+    expect(flag.payload['value'], 'coordinated-harassment');
   });
 
   testWidgets(

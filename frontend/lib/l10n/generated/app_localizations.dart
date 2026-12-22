@@ -2035,11 +2035,11 @@ abstract class AppLocalizations {
   /// **'Entertainment'**
   String get cwGroupEntertainment;
 
-  /// Search field filtering standard and seen CW categories.
+  /// Dropdown adding one standard or custom CW category at a time.
   ///
   /// In en, this message translates to:
-  /// **'Search warning categories'**
-  String get moderationCwSearchHint;
+  /// **'Choose a warning category to add'**
+  String get moderationCwSelectCategory;
 
   /// CW picker group for custom categories held on this device.
   ///

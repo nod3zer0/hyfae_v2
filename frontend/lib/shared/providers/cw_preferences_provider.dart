@@ -7,7 +7,7 @@ import '../engine_provider.dart';
 
 class CwPreferences {
   const CwPreferences({
-    this.defaultAction = 'show',
+    this.defaultAction = 'blur',
     this.actions = const {},
     this.synonyms = const {},
   });
@@ -18,11 +18,11 @@ class CwPreferences {
           (key, value) =>
               MapEntry(normalizeCwCategory(key), value?.toString() ?? ''),
         )..removeWhere((key, value) => key.isEmpty || value.isEmpty);
-    final action = json['default']?.toString() ?? 'show';
+    final action = json['default']?.toString() ?? 'blur';
     return CwPreferences(
       defaultAction: const {'show', 'blur', 'hide'}.contains(action)
           ? action
-          : 'show',
+          : 'blur',
       actions: strings('actions'),
       synonyms: strings('synonyms'),
     );

@@ -29,17 +29,15 @@ class ContentWarningPicker extends ConsumerStatefulWidget {
 
 class _ContentWarningPickerState extends ConsumerState<ContentWarningPicker> {
   final TextEditingController _custom = TextEditingController();
-  final TextEditingController _search = TextEditingController();
   bool _adding = false;
 
   @override
   void dispose() {
     _custom.dispose();
-    _search.dispose();
     super.dispose();
   }
 
-  void _add(String text, Map<String, String> synonyms) {
+  void _addCustom(String text, Map<String, String> synonyms) {
     final category = canonicalCwCategory(text, synonyms);
     if (category.isEmpty) return;
     widget.onSelected(category);
@@ -47,17 +45,6 @@ class _ContentWarningPickerState extends ConsumerState<ContentWarningPicker> {
       _adding = false;
       _custom.clear();
     });
-  }
-
-  Widget _chip(String category, AppLocalizations l10n) {
-    final canonical = widget.selected.contains(category);
-    return ChoiceChip(
-      label: Text(cwCategoryLabel(l10n, category)),
-      selected: canonical,
-      onSelected: (_) => canonical
-          ? widget.onDeselected(category)
-          : widget.onSelected(category),
-    );
   }
 
   @override
@@ -76,96 +63,49 @@ class _ContentWarningPickerState extends ConsumerState<ContentWarningPicker> {
           (category) =>
               category.isEmpty || standardCwCategories.contains(category),
         );
-    final query = normalizeCwCategory(_search.text);
-    final standards = standardCwCategories
-        .where(
-          (category) =>
-              query.isEmpty ||
-              category.contains(query) ||
-              cwCategoryLabel(l10n, category).toLowerCase().contains(query),
-        )
-        .toList(growable: false);
-    final customs = custom
-        .where((category) => query.isEmpty || category.contains(query))
-        .toList(growable: false);
+    final categories = <String>[...standardCwCategories, ...custom];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(l10n.moderationCwSection, style: HyfaeText.label),
-        const SizedBox(height: HyfaeTokens.space1),
-        TextField(
-          controller: _search,
-          decoration: InputDecoration(
-            hintText: l10n.moderationCwSearchHint,
-            isDense: true,
-            prefixIcon: const Icon(Icons.search, size: 18),
-          ),
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: HyfaeTokens.space2),
-        if (query.isNotEmpty)
+        if (widget.selected.isNotEmpty) ...[
+          const SizedBox(height: HyfaeTokens.space1),
           Wrap(
             spacing: HyfaeTokens.space2,
             runSpacing: HyfaeTokens.space1,
             children: [
-              for (final category in [...standards, ...customs])
-                _chip(category, l10n),
+              for (final category in widget.selected)
+                InputChip(
+                  label: Text(cwCategoryLabel(l10n, category)),
+                  selected: true,
+                  showCheckmark: true,
+                  onDeleted: () => widget.onDeselected(category),
+                ),
             ],
-          )
-        else ...[
-          for (final group in CwGroup.values)
-            if (standardCwDefinitions.any(
-              (definition) => definition.group == group,
-            ))
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(
-                  cwGroupLabel(l10n, group),
-                  style: HyfaeText.bodySmall,
-                ),
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Wrap(
-                      spacing: HyfaeTokens.space2,
-                      runSpacing: HyfaeTokens.space1,
-                      children: [
-                        for (final definition in standardCwDefinitions.where(
-                          (item) => item.group == group,
-                        ))
-                          _chip(definition.category, l10n),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-          if (custom.isNotEmpty)
-            ExpansionTile(
-              initiallyExpanded: true,
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: EdgeInsets.zero,
-              dense: true,
-              title: Text(
-                l10n.moderationCwSeenSection,
-                style: HyfaeText.bodySmall,
-              ),
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    spacing: HyfaeTokens.space2,
-                    runSpacing: HyfaeTokens.space1,
-                    children: [
-                      for (final category in custom) _chip(category, l10n),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          ),
         ],
+        const SizedBox(height: HyfaeTokens.space1),
+        DropdownButtonFormField<String>(
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: l10n.moderationCwSelectCategory,
+            border: const OutlineInputBorder(),
+            isDense: true,
+          ),
+          hint: Text(l10n.moderationCwSelectCategory),
+          items: [
+            for (final category in categories)
+              DropdownMenuItem<String>(
+                value: category,
+                enabled: !widget.selected.contains(category),
+                child: Text(cwCategoryLabel(l10n, category)),
+              ),
+          ],
+          onChanged: (category) {
+            if (category != null) widget.onSelected(category);
+          },
+        ),
         if (_adding)
           Row(
             children: [
@@ -178,12 +118,12 @@ class _ContentWarningPickerState extends ConsumerState<ContentWarningPicker> {
                     border: const OutlineInputBorder(),
                     isDense: true,
                   ),
-                  onSubmitted: (text) => _add(text, synonyms),
+                  onSubmitted: (text) => _addCustom(text, synonyms),
                 ),
               ),
               IconButton(
                 tooltip: l10n.moderationCwAdd,
-                onPressed: () => _add(_custom.text, synonyms),
+                onPressed: () => _addCustom(_custom.text, synonyms),
                 icon: const Icon(Icons.check, color: HyfaeTokens.accent),
               ),
             ],

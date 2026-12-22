@@ -1230,7 +1230,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cwGroupEntertainment => 'Entertainment';
 
   @override
-  String get moderationCwSearchHint => 'Search warning categories';
+  String get moderationCwSelectCategory => 'Choose a warning category to add';
 
   @override
   String get moderationCwSeenSection => 'Seen or custom on this device';

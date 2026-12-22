@@ -24,16 +24,20 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'warning example');
     await tester.pump();
     await composerAddTag(tester, 'art');
-    await tester.ensureVisible(find.text(l10n.cwGroupViolence));
-    await tester.tap(find.text(l10n.cwGroupViolence));
-    await tester.pumpAndSettle();
-    await Scrollable.ensureVisible(
-      tester.element(find.text(l10n.moderationReasonCwViolence)),
-      alignment: 0.5,
+    final cwDropdown = find.byWidgetPredicate(
+      (widget) =>
+          widget is DropdownButtonFormField<String> &&
+          widget.decoration.labelText == l10n.moderationCwSelectCategory,
     );
-    await tester.pump();
-    await tester.tap(find.text(l10n.moderationReasonCwViolence));
-    await tester.pump();
+    await tester.ensureVisible(cwDropdown);
+    await tester.tap(cwDropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.moderationReasonCwViolence).last);
+    await tester.pumpAndSettle();
+    final selectedChip = tester.widget<InputChip>(
+      find.widgetWithText(InputChip, l10n.moderationReasonCwViolence),
+    );
+    expect(selectedChip.selected, isTrue);
     await tester.ensureVisible(find.text('Sprout'));
     await tester.tap(find.text('Sprout'));
     for (var i = 0; i < 3; i++) {

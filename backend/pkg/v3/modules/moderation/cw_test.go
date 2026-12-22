@@ -32,18 +32,17 @@ func blurredOf(t *testing.T, viewer *user, tag, postID string) bool {
 	return false
 }
 
-func TestCw_UnsetSettingShowsEverything(t *testing.T) {
+func TestCw_NativeSpoilersBlurByDefault(t *testing.T) {
 	net := &enginetest.FakeNetwork{}
 	alice := newUser(t, net, true, true)
 	bob := newUser(t, net, true, true)
 
 	var created post.CreateResponse
-	bob.handle(t, "post", "create", post.CreateRequest{Content: "a post", Tags: []string{"golang"}}, &created)
-	alice.handle(t, "rating", "setTrust", rating.SetTrustRequest{Tag: "", Person: bob.pubkey(), Score: 0.9}, nil)
-	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "cw-violence"}, nil)
-
-	if blurredOf(t, alice, "golang", created.Note.ID) {
-		t.Fatal("an unconfigured category must use the default show action")
+	bob.handle(t, "post", "create", post.CreateRequest{
+		Content: "plot details", Tags: []string{"golang"}, ContentWarnings: []string{"spoilers"},
+	}, &created)
+	if !blurredOf(t, alice, "golang", created.Note.ID) {
+		t.Fatal("an unconfigured native spoilers warning must use the default blur action")
 	}
 }
 
@@ -61,6 +60,9 @@ func TestCw_ExplicitActionsStayPerViewer(t *testing.T) {
 	bob.handle(t, "moderation", "flag", moderation.FlagRequest{PostID: created.Note.ID, Namespace: "ugc", Value: "cw-gore"}, nil)
 	alice.handle(t, "moderation", "cwSettings.set", moderation.CwSettingsRequest{
 		Default: "show", Actions: map[string]string{"gore": "blur"},
+	}, nil)
+	carol.handle(t, "moderation", "cwSettings.set", moderation.CwSettingsRequest{
+		Default: "show", Actions: map[string]string{},
 	}, nil)
 
 	if !blurredOf(t, alice, "golang", created.Note.ID) {
@@ -133,11 +135,11 @@ func TestCw_AuthoredWarningUsesSameDefault(t *testing.T) {
 	alice.handle(t, "post", "create", post.CreateRequest{
 		Content: "my warning", Tags: []string{"golang"}, ContentWarnings: []string{"flashing"},
 	}, &created)
-	if blurredOf(t, alice, "golang", created.Note.ID) {
-		t.Fatal("default show changed solely because the viewer authored the warning")
-	}
-	alice.handle(t, "moderation", "cwSettings.set", moderation.CwSettingsRequest{Default: "blur"}, nil)
 	if !blurredOf(t, alice, "golang", created.Note.ID) {
-		t.Fatal("the authored warning did not follow the new default blur action")
+		t.Fatal("the default blur action did not apply to the viewer's own authored warning")
+	}
+	alice.handle(t, "moderation", "cwSettings.set", moderation.CwSettingsRequest{Default: "show"}, nil)
+	if blurredOf(t, alice, "golang", created.Note.ID) {
+		t.Fatal("the explicit show action did not reveal the authored warning")
 	}
 }
