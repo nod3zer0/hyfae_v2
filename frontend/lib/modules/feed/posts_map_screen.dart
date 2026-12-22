@@ -32,7 +32,11 @@ final geoPostsProvider = FutureProvider.autoDispose<List<Post>>((ref) async {
 
 /// Local map of posts whose authors explicitly published a geohash.
 class PostsMapScreen extends ConsumerStatefulWidget {
-  const PostsMapScreen({super.key});
+  const PostsMapScreen({super.key, this.initialPost});
+
+  /// The post whose location opened the map. It remains visible even when
+  /// the bounded geo feed does not include it.
+  final Post? initialPost;
 
   @override
   ConsumerState<PostsMapScreen> createState() => _PostsMapScreenState();
@@ -78,12 +82,20 @@ class _PostsMapScreenState extends ConsumerState<PostsMapScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(child: CopyableErrorText(error.toString())),
         data: (items) {
-          if (items.isEmpty) return Center(child: Text(l10n.postsMapEmpty));
+          final initial = widget.initialPost;
+          final mapped =
+              initial == null || items.any((post) => post.id == initial.id)
+              ? items
+              : <Post>[initial, ...items];
+          if (mapped.isEmpty) {
+            return Center(child: Text(l10n.postsMapEmpty));
+          }
+          final centerPost = initial ?? mapped.first;
           return FlutterMap(
             options: MapOptions(
-              initialCenter: decodeGeohash(items.first.geohash),
-              initialZoom: 11,
-              onTap: (_, point) => _openNearest(point, items),
+              initialCenter: decodeGeohash(centerPost.geohash),
+              initialZoom: initial == null ? 11 : 13,
+              onTap: (_, point) => _openNearest(point, mapped),
             ),
             children: [
               TileLayer(
@@ -93,7 +105,7 @@ class _PostsMapScreenState extends ConsumerState<PostsMapScreen> {
               ),
               MarkerLayer(
                 markers: [
-                  for (final post in items)
+                  for (final post in mapped)
                     Marker(
                       point: decodeGeohash(post.geohash),
                       width: 42,

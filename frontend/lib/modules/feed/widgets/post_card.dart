@@ -55,6 +55,7 @@ import '../compose_screen.dart';
 import '../post_mutations.dart';
 import 'post_share_sheet.dart';
 import '../post_screen.dart';
+import '../posts_map_screen.dart';
 
 class PostCard extends ConsumerStatefulWidget {
   const PostCard({
@@ -530,6 +531,19 @@ class _PostCardState extends ConsumerState<PostCard>
               ],
             ),
             const SizedBox(height: 7),
+            if (display.geohash.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: HyfaeTokens.space2),
+                child: ActionChip(
+                  avatar: const Icon(Icons.place_outlined, size: 16),
+                  label: Text(l10n.geohashLabel(display.geohash)),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PostsMapScreen(initialPost: display),
+                    ),
+                  ),
+                ),
+              ),
             if (widget.showLocality && display.locality != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
@@ -705,13 +719,14 @@ class _PostCardState extends ConsumerState<PostCard>
                                 for (final category in display.contentWarnings)
                                   Chip(
                                     label: Text(
-                                      AppLocalizations.of(context)
-                                          .postNativeContentWarning(
-                                            cwCategoryLabel(
-                                              AppLocalizations.of(context),
-                                              view.cw.canonical(category),
-                                            ),
-                                          ),
+                                      AppLocalizations.of(
+                                        context,
+                                      ).postNativeContentWarning(
+                                        cwCategoryLabel(
+                                          AppLocalizations.of(context),
+                                          view.cw.canonical(category),
+                                        ),
+                                      ),
                                     ),
                                   ),
                               ],
@@ -1176,8 +1191,9 @@ class _PostCardState extends ConsumerState<PostCard>
                             setState(() => _revealedMedia.add(hash)),
                         icon: const Icon(Icons.visibility_outlined, size: 16),
                         label: Text(
-                          AppLocalizations.of(context)
-                              .mediaContentWarning(warningDisplay),
+                          AppLocalizations.of(
+                            context,
+                          ).mediaContentWarning(warningDisplay),
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -1684,8 +1700,9 @@ class _PostCardState extends ConsumerState<PostCard>
       // Blocking unpins (mutual exclusion, ticket 03).
       ref.read(pinnedTagsProvider.notifier).unpinTag(tag);
       ref.invalidate(tagCountsProvider);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.blockTagBlocked(tag))));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.blockTagBlocked(tag))));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1743,8 +1760,9 @@ class _PostCardState extends ConsumerState<PostCard>
     if (!mounted) return;
     if (deleted) {
       widget.onDeleted?.call();
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.postDeleted)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.postDeleted)));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
