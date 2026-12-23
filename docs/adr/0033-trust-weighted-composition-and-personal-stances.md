@@ -146,3 +146,40 @@ both.
 - Nothing else moved: pool membership, the distrust floor, the derived
   `AgreeSplit`, and the quotas are untouched by the interest term, which rides
   inside a pool and cannot move a post between pools or into one.
+
+## Amendment (2026-12-09, materialized pools): the pool axis is author relationship
+
+The pools this ADR defined were rating-state pools (ratedGood /
+disagreeing / ratedBad / bod-in-graph / stranger / distrusted). The
+materialized-pools redesign (`.scratch/materialized-pools/spec.md`,
+owner session 2026-12-02) replaced the axis: pools classify by the
+author's RELATIONSHIP to the viewer, not the post's rating state.
+
+- **Four pools**: `trusted` (followed, or in-graph at trust ≥ 0.5 —
+  the TrustedCutoff this ADR's TrustShare dial already carried),
+  `rated` (externally rated, outside the trusted set, ranked by the
+  same quality/trust blend this ADR defined, plus the interest term
+  the 2026-10-24 addendum added), `bod` (no data on the author —
+  strangers, the rating loop's ignition), `backfill` (distrusted
+  under the DistrustFloor, or everything else). The `distrusted`
+  pool this ADR introduced folds into `backfill` — the soft
+  posture survives, the dedicated pool does not.
+- **Agreement is no longer a pool split.** The AgreeSplit dial now
+  sets the interleave alternation ratio INSIDE the rated pool
+  (agree/disagree alternation), which preserves the echo-chamber
+  guarantee the adversarial suite's scenario 5 asserts
+  (TestSuite_Scenario5_EchoChamber: minority and neutral posts stay
+  reachable) without a dedicated pool. The suite runs green against
+  the new axis.
+- **The per-tag stance prediction retires.** Its one remaining job —
+  routing unrated posts to agree/disagree pools — dissolves when
+  unrated posts route by relationship. The interest term (the
+  addendum) survives into the trusted and rated pools' rank.
+- **Rows are materialized** (`feed_pool_posts`), refreshed by
+  debounced write-time triggers on note, rating, follow, WoT, repost
+  mutations, rebuilt from the store at boot, and bounded (global cap
+  with per-pool and per-tag reservations). Reads never rehydrate WoT.
+
+`TrustShare`, `QualityFloor`, `DistrustFloor`, and `AgreeSplit` keep
+their names and defaults; they are composition dials over the new
+axis, not records of the old one.

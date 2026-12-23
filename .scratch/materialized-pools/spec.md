@@ -1,7 +1,6 @@
 # Materialized pools — trust-first pool design
 
-Status: draft — redesign 2026-12-02 (second iteration; supersedes the
-first-draft pool set below in history only)
+Status: IMPLEMENTED — pool axis cutover completed 2026-12-09 (redesign 2026-12-02; supersedes the first-draft pool set in history only)
 Owner directive context: 2026-12-02 design session on feed building from the pools.
 
 ## Problem
@@ -441,3 +440,44 @@ frontend half (`_AllSlice`, rail chip, `feedRailAll`, the unscoped
 `FeedController` and its provider, the re-homed `createPost`/`deletePost`,
 the Home-repointed invalidations, the profile-backfill move into
 `FeedControllerBase`) landed in the same change.
+
+## Cutover record (2026-12-09): the pool axis landed
+
+The materialized pools themselves are live end to end:
+
+- **Schema**: `feed_pool_posts` (one scored row per kind-1 note: rated,
+  crowd/projected quality, lean, own agreement, trust, in-graph,
+  followed, unknown, posting rate, campaign key, repost count) and
+  `feed_asks`, in schema.sql.
+- **Projection**: `pkg/v3/repository/sql/feed_pools.go` — full re-derive
+  at boot (`Rebuild`), write-time refreshes debounced (2 s window; a
+  burst of ingest coalesces into one rebuild; a read never serves stale
+  rows — the dirty mark forces the rebuild inline), triggered from
+  notes, follow, ratings, reposts, and WoT mutations.
+- **Composition**: `pkg/v3/modules/post/feed_builder.go`
+  (`composeFeedPage`) — first-match pool assignment, author-level
+  sweeps, agree/disagree alternation, tag-weight reorder within pools,
+  asks interleaving, cursor served-set.
+- **Wiring**: `post.feed` with `rank` present routes through the
+  composed path (`handleFeed` → `composedFeed`); the frontend always
+  sends rank params (neutral maps to the backend's defaults explicitly).
+  The recency contract (`rank` absent) survives for the backfill-merge
+  path; discovery stays the bounded ring sample by design.
+- **Eviction**: `boundPoolRows` — the hard global cap (600 rows) with
+  per-pool (60) and per-tag (12) reservations competing by recency. The
+  spec's "open grill" on eviction is answered by this shape; the rate
+  window for the fairness multiplier is `feedPoolRateWindow` (7 days).
+- **Guarantee check**: the adversarial suite's scenario 5
+  (echo-chamber) runs green against the new axis
+  (`TestSuite_Scenario5_EchoChamber`) — minority and neutral posts stay
+  reachable without a dedicated pool.
+- **Decision record**: ADR 0033 gained the 2026-12-09 amendment
+  (author-relationship axis, stance prediction retired, agreement as
+  alternation ratio) the "Rebuild backstop" section called for.
+- **Stance model**: the per-(tag, author) prediction code is retired
+  from the read path (routing unrated posts by relationship now); its
+  data survives in ratings for the crowd means.
+
+The migration this record completes had no legacy `feed_pool_posts`
+rows to carry — the table was born with the cutover, so the one-time
+backstop is the boot rebuild itself.

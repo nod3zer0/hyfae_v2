@@ -46,6 +46,17 @@ flutter run -d chrome
 `wasm_exec.js`. The `nop2p` tag excludes obsolete native-peer code from the
 browser build; event transport is relays and media uses WebRTC/HTTP.
 
+Firefox is not a supported target for `flutter run --wasm`: the development
+server's loader allowlists skwasm to Chromium. To verify Firefox, serve the
+built bundle instead; it includes both targets and Firefox selects the
+dart2js/canvaskit build:
+
+```sh
+cd frontend
+flutter build web --wasm
+(cd build/web && python3 -m http.server 8082)
+```
+
 ### Linux desktop
 
 ```sh
