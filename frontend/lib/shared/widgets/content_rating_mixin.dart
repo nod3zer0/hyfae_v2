@@ -9,11 +9,8 @@ import '../../modules/trust/rating_service.dart';
 import '../../modules/feed/feed_tuning_provider.dart';
 import '../../modules/feed/interest_profile_provider.dart';
 import '../../modules/feed/post_screen.dart';
-import '../../src/core/contracts/backend_endpoints.dart';
-import '../engine/engine_helper.dart';
-import '../services/post_pin_service.dart';
 import '../engine_provider.dart';
-import '../../src/core/contracts/backend_contracts.dart';
+import '../providers/authored_delivery_provider.dart';
 import '../models/post.dart';
 import '../models/trust_compass_result.dart';
 import '../theme/app_theme.dart';
@@ -50,10 +47,10 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// author's trust under it; the interest bump here mirrors that
   /// credited set). Empty inherits the `general` fallback as before.
   List<String> get ratingTags => <String>[
-        ...ratingSubject.tags,
-        for (final CommunityTag community in ratingSubject.communityTags)
-          community.tag,
-      ];
+    ...ratingSubject.tags,
+    for (final CommunityTag community in ratingSubject.communityTags)
+      community.tag,
+  ];
 
   /// Opens/closes the compass panel. Opening reads this node's own
   /// stored rating back at full precision (rating.get) so the marker
@@ -125,13 +122,9 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         // author tags plus applied community tags, the same set the
         // backend's rate credited trust under.
         if (ratingTags.isNotEmpty) {
-          ref
-              .read(interestProfileProvider.notifier)
-              .notedRated(ratingTags);
+          ref.read(interestProfileProvider.notifier).notedRated(ratingTags);
           if (weight < lowQualityThreshold) {
-            ref
-                .read(feedTuningProvider.notifier)
-                .notedLowRated(ratingTags);
+            ref.read(feedTuningProvider.notifier).notedLowRated(ratingTags);
           }
         }
         showRatingNudges(
@@ -228,94 +221,65 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     double? intentY,
     List<String>? tags,
   }) async {
-    // Captured before the awaits; the catch-side snackbar runs afterwards.
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final subject = ratingSubject;
+    final authored = ref.read(authoredDeliveryProvider.notifier);
     try {
-      if (content != null && content.isNotEmpty) {
-        // NIP-18 quote: an ordinary kind-1 post carrying the source's
-        // q tag. A thread comment would put it in the source's replies
-        // and omit the embedded-original reading surface entirely.
-        // ADR 0029 applies to the quote's own post: an untagged source
-        // cannot donate topics, so the dialog's tag field supplies them
-        // ([tags]); inheriting the source's own tags stays the default.
-        // The inherited set INCLUDES the post's community tags (the
-        // owner's unification: a community tag behaves as any other
-        // tag — a repost carries it like a real tag, not just the
-        // author's claim).
-        final List<String> inherited = <String>[
-          ...ratingSubject.tags,
-          for (final CommunityTag community in ratingSubject.communityTags)
+      final bool quote = content != null && content.isNotEmpty;
+      late final AuthoredAction action;
+      if (quote) {
+        final inherited = <String>[
+          ...subject.tags,
+          for (final CommunityTag community in subject.communityTags)
             community.tag,
         ];
-        final List<String> quoteTags =
-            tags ??
-            (inherited.isNotEmpty
-                ? inherited
-                : const <String>['general']);
-        final EngineEvent event = await ref.read(engineProvider).request(
-          module: BackendEndpoints.postModule,
-          operation: BackendEndpoints.postCreate,
-          type: EngineOperationType.command,
-          payload: <String, Object?>{
-            'content': content,
-            'quoteId': ratingSubject.id,
-            'tags': quoteTags,
-          },
+        action = await authored.publishPost(
+          content: content,
+          tags:
+              tags ??
+              (inherited.isNotEmpty ? inherited : const <String>['general']),
+          quoteId: subject.id,
+          quoteAction: true,
+          baseTargetCount: subject.repostCount,
         );
-        if (event.type == 'error') {
-          throw Exception(event.payload['message'] ?? 'quote failed');
-        }
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(l10n.quotePosted),
-              backgroundColor: HyfaeColors.surface,
-            ),
-          );
-        }
       } else {
-        // Pin-then-act (implicit-endorsement ticket 08): the boost's
-        // own op verifies the target with notes.Get — a discovery
-        // sample trimmed between card and press failed as "post does
-        // not exist". The fetch stores the note if it slipped.
-        await ensurePostHeld(ref.read(engineProvider), ratingSubject.id);
-        final EngineEvent event = await ref.read(engineProvider).request(
-          module: BackendEndpoints.postModule,
-          operation: BackendEndpoints.postRepost,
-          type: EngineOperationType.command,
-          payload: <String, Object?>{'postId': ratingSubject.id},
+        action = await authored.boost(
+          target: subject,
+          baseTargetCount: subject.repostCount,
         );
-        if (event.type == 'error') {
-          throw Exception(event.payload['message'] ?? 'repost failed');
-        }
-        // The op distinguishes "stored and signed" from "signed but the
-        // wire refused" (Published:false, the handleFlag split): a boost
-        // that never left the device must say so, not vanish.
-        final bool published = event.payload['published'] == true;
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                published ? l10n.boostDone : l10n.boostQueuedOffline,
-              ),
-              backgroundColor: HyfaeColors.surface,
-            ),
-          );
-        }
       }
-      // Quoting/reposting with a TOUCHED compass is also an evaluation
-      // of the original post, not just tone-tagging the new one — same
-      // signal the rating panel sends, so the algorithm hears it either
-      // way. An opened-but-untouched compass passes nulls: (0, 0) is
-      // the grid's resting coordinate, not an opinion the user gave.
+
+      // The compass evaluation is independent of delivery. A rating
+      // failure must not relabel an already-saved boost or quote as failed.
       if (intentX != null && intentY != null) {
-        await RatingService.rate(
-          engine: ref.read(engineProvider),
-          postId: ratingSubject.id,
-          agreement: intentX,
-          quality: TrustCompassResult.weightFromY(intentY),
-        );
+        try {
+          await RatingService.rate(
+            engine: ref.read(engineProvider),
+            postId: subject.id,
+            agreement: intentX,
+            quality: TrustCompassResult.weightFromY(intentY),
+          );
+        } catch (error) {
+          debugPrint('repost compass rating failed: $error');
+        }
       }
+      if (!mounted) return;
+      onRatedSelf?.call();
+      final sent = action.status == AuthoredDeliveryStatus.sent;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            sent
+                ? (quote ? l10n.quotePosted : l10n.boostDone)
+                : quote
+                ? l10n.repostFailed(
+                    action.error ?? l10n.authoredPublicationFailed,
+                  )
+                : l10n.boostQueuedOffline,
+          ),
+          backgroundColor: HyfaeColors.surface,
+        ),
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -445,9 +409,7 @@ mixin ContentRatingMixin<T extends ConsumerStatefulWidget> on ConsumerState<T> {
                     highQuality: AppLocalizations.of(
                       ctx,
                     ).compassAxisHighQuality,
-                    lowQuality: AppLocalizations.of(
-                      ctx,
-                    ).compassAxisLowQuality,
+                    lowQuality: AppLocalizations.of(ctx).compassAxisLowQuality,
                     disagree: AppLocalizations.of(ctx).compassAxisDisagree,
                     agree: AppLocalizations.of(ctx).compassAxisAgree,
                   ),

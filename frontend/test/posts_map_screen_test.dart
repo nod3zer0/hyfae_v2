@@ -51,7 +51,8 @@ void main() {
     final read = requests.singleWhere(
       (request) => request.module == 'post' && request.operation == 'geoFeed',
     );
-    expect(read.payload, <String, Object?>{'limit': 100});
+    expect(read.payload['limit'], 100);
+    expect(read.payload['_priority'], 'interactive');
 
     await tester.tap(find.byIcon(Icons.article_outlined));
     await tester.pumpAndSettle();

@@ -318,8 +318,8 @@ void main() {
         reason: 'the open/reopen request forces the network widen',
       );
 
-      // And the invalidate (pull-to-refresh on the tag slice) rebuilds
-      // the provider — the same widen-carrying open request again.
+      // A navigation-style invalidation rebuilds the provider inside the
+      // throttle window, so this reopen must not spend another network ask.
       container.invalidate(tagFeedProvider(TagFeedQuery('golang')));
       for (int i = 0; i < 20; i++) {
         await Future<void>.delayed(Duration.zero);
@@ -344,6 +344,26 @@ void main() {
             'that carries the actual catch-up (the offline-window '
             'comments), instead of spending it on one want per slice '
             're-entry',
+      );
+
+      await container
+          .read(tagFeedProvider(TagFeedQuery('golang')).notifier)
+          .refreshFromNetwork();
+      final forced = requests
+          .where(
+            (r) =>
+                r.module == BackendEndpoints.postModule &&
+                r.operation == BackendEndpoints.postFeedGet,
+          )
+          .toList();
+      expect(forced, hasLength(3));
+      final forcedPayload = forced.last.payload is String
+          ? jsonDecode(forced.last.payload as String)
+          : forced.last.payload;
+      expect(
+        forcedPayload['widen'],
+        isTrue,
+        reason: 'an explicit pull or button always forces the network refresh',
       );
     },
   );

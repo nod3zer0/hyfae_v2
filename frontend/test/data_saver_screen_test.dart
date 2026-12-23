@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:frontend/l10n/generated/app_localizations.dart' as l10n;
 import 'package:frontend/modules/settings/data_saver_screen.dart';
+import 'package:frontend/modules/settings/relay_capacity_section.dart';
+import 'package:frontend/modules/settings/usage_chart.dart';
 import 'package:frontend/shared/providers/data_saver_provider.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/contracts/backend_endpoints.dart';
@@ -53,18 +55,37 @@ class _FakeEngine implements HyfaeEngine {
     return const <String, Object?>{};
   }
 
-  Map<String, Object?> _readingJson(ResourcePolicy? policy) =>
-      <String, Object?>{
-        'Policy': (policy ?? const ResourcePolicy()).toJson(),
-        'Condition': <String, Object?>{
-          'Metered': false,
-          'Charging': true,
-          'BatteryPct': 90,
-        },
-        'Posture': 0,
-        'UsedBytes': 1048576,
-        'DayStart': '2026-12-04T00:00:00Z',
-      };
+  Map<String, Object?> _readingJson(ResourcePolicy? policy) {
+    final configured = policy?.relayCapacity ?? 0;
+    final limit = configured > 0 ? configured : 8;
+    final lastHour = DateTime.utc(2026, 12, 4, 12);
+    return <String, Object?>{
+      'policy': (policy ?? const ResourcePolicy()).toJson(),
+      'condition': <String, Object?>{
+        'Metered': false,
+        'Charging': true,
+        'BatteryPct': 90,
+      },
+      'posture': 0,
+      'usedBytes': 1048576,
+      'dayStart': '2026-12-04T00:00:00Z',
+      'hourly': <Object?>[
+        for (var i = 0; i < 24; i++)
+          <String, Object?>{
+            'start': lastHour
+                .subtract(Duration(hours: 23 - i))
+                .toIso8601String(),
+            'bytes': i == 23 ? 1048576 : 0,
+          },
+      ],
+      'relayCapacity': <String, Object?>{
+        'active': 2,
+        'limit': limit,
+        'configuredLimit': limit,
+        'reduced': false,
+      },
+    };
+  }
 
   @override
   Future<int> send(EngineRequest request) async {
@@ -109,7 +130,13 @@ void main() {
     expect(find.text('Data & battery'), findsOneWidget);
     expect(find.text('Serve only'), findsWidgets);
     expect(find.textContaining('Today:'), findsOneWidget);
-    expect(find.textContaining('1.0 MB'), findsOneWidget);
+    expect(find.textContaining('1.0 MB'), findsWidgets);
+    expect(find.text('Last 24 hours'), findsOneWidget);
+    expect(find.byType(UsageChart), findsOneWidget);
+    expect(
+      find.textContaining('Media and relay protocol overhead'),
+      findsOneWidget,
+    );
     // The metered segmented control carries the persisted choice.
     final serveOnly = find.descendant(
       of: find.byType(SegmentedButton<int>),
@@ -143,6 +170,8 @@ void main() {
       ..saved = const ResourcePolicy(serveParticipation: true);
     await _pump(tester, engine);
 
+    await tester.ensureVisible(find.byType(SwitchListTile).last);
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(SwitchListTile).last);
     await tester.pumpAndSettle();
 
@@ -154,8 +183,34 @@ void main() {
     );
   });
 
+  testWidgets('relay capacity writes the limit and preserves other policy', (
+    tester,
+  ) async {
+    final engine = _FakeEngine()
+      ..saved = const ResourcePolicy(dailyCapBytes: 100 * 1024 * 1024);
+    await _pump(tester, engine);
+
+    final section = find.byType(RelayCapacitySection);
+    await tester.scrollUntilVisible(section, 200);
+    await tester.pumpAndSettle();
+    final dropdown = find.descendant(
+      of: section,
+      matching: find.byType(DropdownButtonFormField<int>),
+    );
+    expect(dropdown, findsOneWidget);
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('16').last);
+    await tester.pumpAndSettle();
+
+    expect(engine.saved?.relayCapacity, 16);
+    expect(engine.saved?.dailyCapBytes, 100 * 1024 * 1024);
+    expect(find.text('2 active of 16 allowed'), findsOneWidget);
+  });
+
   testWidgets('formatting: bytes and megabytes and no-cap', (tester) async {
     expect(formatDailyUsage(-1), '');
+    expect(formatDailyUsage(700), '700 B');
     expect(formatDailyUsage(512 * 1024), '512 KB');
     expect(formatDailyUsage(3 * 1024 * 1024 + 200000), '3.2 MB');
     expect(

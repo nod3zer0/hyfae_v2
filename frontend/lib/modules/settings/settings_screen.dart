@@ -27,8 +27,7 @@ import 'moderation_screen.dart';
 import 'node_status_screen.dart';
 import 'sharing_screen.dart';
 import 'standing_requests_screen.dart';
-import 'storage_settings_screen.dart';
-import 'data_saver_screen.dart';
+import 'resource_management_screen.dart';
 import 'trust_screens.dart';
 
 /// The build's version, read once. PackageInfo.fromPlatform resolves
@@ -225,35 +224,15 @@ class SettingsScreen extends StatelessWidget {
                   );
                 },
               ),
-              // Cache budgets (implicit-endorsement ticket 04): how many
-              // notes to keep per followed author and per subscribed tag.
+              // One destination for data, storage, relay, and sharing budgets.
               ListTile(
                 leading: const Icon(
-                  Icons.storage_outlined,
+                  Icons.data_usage,
                   color: HyfaeColors.accent,
                 ),
-                title: Text(l10n.storageTitle),
-                subtitle: Text(l10n.settingsStorageSubtitle),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      settings: const RouteSettings(name: 'storage-settings'),
-                      builder: (_) => const StorageSettingsScreen(),
-                    ),
-                  );
-                },
-              ),
-              // The data & battery policy (data-saver spec): how much of
-              // this device the node may spend, per condition.
-              ListTile(
-                leading: const Icon(
-                  Icons.battery_saver_outlined,
-                  color: HyfaeColors.accent,
-                ),
-                title: Text(l10n.dataSaverTitle),
+                title: Text(l10n.resourceManagementTitle),
                 subtitle: Text(
-                  l10n.dataSaverIntro,
+                  l10n.resourceManagementSubtitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -261,8 +240,10 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      settings: const RouteSettings(name: 'data-saver'),
-                      builder: (_) => const DataSaverScreen(),
+                      settings: const RouteSettings(
+                        name: 'resource-management',
+                      ),
+                      builder: (_) => const ResourceManagementScreen(),
                     ),
                   );
                 },

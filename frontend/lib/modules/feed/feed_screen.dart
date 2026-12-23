@@ -8,6 +8,7 @@ import 'package:visibility_detector/visibility_detector.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
+import '../../shared/providers/authored_delivery_provider.dart';
 import '../../shared/providers/verdicts_provider.dart';
 import '../profile/mutes_provider.dart';
 import '../../shared/models/profile.dart';
@@ -34,6 +35,7 @@ import '../../shared/providers/backfill_status_provider.dart';
 import '../../shared/providers/aliases_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/backfill_status_bar.dart';
+import '../../shared/widgets/data_refresh_button.dart';
 import '../../shared/widgets/empty_state_placeholder.dart';
 import '../../shared/widgets/menu_sheet.dart';
 import '../notifications/notification_bell.dart';
@@ -212,6 +214,14 @@ class _HomeSlice extends _FeedSlice {
   const _HomeSlice();
 }
 
+class _ReadingAnchor {
+  const _ReadingAnchor(this.slice, this.key, this.dy);
+
+  final _FeedSlice slice;
+  final GlobalKey key;
+  final double dy;
+}
+
 class _FeedScreenState extends ConsumerState<FeedScreen> {
   ProviderSubscription<Map<String, BackfillQueryStatus>>? _backfillStatusSub;
   final ScrollController _scrollController = ScrollController();
@@ -220,7 +230,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   final Set<String> _impressionVisible = <String>{};
   final Set<String> _impressionPending = <String>{};
   final Set<String> _impressionSent = <String>{};
-  final Set<Key> _impressionKeys = <Key>{};
+  final Map<String, GlobalKey> _impressionKeysByPost = <String, GlobalKey>{};
+  List<Post> _renderedPosts = const <Post>[];
+  bool _restoringReadingAnchor = false;
   String? _activeBackfillQueryId;
 
   // The tuning prompt currently adopted by this screen (feed
@@ -352,10 +364,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
     _scrollController.dispose();
     _scrollDebounce?.cancel();
-    for (final Key key in _impressionKeys) {
+    for (final Key key in _impressionKeysByPost.values) {
       VisibilityDetectorController.instance.forget(key);
     }
-    _impressionKeys.clear();
+    _impressionKeysByPost.clear();
     _impressionTimer?.cancel();
     _identityWaitTimer?.cancel();
     super.dispose();
@@ -503,13 +515,87 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Widget _withPostImpression(Post post, Widget child) {
-    final ValueKey<String> key = ValueKey<String>('post-impression-${post.id}');
-    _impressionKeys.add(key);
+    final key = _impressionKeysByPost.putIfAbsent(
+      post.id,
+      () => GlobalKey(
+        debugLabel: 'post-impression-${identityHashCode(this)}-${post.id}',
+      ),
+    );
     return VisibilityDetector(
       key: key,
       onVisibilityChanged: (info) => _onPostVisibilityChanged(post.id, info),
       child: child,
     );
+  }
+
+  RenderBox? _renderBoxForKey(GlobalKey key) {
+    return key.currentContext?.findRenderObject() as RenderBox?;
+  }
+
+  bool _acceptsAuthoredPost(Post post) {
+    return switch (_slice) {
+      _HomeSlice() => true,
+      _TagSlice(:final tag) => post.tags.contains(tag),
+      _AggregateSlice(:final tags) => tags.any(post.tags.contains),
+      _ObjectSlice(:final target) =>
+        target.kind == 'url'
+            ? post.urls.contains(target.value)
+            : post.media.any((media) => media.sha256 == target.value),
+      _ => false,
+    };
+  }
+
+  bool _samePostIds(List<Post> previous, List<Post> current) {
+    if (identical(previous, current)) return true;
+    if (previous.length != current.length) return false;
+    for (var i = 0; i < previous.length; i++) {
+      if (previous[i].id != current[i].id) return false;
+    }
+    return true;
+  }
+
+  _ReadingAnchor? _captureReadingAnchor() {
+    if (_restoringReadingAnchor ||
+        !_scrollController.hasClients ||
+        _scrollController.offset <= 0) {
+      return null;
+    }
+    final viewportHeight = MediaQuery.sizeOf(context).height;
+    _ReadingAnchor? first;
+    for (final key in _impressionKeysByPost.values) {
+      final box = _renderBoxForKey(key);
+      if (box == null || !box.hasSize) continue;
+      final top = box.localToGlobal(Offset.zero).dy;
+      final bottom = top + box.size.height;
+      if (bottom <= 0 || top >= viewportHeight) continue;
+      if (first == null || top < first.dy) {
+        first = _ReadingAnchor(_slice, key, top);
+      }
+    }
+    return first;
+  }
+
+  void _restoreReadingAnchor(_ReadingAnchor? anchor) {
+    if (anchor == null || _restoringReadingAnchor) return;
+    _restoringReadingAnchor = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      try {
+        if (!mounted || !_scrollController.hasClients) return;
+        if (!identical(anchor.slice, _slice)) return;
+        final box = _renderBoxForKey(anchor.key);
+        if (box == null || !box.hasSize) return;
+        final newTop = box.localToGlobal(Offset.zero).dy;
+        final delta = newTop - anchor.dy;
+        if (delta.abs() < 1) return;
+        final position = _scrollController.position;
+        final corrected = (position.pixels + delta)
+            .clamp(0.0, position.maxScrollExtent)
+            .toDouble();
+        if (corrected != position.pixels) position.jumpTo(corrected);
+      } finally {
+        _restoringReadingAnchor = false;
+      }
+    });
   }
 
   // ~300ms viewport-idle debounce (per pkg/rendezvous/wantlist.go's own trigger
@@ -698,7 +784,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         c.tag: c.count,
     };
 
-    final FeedState feedState;
+    FeedState feedState;
     // Home's tag set: every subscribed tag (pins + aggregate
     // members), recomputed per build — pin and aggregate changes
     // re-request on the next build, the family key riding the set.
@@ -734,6 +820,23 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       case _AggregateSlice(:final tags):
         feedState = ref.watch(multiTagFeedProvider(MultiTagFeedKey(tags)));
     }
+    final authoredActions = ref.watch(authoredDeliveryProvider);
+    final authoredPosts = authoredActions.values
+        .where(
+          (action) =>
+              (action.kind == AuthoredActionKind.post ||
+                  action.kind == AuthoredActionKind.quote) &&
+              action.post != null &&
+              _acceptsAuthoredPost(action.post!),
+        )
+        .map((action) => action.post!);
+    feedState = feedState.copyWith(
+      posts: mergeAuthoredPosts(feedState.posts, authoredPosts),
+    );
+    final readingAnchor = _samePostIds(_renderedPosts, feedState.posts)
+        ? null
+        : _captureReadingAnchor();
+    _renderedPosts = feedState.posts;
 
     // The understood-languages filter (i18n ticket 07): applied before
     // the grouping and the empty check, so a page the filter empties
@@ -817,47 +920,41 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             blocked: const <String>{},
           );
 
-    return Scaffold(
+    Future<void> refreshSlice() async {
+      switch (_slice) {
+        case _TagSlice(:final tag):
+          await ref
+              .read(tagFeedProvider(_tagQuery(tag)).notifier)
+              .refreshFromNetwork();
+          return;
+        case _ObjectSlice(:final target):
+          ref.invalidate(objectFeedProvider(target));
+        case _HomeSlice():
+          ref.invalidate(
+            homeFeedProvider(HomeFeedKey(subscribed, _homeObjects(ref))),
+          );
+        case _AggregateSlice(:final tags):
+          ref.invalidate(multiTagFeedProvider(MultiTagFeedKey(tags)));
+        case _CirclesSlice():
+          ref.invalidate(circleActivityBaseProvider);
+        case _FriendsSlice():
+          await ref.read(friendsFeedProvider.notifier).refresh();
+          return;
+        case _DiscoverySlice():
+          await ref.read(discoveryFeedProvider.notifier).refresh();
+          return;
+      }
+      // Hold the refresh indicator briefly for invalidation-backed reads;
+      // direct controller refreshes finish under their own authoritative read.
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+    }
+
+    final scaffold = Scaffold(
       body: CustomScrollView(
         controller: _scrollController,
         slivers: <Widget>[
-          // Pull-to-refresh (the user's Facebook-refresh gesture): the
-          // tag slice's reopen path forces the backend's network widen
-          // past its staleness gate, so pulling down asks the relays
-          // for whatever is newest. The other slices refresh from
-          // local state as their providers do.
-          CupertinoSliverRefreshControl(
-            onRefresh: () async {
-              switch (_slice) {
-                case _TagSlice(:final tag):
-                  // Rebuild the tag controller: build() re-requests with
-                  // the widen flag (autoDispose family — invalidating is
-                  // the reopen).
-                  ref.invalidate(tagFeedProvider(_tagQuery(tag)));
-                case _ObjectSlice(:final target):
-                  // The object slice is honestly local: invalidating
-                  // re-reads the store, never a network ask.
-                  ref.invalidate(objectFeedProvider(target));
-                case _HomeSlice():
-                  ref.invalidate(
-                    homeFeedProvider(
-                      HomeFeedKey(subscribed, _homeObjects(ref)),
-                    ),
-                  );
-                case _AggregateSlice(:final tags):
-                  ref.invalidate(multiTagFeedProvider(MultiTagFeedKey(tags)));
-                case _CirclesSlice():
-                  ref.invalidate(circleActivityBaseProvider);
-                case _FriendsSlice():
-                  ref.invalidate(friendsFeedProvider);
-                case _DiscoverySlice():
-                  ref.read(discoveryFeedProvider.notifier).refresh();
-              }
-              // Hold the spinner until the slice's first result lands,
-              // bounded: a stuck spinner is worse than an early release.
-              await Future<void>.delayed(const Duration(milliseconds: 700));
-            },
-          ),
+          // Pull-to-refresh and the app-bar action share one operation.
+          CupertinoSliverRefreshControl(onRefresh: refreshSlice),
           // Search row + tag-chip rail (the sketch's top chrome)
           SliverAppBar(
             pinned: true,
@@ -937,6 +1034,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     onPressed: () => MenuSheet.show(context),
                   ),
             actions: <Widget>[
+              DataRefreshButton(onRefresh: refreshSlice),
               IconButton(
                 tooltip: l10n.postsMapTitle,
                 icon: const Icon(Icons.map_outlined, size: 20),
@@ -1597,6 +1695,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         ],
       ),
     );
+    _restoreReadingAnchor(readingAnchor);
+    return scaffold;
   }
 
   /// Wires the providers into the pure interleave (feed tailoring):

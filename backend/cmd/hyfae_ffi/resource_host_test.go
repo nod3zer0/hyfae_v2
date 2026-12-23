@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"testing"
+	"time"
 
 	"nod3zer0/hyfae-v2/backend/pkg/v3/network/resourcepolicy"
 	"nod3zer0/hyfae-v2/backend/pkg/v3/repository/sql"
@@ -67,6 +68,7 @@ func TestDataSaverSet_RoundTripsThroughTheArmedGlobal(t *testing.T) {
 	p := resourcepolicy.DefaultPolicy()
 	p.BatteryPosture = resourcepolicy.Quiet
 	p.BatteryThresholdPct = 30
+	p.RelayCapacity = 4
 	if _, err := dataSaverSet(context.Background(), DataSaverSetRequest{Policy: p}); err != nil {
 		t.Fatalf("dataSaverSet: %v", err)
 	}
@@ -86,5 +88,42 @@ func TestDataSaverSet_RoundTripsThroughTheArmedGlobal(t *testing.T) {
 	}
 	if after.Policy.BatteryPosture != resourcepolicy.Quiet || after.Policy.BatteryThresholdPct != 30 {
 		t.Fatalf("policy after set = %+v, want the quiet battery rule armed", after.Policy)
+	}
+	if after.Policy.RelayCapacity != 4 {
+		t.Fatalf("relay capacity after set = %d, want 4", after.Policy.RelayCapacity)
+	}
+}
+
+func TestDataSaverGetIncludesHourlyUsage(t *testing.T) {
+	resetResource(t)
+	store, err := sql.NewStore(":memory:")
+	if err != nil {
+		t.Fatalf("sqlstore.NewStore: %v", err)
+	}
+	t.Cleanup(func() { store.Close() })
+	initResourcePolicy(store.Settings())
+	withResource(func(r *resourcePolicyHost) {
+		r.meter.Add(1024, time.Now())
+	})
+
+	reading, err := dataSaverGet(context.Background(), struct{}{})
+	if err != nil {
+		t.Fatalf("dataSaverGet: %v", err)
+	}
+	if len(reading.Hourly) != 24 {
+		t.Fatalf("hourly buckets = %d, want 24", len(reading.Hourly))
+	}
+	if reading.Hourly[23].Bytes != 1024 {
+		t.Fatalf("current hourly usage = %d, want 1024", reading.Hourly[23].Bytes)
+	}
+}
+
+func TestDataSaverSetRejectsInvalidRelayCapacity(t *testing.T) {
+	resetResource(t)
+	initResourcePolicy(nil)
+	p := resourcepolicy.DefaultPolicy()
+	p.RelayCapacity = 65
+	if _, err := dataSaverSet(context.Background(), DataSaverSetRequest{Policy: p}); err == nil {
+		t.Fatal("relay capacity above 64 must be rejected")
 	}
 }

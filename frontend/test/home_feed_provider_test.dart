@@ -6,6 +6,7 @@ import 'package:frontend/modules/feed/feed_provider.dart';
 import 'package:frontend/modules/feed/home_feed_provider.dart';
 import 'package:frontend/modules/feed/trending_objects_provider.dart';
 import 'package:frontend/shared/engine_provider.dart';
+import 'package:frontend/shared/providers/session_data_cache.dart';
 import 'package:frontend/shared/models/local_event.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/contracts/backend_endpoints.dart';
@@ -32,17 +33,14 @@ void main() {
       'coordinate': '31923:self:other',
     });
     const key = HomeFeedKey(<String>['deletion-test'], <ObjectRef>[]);
-    feedPageCache['deletion-test'] = FeedState(events: [deleted, stale, other]);
-    homeUnionPageCache[key] = FeedState(events: [deleted, stale, other]);
-    addTearDown(() {
-      feedPageCache.remove('deletion-test');
-      homeUnionPageCache.remove(key);
-    });
+    final cache = SessionDataCache();
+    cache.write('deletion-test', FeedState(events: [deleted, stale, other]));
+    cache.write(key, FeedState(events: [deleted, stale, other]));
 
-    removeDeletedEventFromFeedCaches(deleted);
+    removeDeletedEventFromFeedCaches(cache, deleted);
 
-    expect(feedPageCache['deletion-test']!.events, [other]);
-    expect(homeUnionPageCache[key]!.events, [other]);
+    expect(cache.read<FeedState>('deletion-test')!.events, [other]);
+    expect(cache.read<FeedState>(key)!.events, [other]);
   });
 
   test(
@@ -97,10 +95,6 @@ void main() {
     );
     addTearDown(container.dispose);
     const key = HomeFeedKey(<String>['calendar-outage-test'], <ObjectRef>[]);
-    addTearDown(() {
-      homeUnionPageCache.remove(key);
-      feedPageCache.remove('home:calendar-outage-test:');
-    });
     final sub = container.listen(homeFeedProvider(key), (_, _) {});
     addTearDown(sub.close);
     container.read(homeFeedProvider(key));

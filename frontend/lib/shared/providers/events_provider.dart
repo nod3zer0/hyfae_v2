@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +10,7 @@ import '../engine/engine_helper.dart';
 import '../engine_provider.dart';
 import '../models/local_event.dart';
 import '../models/post.dart';
+import 'session_data_cache.dart';
 import '../services/sync_service.dart';
 
 class EventFeedQuery {
@@ -32,7 +35,11 @@ class EventFeedQuery {
   int get hashCode => Object.hash(placeTag, nearGeohash, radiusMeters);
 }
 
-void _refreshOnCalendarIngest(Ref ref, [String? target]) {
+void _refreshOnCalendarIngest(
+  Ref ref,
+  Future<void> Function() refresh, [
+  String? target,
+]) {
   final sub = ref.read(engineProvider).events.listen((event) {
     if (event.type != 'notification' ||
         event.module != BackendEndpoints.calendarModule ||
@@ -44,73 +51,130 @@ void _refreshOnCalendarIngest(Ref ref, [String? target]) {
       final inner = raw['payload'] is Map ? raw['payload'] as Map : raw;
       if (inner['eventId'] != target && inner['coordinate'] != target) return;
     }
-    ref.invalidateSelf();
+    unawaited(refresh());
   });
   ref.onDispose(sub.cancel);
 }
 
-final eventsProvider = FutureProvider.autoDispose
-    .family<List<LocalEvent>, EventFeedQuery>((ref, query) async {
-      _refreshOnCalendarIngest(ref);
-      final payload = await ref
-          .read(engineProvider)
-          .query(
-            module: BackendEndpoints.calendarModule,
-            operation: BackendEndpoints.calendarFeed,
-            payload: {
-              'askNetwork': true,
-              if (query.placeTag.trim().isNotEmpty)
-                'placeTag': query.placeTag.trim(),
-              if (query.nearGeohash.isNotEmpty)
-                'nearGeohash': query.nearGeohash,
-              if (query.nearGeohash.isNotEmpty)
-                'radiusMeters': query.radiusMeters,
-              'limit': 50,
-            },
-            retries: 2,
-          );
-      return (payload['events'] as List? ?? const [])
-          .whereType<Map>()
-          .map((row) => LocalEvent.fromJson(row.cast<String, Object?>()))
-          .where((event) => event.id.isNotEmpty)
-          .toList(growable: false);
-    });
+final eventsProvider = NotifierProvider.autoDispose
+    .family<EventsController, AsyncValue<List<LocalEvent>>, EventFeedQuery>(
+      EventsController.new,
+    );
 
-final agendaProvider = FutureProvider.autoDispose<List<LocalEvent>>((
-  ref,
-) async {
-  _refreshOnCalendarIngest(ref);
-  final payload = await ref
-      .read(engineProvider)
-      .query(
-        module: BackendEndpoints.calendarModule,
-        operation: BackendEndpoints.calendarAgenda,
-        payload: const {'limit': 100},
-        retries: 2,
-      );
-  return (payload['events'] as List? ?? const [])
-      .whereType<Map>()
-      .map((row) => LocalEvent.fromJson(row.cast<String, Object?>()))
-      .where((event) => event.id.isNotEmpty)
-      .toList(growable: false);
-});
+class EventsController extends SessionQueryController<List<LocalEvent>> {
+  EventsController(this.query);
 
-final eventDetailsProvider = FutureProvider.autoDispose
-    .family<LocalEvent, String>((ref, eventId) async {
-      _refreshOnCalendarIngest(ref, eventId);
-      final payload = await ref
-          .read(engineProvider)
-          .query(
-            module: BackendEndpoints.calendarModule,
-            operation: BackendEndpoints.calendarGet,
-            payload: eventId.startsWith('31923:')
-                ? {'coordinate': eventId, 'askNetwork': true}
-                : {'eventId': eventId},
-          );
-      return LocalEvent.fromJson(
-        (payload['event'] as Map).cast<String, Object?>(),
-      );
-    });
+  final EventFeedQuery query;
+
+  @override
+  Object get cacheKey => ('calendar-feed', query);
+
+  @override
+  void onBuild() => _refreshOnCalendarIngest(ref, refresh);
+
+  @override
+  Future<List<LocalEvent>> fetch() async {
+    final payload = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.calendarModule,
+          operation: BackendEndpoints.calendarFeed,
+          payload: {
+            'askNetwork': true,
+            if (query.placeTag.trim().isNotEmpty)
+              'placeTag': query.placeTag.trim(),
+            if (query.nearGeohash.isNotEmpty) 'nearGeohash': query.nearGeohash,
+            if (query.nearGeohash.isNotEmpty)
+              'radiusMeters': query.radiusMeters,
+            'limit': 50,
+          },
+          retries: 2,
+        );
+    return (payload['events'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => LocalEvent.fromJson(row.cast<String, Object?>()))
+        .where((event) => event.id.isNotEmpty)
+        .toList(growable: false);
+  }
+}
+
+final agendaProvider =
+    NotifierProvider.autoDispose<
+      AgendaController,
+      AsyncValue<List<LocalEvent>>
+    >(AgendaController.new);
+
+class AgendaController extends SessionQueryController<List<LocalEvent>> {
+  @override
+  Object get cacheKey => 'calendar-agenda';
+
+  @override
+  void onBuild() => _refreshOnCalendarIngest(ref, refresh);
+
+  @override
+  Future<List<LocalEvent>> fetch() async {
+    final payload = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.calendarModule,
+          operation: BackendEndpoints.calendarAgenda,
+          payload: const {'limit': 100},
+          retries: 2,
+        );
+    return (payload['events'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => LocalEvent.fromJson(row.cast<String, Object?>()))
+        .where((event) => event.id.isNotEmpty)
+        .toList(growable: false);
+  }
+}
+
+final eventDetailsProvider = NotifierProvider.autoDispose
+    .family<EventDetailsController, AsyncValue<LocalEvent>, String>(
+      EventDetailsController.new,
+    );
+
+class EventDetailsController extends SessionQueryController<LocalEvent> {
+  EventDetailsController(this.eventId);
+
+  final String eventId;
+
+  @override
+  Object get cacheKey => ('calendar-event', eventId);
+
+  @override
+  LocalEvent? seedFromCache(SessionDataCache cache) {
+    final LocalEvent? direct = super.seedFromCache(cache);
+    if (direct != null) return direct;
+    for (final MapEntry<Object, Object> entry in cache.entries) {
+      final Object value = entry.value;
+      if (value is! List<LocalEvent>) continue;
+      for (final LocalEvent event in value) {
+        if (event.id == eventId || event.coordinate == eventId) return event;
+      }
+    }
+    return null;
+  }
+
+  @override
+  void onBuild() => _refreshOnCalendarIngest(ref, refresh, eventId);
+
+  @override
+  Future<LocalEvent> fetch() async {
+    final payload = await ref
+        .read(engineProvider)
+        .query(
+          module: BackendEndpoints.calendarModule,
+          operation: BackendEndpoints.calendarGet,
+          payload: eventId.startsWith('31923:')
+              ? {'coordinate': eventId, 'askNetwork': true}
+              : {'eventId': eventId},
+        );
+    return LocalEvent.fromJson(
+      (payload['event'] as Map).cast<String, Object?>(),
+    );
+  }
+}
 
 class EventAttendee {
   const EventAttendee({

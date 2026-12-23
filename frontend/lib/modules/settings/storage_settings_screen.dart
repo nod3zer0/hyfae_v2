@@ -17,7 +17,10 @@ import 'storage_subscriptions.dart';
 
 /// Active-account physical inventory, non-additive attribution and cache policy.
 class StorageSettingsScreen extends ConsumerStatefulWidget {
-  const StorageSettingsScreen({super.key});
+  const StorageSettingsScreen({super.key, this.embedded = false});
+
+  /// Embedded omits only the Scaffold/AppBar for Resource management tabs.
+  final bool embedded;
 
   @override
   ConsumerState<StorageSettingsScreen> createState() =>
@@ -44,6 +47,231 @@ class _StorageSettingsScreenState extends ConsumerState<StorageSettingsScreen> {
     final l10n = AppLocalizations.of(context);
     final summary = ref.watch(storageSummaryProvider);
     final config = ref.watch(retentionProvider);
+    final body = RefreshIndicator(
+      onRefresh: () async {
+        _refresh();
+        await ref.read(storageSummaryProvider.future);
+      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: HyfaeTokens.space6),
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              HyfaeTokens.space4,
+              HyfaeTokens.space4,
+              HyfaeTokens.space4,
+              0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(l10n.storageActiveAccount, style: HyfaeText.label),
+                const SizedBox(height: HyfaeTokens.space1),
+                Text(l10n.storageOverviewIntro, style: HyfaeText.bodySmall),
+              ],
+            ),
+          ),
+          _Summary(asyncSummary: summary, languageCode: l10n.localeName),
+          if (_lastResult != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                HyfaeTokens.space4,
+                HyfaeTokens.space3,
+                HyfaeTokens.space4,
+                0,
+              ),
+              child: PurgeResultPanel(result: _lastResult!),
+            ),
+          StorageSection(
+            title: l10n.storageLimits,
+            children: <Widget>[
+              _LimitsButton(
+                title: l10n.storageGlobalLimits,
+                subtitle: _limits(config.value?.global, l10n),
+                onTap: () async {
+                  await showRetentionLimitsDialog(
+                    context,
+                    defaultKind: RetentionDefaultKind.global,
+                    current: config.value?.global,
+                    title: l10n.storageGlobalLimits,
+                    onManageSubscriptions: () =>
+                        showStorageSubscriptions(context),
+                  );
+                  _refresh();
+                },
+              ),
+              _LimitsButton(
+                title: l10n.storagePersonDefaultLimits,
+                subtitle: _limits(config.value?.personDefaults, l10n),
+                onTap: () async {
+                  await showRetentionLimitsDialog(
+                    context,
+                    defaultKind: RetentionDefaultKind.person,
+                    current: config.value?.personDefaults,
+                    title: l10n.storagePersonDefaultLimits,
+                    onManageSubscriptions: () =>
+                        showStorageSubscriptions(context),
+                  );
+                  _refresh();
+                },
+              ),
+              _LimitsButton(
+                title: l10n.storageTagDefaultLimits,
+                subtitle: _limits(config.value?.tagDefaults, l10n),
+                onTap: () async {
+                  await showRetentionLimitsDialog(
+                    context,
+                    defaultKind: RetentionDefaultKind.tag,
+                    current: config.value?.tagDefaults,
+                    title: l10n.storageTagDefaultLimits,
+                    onManageSubscriptions: () =>
+                        showStorageSubscriptions(context),
+                  );
+                  _refresh();
+                },
+              ),
+            ],
+          ),
+          StorageSection(
+            title: l10n.storagePeople,
+            subtitle: l10n.storageNonAdditive,
+            children: <Widget>[
+              AsyncValueSection<PersonUsage>(
+                value: ref.watch(storagePeopleProvider),
+                emptyText: l10n.storageEmptyPeople,
+                onRetry: () => ref.invalidate(storagePeopleProvider),
+                row: (person) => _StoragePersonRow(person: person),
+              ),
+            ],
+          ),
+          StorageSection(
+            title: l10n.storageTags,
+            subtitle: l10n.storageNonAdditive,
+            children: <Widget>[
+              AsyncValueSection<TagUsage>(
+                value: ref.watch(storageTagsProvider),
+                emptyText: l10n.storageEmptyTags,
+                onRetry: () => ref.invalidate(storageTagsProvider),
+                row: (tag) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.tag, color: HyfaeTokens.accent),
+                  title: Text(
+                    tag.isExactTag
+                        ? '#${tag.exactTags.single}'
+                        : tag.isAcceptedGroup
+                        ? tag.exactTags.map((member) => '#$member').join(' + ')
+                        : tag.groupId,
+                  ),
+                  subtitle: Text(usageText(tag.usage, l10n)),
+                  trailing: tag.isExactTag || tag.isAcceptedGroup
+                      ? const Icon(Icons.chevron_right)
+                      : null,
+                  onTap: tag.isExactTag || tag.isAcceptedGroup
+                      ? () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            settings: RouteSettings(
+                              name: 'storage-tag-${tag.groupId}',
+                            ),
+                            builder: (_) => tag.isAcceptedGroup
+                                ? StorageScopeScreen.group(
+                                    tag.groupId,
+                                    tag.exactTags,
+                                  )
+                                : StorageScopeScreen.tag(tag.exactTags.single),
+                          ),
+                        )
+                      : null,
+                ),
+              ),
+            ],
+          ),
+          StorageSection(
+            title: l10n.storageCategories,
+            subtitle: l10n.storageNonAdditive,
+            children: <Widget>[
+              AsyncValueSection<CategoryUsage>(
+                value: ref.watch(storageCategoriesProvider),
+                emptyText: l10n.storageEmptyCategories,
+                onRetry: () => ref.invalidate(storageCategoriesProvider),
+                row: (category) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.folder_outlined,
+                    color: HyfaeTokens.accent,
+                  ),
+                  title: Text(category.category),
+                  subtitle: Text(
+                    '${usageText(category.usage, l10n)}\n${category.includes}',
+                  ),
+                  isThreeLine: true,
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      settings: RouteSettings(
+                        name: 'storage-category-${category.category}',
+                      ),
+                      builder: (_) =>
+                          StorageScopeScreen.category(category.category),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          StorageSection(
+            title: l10n.settingsSectionMedia,
+            children: <Widget>[
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(
+                  Icons.perm_media_outlined,
+                  color: HyfaeTokens.accent,
+                ),
+                title: Text(l10n.storageCachedMediaLink),
+                subtitle: Text(l10n.storageMediaUsage),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    settings: const RouteSettings(name: 'cached-media'),
+                    builder: (_) => const CachedMediaScreen(),
+                  ),
+                ),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(
+                  Icons.delete_sweep_outlined,
+                  color: HyfaeTokens.red,
+                ),
+                title: Text(l10n.storagePurgeMedia),
+                onTap: () => _purge(const PurgeRequest(scope: 'media')),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(
+                  Icons.delete_forever_outlined,
+                  color: HyfaeTokens.red,
+                ),
+                title: Text(l10n.storagePurgeAll),
+                subtitle: Text(l10n.storageProtectedUsage),
+                onTap: () =>
+                    _purge(const PurgeRequest(scope: 'all-refetchable-cache')),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.compress, color: HyfaeTokens.accent),
+                title: Text(l10n.storageCompactLink),
+                subtitle: Text(l10n.storagePhysicalSavingsNotClaimed),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showStorageCompactDialog(context),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (widget.embedded) return body;
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.storageTitle),
@@ -55,238 +283,7 @@ class _StorageSettingsScreenState extends ConsumerState<StorageSettingsScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          _refresh();
-          await ref.read(storageSummaryProvider.future);
-        },
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: HyfaeTokens.space6),
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                HyfaeTokens.space4,
-                HyfaeTokens.space4,
-                HyfaeTokens.space4,
-                0,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(l10n.storageActiveAccount, style: HyfaeText.label),
-                  const SizedBox(height: HyfaeTokens.space1),
-                  Text(l10n.storageOverviewIntro, style: HyfaeText.bodySmall),
-                ],
-              ),
-            ),
-            _Summary(asyncSummary: summary, languageCode: l10n.localeName),
-            if (_lastResult != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  HyfaeTokens.space4,
-                  HyfaeTokens.space3,
-                  HyfaeTokens.space4,
-                  0,
-                ),
-                child: PurgeResultPanel(result: _lastResult!),
-              ),
-            StorageSection(
-              title: l10n.storageLimits,
-              children: <Widget>[
-                _LimitsButton(
-                  title: l10n.storageGlobalLimits,
-                  subtitle: _limits(config.value?.global, l10n),
-                  onTap: () async {
-                    await showRetentionLimitsDialog(
-                      context,
-                      defaultKind: RetentionDefaultKind.global,
-                      current: config.value?.global,
-                      title: l10n.storageGlobalLimits,
-                      onManageSubscriptions: () =>
-                          showStorageSubscriptions(context),
-                    );
-                    _refresh();
-                  },
-                ),
-                _LimitsButton(
-                  title: l10n.storagePersonDefaultLimits,
-                  subtitle: _limits(config.value?.personDefaults, l10n),
-                  onTap: () async {
-                    await showRetentionLimitsDialog(
-                      context,
-                      defaultKind: RetentionDefaultKind.person,
-                      current: config.value?.personDefaults,
-                      title: l10n.storagePersonDefaultLimits,
-                      onManageSubscriptions: () =>
-                          showStorageSubscriptions(context),
-                    );
-                    _refresh();
-                  },
-                ),
-                _LimitsButton(
-                  title: l10n.storageTagDefaultLimits,
-                  subtitle: _limits(config.value?.tagDefaults, l10n),
-                  onTap: () async {
-                    await showRetentionLimitsDialog(
-                      context,
-                      defaultKind: RetentionDefaultKind.tag,
-                      current: config.value?.tagDefaults,
-                      title: l10n.storageTagDefaultLimits,
-                      onManageSubscriptions: () =>
-                          showStorageSubscriptions(context),
-                    );
-                    _refresh();
-                  },
-                ),
-              ],
-            ),
-            StorageSection(
-              title: l10n.storagePeople,
-              subtitle: l10n.storageNonAdditive,
-              children: <Widget>[
-                AsyncValueSection<PersonUsage>(
-                  value: ref.watch(storagePeopleProvider),
-                  emptyText: l10n.storageEmptyPeople,
-                  onRetry: () => ref.invalidate(storagePeopleProvider),
-                  row: (person) => _StoragePersonRow(person: person),
-                ),
-              ],
-            ),
-            StorageSection(
-              title: l10n.storageTags,
-              subtitle: l10n.storageNonAdditive,
-              children: <Widget>[
-                AsyncValueSection<TagUsage>(
-                  value: ref.watch(storageTagsProvider),
-                  emptyText: l10n.storageEmptyTags,
-                  onRetry: () => ref.invalidate(storageTagsProvider),
-                  row: (tag) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.tag, color: HyfaeTokens.accent),
-                    title: Text(
-                      tag.isExactTag
-                          ? '#${tag.exactTags.single}'
-                          : tag.isAcceptedGroup
-                          ? tag.exactTags
-                                .map((member) => '#$member')
-                                .join(' + ')
-                          : tag.groupId,
-                    ),
-                    subtitle: Text(usageText(tag.usage, l10n)),
-                    trailing: tag.isExactTag || tag.isAcceptedGroup
-                        ? const Icon(Icons.chevron_right)
-                        : null,
-                    onTap: tag.isExactTag || tag.isAcceptedGroup
-                        ? () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              settings: RouteSettings(
-                                name: 'storage-tag-${tag.groupId}',
-                              ),
-                              builder: (_) => tag.isAcceptedGroup
-                                  ? StorageScopeScreen.group(
-                                      tag.groupId,
-                                      tag.exactTags,
-                                    )
-                                  : StorageScopeScreen.tag(
-                                      tag.exactTags.single,
-                                    ),
-                            ),
-                          )
-                        : null,
-                  ),
-                ),
-              ],
-            ),
-            StorageSection(
-              title: l10n.storageCategories,
-              subtitle: l10n.storageNonAdditive,
-              children: <Widget>[
-                AsyncValueSection<CategoryUsage>(
-                  value: ref.watch(storageCategoriesProvider),
-                  emptyText: l10n.storageEmptyCategories,
-                  onRetry: () => ref.invalidate(storageCategoriesProvider),
-                  row: (category) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(
-                      Icons.folder_outlined,
-                      color: HyfaeTokens.accent,
-                    ),
-                    title: Text(category.category),
-                    subtitle: Text(
-                      '${usageText(category.usage, l10n)}\n${category.includes}',
-                    ),
-                    isThreeLine: true,
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        settings: RouteSettings(
-                          name: 'storage-category-${category.category}',
-                        ),
-                        builder: (_) =>
-                            StorageScopeScreen.category(category.category),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            StorageSection(
-              title: l10n.settingsSectionMedia,
-              children: <Widget>[
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.perm_media_outlined,
-                    color: HyfaeTokens.accent,
-                  ),
-                  title: Text(l10n.storageCachedMediaLink),
-                  subtitle: Text(l10n.storageMediaUsage),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      settings: const RouteSettings(name: 'cached-media'),
-                      builder: (_) => const CachedMediaScreen(),
-                    ),
-                  ),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.delete_sweep_outlined,
-                    color: HyfaeTokens.red,
-                  ),
-                  title: Text(l10n.storagePurgeMedia),
-                  onTap: () => _purge(const PurgeRequest(scope: 'media')),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.delete_forever_outlined,
-                    color: HyfaeTokens.red,
-                  ),
-                  title: Text(l10n.storagePurgeAll),
-                  subtitle: Text(l10n.storageProtectedUsage),
-                  onTap: () => _purge(
-                    const PurgeRequest(scope: 'all-refetchable-cache'),
-                  ),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.compress,
-                    color: HyfaeTokens.accent,
-                  ),
-                  title: Text(l10n.storageCompactLink),
-                  subtitle: Text(l10n.storagePhysicalSavingsNotClaimed),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => showStorageCompactDialog(context),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+      body: body,
     );
   }
 
@@ -488,8 +485,9 @@ class _StoragePersonRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final AuthorProfile profile =
-        ref.watch(avatarAwareAuthorProvider(person.pubkey));
+    final AuthorProfile profile = ref.watch(
+      avatarAwareAuthorProvider(person.pubkey),
+    );
     final String name = profile.name?.trim().isNotEmpty == true
         ? profile.name!.trim()
         : npub.shortPubkey(person.pubkey);
@@ -517,9 +515,7 @@ class _StoragePersonRow extends ConsumerWidget {
       ),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          settings: RouteSettings(
-            name: 'storage-person-${person.pubkey}',
-          ),
+          settings: RouteSettings(name: 'storage-person-${person.pubkey}'),
           builder: (_) => StorageScopeScreen.person(person.pubkey),
         ),
       ),

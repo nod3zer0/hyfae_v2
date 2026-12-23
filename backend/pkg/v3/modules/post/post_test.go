@@ -445,6 +445,19 @@ func (failPublisher) Publish(context.Context, nostr.Event) error {
 	return errors.New("send failed")
 }
 
+type retryPublisher struct {
+	fail bool
+	ids  []string
+}
+
+func (p *retryPublisher) Publish(_ context.Context, evt nostr.Event) error {
+	p.ids = append(p.ids, evt.ID)
+	if p.fail {
+		return errors.New("send failed")
+	}
+	return nil
+}
+
 func TestPost_CreateSucceedsAsUnpublishedWhenTheSendFails(t *testing.T) {
 	id, err := identity.Generate()
 	if err != nil {
@@ -492,6 +505,37 @@ func TestPost_CreateSucceedsAsUnpublishedWhenTheSendFails(t *testing.T) {
 	if len(feed.Posts) != 1 || feed.Posts[0].Note.ID != resp.Note.ID {
 		t.Fatalf("feed after a failed publish = %+v, want the persisted post still findable", feed.Posts)
 	}
+}
+
+func TestPost_RepublishRetriesTheExactSavedEvent(t *testing.T) {
+	id, err := identity.Generate()
+	require.NoError(t, err)
+	store, err := sqlstore.NewStore(":memory:")
+	require.NoError(t, err)
+	defer store.Close()
+	publisher := &retryPublisher{fail: true}
+	e, err := engine.New(map[string]module.ModuleInfo{
+		"post": (&post.Post{}).HyfaeModule(),
+	}, engine.WithSigner(id.Signer), engine.WithPublisher(publisher), engine.WithStore(store))
+	require.NoError(t, err)
+	defer e.Shutdown(context.Background())
+
+	payload, _ := json.Marshal(post.CreateRequest{Content: "retry me", Tags: []string{"golang"}})
+	out, err := e.Handle(context.Background(), "post", "create", payload)
+	require.NoError(t, err)
+	var created post.CreateResponse
+	require.NoError(t, json.Unmarshal(out, &created))
+	require.False(t, created.Published)
+
+	publisher.fail = false
+	payload, _ = json.Marshal(post.RepublishRequest{NoteID: created.Note.ID})
+	out, err = e.Handle(context.Background(), "post", "republish", payload)
+	require.NoError(t, err)
+	var retried post.RepublishResponse
+	require.NoError(t, json.Unmarshal(out, &retried))
+	require.True(t, retried.Published)
+	require.Equal(t, []string{created.Note.ID, created.Note.ID}, publisher.ids,
+		"retry must publish the saved signed event, not mint a new post")
 }
 
 // TestPost_SubscriberIngestsUntaggedPosts: ADR 0029 gates what this

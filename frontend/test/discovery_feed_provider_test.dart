@@ -90,6 +90,18 @@ class _PagedEngine implements HyfaeEngine {
   final _controller = StreamController<EngineEvent>.broadcast();
 
   static const int _ringSize = 33;
+  String? _arrivedPost;
+
+  void ingest(String postId) {
+    _arrivedPost = postId;
+    _controller.add(
+      const EngineEvent(
+        type: 'notification',
+        module: BackendEndpoints.postModule,
+        operation: 'post.ingested',
+      ),
+    );
+  }
 
   @override
   Stream<EngineEvent> get events => _controller.stream;
@@ -126,6 +138,18 @@ class _PagedEngine implements HyfaeEngine {
           'avgAgreement': 0,
         });
       }
+      if (offset == 0 && _arrivedPost != null) {
+        posts.insert(0, <String, Object?>{
+          'note': <String, Object?>{
+            'ID': _arrivedPost,
+            'Content': 'arrived post $_arrivedPost',
+            'Author': <String, Object?>{
+              'Node': <String, Object?>{'Pubkey': 'stranger-key'},
+            },
+            'Timestamp': '2026-01-02T00:00:00Z',
+          },
+        });
+      }
       payload = <String, Object?>{'posts': posts};
     } else {
       payload = const <String, Object?>{};
@@ -153,10 +177,7 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final listener = container.listen(
-        discoveryFeedProvider,
-        (_, __) {},
-      );
+      final listener = container.listen(discoveryFeedProvider, (_, __) {});
 
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -184,10 +205,7 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final listener = container.listen(
-        discoveryFeedProvider,
-        (_, __) {},
-      );
+      final listener = container.listen(discoveryFeedProvider, (_, __) {});
 
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -280,5 +298,48 @@ void main() {
     await container.read(discoveryFeedProvider.notifier).loadMore();
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(listener.read().posts, hasLength(30));
+  });
+
+  test('rebuild renders the held discovery page immediately', () async {
+    final engine = _PagedEngine();
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+    final listener = container.listen(discoveryFeedProvider, (_, __) {});
+    addTearDown(listener.close);
+
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(listener.read().posts, hasLength(15));
+
+    container.invalidate(discoveryFeedProvider);
+    final restored = container.read(discoveryFeedProvider);
+
+    expect(restored.loading, isFalse);
+    expect(restored.posts, hasLength(15));
+    expect(restored.posts.first.id, 'ring-0');
+  });
+
+  test('ingest adds new material without clearing the open page', () async {
+    final engine = _PagedEngine();
+    final container = ProviderContainer(
+      overrides: [engineProvider.overrideWithValue(engine)],
+    );
+    addTearDown(container.dispose);
+    final listener = container.listen(discoveryFeedProvider, (_, __) {});
+    addTearDown(listener.close);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(listener.read().posts.first.id, 'ring-0');
+
+    engine.ingest('ring-new');
+    final duringRead = listener.read();
+    expect(duringRead.posts.first.id, 'ring-0');
+    expect(duringRead.loading, isFalse);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(listener.read().posts.first.id, 'ring-new');
+    expect(listener.read().loading, isFalse);
   });
 }

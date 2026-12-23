@@ -16,9 +16,9 @@ import '../../shared/widgets/mention_backlinks_panel.dart';
 import '../../shared/widgets/network_ask_consent.dart';
 import '../../shared/widgets/person_mentions_bar.dart';
 import '../../shared/widgets/tag_chip.dart';
+import '../../shared/providers/authored_delivery_provider.dart';
 import '../../shared/providers/notice_subscriptions_provider.dart';
 import '../../shared/providers/media_provider.dart';
-import '../../shared/services/sync_service.dart';
 import '../../shared/widgets/image_attachments.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
@@ -811,38 +811,18 @@ class _PostScreenState extends ConsumerState<PostScreen> {
     setState(() => _submitting = true);
     try {
       final media = await _replyImages.upload(ref.read(mediaPlaneProvider));
-      // A reply is a comment on the thread root, parented at whatever
-      // post/reply is currently targeted.
-      final commentResponse = await ref
-          .read(engineProvider)
-          .request(
-            module: BackendEndpoints.commentModule,
-            operation: BackendEndpoints.commentCreate,
-            type: EngineOperationType.command,
-            payload: <String, Object?>{
-              'rootId': widget.postId,
-              'parentId': _replyTargetId,
-              'content': _replyController.text,
-              if (media.isNotEmpty)
-                'media': media
-                    .map((attachment) => attachment.toJson())
-                    .toList(growable: false),
-              if (_personMentions.pubkeys.isNotEmpty)
-                'mentionPubkeys': _personMentions.pubkeys,
-              'agreement': _intentX.clamp(-1.0, 1.0),
-              'quality': ((_intentY + 1) / 2).clamp(0.0, 1.0),
-            },
+      final completion = ref
+          .read(authoredDeliveryProvider.notifier)
+          .publishComment(
+            rootId: widget.postId,
+            parentId: _replyTargetId,
+            content: _replyController.text,
+            media: media,
+            mentionPubkeys: List<String>.of(_personMentions.pubkeys),
+            agreement: _intentX.clamp(-1.0, 1.0),
+            quality: ((_intentY + 1) / 2).clamp(0.0, 1.0),
+            baseTargetCount: _childrenOf(_replies)[widget.postId]?.length ?? 0,
           );
-      if (commentResponse.payload['comment'] is Map) {
-        try {
-          await SyncService.outbox(
-            ref.read(engineProvider),
-            commentResponse.payload['comment'] as Map,
-          );
-        } catch (error) {
-          debugPrint('comment outbox sync failed: $error');
-        }
-      }
       if (mounted) {
         _replyController.clear();
         _replyImages.clear();
@@ -854,10 +834,24 @@ class _PostScreenState extends ConsumerState<PostScreen> {
         _clearReplyTarget();
         FocusScope.of(context).unfocus();
         final messenger = ScaffoldMessenger.of(context);
-        await _fetchPostAndReplies();
-        if (mounted) {
-          messenger.showSnackBar(SnackBar(content: Text(l10n.threadReplySent)));
-        }
+        unawaited(
+          completion.then((action) async {
+            if (!mounted) return;
+            await _fetchPostAndReplies();
+            if (!mounted) return;
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  action.status == AuthoredDeliveryStatus.sent
+                      ? l10n.threadReplySent
+                      : l10n.threadReplyFailed(
+                          action.error ?? l10n.authoredPublicationFailed,
+                        ),
+                ),
+              ),
+            );
+          }),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -943,7 +937,17 @@ class _PostScreenState extends ConsumerState<PostScreen> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final orderedReplies = orderThreadRepliesForTrust(_replies, widget.postId);
+    final authored = ref.watch(authoredDeliveryProvider);
+    final authoredReplies = authored.values
+        .where(
+          (action) =>
+              action.kind == AuthoredActionKind.comment &&
+              action.rootId == widget.postId &&
+              action.post != null,
+        )
+        .map((action) => action.post!);
+    final replies = mergeAuthoredPosts(_replies, authoredReplies);
+    final orderedReplies = orderThreadRepliesForTrust(replies, widget.postId);
     final Map<String, List<Post>> childrenOf = _childrenOf(orderedReplies);
     final bool filterActive = !ref.watch(feedFilterProvider).filter.isNeutral;
 
@@ -1368,7 +1372,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
             ),
           ),
           Flexible(
-            child: _loading && _replies.isEmpty
+            child: _loading && replies.isEmpty
                 ? const Center(
                     child: CircularProgressIndicator(color: HyfaeColors.accent),
                   )
@@ -1382,7 +1386,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
                       // and the row is the only watch control on the
                       // surface - no join buttons sprinkled per reply.
                       _ThreadWatchRow(rootId: widget.postId),
-                      if (_replies.isEmpty && _hiddenReplyCount > 0)
+                      if (replies.isEmpty && _hiddenReplyCount > 0)
                         Center(
                           child: Padding(
                             padding: const EdgeInsets.all(HyfaeTokens.space3),
@@ -1393,7 +1397,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
                             ),
                           ),
                         )
-                      else if (_replies.isEmpty)
+                      else if (replies.isEmpty)
                         Center(
                           child: Padding(
                             padding: const EdgeInsets.all(16),

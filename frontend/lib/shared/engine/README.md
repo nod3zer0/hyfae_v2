@@ -21,8 +21,10 @@ real one" signature, better surfaced as a load error than an empty UI.
 - Default shape: `NotifierProvider.autoDispose.family<Controller, State,
   Arg>` with a plain `Notifier` — see the feed and thread providers as
   current examples.
-- `build()` kicks off `refresh()` unawaited and returns the initial state
-  (loading/empty). State classes are immutable with `copyWith`.
+- `build()` kicks off `refresh()` unawaited and returns the initial state.
+  A cold query starts loading/empty; a revisitable query seeds synchronously
+  from `sessionDataCacheProvider` and renders its held value while the refresh
+  runs. State classes are immutable with `copyWith`.
 - **Ordering rule** (bug it prevents: a synchronous `state` write inside
   `build()` throws before the initial value is assigned): assign the
   `EngineHelper.sendQuery(...)` future to a local, then `await` it in the
@@ -31,6 +33,17 @@ real one" signature, better surfaced as a load error than an empty UI.
 - Error handling: `on Exception catch` → `state.copyWith(error: ...)`;
   never swallow into loading=false with no error (the DM provider's
   historic failure mode).
+
+## Session snapshots
+
+`shared/providers/session_data_cache.dart` owns last successful values and
+in-flight reads for one engine-keyed `ProviderScope`. Extend
+`SessionQueryController<T>` for request/response surfaces that should render
+instantly on navigation. Keep the controller `autoDispose`: the snapshot stays,
+but off-screen subscriptions, timers, and network legs stop. Use `refresh()`
+for pull-to-refresh and `DataRefreshButton`; use `load()` where a dependent
+provider previously awaited another provider's `.future`. Full-screen loading
+and error states are only for a query with no held value.
 
 ## Engine events: listen where they change state
 

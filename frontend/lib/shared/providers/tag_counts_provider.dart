@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../src/core/ffi/hyfae_engine.dart';
 import '../engine/engine_helper.dart';
-import '../../modules/feed/home_feed_provider.dart';
+import '../../modules/feed/post_ingested_signal_provider.dart';
 import '../engine_provider.dart';
 
 /// One row of the tag census (post.tagCounts, ui-rework ticket 10): a

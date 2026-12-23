@@ -6,11 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/providers/backfill_status_provider.dart';
+import '../../shared/providers/session_data_cache.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import 'feed_filter_provider.dart';
 import 'feed_page_size.dart';
+import 'post_ingested_signal_provider.dart';
 import 'hidden_feed_summary.dart';
 import 'feed_provider.dart';
 
@@ -83,6 +85,7 @@ class AuthorPostsController extends Notifier<FeedState> {
   /// screen can close while the whoami+feed round-trip is in flight
   /// (autoDispose), and an unguarded state write then throws.
   int _fetchGeneration = 0;
+  final FeedIngestRefresh _ingestRefresh = FeedIngestRefresh();
 
   String? get author => query.author;
 
@@ -103,10 +106,14 @@ class AuthorPostsController extends Notifier<FeedState> {
 
   @override
   FeedState build() {
-    // Network-pooling ticket 11 (bug 02): the slice keeps its loaded state
-    // across navigation — re-entering a tab re-renders instantly from the
-    // held page instead of a blank re-fetch.
-    ref.keepAlive();
+    ref.listen(postIngestedSignalProvider, (_, _) {
+      if (ref.mounted) {
+        unawaited(_ingestRefresh.run(() => ref.mounted, () => _readPage()));
+      }
+    });
+    final FeedState? cached = ref
+        .read(sessionDataCacheProvider)
+        .read<FeedState>(('author-posts', query));
     ref.listen<Map<String, BackfillQueryStatus>>(backfillStatusProvider, (
       _,
       statuses,
@@ -114,7 +121,8 @@ class AuthorPostsController extends Notifier<FeedState> {
       _observeStatuses(statuses);
     });
     unawaited(_readPage());
-    return const FeedState(posts: <Post>[], loading: true);
+    return cached?.copyWith(loading: false) ??
+        const FeedState(posts: <Post>[], loading: true);
   }
 
   void _observeStatuses(Map<String, BackfillQueryStatus> statuses) {
@@ -255,6 +263,7 @@ class AuthorPostsController extends Notifier<FeedState> {
           nextCursor: retainsVisibleBoundary ? cursor : nextCursor,
         ),
       );
+      ref.read(sessionDataCacheProvider).write(('author-posts', query), state);
     } catch (_) {
       // Keep the held page: a failed local read is never permission to erase it.
       if (ref.mounted && generation == _fetchGeneration) {
@@ -311,6 +320,7 @@ class FriendsFeedController extends Notifier<FeedState> {
   /// used to throw "Cannot use the Ref ... after it has been disposed"
   /// (dm_provider's own guard pattern, applied here).
   int _refreshGeneration = 0;
+  final FeedIngestRefresh _ingestRefresh = FeedIngestRefresh();
 
   /// The friends union's pagination cursor: the wire's nextCursor from
   /// the last page read. The single head read used to be the whole
@@ -321,8 +331,17 @@ class FriendsFeedController extends Notifier<FeedState> {
 
   @override
   FeedState build() {
+    ref.listen(postIngestedSignalProvider, (_, _) {
+      if (ref.mounted) {
+        unawaited(_ingestRefresh.run(() => ref.mounted, () => _requestFeed()));
+      }
+    });
+    final FeedState? cached = ref
+        .read(sessionDataCacheProvider)
+        .read<FeedState>('friends-feed');
     unawaited(_requestFeed());
-    return const FeedState(posts: <Post>[], loading: true);
+    return cached?.copyWith(loading: false) ??
+        const FeedState(posts: <Post>[], loading: true);
   }
 
   /// Records the viewport-computed page size and refreshes when it
@@ -384,6 +403,7 @@ class FriendsFeedController extends Notifier<FeedState> {
           loading: false,
           pageHasMore: false,
         );
+        ref.read(sessionDataCacheProvider).write('friends-feed', state);
         return;
       }
       final payload = await engine.query(
@@ -435,6 +455,7 @@ class FriendsFeedController extends Notifier<FeedState> {
         pageHasMore: hasMore,
         pageCursor: _cursor,
       );
+      ref.read(sessionDataCacheProvider).write('friends-feed', state);
     } catch (e) {
       // Named rather than silent, and the held page stays: a failed read
       // never blanks the feed. The loading state clears either way so

@@ -9,8 +9,8 @@ import 'trending_objects_provider.dart';
 /// key per build mints a new provider and a request storm).
 final objectFeedProvider = NotifierProvider.autoDispose
     .family<ObjectFeedController, FeedState, ObjectRef>(
-  (ObjectRef target) => ObjectFeedController(target),
-);
+      (ObjectRef target) => ObjectFeedController(target),
+    );
 
 /// The object feed slice (the objects feature): posts carrying the
 /// object — an r-tagged URL or an imeta sha256 — exactly the tag
@@ -29,16 +29,13 @@ class ObjectFeedController extends FeedControllerBase {
   String get cacheKey => 'object:$target';
 
   @override
-  bool get keepAlive => true;
-
-  @override
   Map<String, Object?> buildPayload({
     Map<String, Object?>? before,
     required int limit,
     bool isInitial = false,
   }) => <String, Object?>{
-        'objects': <Object?>[
-          <String, Object?>{'kind': target.kind, 'value': target.value},
-        ],
-      };
+    'objects': <Object?>[
+      <String, Object?>{'kind': target.kind, 'value': target.value},
+    ],
+  };
 }

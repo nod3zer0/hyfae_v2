@@ -1043,9 +1043,20 @@ type RepostResponse struct {
 	Published bool `json:"published"`
 }
 
+// RepublishRequest retries a previously saved authored event. Using the note
+// ID keeps retries idempotent: no new timestamp, signature, or event ID.
+type RepublishRequest struct {
+	NoteID string `json:"noteId"`
+}
+
+type RepublishResponse struct {
+	Published bool `json:"published"`
+}
+
 func (p *Post) Operations() []module.Operation {
 	return []module.Operation{
 		module.Op("create", p.handleCreate),
+		module.Op("republish", p.handleRepublish),
 		module.Op("feed", p.handleFeed),
 		module.Op("geoFeed", p.handleGeoFeed),
 		module.Op("markRead", p.handleMarkRead),
@@ -1407,6 +1418,36 @@ func (p *Post) handleGet(ctx context.Context, req GetRequest) (GetResponse, erro
 		return GetResponse{}, err
 	}
 	return GetResponse{Post: engaged[0]}, nil
+}
+
+// handleRepublish retries the exact signed event saved by create, comment, or
+// repost. It never mints a replacement event and never publishes another
+// author's note.
+func (p *Post) handleRepublish(ctx context.Context, req RepublishRequest) (RepublishResponse, error) {
+	if req.NoteID == "" {
+		return RepublishResponse{}, fmt.Errorf("post: republish noteId is required")
+	}
+	note, err := p.notes.Get(ctx, req.NoteID)
+	if err != nil {
+		return RepublishResponse{}, fmt.Errorf("post: look up republish note %q: %w", req.NoteID, err)
+	}
+	if note.Author.Node.Pubkey != p.self {
+		return RepublishResponse{}, fmt.Errorf("post: cannot republish another author's note")
+	}
+	if len(note.Raw) == 0 {
+		return RepublishResponse{}, fmt.Errorf("post: cannot republish %q without its signed wire form", req.NoteID)
+	}
+	var evt nostr.Event
+	if err := json.Unmarshal(note.Raw, &evt); err != nil {
+		return RepublishResponse{}, fmt.Errorf("post: decode republish note %q: %w", req.NoteID, err)
+	}
+	if evt.ID != note.ID || evt.PubKey != p.self {
+		return RepublishResponse{}, fmt.Errorf("post: republish note %q does not match its signed event", req.NoteID)
+	}
+	if err := p.publish.Publish(ctx, evt); err != nil {
+		return RepublishResponse{Published: false}, nil
+	}
+	return RepublishResponse{Published: true}, nil
 }
 
 // handleRepost publishes a NIP-18 wrapper carrying the target's original Raw

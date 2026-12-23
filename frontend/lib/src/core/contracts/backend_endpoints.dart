@@ -49,6 +49,7 @@ abstract final class BackendEndpoints {
   // storage and excluded from every ordinary feed.
   static const String postDiscoveryFeed = 'discoveryFeed';
   static const String postCreate = 'create';
+  static const String postRepublish = 'republish';
   static const String postRepost = 'repost';
   // feed-integrity ticket 06: one reposter's boost acts joined back to
   // held notes — the profile's Boosts section read.
@@ -659,6 +660,7 @@ abstract final class BackendEndpoints {
       postMarkRead,
       postDiscoveryFeed,
       postCreate,
+      postRepublish,
       postRepost,
       postBoosts,
       postGet,

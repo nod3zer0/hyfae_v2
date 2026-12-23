@@ -321,6 +321,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonRetry => 'Retry';
 
   @override
+  String get authoredSending => 'Sending…';
+
+  @override
+  String get authoredRetrying => 'Retrying…';
+
+  @override
+  String get authoredSent => 'Sent';
+
+  @override
+  String get authoredNotSent => 'Not sent';
+
+  @override
+  String get authoredPublicationFailed =>
+      'Saved on this device, but publication failed.';
+
+  @override
   String get navTabFeed => 'feed';
 
   @override
@@ -7817,6 +7833,44 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dataSaverNoCap => 'No daily cap is set.';
+
+  @override
+  String get resourceManagementTitle => 'Resource management';
+
+  @override
+  String get resourceManagementSubtitle =>
+      'Data usage, storage, relay connections, and sharing limits.';
+
+  @override
+  String get dataSaverUsageLast24 => 'Last 24 hours';
+
+  @override
+  String get dataSaverUsageScope =>
+      'Received and successfully published signed events. Media and relay protocol overhead are not included.';
+
+  @override
+  String dataSaverUsageChartSemantic(String total) {
+    return 'Hourly event traffic for the last 24 hours, $total';
+  }
+
+  @override
+  String get resourceRelayCapacityTitle => 'Concurrent relay connections';
+
+  @override
+  String get resourceRelayCapacitySubtitle =>
+      'Limits admitted relay leases. Automatic uses the platform default; lowering it can reduce coverage.';
+
+  @override
+  String get resourceRelayCapacityAutomatic => 'Automatic';
+
+  @override
+  String resourceRelayCapacityCurrent(int active, int limit) {
+    return '$active active of $limit allowed';
+  }
+
+  @override
+  String get resourceRelayCapacityReduced =>
+      'Reduced after sustained connection pressure.';
 
   @override
   String get dataSaverServeTitle => 'Serve other people';

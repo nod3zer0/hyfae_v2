@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -40,6 +42,7 @@ class ResourcePolicy {
     this.batteryPosture = 0,
     this.batteryThresholdPct = 0,
     this.dailyCapBytes = 0,
+    this.relayCapacity = 0,
     this.serveParticipation = true,
   });
 
@@ -49,6 +52,7 @@ class ResourcePolicy {
     batteryPosture: (json['BatteryPosture'] as num?)?.toInt() ?? 0,
     batteryThresholdPct: (json['BatteryThresholdPct'] as num?)?.toInt() ?? 0,
     dailyCapBytes: (json['DailyCapBytes'] as num?)?.toInt() ?? 0,
+    relayCapacity: (json['RelayCapacity'] as num?)?.toInt() ?? 0,
     serveParticipation: json['ServeParticipation'] as bool? ?? true,
   );
 
@@ -57,6 +61,7 @@ class ResourcePolicy {
   final int batteryPosture;
   final int batteryThresholdPct;
   final int dailyCapBytes;
+  final int relayCapacity;
   final bool serveParticipation;
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -65,11 +70,52 @@ class ResourcePolicy {
     'BatteryPosture': batteryPosture,
     'BatteryThresholdPct': batteryThresholdPct,
     'DailyCapBytes': dailyCapBytes,
+    'RelayCapacity': relayCapacity,
     // Carried explicitly: the zero must not silently turn serving
     // off — a round-trip through JSON that dropped the field would
     // read as "the user asked the node to stop serving".
     'ServeParticipation': serveParticipation,
   };
+}
+
+class UsageBucket {
+  const UsageBucket({required this.start, required this.bytes});
+
+  factory UsageBucket.fromJson(Map<String, Object?> json) {
+    final parsed = DateTime.tryParse(json['start']?.toString() ?? '');
+    if (parsed == null) {
+      throw const FormatException('usage bucket has no start');
+    }
+    return UsageBucket(
+      start: parsed.toLocal(),
+      bytes: (json['bytes'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final DateTime start;
+  final int bytes;
+}
+
+class RelayCapacityReading {
+  const RelayCapacityReading({
+    this.active = 0,
+    this.limit = 0,
+    this.configuredLimit = 0,
+    this.reduced = false,
+  });
+
+  factory RelayCapacityReading.fromJson(Map<String, Object?> json) =>
+      RelayCapacityReading(
+        active: (json['active'] as num?)?.toInt() ?? 0,
+        limit: (json['limit'] as num?)?.toInt() ?? 0,
+        configuredLimit: (json['configuredLimit'] as num?)?.toInt() ?? 0,
+        reduced: json['reduced'] == true,
+      );
+
+  final int active;
+  final int limit;
+  final int configuredLimit;
+  final bool reduced;
 }
 
 /// The engine's answer to net.dataSaver.get: the stored policy, the last
@@ -80,20 +126,30 @@ class DataSaverReading {
     required this.posture,
     required this.usedBytes,
     required this.dayStart,
+    required this.hourly,
+    required this.relayCapacity,
     this.metered = false,
     this.charging = false,
     this.batteryPct = -1,
   });
 
   factory DataSaverReading.fromJson(Map<String, Object?> json) {
-    final condition = json['Condition'] as Map<String, Object?>? ?? const {};
+    final condition =
+        (json['condition'] as Map?)?.cast<String, Object?>() ?? const {};
+    final relay =
+        (json['relayCapacity'] as Map?)?.cast<String, Object?>() ?? const {};
     return DataSaverReading(
       policy: ResourcePolicy.fromJson(
-        json['Policy'] as Map<String, Object?>? ?? const {},
+        (json['policy'] as Map?)?.cast<String, Object?>() ?? const {},
       ),
-      posture: (json['Posture'] as num?)?.toInt() ?? 0,
-      usedBytes: (json['UsedBytes'] as num?)?.toInt() ?? -1,
-      dayStart: json['DayStart'] as String? ?? '',
+      posture: (json['posture'] as num?)?.toInt() ?? 0,
+      usedBytes: (json['usedBytes'] as num?)?.toInt() ?? -1,
+      dayStart: json['dayStart'] as String? ?? '',
+      hourly: (json['hourly'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => UsageBucket.fromJson(row.cast<String, Object?>()))
+          .toList(growable: false),
+      relayCapacity: RelayCapacityReading.fromJson(relay),
       metered: condition['Metered'] as bool? ?? false,
       charging: condition['Charging'] as bool? ?? false,
       batteryPct: (condition['BatteryPct'] as num?)?.toInt() ?? -1,
@@ -104,6 +160,8 @@ class DataSaverReading {
   final int posture;
   final int usedBytes;
   final String dayStart;
+  final List<UsageBucket> hourly;
+  final RelayCapacityReading relayCapacity;
   final bool metered;
   final bool charging;
   final int batteryPct;
@@ -116,10 +174,11 @@ const int postureMaintenanceOff = 1;
 const int postureQuiet = 2;
 
 /// The current data-saver state: what the user set, what the engine is
-/// doing about it, and today's metered spend. Loaded once when the
-/// screen opens and invalidated by the screen's own writes — there is no
-/// polling loop, because nothing else changes a policy the user set.
+/// doing about it, and today's metered spend. Writes invalidate it directly;
+/// the visible screen also re-reads usage and relay health on a slow cadence.
 final dataSaverProvider = FutureProvider<DataSaverReading>((ref) async {
+  final timer = Timer(dataSaverRefresh, ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
   final payload = await ref
       .watch(engineProvider)
       .query(
@@ -128,6 +187,11 @@ final dataSaverProvider = FutureProvider<DataSaverReading>((ref) async {
       );
   return DataSaverReading.fromJson(payload);
 }, retry: (_, _) => null);
+
+/// Usage and connection health change while the screen is open. Re-read after
+/// each answer; no timer or engine query runs after the last listener leaves.
+@visibleForTesting
+Duration dataSaverRefresh = const Duration(seconds: 15);
 
 /// Persists the policy through net.dataSaver.set and refreshes the
 /// reading. The engine answers with the fresh state, which is what the
@@ -194,5 +258,6 @@ String formatDailyUsage(int usedBytes, {int? capBytes}) {
   final cap = capBytes != null && capBytes > 0
       ? ' / ${capToMb(capBytes)} MB'
       : '';
+  if (usedBytes < 1024) return '$usedBytes B$cap';
   return '${(usedBytes / 1024).toStringAsFixed(0)} KB$cap';
 }

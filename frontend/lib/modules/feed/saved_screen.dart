@@ -6,6 +6,7 @@ import '../../shared/providers/saved_posts_provider.dart';
 import '../../shared/models/local_event.dart';
 import '../../shared/models/post.dart';
 import '../../shared/widgets/async_screen_view.dart';
+import '../../shared/widgets/data_refresh_button.dart';
 import '../../shared/theme/app_theme.dart';
 import '../events/event_card.dart';
 import '../events/event_details_screen.dart';
@@ -28,13 +29,18 @@ class SavedScreen extends ConsumerWidget {
       appBar: AppBar(
         backgroundColor: HyfaeTokens.surface,
         title: Text(l10n.savedScreenTitle, style: HyfaeText.title),
+        actions: [
+          DataRefreshButton(
+            onRefresh: () => ref.read(savedPostsProvider.notifier).refresh(),
+          ),
+        ],
       ),
       body: AsyncScreenView(
         value: saved.toViewValue(),
-        onRetry: () => ref.invalidate(savedPostsProvider),
+        onRetry: () => ref.read(savedPostsProvider.notifier).refresh(),
         emptyMessage: l10n.savedScreenEmpty,
         data: (context, items) => RefreshIndicator(
-          onRefresh: () async => ref.invalidate(savedPostsProvider),
+          onRefresh: () => ref.read(savedPostsProvider.notifier).refresh(),
           child: ListView.separated(
             itemCount: items.length,
             separatorBuilder: (_, _) => const SizedBox(height: 4),

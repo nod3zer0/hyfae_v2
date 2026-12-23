@@ -271,6 +271,26 @@
   "@commonRetry": {
     "description": "Generic retry button label."
   },
+  "authoredSending": "Sending…",
+  "@authoredSending": {
+    "description": "Delivery state while an authored post, comment, quote, or boost is being sent."
+  },
+  "authoredRetrying": "Retrying…",
+  "@authoredRetrying": {
+    "description": "Delivery state while an authored item is being retried."
+  },
+  "authoredSent": "Sent",
+  "@authoredSent": {
+    "description": "Delivery state after the backend confirms publication of an authored item."
+  },
+  "authoredNotSent": "Not sent",
+  "@authoredNotSent": {
+    "description": "Delivery state when an authored item remains local but was not published."
+  },
+  "authoredPublicationFailed": "Saved on this device, but publication failed.",
+  "@authoredPublicationFailed": {
+    "description": "Honest delivery detail for an authored item whose signed event is saved locally but unpublished."
+  },
   "navTabFeed": "feed",
   "@navTabFeed": {
     "description": "Bottom navigation bar / rail label for the feed destination. Lowercase by design."
@@ -9559,6 +9579,59 @@
   "dataSaverNoCap": "No daily cap is set.",
   "@dataSaverNoCap": {
     "description": "Usage row's honest empty state."
+  },
+  "resourceManagementTitle": "Resource management",
+  "@resourceManagementTitle": {
+    "description": "Unified data, storage, relay, and sharing settings title."
+  },
+  "resourceManagementSubtitle": "Data usage, storage, relay connections, and sharing limits.",
+  "@resourceManagementSubtitle": {
+    "description": "Settings navigation subtitle for resource management."
+  },
+  "dataSaverUsageLast24": "Last 24 hours",
+  "@dataSaverUsageLast24": {
+    "description": "Heading for the hourly usage chart."
+  },
+  "dataSaverUsageScope": "Received and successfully published signed events. Media and relay protocol overhead are not included.",
+  "@dataSaverUsageScope": {
+    "description": "Exact scope of the usage meter and chart."
+  },
+  "dataSaverUsageChartSemantic": "Hourly event traffic for the last 24 hours, {total}",
+  "@dataSaverUsageChartSemantic": {
+    "description": "Screen-reader summary of the usage chart.",
+    "placeholders": {
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "resourceRelayCapacityTitle": "Concurrent relay connections",
+  "@resourceRelayCapacityTitle": {
+    "description": "Relay capacity setting title."
+  },
+  "resourceRelayCapacitySubtitle": "Limits admitted relay leases. Automatic uses the platform default; lowering it can reduce coverage.",
+  "@resourceRelayCapacitySubtitle": {
+    "description": "What relay capacity changes and its coverage tradeoff."
+  },
+  "resourceRelayCapacityAutomatic": "Automatic",
+  "@resourceRelayCapacityAutomatic": {
+    "description": "Platform-default relay capacity option."
+  },
+  "resourceRelayCapacityCurrent": "{active} active of {limit} allowed",
+  "@resourceRelayCapacityCurrent": {
+    "description": "Current admitted and allowed relay lease counts.",
+    "placeholders": {
+      "active": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "resourceRelayCapacityReduced": "Reduced after sustained connection pressure.",
+  "@resourceRelayCapacityReduced": {
+    "description": "Dynamic relay capacity reduction explanation."
   },
   "dataSaverServeTitle": "Serve other people",
   "@dataSaverServeTitle": {

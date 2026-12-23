@@ -6,6 +6,7 @@ import '../../shared/models/local_event.dart';
 import '../../shared/providers/events_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/copyable_error_text.dart';
+import '../../shared/widgets/data_refresh_button.dart';
 import 'agenda_screen.dart';
 import 'calendar_screen.dart';
 import 'event_card.dart';
@@ -82,6 +83,17 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
     }
   }
 
+  Future<void> _refreshVisibleEvents() {
+    return switch (_index) {
+      0 => ref.read(eventsProvider(_query).notifier).refresh(),
+      1 || 2 => ref.read(agendaProvider.notifier).refresh(),
+      _ =>
+        ref
+            .read(eventsProvider(EventFeedQuery(placeTag: _place)).notifier)
+            .refresh(),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -89,6 +101,7 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
       appBar: AppBar(
         title: Text(l10n.eventsTitle),
         actions: [
+          DataRefreshButton(onRefresh: _refreshVisibleEvents),
           IconButton(
             tooltip: l10n.eventsProximityAlerts,
             icon: const Icon(Icons.notifications_active_outlined),
@@ -223,6 +236,7 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
   Widget _discover() {
     final events = ref.watch(eventsProvider(_query));
     return events.when(
+      skipError: events.hasValue,
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => Center(child: CopyableErrorText(error.toString())),
       data: (items) {
@@ -230,10 +244,7 @@ class _EventsScreenState extends ConsumerState<EventsScreen> {
           return Center(child: Text(AppLocalizations.of(context).eventsEmpty));
         }
         return RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(eventsProvider(_query));
-            await ref.read(eventsProvider(_query).future);
-          },
+          onRefresh: () => ref.read(eventsProvider(_query).notifier).refresh(),
           child: ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
             itemCount: items.length,

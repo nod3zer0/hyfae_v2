@@ -17,15 +17,13 @@ class AgendaScreen extends ConsumerWidget {
     final events = ref.watch(agendaProvider);
     final self = ref.watch(identityProvider).value?['pubkey'] as String?;
     return events.when(
+      skipError: events.hasValue,
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => Center(child: CopyableErrorText(error.toString())),
       data: (items) {
         if (items.isEmpty) return Center(child: Text(l10n.agendaEmpty));
         return RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(agendaProvider);
-            await ref.read(agendaProvider.future);
-          },
+          onRefresh: () => ref.read(agendaProvider.notifier).refresh(),
           child: ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
             itemCount: items.length,

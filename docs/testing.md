@@ -110,6 +110,35 @@ flutter test integration_test -d linux
   separately prepared holder and `RELAYRUN_*` inputs; other platforms skip it
   during the directory run. It logs `MEDIA OUTCOME` rather than asserting
   success. Do not count its zero exit code alone as proof of a media transfer.
+- `live_refresh_test.dart` checks cache-first navigation and both refresh
+  controls. `live_resources_test.dart` checks usage growth after a successful
+  publish, the rendered usage chart, live relay-capacity changes, and
+  restoration of the platform default. Both are opt-in public-relay tests that
+  create a throwaway identity and publish benign, uniquely tagged content, so
+  run them with isolated document storage:
+
+  ```sh
+  live_root=$(mktemp -d)
+  mkdir -p "$live_root/config" "$live_root/documents"
+  printf 'XDG_DOCUMENTS_DIR="%s"\n' "$live_root/documents" \
+    > "$live_root/config/user-dirs.dirs"
+  XDG_CONFIG_HOME="$live_root/config" \
+    HYFAE_LIVE_RELAY=wss://relay.primal.net \
+    flutter test integration_test/live_refresh_test.dart -d linux
+  rm -rf "$live_root"
+  # Each live test creates a fresh identity, so give the second a fresh slot.
+  live_root=$(mktemp -d)
+  mkdir -p "$live_root/config" "$live_root/documents"
+  printf 'XDG_DOCUMENTS_DIR="%s"\n' "$live_root/documents" \
+    > "$live_root/config/user-dirs.dirs"
+  XDG_CONFIG_HOME="$live_root/config" \
+    HYFAE_LIVE_RELAY=wss://relay.primal.net \
+    flutter test integration_test/live_resources_test.dart -d linux
+  rm -rf "$live_root"
+  ```
+
+  The test is skipped unless `HYFAE_LIVE_RELAY` is set. `default` selects
+  `wss://nrl.ceskar.xyz`; any explicit WebSocket relay URL can be used instead.
 
 ## Real Chromium E2E
 

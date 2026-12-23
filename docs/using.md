@@ -195,6 +195,23 @@ Relays carry events and provide discovery/coordination.
   will be found.
 - Manually **pinned relays** remain in the automatic convergence set.
 
+## Resource management
+
+Settings → **Resource management** brings Data & battery, Storage, and Network
+sharing into one destination. Data & battery shows today's usage and a
+trailing-24-hour hourly chart for received and successfully published signed
+events; media bytes and relay protocol overhead are not included. A daily cap
+pauses background fetching after that meter reaches the configured limit.
+
+**Concurrent relay connections** can use the platform default or a fixed limit
+between 4 and 64 admitted relay leases. The screen also reports active leases
+and the current dynamic limit. A lower limit can reduce discovery coverage;
+it does not change sharing rules or the number of stored events.
+
+The Storage tab retains the physical-inventory, retention, and cache actions.
+Network sharing contains the serving bandwidth policy. Their existing detailed
+screens remain available for focused workflows.
+
 ## Storage, keys, and diagnostics
 
 Settings surfaces cover physical storage, retention scope, cache purge,

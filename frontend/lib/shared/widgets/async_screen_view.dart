@@ -142,9 +142,14 @@ class AsyncViewValue<T> {
 /// file (not on riverpod's types) so the widget's contract stays one
 /// import away from every adopting screen.
 extension AsyncValueViewX<T> on AsyncValue<T> {
-  AsyncViewValue<T> toViewValue() => switch (this) {
-    AsyncLoading<T>() => const AsyncViewValue.loading(),
-    AsyncError<T>(:final error) => AsyncViewValue.error(error),
-    AsyncData<T>(:final value) => AsyncViewValue.data(value),
-  };
+  AsyncViewValue<T> toViewValue() {
+    // A refresh error with a held value must not replace that value with a
+    // full-screen error. Only an initial failure has no data left to render.
+    if (hasValue) return AsyncViewValue<T>.data(requireValue);
+    return switch (this) {
+      AsyncLoading<T>() => const AsyncViewValue.loading(),
+      AsyncError<T>(:final error) => AsyncViewValue.error(error),
+      AsyncData<T>(:final value) => AsyncViewValue.data(value),
+    };
+  }
 }

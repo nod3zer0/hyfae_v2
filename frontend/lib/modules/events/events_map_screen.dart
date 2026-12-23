@@ -59,6 +59,7 @@ class _EventsMapScreenState extends ConsumerState<EventsMapScreen> {
       eventsProvider(EventFeedQuery(placeTag: widget.placeTag)),
     );
     return events.when(
+      skipError: events.hasValue,
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => Center(child: CopyableErrorText(error.toString())),
       data: (items) {

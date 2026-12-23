@@ -68,12 +68,3 @@ class FeedState {
     );
   }
 }
-
-/// The cache-first feed seam (the live report: "first use cached posts
-/// from database, then append new ones as they go — not wait with an
-/// empty feed"): every controller's last read lands here, and a
-/// rebuild (invalidate, re-entry, refresh) SEEDS from it instead of
-/// rendering an empty page while the read flies. Keyed by the feed's
-/// identity; the read still runs — the cache answers "what was held",
-/// the wire answers "what is new".
-final Map<String, FeedState> feedPageCache = <String, FeedState>{};

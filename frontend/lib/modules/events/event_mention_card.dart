@@ -16,6 +16,7 @@ class EventMentionCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final event = ref.watch(eventDetailsProvider(coordinate));
     return event.when(
+      skipError: event.hasValue,
       loading: () => const Padding(
         padding: EdgeInsets.symmetric(vertical: 8),
         child: SizedBox(

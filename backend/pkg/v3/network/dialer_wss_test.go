@@ -82,6 +82,25 @@ func TestWSSDialer_PublishThenQueryRoundTripsAgainstARealRelay(t *testing.T) {
 	}
 }
 
+func TestWSSDialer_PublishChargesByteMeter(t *testing.T) {
+	url := startTestRelay(t)
+	var charged int64
+	d := &network.WSSDialer{ByteMeter: func(n int64) { charged += n }}
+	conn, err := d.Dial(network.Address{Transport: network.TransportWSS, Addr: url})
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer conn.Close()
+
+	raw := signedRaw(t, nostr.GeneratePrivateKey(), 1, "metered publish")
+	if err := conn.Publish(network.Note{Raw: raw}); err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+	if charged != int64(len(raw)) {
+		t.Fatalf("meter charged %d bytes, want %d for the successful publish", charged, len(raw))
+	}
+}
+
 func TestWSSDialer_PublishRejectsAnUnsignedNote(t *testing.T) {
 	url := startTestRelay(t)
 	d := &network.WSSDialer{}

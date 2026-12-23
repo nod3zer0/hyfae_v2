@@ -5,6 +5,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/local_event.dart';
 import '../../shared/providers/events_provider.dart';
+import '../../shared/providers/session_data_cache.dart';
 import '../feed/home_feed_provider.dart';
 
 Future<bool> deleteEventWithConfirmation(
@@ -33,7 +34,7 @@ Future<bool> deleteEventWithConfirmation(
   if (confirmed != true) return false;
   final deleted = await EventService.delete(ref.read(engineProvider), event.id);
   if (!deleted) return false;
-  removeDeletedEventFromFeedCaches(event);
+  removeDeletedEventFromFeedCaches(ref.read(sessionDataCacheProvider), event);
   ref.invalidate(eventsProvider);
   ref.invalidate(agendaProvider);
   ref.invalidate(homeFeedProvider);

@@ -71,10 +71,8 @@ void main() {
     await tester.tap(find.widgetWithText(Tab, 'Network'));
     await tester.pumpAndSettle();
     expect(find.text('Sharing bandwidth'), findsOneWidget);
-    expect(find.text('On a metered network'), findsOneWidget);
-    await tester.drag(find.byType(ListView).first, const Offset(0, -350));
-    await tester.pumpAndSettle();
-    expect(find.text('Daily data cap'), findsOneWidget);
+    expect(find.text('On a metered network'), findsNothing);
+    expect(find.text('Daily data cap'), findsNothing);
     await tester.enterText(
       find.widgetWithText(TextField, 'Upload limit (KiB/s)'),
       '256',

@@ -73,12 +73,6 @@ class MultiTagFeedController extends FeedControllerBase {
   @override
   String get cacheKey => 'multi:${tags.join(',')}';
 
-  // Network-pooling ticket 11 (bug 02): the slice keeps its loaded
-  // state across navigation — re-entering a tab re-renders instantly
-  // from the held page instead of a blank re-fetch.
-  @override
-  bool get keepAlive => true;
-
   @override
   Map<String, Object?> buildPayload({
     Map<String, Object?>? before,

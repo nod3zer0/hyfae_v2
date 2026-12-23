@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/copyable_error_text.dart';
+import '../../shared/widgets/data_refresh_button.dart';
 import 'circle_models.dart';
 import 'circle_providers.dart';
 import 'circle_create_screen.dart';
@@ -11,6 +12,15 @@ import 'circle_detail_screen.dart';
 import 'local_group_detail_screen.dart';
 import 'local_group_editor_screen.dart';
 import 'widgets/circle_membership_panel.dart';
+
+Future<void> _refreshCircleData(WidgetRef ref) {
+  return Future.wait<void>(<Future<void>>[
+    ref.read(localGroupsProvider.notifier).refresh(),
+    ref.read(localGroupConflictsProvider.notifier).refresh(),
+    ref.read(circlesProvider.notifier).refresh(),
+    ref.read(membershipStateProvider.notifier).refresh(),
+  ]);
+}
 
 /// The circles screen: device-local groups and shared circles on one
 /// surface. Both lists read the engine's state directly — a second
@@ -23,16 +33,12 @@ class CirclesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.circlesTitle)),
+      appBar: AppBar(
+        title: Text(l10n.circlesTitle),
+        actions: [DataRefreshButton(onRefresh: () => _refreshCircleData(ref))],
+      ),
       body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(localGroupsProvider);
-          ref.invalidate(localGroupConflictsProvider);
-          ref.invalidate(circlesProvider);
-          ref.invalidate(membershipStateProvider);
-          await ref.read(localGroupsProvider.future);
-          await ref.read(circlesProvider.future);
-        },
+        onRefresh: () => _refreshCircleData(ref),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: HyfaeTokens.space6),
@@ -120,6 +126,7 @@ class _LocalGroupsSection extends ConsumerWidget {
     final groups = ref.watch(localGroupsProvider);
     final conflicts = ref.watch(localGroupConflictsProvider);
     return groups.when(
+      skipError: groups.hasValue,
       loading: () => const Center(
         child: Padding(
           padding: EdgeInsets.all(HyfaeTokens.space4),
@@ -240,6 +247,7 @@ class _SharedCirclesSection extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final circles = ref.watch(circlesProvider);
     return circles.when(
+      skipError: circles.hasValue,
       loading: () => const Center(
         child: Padding(
           padding: EdgeInsets.all(HyfaeTokens.space4),

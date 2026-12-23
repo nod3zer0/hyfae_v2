@@ -3,30 +3,51 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/serializers/post_serializer.dart';
+import '../../shared/providers/session_data_cache.dart';
 import '../../src/core/contracts/backend_endpoints.dart';
 import '../../shared/engine/engine_helper.dart';
 import '../feed/tag_people_provider.dart';
 import 'circle_models.dart';
 import 'circle_service.dart';
 
-/// The read side every circle screen watches. Providers read the
-/// engine's state and nothing else: no local persistence, no cache
-/// beyond Riverpod's own — a second device of the same social key sees
-/// the same groups and circles because the backend's envelopes carry
-/// them, not because this process kept a copy.
+/// The read side every circle screen watches. Engine reads remain
+/// authoritative; parsed snapshots live only in this engine session so
+/// navigation can render immediately while the next read revalidates.
 
 /// Device-local groups, derived from sync.list's `local-groups`
 /// stream. Tombstones are filtered at the model boundary.
-final localGroupsProvider = FutureProvider.autoDispose<List<LocalGroup>>(
-  (ref) => ref.read(circleServiceProvider).localGroups(),
-);
+final localGroupsProvider =
+    NotifierProvider.autoDispose<
+      LocalGroupsController,
+      AsyncValue<List<LocalGroup>>
+    >(LocalGroupsController.new);
+
+class LocalGroupsController extends SessionQueryController<List<LocalGroup>> {
+  @override
+  Object get cacheKey => 'local-groups';
+
+  @override
+  Future<List<LocalGroup>> fetch() =>
+      ref.read(circleServiceProvider).localGroups();
+}
 
 /// Conflicting `local-groups` records the sync plane kept beside the
 /// canonical ones. Empty almost always; shown honestly when not.
 final localGroupConflictsProvider =
-    FutureProvider.autoDispose<List<LocalGroupConflict>>(
-      (ref) => ref.read(circleServiceProvider).localGroupConflicts(),
-    );
+    NotifierProvider.autoDispose<
+      LocalGroupConflictsController,
+      AsyncValue<List<LocalGroupConflict>>
+    >(LocalGroupConflictsController.new);
+
+class LocalGroupConflictsController
+    extends SessionQueryController<List<LocalGroupConflict>> {
+  @override
+  Object get cacheKey => 'local-group-conflicts';
+
+  @override
+  Future<List<LocalGroupConflict>> fetch() =>
+      ref.read(circleServiceProvider).localGroupConflicts();
+}
 
 class FeedGroupFilterController extends Notifier<String?> {
   @override
@@ -135,7 +156,12 @@ final trustedCandidatesProvider =
 /// never averaging. Reads are local; no roster is published.
 final effectiveGroupMembersProvider =
     FutureProvider.family<List<String>, String>((ref, groupId) async {
-      final groups = await ref.watch(localGroupsProvider.future);
+      final AsyncValue<List<LocalGroup>> heldGroups = ref.watch(
+        localGroupsProvider,
+      );
+      final groups = heldGroups.hasValue
+          ? heldGroups.requireValue
+          : await ref.read(localGroupsProvider.notifier).load();
       final group = groups.firstWhere(
         (row) => row.recordId == groupId,
         orElse: () {
@@ -155,15 +181,38 @@ final effectiveGroupMembersProvider =
     });
 
 /// The member's shared circles.
-final circlesProvider = FutureProvider.autoDispose<List<CircleInfo>>(
-  (ref) => ref.read(circleServiceProvider).list(),
-);
+final circlesProvider =
+    NotifierProvider.autoDispose<
+      CirclesController,
+      AsyncValue<List<CircleInfo>>
+    >(CirclesController.new);
+
+class CirclesController extends SessionQueryController<List<CircleInfo>> {
+  @override
+  Object get cacheKey => 'circles';
+
+  @override
+  Future<List<CircleInfo>> fetch() => ref.read(circleServiceProvider).list();
+}
 
 /// One shared circle's decrypted feed.
-final circleFeedProvider = FutureProvider.autoDispose
-    .family<List<CirclePost>, String>((ref, circleId) {
-      return ref.read(circleServiceProvider).feed(circleId: circleId);
-    });
+final circleFeedProvider = NotifierProvider.autoDispose
+    .family<CircleFeedController, AsyncValue<List<CirclePost>>, String>(
+      CircleFeedController.new,
+    );
+
+class CircleFeedController extends SessionQueryController<List<CirclePost>> {
+  CircleFeedController(this.circleId);
+
+  final String circleId;
+
+  @override
+  Object get cacheKey => ('circle-feed', circleId);
+
+  @override
+  Future<List<CirclePost>> fetch() =>
+      ref.read(circleServiceProvider).feed(circleId: circleId);
+}
 
 /// The public author lens over one local group's member keys: the
 /// ordinary `post.feed {authors}` read (the PostSerializer's row
@@ -248,9 +297,21 @@ final circleMediaProvider = FutureProvider.autoDispose
     });
 
 /// Invitations and membership requests involving the current identity.
-final membershipStateProvider = FutureProvider.autoDispose<MembershipState>(
-  (ref) => ref.read(circleServiceProvider).membershipState(),
-);
+final membershipStateProvider =
+    NotifierProvider.autoDispose<
+      MembershipStateController,
+      AsyncValue<MembershipState>
+    >(MembershipStateController.new);
+
+class MembershipStateController
+    extends SessionQueryController<MembershipState> {
+  @override
+  Object get cacheKey => 'circle-membership';
+
+  @override
+  Future<MembershipState> fetch() =>
+      ref.read(circleServiceProvider).membershipState();
+}
 
 /// The service. Behind a provider so screens and tests resolve the
 /// engine at one seam.

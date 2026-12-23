@@ -18,6 +18,10 @@ void main() {
   });
 
   Future<void> pumpComposer(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await pumpLocalizedApp(tester, const ComposeScreen());
     await tester.pumpAndSettle();
   }

@@ -94,6 +94,9 @@ type Policy struct {
 	// Exceeding it forces MaintenanceOff until the local-midnight
 	// reset, regardless of every other rule.
 	DailyCapBytes int64
+	// RelayCapacity limits admitted relay leases. Zero selects the platform's
+	// conservative default; positive values are validated by the host.
+	RelayCapacity int
 	// ServeParticipation is the explicit serving switch (default
 	// true). False declines the Fulfiller's discovery offers in every
 	// posture — the one gate that outranks posture, because the user
