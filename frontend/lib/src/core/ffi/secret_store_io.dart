@@ -227,3 +227,18 @@ Future<_Run> _write(List<String> args, String secret) async {
   await Future.wait(drained);
   return _Run(exitCode: exitCode, out: out.toString(), err: err.toString());
 }
+
+// The passkey vault is the browser tier's ride (ADR 0040 amendment,
+// 2026-12-19): this tier has the OS keyring the passkey provider imitates,
+// reached through saveVaultSecret above. Both answers are tier facts rather
+// than stubs — the same "the tier cannot, said plainly" rule the Android
+// branch of vaultSupported follows.
+
+Future<bool> passkeyVaultTakesAccountKey() async => false;
+
+Future<String?> passkeyVaultReadAccountKey() async => null;
+
+Future<PasskeyWrite> savePasskeyVaultSecret({
+  required String account,
+  required String secret,
+}) async => PasskeyWrite.unavailable;

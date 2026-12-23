@@ -99,3 +99,17 @@ Future<bool> downloadVaultBackup({
 /// slot rather than a silently shared one.
 String _key({required VaultEntry entry, required String account}) =>
     'hyfae:${entry.attribute}:${account.isEmpty ? 'unknown' : account}';
+
+// The passkey vault is the browser tier's ride (ADR 0040 amendment,
+// 2026-12-19): this tier has the Keystore-backed vault above, which is the
+// store a passkey provider imitates. Both answers are tier facts rather than
+// stubs.
+
+Future<bool> passkeyVaultTakesAccountKey() async => false;
+
+Future<String?> passkeyVaultReadAccountKey() async => null;
+
+Future<PasskeyWrite> savePasskeyVaultSecret({
+  required String account,
+  required String secret,
+}) async => PasskeyWrite.unavailable;

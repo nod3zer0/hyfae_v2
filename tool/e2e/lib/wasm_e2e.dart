@@ -18,6 +18,7 @@ import 'package:puppeteer/puppeteer.dart';
 
 import 'flows/unlock_twice.dart';
 import 'flows/account_delete.dart';
+import 'flows/passkey_vault.dart';
 import 'flows/compose_image.dart';
 import 'flows/avatar_reload.dart';
 import 'flows/transport_defaults.dart';
@@ -643,6 +644,7 @@ final _flows =
     >{
       'unlock_twice': runUnlockTwice,
       'account_delete': runAccountDelete,
+      'passkey_vault': runPasskeyVault,
       // transport_defaults' step 1 ("a fresh account answers the defaults")
       // is only true while no earlier flow has stored a transport override
       // on this account — avatar_reload's mirror pointing is exactly that.

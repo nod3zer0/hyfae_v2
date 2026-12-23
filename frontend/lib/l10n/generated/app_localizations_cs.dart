@@ -5597,6 +5597,21 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String get recoveryPasskeySaveAction => 'Uložit klíč účtu do passkey';
+
+  @override
+  String get recoveryPasskeyKept =>
+      'Uloženo v passkey. Cestuje se zálohou téhle passkey a otevře se na každém zařízení, kde passkey otevřeš.';
+
+  @override
+  String get recoveryPasskeyRefused =>
+      'Výzva passkey se zavřela bez uložení. Nic nebylo uloženo.';
+
+  @override
+  String get accountGateBackupFromPasskey =>
+      'Použít zálohu, kterou drží passkey tohohle prohlížeče';
+
+  @override
   String get recoveryCopy => 'Zkopírovat frázi';
 
   @override

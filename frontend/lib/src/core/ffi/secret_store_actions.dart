@@ -31,12 +31,44 @@ typedef VaultSave =
 typedef VaultDownload =
     Future<bool> Function({required String filename, required String contents});
 
+/// Whether the passkey vault could take [entry] — asked of the browser, so it
+/// travels with the swappable object like every other function here.
+typedef PasskeyVaultProbe = Future<bool> Function(VaultEntry entry);
+
+/// Files the account key into the passkey vault. Only ever reached where the
+/// probe said yes, which is why it takes no entry: the screen already decided
+/// what goes into this vault and the passphrase never does.
+typedef PasskeyVaultSave =
+    Future<PasskeyWrite> Function({
+      required String account,
+      required String secret,
+    });
+
+/// Reads the account key back out of the passkey vault (the gate's import
+/// form). Null is "nothing here", not an error.
+typedef PasskeyVaultRead = Future<String?> Function();
+
 /// The vault and the download, as far as a widget is concerned.
 class SecretVaultActions {
-  const SecretVaultActions({required this.save, required this.download});
+  const SecretVaultActions({
+    required this.save,
+    required this.download,
+    required this.passkeyProbe,
+    required this.passkeySave,
+    required this.passkeyRead,
+  });
 
   final VaultSave save;
   final VaultDownload download;
+
+  /// The passkey vault's three functions (ADR 0040 amendment), reached only
+  /// where the probe said yes. Same swappable-object discipline as [save]: a
+  /// widget test pins fakes rather than standing up a platform credential
+  /// store, and the probe is swappable for the same reason the save is — it
+  /// asks the browser, and a test's build answers for the desktop it runs on.
+  final PasskeyVaultProbe passkeyProbe;
+  final PasskeyVaultSave passkeySave;
+  final PasskeyVaultRead passkeyRead;
 
   /// What the screens use.
   ///
@@ -50,5 +82,8 @@ class SecretVaultActions {
   static SecretVaultActions current = const SecretVaultActions(
     save: saveVaultSecret,
     download: downloadVaultBackup,
+    passkeyProbe: passkeyVaultTakes,
+    passkeySave: savePasskeyVaultSecret,
+    passkeyRead: passkeyVaultReadAccountKey,
   );
 }

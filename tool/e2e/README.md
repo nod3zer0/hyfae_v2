@@ -57,6 +57,7 @@ its initial assertion expects untouched transport settings.
 | `transport_defaults` | Resolved Blossom/TURN defaults and persisted transport settings |
 | `unlock_twice` | Account creation/unlock and identity persistence across reload |
 | `account_delete` | Browser account deletion and its effect on other local state |
+| `passkey_vault` | NIP-49 export saved into a passkey's largeBlob (virtual authenticator), full profile wipe, and recovery from the blob to the same pubkey |
 | `compose_image` | Image attachment, post composition, and feed visibility |
 | `avatar_reload` | Avatar upload and rendering after reload/unlock |
 | `cors_image` | Rendering an image served without CORS permission |

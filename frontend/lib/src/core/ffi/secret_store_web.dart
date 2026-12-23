@@ -20,6 +20,53 @@ import 'package:frontend/src/core/ffi/secret_store_types.dart';
 
 bool vaultSupported() => false;
 
+/// The passkey vault's capability read, forwarded to the glue's memoized
+/// promise. Null bridge (every `flutter test` build, a stale page) is the same
+/// "no" the glue would answer for a browser without largeBlob: the row simply
+/// does not appear, which is the absent-rather-than-disabled rule the demo
+/// seed row already lives by.
+Future<bool> passkeyVaultTakesAccountKey() async {
+  final JSPromise<JSBoolean>? promise = hyfaeWorkerBridge
+      ?.passkeyVaultAvailable;
+  if (promise == null) return false;
+  return (await promise.toDart).toDart;
+}
+
+/// The read, forwarded the same way. The glue's wire shape
+/// (`{ok, secret}` / `{ok: false, unavailable?, error?}`) parses here, one
+/// field at a time, the way `_DemoSeedWire` does one file over.
+Future<String?> passkeyVaultReadAccountKey() async {
+  final HyfaeWorkerBridge? bridge = hyfaeWorkerBridge;
+  if (bridge == null) return null;
+  final JSAny? raw = await bridge.passkeyLoadFromVault().toDart;
+  if (raw == null) return null;
+  final _PasskeyOutcome outcome = raw as _PasskeyOutcome;
+  if (!outcome.ok.toDart) return null;
+  final String? secret = outcome.secret?.toDart;
+  if (secret == null || secret.trim().isEmpty) return null;
+  return secret;
+}
+
+/// The write, through the same bridge call the glue exposes. The wire's three
+/// answers (`ok`, `unavailable`, `error`) are exactly [PasskeyWrite]'s three.
+Future<PasskeyWrite> savePasskeyVaultSecret({
+  required String account,
+  required String secret,
+}) async {
+  final HyfaeWorkerBridge? bridge = hyfaeWorkerBridge;
+  if (bridge == null) return PasskeyWrite.unavailable;
+  final JSAny? raw = await bridge.passkeySaveToVault(
+    account.toJS,
+    secret.toJS,
+  ).toDart;
+  if (raw == null) return PasskeyWrite.refused;
+  final _PasskeyOutcome outcome = raw as _PasskeyOutcome;
+  if (outcome.ok.toDart) return PasskeyWrite.kept;
+  return outcome.unavailable?.toDart ?? false
+      ? PasskeyWrite.unavailable
+      : PasskeyWrite.refused;
+}
+
 Future<VaultWrite> saveVaultSecret({
   required VaultEntry entry,
   required String account,
@@ -45,4 +92,12 @@ Future<bool> downloadVaultBackup({
   // stale index.html), which is a refusal and not an unknown - the difference
   // being that nobody should look for a stuck browser.
   return took?.toDart ?? false;
+}
+
+/// The glue's passkey wire outcome, crossed without JSON: `{ok, secret?, id?}`
+/// on a write's success, `{ok: false, unavailable?, error?}` on any refusal.
+extension type _PasskeyOutcome._(JSObject _) implements JSObject {
+  external JSBoolean get ok;
+  external JSString? get secret;
+  external JSBoolean? get unavailable;
 }

@@ -50,3 +50,24 @@ enum VaultWrite {
   /// whichever neighbour reads better.
   unconfirmed,
 }
+
+/// What one passkey-vault save did (ADR 0040 amendment, 2026-12-19) - three
+/// states rather than a bool, the same grammar [VaultWrite] draws, because the
+/// screen owes a different sentence to "the browser cannot do this at all"
+/// than to "the ceremony was possible and did not land".
+enum PasskeyWrite {
+  /// The authenticator reported the blob written. The platform's own
+  /// confirmation - the same class of answer a keyring read-back is - and the
+  /// only one the screen may call "saved" out loud.
+  kept,
+
+  /// This browser cannot carry a largeBlob passkey after all. No prompt was
+  /// shown; the caller falls through to the hand-offs a passkey-less build
+  /// offers (the download, the clipboard).
+  unavailable,
+
+  /// A ceremony was possible and did not land: the reader dismissed the
+  /// platform prompt, or the authenticator refused the blob. Nothing was
+  /// written.
+  refused,
+}

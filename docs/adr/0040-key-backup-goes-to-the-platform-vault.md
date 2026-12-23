@@ -131,3 +131,64 @@ carrying both scrypt and XChaCha20-Poly1305.
   is reached through a conditional-import seam at
   `frontend/lib/src/core/ffi/secret_store_seam.dart`, and the engine never
   learns a vault exists.
+
+## Amendment 2026-12-19: the browser tier gets the vault after all — a passkey's largeBlob
+
+**Decision.** On the browser tier, the account-key export can be saved into a
+WebAuthn passkey's `largeBlob` extension instead of only downloaded. The passkey
+provider (iCloud Keychain, Google Password Manager, Windows Hello) is the same
+class of store this ADR's vault decision named; the page cannot reach an OS
+keyring, but it can ask the platform's own credential store, and the blob rides
+passkey sync. A read requires the same user-verification prompt that unlocks the
+passkey, which is the fresh-authentication property the "Vault reads require
+fresh authentication" paragraph asked for and no previous browser-tier hand-off
+could give.
+
+**What rides, and what never does.** Only `VaultEntry.accountKey` — the
+`ncryptsec`, which is ciphertext under a password the reader chose at export.
+The startup passphrase never enters a passkey: it is plaintext, and a synced
+credential store carrying it is exactly the artifact the two-prompt rule keeps
+apart. The seam's `passkeyVaultTakes` gates on the entry itself
+(`secret_store_seam.dart`), and the guard test holds the line in code, not
+commentary.
+
+**The recovery asymmetry is the point.** The credential ID is created in the
+same browser profile whose storage the recovery is for, so it cannot be named
+after the wipe — the load ceremony runs with an empty `allowCredentials` list
+and relies on discoverable credentials. The blob is self-identifying: the
+`ncryptsec` opens under its own password to exactly one key, so "which account
+is this" is answered by opening it, not by an index the wiped profile would
+have lost. One credential per account (the user handle is sha-256 of the
+npub), never overwritten by a second account's save.
+
+**Honest limits.** Not a second factor: the page, once the reader answers the
+prompt, holds the ciphertext — the same exposure class as the downloaded file,
+with a better gate in front of it. Firefox ships no `largeBlob`; there the
+capability probe answers false and the download button is the tier's whole
+offer, which is the absent-rather-than-disabled rule. The blob is bound to the
+RP ID (the origin) and dies with the passkey: a deployment that moves origins,
+or a reader who deletes the passkey, loses the copy — so the paper path and the
+download stay on the screen regardless, and this amendment adds an option, it
+does not replace one.
+
+**Implementation shape.** The ceremonies live in `web/hyfae_passkey.js`
+(main thread, loaded by every page host beside the bridge), reached through
+`hyfae_bridge.js`'s `passkeySaveToVault` / `passkeyLoadFromVault` /
+`passkeyVaultAvailable` — the same rule that puts `saveFile` there: the Dart
+half runs in a Worker, and a Worker has neither DOM nor a credential ceremony.
+The Dart side rides the existing seam (`secret_store_seam.dart`), three new
+functions, native tiers answering false/null as tier facts. The write is
+offered from the recovery screen's existing key action (passkey first, keyring
+second, download third, each falling through only on *unavailability* — a
+dismissed prompt is a refusal and files nothing anywhere); the read is offered
+on the account gate's import form as a fill button beside the paste field,
+which fills the same field the paste does and submits nothing: the backup
+password, the device passphrase and the boot remain the reader's.
+
+**Verification.** `tool/e2e/lib/flows/passkey_vault.dart` drives the real
+built site in Chromium with a CDP virtual authenticator (resident key, user
+verification, largeBlob): create → export → save → assert the blob inside the
+credential via `WebAuthn.getCredentials` → wipe OPFS + IndexedDB + caches (the
+"clear site data" the feature exists to survive) → reload to a `locked` gate →
+read the blob back → import boot → same pubkey. The widget and guard suites
+pin the copy, the entry gate, and the never-saves-unasked rule.

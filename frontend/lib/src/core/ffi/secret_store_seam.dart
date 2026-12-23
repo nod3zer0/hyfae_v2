@@ -96,3 +96,55 @@ Future<bool> downloadVaultBackup({
   required String filename,
   required String contents,
 }) => impl.downloadVaultBackup(filename: filename, contents: contents);
+
+/// Whether this tier's passkey vault can take [entry] (ADR 0040 amendment,
+/// 2026-12-19): the browser tier's third way to keep the account key, a
+/// WebAuthn passkey's largeBlob, gated by the platform's own credential
+/// prompt. The native tiers answer false — they have the keyring this ride
+/// exists to give the browser.
+///
+/// Only the account key goes in. It is ciphertext (a NIP-49 `ncryptsec`) whose
+/// password is chosen at export and held by the reader, so the copy survives
+/// the loss of this browser's storage without weakening anything else: what a
+/// leaked or synced blob reaches is what a leaked backup file reaches. The
+/// startup passphrase does not — a plaintext passphrase sitting in a synced
+/// credential store is the artifact ADR 0040's two-prompt rule exists to keep
+/// apart, and no tier offers it here.
+///
+/// A Future rather than a compile-time bool because the honest answer is the
+/// *platform's* (`PublicKeyCredential.getClientCapabilities()`), and that can
+/// differ between browsers on one build — Firefox ships no largeBlob, and the
+/// fallback it gets is the download that already exists. Asked once, before
+/// the recovery screen renders, because the answer decides whether the button
+/// exists at all.
+Future<bool> passkeyVaultTakes(VaultEntry entry) =>
+    entry == VaultEntry.accountKey
+        ? impl.passkeyVaultTakesAccountKey()
+        : Future<bool>.value(false);
+
+/// Writes the account key into the passkey vault where the capability question
+/// above said yes. Three answers, same grammar as [saveVaultSecret]'s: the
+/// authenticator said written ([PasskeyWrite.kept] — the only one a screen may
+/// call saved), this browser could not carry the ceremony at all
+/// (`unavailable`, the state the download button covers), or a possible
+/// ceremony did not land (`refused`).
+///
+/// Reached through [SecretVaultActions] by a widget; the tier bodies answer
+/// this directly.
+Future<PasskeyWrite> savePasskeyVaultSecret({
+  required String account,
+  required String secret,
+}) => impl.savePasskeyVaultSecret(account: account, secret: secret);
+
+/// Reads the account-key entry back out of the passkey vault, for the gate's
+/// import form: the reader answers the platform's prompt once, and the blob
+/// inside the passkey they pick arrives as the `ncryptsec` string, ready for
+/// the same boot the pasted backup drives.
+///
+/// Null is the everyday "nothing here" — an unsupported browser, no passkey
+/// this account was saved from, the reader dismissed the prompt. It is not an
+/// error state and nothing about the account has changed: the paste field
+/// stays on the screen, which is where the reader answers "then I'll paste it"
+/// anyway.
+Future<String?> passkeyVaultReadAccountKey() =>
+    impl.passkeyVaultReadAccountKey();

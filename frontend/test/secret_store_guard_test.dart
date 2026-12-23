@@ -258,14 +258,15 @@ void main() {
     expect(src, contains('static SecretVaultActions current'));
   });
 
-  test('the recovery screen is the only caller, so nothing saves unasked', () {
+  test('nothing saves unasked: writes are the recovery screen alone', () {
     final List<String> offenders = <String>[];
     for (final File f in _callers()) {
       final String src = _code(f.readAsStringSync());
       for (final String entry in <String>[
         'saveVaultSecret(',
         'downloadVaultBackup(',
-        'SecretVaultActions',
+        'savePasskeyVaultSecret(',
+        '.passkeySave(',
       ]) {
         if (_mentions(src, entry)) {
           offenders.add('${f.path} mentions $entry');
@@ -275,8 +276,28 @@ void main() {
     // A boot path, a settings toggle or an "encrypted backup" switch that files a
     // copy without being asked is the failure this pins: ADR 0040's UI rule is
     // that the offer is never pre-ticked, and the cheapest way to break that is to
-    // make the save automatic somewhere the reader never looks.
+    // make the save automatic somewhere the reader never looks. (The recovery
+    // screen itself is excluded by _callers; the account gate is a reader of the
+    // passkey vault, not a writer into it, which the next test pins.)
     expect(offenders, isEmpty, reason: offenders.join('\n'));
+  });
+
+  test('the account gate reads the passkey vault and never writes it', () {
+    final String src = _read('lib/src/app/account_gate.dart');
+    // The import form's convenience row: the probe decides the row exists and
+    // the read fills the field. Reading is what the row is; the write side of
+    // this vault has exactly one caller in the app (the recovery screen), and
+    // the previous test holds that line over everything else.
+    expect(src, contains('.passkeyProbe('));
+    expect(src, contains('.passkeyRead()'));
+    final String code = _code(src);
+    expect(
+      code.contains('.passkeySave(') || code.contains('saveVaultSecret('),
+      isFalse,
+      reason:
+          'the gate must never file a vault copy; a boot path that saved would '
+          'be the never-pre-ticked rule broken in code rather than in copy',
+    );
   });
 
   test('the browser save is a bridge call, because the Dart half has no DOM', () {
@@ -381,6 +402,92 @@ void main() {
       reason:
           'the artifact handed to a file must be the encrypted key; a startup '
           'passphrase written to a downloads folder is plaintext key material',
+    );
+  });
+
+  test('the passkey vault takes the account key and never the passphrase', () {
+    // The seam's gate, read off the source: the entry check is the whole
+    // security property. A passphrase that slipped into a synced credential
+    // store is the artifact ADR 0040's two-prompt rule exists to keep apart,
+    // and no tier's body may widen what rides.
+    final String seam = _read('lib/src/core/ffi/secret_store_seam.dart');
+    expect(
+      seam,
+      contains('entry == VaultEntry.accountKey'),
+      reason:
+          'passkeyVaultTakes must gate on the entry itself; a widened form '
+          'would offer the startup passphrase to a synced store',
+    );
+    for (final String path in <String>[
+      'lib/src/core/ffi/secret_store_web.dart',
+      'lib/src/core/ffi/secret_store_io.dart',
+      'lib/src/core/ffi/secret_store_android.dart',
+      'lib/src/core/ffi/secret_store_none.dart',
+    ]) {
+      expect(_read(path), contains('passkeyVaultTakesAccountKey'));
+    }
+    // The save the screen reaches goes through the actions object, so a
+    // widget test can pin it; the default still lands on the real tier body.
+    final String actions = _read('lib/src/core/ffi/secret_store_actions.dart');
+    expect(actions, contains('PasskeyVaultSave'));
+    expect(actions, contains('static SecretVaultActions current'));
+  });
+
+  test('the passkey save rides the bridge, like every other browser hand-off',
+      () {
+    final String web = _read('lib/src/core/ffi/secret_store_web.dart');
+    // No WebAuthn call may be built from Dart: the engine's Worker has no
+    // user-activation ceremony, and the platform prompt is the vault's gate —
+    // the bridge (main thread) is where every ceremony already lives.
+    expect(web, isNot(contains('navigator.credentials')));
+    expect(web, isNot(contains('PublicKeyCredential')));
+    expect(web, contains('passkeySaveToVault'));
+    expect(web, contains('passkeyLoadFromVault'));
+
+    final String bridge = _read('lib/src/core/ffi/hyfae_worker_bridge.dart');
+    expect(bridge, contains('passkeySaveToVault'));
+    expect(bridge, contains('passkeyLoadFromVault'));
+    expect(bridge, contains('passkeyVaultAvailable'));
+
+    final String js = _read('web/hyfae_bridge.js');
+    expect(js, contains('passkeySaveToVault'));
+    expect(js, contains('passkeyLoadFromVault'));
+
+    // The ceremony itself lives in its own file, loaded by the page hosts the
+    // same way the bridge is — a page that never loads it answers "no" rather
+    // than half-working.
+    final String passkeyJs = _read('web/hyfae_passkey.js');
+    expect(passkeyJs, contains('largeBlob'));
+    expect(passkeyJs, contains('getClientCapabilities'));
+    for (final String host in <String>['web/index.html', 'web/wasmdrv.html']) {
+      expect(
+        _read(host),
+        contains('hyfae_passkey.js'),
+        reason: '$host must load the passkey module beside the bridge',
+      );
+    }
+  });
+
+  test('the gate fills the backup field from the passkey and submits nothing',
+      () {
+    final String gate = _read('lib/src/app/account_gate.dart');
+    expect(gate, contains('_fillBackupFromPasskey'));
+    // The row fills; the boot is still the submit button's. A fill that
+    // booted would drive hy_init with a credential the reader did not type
+    // the password for - the strongest way to break the import form's own
+    // order (backup, password, passphrase, boot).
+    final int fillAt = gate.indexOf('_fillBackupFromPasskey()');
+    expect(fillAt, greaterThan(0), reason: 'the fill method should exist');
+    final String body = gate.substring(
+      fillAt,
+      gate.indexOf('}', fillAt) + 1,
+    );
+    expect(
+      body.contains('_boot('),
+      isFalse,
+      reason:
+          'the passkey row must fill the field and stop; the boot belongs to '
+          'the submit button the reader presses after typing the passwords',
     );
   });
 }

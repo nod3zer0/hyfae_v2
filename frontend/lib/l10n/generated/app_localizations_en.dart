@@ -5442,6 +5442,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get recoveryPasskeySaveAction => 'Save the account key to a passkey';
+
+  @override
+  String get recoveryPasskeyKept =>
+      'Kept in a passkey. It travels with that passkey\'s own backup, and opens on any device the passkey does.';
+
+  @override
+  String get recoveryPasskeyRefused =>
+      'The passkey prompt was closed without saving. Nothing was kept.';
+
+  @override
+  String get accountGateBackupFromPasskey =>
+      'Use the backup this browser\'s passkey holds';
+
+  @override
   String get recoveryCopy => 'Copy phrase';
 
   @override
