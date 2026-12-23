@@ -36,6 +36,8 @@ import '../../../shared/widgets/feed_card_header.dart';
 import '../../../shared/widgets/feed_card_surface.dart';
 import '../../../shared/widgets/compass_education.dart';
 import '../../../shared/widgets/compass_grid.dart';
+import '../../../shared/providers/authored_delivery_provider.dart';
+import '../../../shared/widgets/authored_delivery_chip.dart';
 import '../../../shared/widgets/content_rating_mixin.dart';
 import '../../../shared/widgets/live_author.dart';
 import '../../../shared/widgets/feed_video_player.dart';
@@ -476,6 +478,21 @@ class _PostCardState extends ConsumerState<PostCard>
       _selectedEdition = null;
     }
     final Post display = _displayPost;
+    final authored = ref.watch(authoredDeliveryProvider);
+    final deliveryAction =
+        authoredActionForPost(authored, display.id) ??
+        authoredActionForPost(authored, widget.post.id) ??
+        authoredActionForTarget(authored, display.id);
+    final repostCount = authoredRepostCount(
+      _groupRepostCount,
+      authored,
+      display.id,
+    );
+    final replyCount = authoredReplyCount(
+      _groupReplyCount,
+      authored,
+      display.id,
+    );
 
     // The media-hash objects (the objects feature): the attachment
     // hashes this card renders chips for, deduplicated and capped by
@@ -532,6 +549,11 @@ class _PostCardState extends ConsumerState<PostCard>
                 ),
               ],
             ),
+            if (deliveryAction != null)
+              Padding(
+                padding: const EdgeInsets.only(top: HyfaeTokens.space2),
+                child: AuthoredDeliveryChip(action: deliveryAction),
+              ),
             const SizedBox(height: 7),
             if (display.geohash.isNotEmpty)
               Padding(
@@ -988,13 +1010,13 @@ class _PostCardState extends ConsumerState<PostCard>
                   // Thread (was "Reply") — always visible, opens/retargets the thread
                   ActionButton(
                     icon: Icons.chat_bubble_outline,
-                    label: l10n.postActionThread(_groupReplyCount),
+                    label: l10n.postActionThread(replyCount),
                     onPressed: navigateToThread,
                   ),
                   // Quote/Repost
                   ActionButton(
                     icon: Icons.repeat,
-                    label: '$_groupRepostCount',
+                    label: '$repostCount',
                     onPressed: showQuoteDialog,
                   ),
                   // Tag Repair

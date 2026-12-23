@@ -136,6 +136,7 @@ void main() {
     await tester.pumpAndSettle();
     // ADR 0029: the chain only starts once a tag rides along.
     await composerAddTag(tester, 'i18n');
+    await tester.ensureVisible(find.text('add translation'));
     await tester.tap(find.text('add translation'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'ahoj svete');

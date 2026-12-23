@@ -9,6 +9,10 @@ void main() {
   testWidgets('composer publishes a selected calendar event reference', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1200, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final requests = <EngineRequest>[];
     await pumpLocalizedApp(
       tester,

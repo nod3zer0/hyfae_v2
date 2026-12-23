@@ -8,6 +8,7 @@ import 'package:visibility_detector/visibility_detector.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../shared/engine_provider.dart';
 import '../../shared/models/post.dart';
+import '../../shared/providers/authored_delivery_provider.dart';
 import '../../shared/providers/verdicts_provider.dart';
 import '../profile/mutes_provider.dart';
 import '../../shared/models/profile.dart';
@@ -531,6 +532,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     return key.currentContext?.findRenderObject() as RenderBox?;
   }
 
+  bool _acceptsAuthoredPost(Post post) {
+    return switch (_slice) {
+      _HomeSlice() => true,
+      _TagSlice(:final tag) => post.tags.contains(tag),
+      _AggregateSlice(:final tags) => tags.any(post.tags.contains),
+      _ObjectSlice(:final target) =>
+        target.kind == 'url'
+            ? post.urls.contains(target.value)
+            : post.media.any((media) => media.sha256 == target.value),
+      _ => false,
+    };
+  }
+
   bool _samePostIds(List<Post> previous, List<Post> current) {
     if (identical(previous, current)) return true;
     if (previous.length != current.length) return false;
@@ -770,7 +784,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         c.tag: c.count,
     };
 
-    final FeedState feedState;
+    FeedState feedState;
     // Home's tag set: every subscribed tag (pins + aggregate
     // members), recomputed per build — pin and aggregate changes
     // re-request on the next build, the family key riding the set.
@@ -806,6 +820,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       case _AggregateSlice(:final tags):
         feedState = ref.watch(multiTagFeedProvider(MultiTagFeedKey(tags)));
     }
+    final authoredActions = ref.watch(authoredDeliveryProvider);
+    final authoredPosts = authoredActions.values
+        .where(
+          (action) =>
+              (action.kind == AuthoredActionKind.post ||
+                  action.kind == AuthoredActionKind.quote) &&
+              action.post != null &&
+              _acceptsAuthoredPost(action.post!),
+        )
+        .map((action) => action.post!);
+    feedState = feedState.copyWith(
+      posts: mergeAuthoredPosts(feedState.posts, authoredPosts),
+    );
     final readingAnchor = _samePostIds(_renderedPosts, feedState.posts)
         ? null
         : _captureReadingAnchor();

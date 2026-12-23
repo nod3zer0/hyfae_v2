@@ -2421,6 +2421,20 @@ _None._
 | `repost` | `repository.Repost` |
 | `published` | `bool` |
 
+### post.republish
+
+**Request**
+
+| Field | Type |
+|---|---|
+| `noteId` | `string` |
+
+**Response**
+
+| Field | Type |
+|---|---|
+| `published` | `bool` |
+
 ### post.savedList
 
 **Request**

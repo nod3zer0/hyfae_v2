@@ -19,6 +19,7 @@ import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/person_mentions_bar.dart';
 import '../../shared/widgets/tag_selection_field.dart';
 import '../../shared/engine_provider.dart';
+import '../../shared/providers/authored_delivery_provider.dart';
 import '../../shared/providers/media_provider.dart';
 import '../../shared/providers/topic_provider.dart';
 import '../../shared/services/sync_service.dart';
@@ -27,13 +28,53 @@ import 'model_download_provider.dart';
 import 'edition_display.dart';
 import 'post_language_provider.dart';
 import 'suggest_tags_provider.dart';
-import 'post_mutations.dart';
 import 'widgets/content_warning_picker.dart';
 import '../circles/circle_models.dart';
 import '../circles/circle_providers.dart';
 import '../circles/circle_service.dart';
 import '../circles/circle_activity_provider.dart';
 import '../../src/core/identity/identity_provider.dart';
+
+Future<void> _publishPublicPostChain({
+  required AuthoredDeliveryController authored,
+  required List<({String content, String? lang})> versions,
+  required String? initialTranslateOf,
+  required List<String> tags,
+  required List<MediaAttachment> media,
+  required List<String> contentWarnings,
+  required String mentionsPostId,
+  required List<String> mentionPubkeys,
+  required String? geohash,
+  required String? eventId,
+  required String? eventCoordinate,
+  required String? quoteId,
+}) async {
+  String? previousId = initialTranslateOf;
+  var first = true;
+  for (final version in versions) {
+    final action = await authored.publishPost(
+      content: version.content,
+      tags: tags,
+      media: first ? media : const <MediaAttachment>[],
+      contentWarnings: contentWarnings,
+      mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
+      mentionPubkeys: mentionPubkeys,
+      translateOf: previousId,
+      geohash: geohash,
+      eventId: eventId,
+      eventCoordinate: eventCoordinate,
+      quoteId: quoteId,
+      lang: version.lang,
+    );
+    final id = action.post?.id;
+    // A failed command without a persisted signed note stops the edition
+    // chain. An unpublished-but-saved note has a real ID and remains a valid
+    // translation target, so later editions can still be created.
+    if (id == null || id.startsWith('local-')) return;
+    previousId = id;
+    first = false;
+  }
+}
 
 class ComposeScreen extends ConsumerStatefulWidget {
   const ComposeScreen({
@@ -810,8 +851,9 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
           tab,
     ];
     if (posting.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.composeEmptyWarning)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.composeEmptyWarning)));
       return;
     }
     // ADR 0029: an untagged create fails engine-side ("post: at least
@@ -821,8 +863,9 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     // explains nothing, while the snack-bar names the one thing
     // missing - the same answer-in-words the empty-draft case uses.
     if (_selectedTags.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.composeTagWarning)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.composeTagWarning)));
       return;
     }
 
@@ -845,49 +888,30 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
         await _submitCirclePost(posting);
       } else {
         final media = await _uploadMedia();
-
-        // Publish in tab order (i18n ticket 10): the first version is an
-        // ordinary post; every subsequent one is an edition of the
-        // previous — translateOf chains the group, the backend's
-        // resolveEdition links each e-tag on ingest. A failure mid-chain
-        // keeps the already-published versions (they are real posts);
-        // the catch reports where it stopped.
-        String? previousId = widget.translateOf?.id ?? widget.editOf?.id;
-        bool firstPublished = true;
-        for (final _ComposeTab tab in posting) {
-          final String text = tab.controller.text.trim();
-          previousId = await createPostNow(
-            engine: ref.read(engineProvider),
-            content: text,
-            tags: _selectedTags.isNotEmpty ? _selectedTags : null,
-            // The media belongs to the first published tab only: an
-            // edition re-attaching the shared picker's media duplicated
-            // the whole image set into every version of the group.
-            media: firstPublished && media.isNotEmpty ? media : null,
-            contentWarnings: _contentWarnings.isEmpty
-                ? null
-                : (_contentWarnings.toList(growable: false)..sort()),
-            mentionsPostId: mentionsPostId.isEmpty ? null : mentionsPostId,
-            mentionPubkeys: _personMentions.pubkeys.isEmpty
-                ? null
-                : _personMentions.pubkeys,
-            // The translated post (i18n ticket 04): the e-tag link that
-            // makes this an edition rather than an ordinary post. The
-            // backend's resolveEdition rejects a target this node does not
-            // hold — and the target is either the viewer's own source
-            // post (held by construction) or the previous tab's note,
-            // just saved by this very loop.
-            translateOf: previousId,
+        final versions = <({String content, String? lang})>[
+          for (final tab in posting)
+            (content: tab.controller.text.trim(), lang: tab.lang),
+        ];
+        final warnings = _contentWarnings.toList(growable: false)..sort();
+        // The draft enters the shared authored store synchronously. The
+        // composer no longer waits for relay publication before closing;
+        // delivery status and retry live with the post itself.
+        unawaited(
+          _publishPublicPostChain(
+            authored: ref.read(authoredDeliveryProvider.notifier),
+            versions: versions,
+            initialTranslateOf: widget.translateOf?.id ?? widget.editOf?.id,
+            tags: List<String>.of(_selectedTags),
+            media: media,
+            contentWarnings: warnings,
+            mentionsPostId: mentionsPostId,
+            mentionPubkeys: List<String>.of(_personMentions.pubkeys),
             geohash: _placeGeohash,
             eventId: _mentionedEvent?.id,
+            eventCoordinate: _mentionedEvent?.coordinate,
             quoteId: widget.translateOf?.quoteId ?? widget.editOf?.quoteId,
-            // The declared language (i18n ticket 03): the tab's state,
-            // null emitting no NIP-32 tag at all — the honest
-            // unspecified.
-            lang: tab.lang,
-          );
-          firstPublished = false;
-        }
+          ),
+        );
       }
 
       // Tags used in a real post feed the local suggestion list.

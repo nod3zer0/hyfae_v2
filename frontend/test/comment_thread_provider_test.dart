@@ -185,7 +185,7 @@ void main() {
     },
   );
 
-  test('top-level post omits parentId', () async {
+  test('top-level post targets the root as its parent', () async {
     final requests = <EngineRequest>[];
     final engine = MockHyfaeEngine(
       responses: {
@@ -205,6 +205,6 @@ void main() {
         .firstWhere((r) => r.module == 'comment' && r.operation == 'create')
         .payload;
     expect(payload['rootId'], 'root-1');
-    expect(payload, isNot(contains('parentId')));
+    expect(payload['parentId'], 'root-1');
   });
 }

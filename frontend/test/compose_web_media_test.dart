@@ -142,11 +142,17 @@ void main() {
     final List<EngineRequest> sent = <EngineRequest>[];
     await _attachFromGallery(tester, sent);
     await tester.enterText(find.byType(TextField).first, 'mirrored post');
-    await tester.ensureVisible(find.byType(TextField).at(1));
-    await tester.tap(find.byType(TextField).at(1));
+    final mirrorField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText ==
+              'Direct-file mirrors for media 1 (optional)',
+    );
+    await tester.ensureVisible(mirrorField);
+    await tester.tap(mirrorField);
     await tester.pump();
     await tester.enterText(
-      find.byType(TextField).at(1),
+      mirrorField,
       'https://one.example/art.png, https://two.example/art.png',
     );
     await tester.pumpAndSettle();

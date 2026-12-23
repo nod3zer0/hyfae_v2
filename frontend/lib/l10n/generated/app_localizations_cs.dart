@@ -335,6 +335,22 @@ class AppLocalizationsCs extends AppLocalizations {
   String get commonRetry => 'Zkusit znovu';
 
   @override
+  String get authoredSending => 'Odesílání…';
+
+  @override
+  String get authoredRetrying => 'Opakování…';
+
+  @override
+  String get authoredSent => 'Odesláno';
+
+  @override
+  String get authoredNotSent => 'Neodesláno';
+
+  @override
+  String get authoredPublicationFailed =>
+      'Uloženo v tomto zařízení, ale odeslání se nezdařilo.';
+
+  @override
   String get navTabFeed => 'příspěvky';
 
   @override

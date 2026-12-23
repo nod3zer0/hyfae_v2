@@ -38,8 +38,10 @@ void main() {
       responses: <String, Map<String, Object?>>{
         'profile.get': <String, Object?>{'name': 'Author'},
         'moderation.getEffects': <String, Object?>{'enabled': true},
-        'rating.rate': <String, Object?>{
-          'updatedTrust': <String, Object?>{},
+        'rating.rate': <String, Object?>{'updatedTrust': <String, Object?>{}},
+        'post.repost': <String, Object?>{
+          'repost': <String, Object?>{'repostEventId': 'boost-1'},
+          'published': true,
         },
       },
       onSend: (EngineRequest request) {
@@ -58,10 +60,7 @@ void main() {
     expect(find.text('Boost'), findsOneWidget);
     final RichText disabledText = tester.widget<RichText>(
       find
-          .descendant(
-            of: find.text('Boost'),
-            matching: find.byType(RichText),
-          )
+          .descendant(of: find.text('Boost'), matching: find.byType(RichText))
           .first,
     );
     expect(
@@ -87,73 +86,79 @@ void main() {
         .toList();
     expect(reposts, hasLength(1), reason: 'Boost must reach post.repost');
     expect(_payload(reposts.single)['postId'], 'post-1');
-    // The sheet closed after submit (Navigator.pop before the call).
+    // The sheet closed after submit (Navigator.pop before the call), and
+    // the target card now carries the confirmed delivery state.
     expect(find.text('Boost'), findsNothing);
+    expect(find.text('Sent'), findsOneWidget);
     // The placed marker IS the opinion: one implicit rating, agreeing
     // and above-neutral quality — never the (0, 0) resting coordinate.
     final rates = requests
         .where((EngineRequest r) => r.module == 'rating')
         .toList();
-    expect(rates, hasLength(1),
-        reason: 'the forced compass must rate on submit');
+    expect(
+      rates,
+      hasLength(1),
+      reason: 'the forced compass must rate on submit',
+    );
     final Map<String, dynamic> ratePayload = _payload(rates.single);
     expect((ratePayload['agreement'] as num).toDouble(), greaterThan(0));
     expect((ratePayload['quality'] as num).toDouble(), greaterThan(0.5));
   });
 
   testWidgets(
-      'a placed compass rates; an unplaced one keeps the buttons dead', (
-    WidgetTester tester,
-  ) async {
-    final List<EngineRequest> requests = <EngineRequest>[];
-    await pumpLocalizedApp(
-      tester,
-      Scaffold(
-        body: PostCard(
-          post: Post(
-            id: 'post-touch',
-            author: const Profile(pubkey: 'author-pubkey', nickname: 'Author'),
-            content: 'A post worth boosting',
-            timestamp: DateTime.utc(2026),
-            tags: const <String>['author-tag'],
+    'a placed compass rates; an unplaced one keeps the buttons dead',
+    (WidgetTester tester) async {
+      final List<EngineRequest> requests = <EngineRequest>[];
+      await pumpLocalizedApp(
+        tester,
+        Scaffold(
+          body: PostCard(
+            post: Post(
+              id: 'post-touch',
+              author: const Profile(
+                pubkey: 'author-pubkey',
+                nickname: 'Author',
+              ),
+              content: 'A post worth boosting',
+              timestamp: DateTime.utc(2026),
+              tags: const <String>['author-tag'],
+            ),
           ),
         ),
-      ),
-      responses: <String, Map<String, Object?>>{
-        'profile.get': <String, Object?>{'name': 'Author'},
-        'moderation.getEffects': <String, Object?>{'enabled': true},
-        'rating.rate': <String, Object?>{
-          'updatedTrust': <String, Object?>{},
+        responses: <String, Map<String, Object?>>{
+          'profile.get': <String, Object?>{'name': 'Author'},
+          'moderation.getEffects': <String, Object?>{'enabled': true},
+          'rating.rate': <String, Object?>{'updatedTrust': <String, Object?>{}},
         },
-      },
-      onSend: requests.add,
-    );
-    await tester.pumpAndSettle();
+        onSend: requests.add,
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.repeat));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.repeat));
+      await tester.pumpAndSettle();
 
-    // No marker placed: tapping the disabled Boost must reach nothing —
-    // no repost, no rating. The disabled control refuses the tap (this
-    // is the regression that let the old open-toggle path store
-    // agreement 0 / quality 0.5 as a non-opinion). The card's ambient
-    // post reads (getContext, label batches) fire regardless and are
-    // not the subject; the repost op is.
-    await tester.tap(find.text('Boost'), warnIfMissed: false);
-    await tester.pumpAndSettle();
-    expect(
-      requests.where(
-        (EngineRequest r) => r.module == 'post' && r.operation == 'repost',
-      ),
-      isEmpty,
-      reason: 'a disabled Boost must not reach the wire',
-    );
-    expect(
-      requests.where((EngineRequest r) => r.module == 'rating'),
-      isEmpty,
-      reason: 'a non-opinion must never be stored',
-    );
-  });
+      // No marker placed: tapping the disabled Boost must reach nothing —
+      // no repost, no rating. The disabled control refuses the tap (this
+      // is the regression that let the old open-toggle path store
+      // agreement 0 / quality 0.5 as a non-opinion). The card's ambient
+      // post reads (getContext, label batches) fire regardless and are
+      // not the subject; the repost op is.
+      await tester.tap(find.text('Boost'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(
+        requests.where(
+          (EngineRequest r) => r.module == 'post' && r.operation == 'repost',
+        ),
+        isEmpty,
+        reason: 'a disabled Boost must not reach the wire',
+      );
+      expect(
+        requests.where((EngineRequest r) => r.module == 'rating'),
+        isEmpty,
+        reason: 'a non-opinion must never be stored',
+      );
+    },
+  );
 }
 
 Map<String, dynamic> _payload(EngineRequest request) {

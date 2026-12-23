@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../providers/authored_delivery_provider.dart';
 import '../providers/comment_thread_provider.dart';
 import '../theme/app_theme.dart';
+import 'authored_delivery_chip.dart';
 import 'copyable_error_text.dart';
 import 'relative_timestamp.dart';
 
@@ -19,7 +23,8 @@ class CommentThreadWidget extends ConsumerStatefulWidget {
   final CommentRoot root;
 
   @override
-  ConsumerState<CommentThreadWidget> createState() => _CommentThreadWidgetState();
+  ConsumerState<CommentThreadWidget> createState() =>
+      _CommentThreadWidgetState();
 }
 
 class _CommentThreadWidgetState extends ConsumerState<CommentThreadWidget> {
@@ -38,9 +43,11 @@ class _CommentThreadWidgetState extends ConsumerState<CommentThreadWidget> {
     if (text.isEmpty) return;
     setState(() => _posting = true);
     try {
-      await ref
-          .read(commentThreadProvider(widget.root).notifier)
-          .post(text, parentEventId: _replyingToEventId);
+      unawaited(
+        ref
+            .read(commentThreadProvider(widget.root).notifier)
+            .post(text, parentEventId: _replyingToEventId),
+      );
       _controller.clear();
       setState(() => _replyingToEventId = null);
     } catch (e) {
@@ -66,17 +73,23 @@ class _CommentThreadWidgetState extends ConsumerState<CommentThreadWidget> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final List<ThreadComment> comments = ref.watch(commentThreadProvider(widget.root));
+    final List<ThreadComment> comments = ref.watch(
+      commentThreadProvider(widget.root),
+    );
 
     // Top-level comments are ones whose parent is the root itself; anything else is a
     // reply, grouped one level deep under its parent (no arbitrary reply-to-reply
     // nesting in the UI yet, even though the backend tag shape already supports it).
-    final List<ThreadComment> topLevel =
-        comments.where((ThreadComment c) => c.parentEventId == widget.root.eventId).toList();
-    final Map<String, List<ThreadComment>> repliesByParent = <String, List<ThreadComment>>{};
+    final List<ThreadComment> topLevel = comments
+        .where((ThreadComment c) => c.parentEventId == widget.root.eventId)
+        .toList();
+    final Map<String, List<ThreadComment>> repliesByParent =
+        <String, List<ThreadComment>>{};
     for (final ThreadComment c in comments) {
       if (c.parentEventId != widget.root.eventId) {
-        repliesByParent.putIfAbsent(c.parentEventId, () => <ThreadComment>[]).add(c);
+        repliesByParent
+            .putIfAbsent(c.parentEventId, () => <ThreadComment>[])
+            .add(c);
       }
     }
 
@@ -93,7 +106,10 @@ class _CommentThreadWidgetState extends ConsumerState<CommentThreadWidget> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(
               l10n.discussionEmpty,
-              style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 12),
+              style: const TextStyle(
+                color: HyfaeColors.textMuted,
+                fontSize: 12,
+              ),
             ),
           )
         else
@@ -110,11 +126,21 @@ class _CommentThreadWidgetState extends ConsumerState<CommentThreadWidget> {
             padding: const EdgeInsets.only(bottom: 6),
             child: Row(
               children: <Widget>[
-                Text(l10n.replyingToComment, style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10)),
+                Text(
+                  l10n.replyingToComment,
+                  style: const TextStyle(
+                    color: HyfaeColors.textMuted,
+                    fontSize: 10,
+                  ),
+                ),
                 const SizedBox(width: 6),
                 GestureDetector(
                   onTap: () => setState(() => _replyingToEventId = null),
-                  child: const Icon(Icons.close, size: 12, color: HyfaeColors.textMuted),
+                  child: const Icon(
+                    Icons.close,
+                    size: 12,
+                    color: HyfaeColors.textMuted,
+                  ),
                 ),
               ],
             ),
@@ -154,7 +180,11 @@ class _CommentThreadWidgetState extends ConsumerState<CommentThreadWidget> {
 }
 
 class _CommentTile extends StatelessWidget {
-  const _CommentTile({required this.comment, required this.replies, required this.onReply});
+  const _CommentTile({
+    required this.comment,
+    required this.replies,
+    required this.onReply,
+  });
 
   final ThreadComment comment;
   final List<ThreadComment> replies;
@@ -175,14 +205,23 @@ class _CommentTile extends StatelessWidget {
         children: <Widget>[
           _CommentHeader(comment: comment, onReply: onReply),
           const SizedBox(height: 4),
-          Text(comment.content, style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12, height: 1.4)),
+          Text(
+            comment.content,
+            style: const TextStyle(
+              color: HyfaeColors.textDim,
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
           for (final ThreadComment reply in replies)
             Padding(
               padding: const EdgeInsets.only(top: 8, left: 12),
               child: Container(
                 padding: const EdgeInsets.only(left: 8),
                 decoration: const BoxDecoration(
-                  border: Border(left: BorderSide(color: HyfaeColors.border, width: 1.5)),
+                  border: Border(
+                    left: BorderSide(color: HyfaeColors.border, width: 1.5),
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -191,7 +230,11 @@ class _CommentTile extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       reply.content,
-                      style: const TextStyle(color: HyfaeColors.textDim, fontSize: 12, height: 1.4),
+                      style: const TextStyle(
+                        color: HyfaeColors.textDim,
+                        fontSize: 12,
+                        height: 1.4,
+                      ),
                     ),
                   ],
                 ),
@@ -203,19 +246,27 @@ class _CommentTile extends StatelessWidget {
   }
 }
 
-class _CommentHeader extends StatelessWidget {
+class _CommentHeader extends ConsumerWidget {
   const _CommentHeader({required this.comment, required this.onReply});
 
   final ThreadComment comment;
   final VoidCallback? onReply;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final delivery = authoredActionForPost(
+      ref.watch(authoredDeliveryProvider),
+      comment.eventId,
+    );
     return Row(
       children: <Widget>[
         Text(
           comment.authorNickname,
-          style: const TextStyle(color: HyfaeColors.text, fontSize: 11, fontWeight: FontWeight.w600),
+          style: const TextStyle(
+            color: HyfaeColors.text,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(width: 6),
         // The timestamp is the one string on this row that no ARB key can
@@ -230,7 +281,9 @@ class _CommentHeader extends StatelessWidget {
           style: const TextStyle(color: HyfaeColors.textMuted, fontSize: 10),
         ),
         const Spacer(),
-        if (onReply != null)
+        if (delivery != null)
+          AuthoredDeliveryChip(action: delivery)
+        else if (onReply != null)
           GestureDetector(
             onTap: onReply,
             child: Text(

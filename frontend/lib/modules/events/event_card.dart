@@ -6,12 +6,14 @@ import '../../shared/engine_provider.dart';
 import '../../shared/models/local_event.dart';
 import '../../shared/models/post.dart';
 import '../../shared/models/profile.dart';
+import '../../shared/providers/authored_delivery_provider.dart';
 import '../../shared/providers/author_profiles_provider.dart';
 import '../../shared/providers/events_provider.dart';
 import '../../shared/providers/saved_posts_provider.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/npub.dart' as npub;
 import '../../shared/widgets/action_button.dart';
+import '../../shared/widgets/authored_delivery_chip.dart';
 import '../../shared/widgets/compass_education.dart';
 import '../../shared/widgets/compass_grid.dart';
 import '../../shared/widgets/content_rating_mixin.dart';
@@ -218,6 +220,13 @@ class _EventCardState extends ConsumerState<EventCard>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final event = widget.event;
+    final authored = ref.watch(authoredDeliveryProvider);
+    final deliveryAction = authoredActionForTarget(authored, event.id);
+    final repostCount = authoredRepostCount(
+      event.repostCount,
+      authored,
+      event.id,
+    );
     final self = ref.watch(identityProvider).value?['pubkey'] as String?;
     final own = self != null && event.author == self;
     final joined = event.ownStatus == 'accepted';
@@ -251,6 +260,11 @@ class _EventCardState extends ConsumerState<EventCard>
               ),
               onAuthorTap: _openAuthor,
             ),
+            if (deliveryAction != null)
+              Padding(
+                padding: const EdgeInsets.only(top: HyfaeTokens.space2),
+                child: AuthoredDeliveryChip(action: deliveryAction),
+              ),
             const SizedBox(height: HyfaeTokens.space3),
             if (widget.roleLabel != null)
               Padding(
@@ -414,7 +428,7 @@ class _EventCardState extends ConsumerState<EventCard>
                   ),
                   ActionButton(
                     icon: Icons.repeat,
-                    label: '${event.repostCount}',
+                    label: '$repostCount',
                     onPressed: showQuoteDialog,
                   ),
                   ActionButton(

@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/src/core/contracts/backend_contracts.dart';
 import 'package:frontend/src/core/contracts/backend_endpoints.dart';
 import 'package:frontend/l10n/generated/app_localizations.dart';
 import 'package:frontend/modules/feed/compose_screen.dart';
+import 'package:frontend/shared/providers/authored_delivery_provider.dart';
 
 import 'localized_app_harness.dart';
 
-/// The local-first create flow's honesty contract: the optimistic post
-/// stays in the feed (real state, reconciled on the next read), but a
-/// FAILED create must reach the composer — its catch shows the failure
-/// snackbar. The old shape returned the local placeholder id on every
-/// error branch, so the composer treated the failure as success, popped,
-/// and the user's post silently never synced.
+/// A failed create keeps the authored draft in the shared delivery store,
+/// marked failed with its engine error. Publication is background work: the
+/// old composer-blocking snackbar is no longer the only place failure exists.
 void main() {
-  testWidgets('a failed create surfaces the failure snackbar and keeps '
-      'the composer open', (WidgetTester tester) async {
+  testWidgets('a failed create retains an optimistic failed post for retry', (
+    WidgetTester tester,
+  ) async {
     await pumpLocalizedApp(
       tester,
       const ComposeScreen(),
@@ -52,23 +52,22 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     }
 
-    // The failure snackbar is showing, and the composer did NOT pop —
-    // the catch branch's setState(_posting = false) keeps it on screen
-    // for a retry.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MaterialApp)),
+    );
+    final action = container.read(authoredDeliveryProvider).values.single;
+    expect(action.status, AuthoredDeliveryStatus.failed);
+    expect(action.post!.content, 'hello world');
+    expect(action.error, contains('engine says no'));
     final AppLocalizations l10n = lookupAppLocalizations(const Locale('en'));
-    expect(find.textContaining(l10n.composeFailed('')), findsOneWidget);
-    expect(find.byType(ComposeScreen), findsOneWidget);
+    expect(find.textContaining(l10n.composeFailed('')), findsNothing);
   });
 
   testWidgets(
     'an untagged submit asks for a tag and sends nothing (ADR 0029)',
     (WidgetTester tester) async {
       final List<EngineRequest> sent = <EngineRequest>[];
-      await pumpLocalizedApp(
-        tester,
-        const ComposeScreen(),
-        onSend: sent.add,
-      );
+      await pumpLocalizedApp(tester, const ComposeScreen(), onSend: sent.add);
 
       await tester.enterText(find.byType(TextField).first, 'hello world');
       await tester.pump();
@@ -82,8 +81,7 @@ void main() {
       expect(find.text(l10n.composeTagWarning), findsOneWidget);
       expect(
         sent.where(
-          (EngineRequest r) =>
-              r.operation == BackendEndpoints.postCreate,
+          (EngineRequest r) => r.operation == BackendEndpoints.postCreate,
         ),
         isEmpty,
       );

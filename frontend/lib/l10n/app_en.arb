@@ -271,6 +271,26 @@
   "@commonRetry": {
     "description": "Generic retry button label."
   },
+  "authoredSending": "Sending…",
+  "@authoredSending": {
+    "description": "Delivery state while an authored post, comment, quote, or boost is being sent."
+  },
+  "authoredRetrying": "Retrying…",
+  "@authoredRetrying": {
+    "description": "Delivery state while an authored item is being retried."
+  },
+  "authoredSent": "Sent",
+  "@authoredSent": {
+    "description": "Delivery state after the backend confirms publication of an authored item."
+  },
+  "authoredNotSent": "Not sent",
+  "@authoredNotSent": {
+    "description": "Delivery state when an authored item remains local but was not published."
+  },
+  "authoredPublicationFailed": "Saved on this device, but publication failed.",
+  "@authoredPublicationFailed": {
+    "description": "Honest delivery detail for an authored item whose signed event is saved locally but unpublished."
+  },
   "navTabFeed": "feed",
   "@navTabFeed": {
     "description": "Bottom navigation bar / rail label for the feed destination. Lowercase by design."

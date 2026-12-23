@@ -321,6 +321,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonRetry => 'Retry';
 
   @override
+  String get authoredSending => 'Sending…';
+
+  @override
+  String get authoredRetrying => 'Retrying…';
+
+  @override
+  String get authoredSent => 'Sent';
+
+  @override
+  String get authoredNotSent => 'Not sent';
+
+  @override
+  String get authoredPublicationFailed =>
+      'Saved on this device, but publication failed.';
+
+  @override
   String get navTabFeed => 'feed';
 
   @override

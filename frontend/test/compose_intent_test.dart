@@ -20,6 +20,10 @@ const _mentionedPubkey =
 void main() {
   testWidgets('a mention with the compass set rates the mentioned post '
       'on submit', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final List<EngineRequest> sent = <EngineRequest>[];
 
@@ -40,9 +44,11 @@ void main() {
     // Open the mention row, enter a post id.
     await tester.tap(find.text('Mention a post'));
     await tester.pumpAndSettle();
-    final Finder mentionField = find
-        .byType(TextField)
-        .at(1); // 0 is the content field
+    final mentionField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.hintText == 'paste the post ID to mention…',
+    );
     await tester.enterText(mentionField, 'mentioned-post-id');
     await tester.pumpAndSettle();
 
@@ -87,6 +93,10 @@ void main() {
   testWidgets('a selected person is sent with the post', (
     WidgetTester tester,
   ) async {
+    tester.view.physicalSize = const Size(1200, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final sent = <EngineRequest>[];
     await pumpLocalizedApp(
@@ -139,6 +149,10 @@ void main() {
   testWidgets('without a mention there is no compass to set', (
     WidgetTester tester,
   ) async {
+    tester.view.physicalSize = const Size(1200, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await pumpLocalizedApp(
       tester,

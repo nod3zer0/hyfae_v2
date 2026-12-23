@@ -590,6 +590,36 @@ abstract class AppLocalizations {
   /// **'Retry'**
   String get commonRetry;
 
+  /// Delivery state while an authored post, comment, quote, or boost is being sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get authoredSending;
+
+  /// Delivery state while an authored item is being retried.
+  ///
+  /// In en, this message translates to:
+  /// **'Retrying…'**
+  String get authoredRetrying;
+
+  /// Delivery state after the backend confirms publication of an authored item.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get authoredSent;
+
+  /// Delivery state when an authored item remains local but was not published.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent'**
+  String get authoredNotSent;
+
+  /// Honest delivery detail for an authored item whose signed event is saved locally but unpublished.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved on this device, but publication failed.'**
+  String get authoredPublicationFailed;
+
   /// Bottom navigation bar / rail label for the feed destination. Lowercase by design.
   ///
   /// In en, this message translates to:
